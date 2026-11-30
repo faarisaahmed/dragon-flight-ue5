@@ -1,0 +1,73 @@
+#!/bin/bash
+# Tools/mini.sh - drive the build/test Mac mini from the dev Mac (which can't run UE 5.8).
+#
+#   Tools/mini.sh sync                 rsync Source, Config, Tools, Docs, small Data and Content/UI to the mini
+#   Tools/mini.sh build                sync + compile DragonFlightEditor (prints errors/warnings from our code)
+#   Tools/mini.sh game TAG [args...]   sync is NOT done; run the game (-game, offscreen) with args, log -> Saved/mini/TAG.log
+#   Tools/mini.sh shot ONLY TAG [args] run -AutoShot -AutoShotOnly=ONLY -AutoShotTag=_TAG, fetch PNGs -> Saved/mini/shots/
+#   Tools/mini.sh test FILTER [TAG]    run automation tests (Automation RunTests FILTER), log -> Saved/mini/TAG.log
+#   Tools/mini.sh cmd '...'            run a shell command in the project dir on the mini
+#   Tools/mini.sh fetch REMOTE [LOCAL] copy a file from the project dir on the mini
+#
+# Builds and game runs take a lock on the mini (one at a time across agents) and wait for free memory.
+set -u
+HOST=${DF_MINI:-claudine@Claudines-Mac-mini.local}
+RP=Projects/dragon-flight-ue5                     # project dir, relative to the mini's home
+UE="/Users/Shared/Epic Games/UE_5.8"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="$ROOT/Saved/mini"; mkdir -p "$OUT/shots"
+SSH="ssh -o BatchMode=yes -o ConnectTimeout=15 $HOST"
+
+lock() {   # $1 = remote command; runs under ~/df_mini.lock (stale after 90 min)
+  $SSH "bash -lc '
+    for i in \$(seq 1 720); do
+      if mkdir ~/df_mini.lock 2>/dev/null; then break; fi
+      if [ -n \"\$(find ~/df_mini.lock -maxdepth 0 -mmin +90 2>/dev/null)\" ]; then rm -rf ~/df_mini.lock; fi
+      sleep 5
+    done
+    trap \"rm -rf ~/df_mini.lock\" EXIT
+    cd ~/$RP && $1
+  '"
+}
+
+sync() {
+  cd "$ROOT"
+  rsync -rlt --delete --exclude .DS_Store Source/ "$HOST:$RP/Source/"
+  rsync -rlt --exclude .DS_Store --exclude __pycache__ Config Tools Docs Tests DragonFlight.uproject "$HOST:$RP/" 2>/dev/null
+  # small runtime data (story, input, sites, hunt): never the big world/dragon downloads
+  for d in Data/Story Data/Input Data/Sites Data/Hunt; do
+    [ -d "$d" ] && rsync -rlt --exclude .DS_Store "$d/" "$HOST:$RP/$d/"
+  done
+  [ -f Data/World/World.json ] && rsync -t Data/World/World.json "$HOST:$RP/Data/World/"
+  [ -f Data/World/Hunt.json ] && rsync -t Data/World/Hunt.json "$HOST:$RP/Data/World/"
+  # Content/UI source images/fonts/json (never uassets: the builder makes those on the mini)
+  rsync -rlt --exclude .DS_Store --exclude '*.uasset' Content/UI/ "$HOST:$RP/Content/UI/"
+}
+
+case "${1:-}" in
+  sync) sync; echo "synced" ;;
+  build)
+    sync
+    lock "\"$UE/Engine/Build/BatchFiles/Mac/Build.sh\" DragonFlightEditor Mac Development -Project=\"\$PWD/DragonFlight.uproject\" > ~/Projects/build.log 2>&1; echo EXIT=\$?" | tail -1
+    $SSH "cd ~/Projects && grep -E '(error|warning)( [A-Z]+[0-9]+)?:' build.log | grep -v '/Engine/' | sed 's#/Users/claudine/$RP/##' | sort -u | head -80; grep -E '^Result:|Total execution time' build.log"
+    ;;
+  game|shot|test)
+    MODE=$1; shift
+    if [ "$MODE" = shot ]; then ONLY=$1; TAG=$2; shift 2; ARGS="-AutoShot -AutoShotOnly=$ONLY -AutoShotTag=_$TAG -RenderOffscreen"
+    elif [ "$MODE" = test ]; then FILTER=$1; TAG=${2:-test}; shift; [ $# -gt 0 ] && shift; ARGS="-ExecCmds=\\\"Automation RunTests $FILTER; Quit\\\" -RenderOffscreen -NoSound"
+    else TAG=$1; shift; ARGS="-RenderOffscreen"; fi
+    EXTRA="$*"
+    $SSH "touch ~/Projects/.shotstamp_$TAG"
+    lock "~/df_quiet.sh true; \"$UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor\" \"\$PWD/DragonFlight.uproject\" /Game/Maps/Archipelago -game $ARGS -ResX=1600 -ResY=900 -Windowed -unattended -nosplash -stdout $EXTRA > ~/Projects/mini_$TAG.log 2>&1; echo EXIT=\$?" | tail -1
+    scp -q "$HOST:Projects/mini_$TAG.log" "$OUT/$TAG.log"
+    grep -E "LogDragon|Error:|Fatal|Assertion|ensure|Automation Test|Test Completed|\[(Save|Story|UI|Hunt|Body|Fly)\]" "$OUT/$TAG.log" | cut -c1-300 | tail -60
+    if [ "$MODE" = shot ]; then
+      $SSH "cd ~/$RP/Saved/Screenshots/Auto && find . -name '*_$TAG.png' -newer ~/Projects/.shotstamp_$TAG" | while read f; do
+        scp -q "$HOST:$RP/Saved/Screenshots/Auto/$f" "$OUT/shots/"; echo "shot: $OUT/shots/$(basename "$f")"; done
+    fi
+    echo "log: $OUT/$TAG.log"
+    ;;
+  cmd) shift; $SSH "cd ~/$RP && $*" ;;
+  fetch) scp -q "$HOST:$RP/$2" "${3:-$OUT/}" && echo "fetched ${3:-$OUT/}" ;;
+  *) sed -n 2,12p "$0" ;;
+esac
