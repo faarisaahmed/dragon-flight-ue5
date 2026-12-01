@@ -8,6 +8,8 @@
 #   Tools/mini.sh test FILTER [TAG]    run automation tests (Automation RunTests FILTER), log -> Saved/mini/TAG.log
 #   Tools/mini.sh cmd '...'            run a shell command in the project dir on the mini
 #   Tools/mini.sh fetch REMOTE [LOCAL] copy a file from the project dir on the mini
+#   Game runs are killed after DF_MAXSEC seconds (default 900). Compare shots with Tools/imgdiff.py A B:
+#   AutoShot frames are NOT deterministic (base-vs-base meanAbs ~3-19), so judge against that band.
 #
 # Builds and game runs take a lock on the mini (one at a time across agents) and wait for free memory.
 set -u
@@ -58,8 +60,9 @@ case "${1:-}" in
       # (one level of \" only: lock() wraps this in bash -lc '...', where a literal quote must reach the inner shell)
     else TAG=$1; shift; ARGS="-RenderOffscreen"; fi
     EXTRA="$*"
+    MAXSEC=${DF_MAXSEC:-900}   # every run is killed after this (a hung game would hold the lock)
     $SSH "touch ~/Projects/.shotstamp_$TAG"
-    lock "~/df_quiet.sh true; \"$UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor\" \"\$PWD/DragonFlight.uproject\" /Game/Maps/Archipelago -game $ARGS -ResX=1600 -ResY=900 -Windowed -unattended -nosplash -stdout $EXTRA > ~/Projects/mini_$TAG.log 2>&1; echo EXIT=\$?" | tail -1
+    lock "~/df_quiet.sh true; \"$UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor\" \"\$PWD/DragonFlight.uproject\" /Game/Maps/Archipelago -game $ARGS -ResX=1600 -ResY=900 -Windowed -unattended -nosplash -stdout $EXTRA > ~/Projects/mini_$TAG.log 2>&1 & G=\$!; for s in \$(seq 1 $MAXSEC); do kill -0 \$G 2>/dev/null || break; sleep 1; done; if kill -0 \$G 2>/dev/null; then echo TIMEOUT after ${MAXSEC}s - killing; kill \$G; sleep 5; kill -9 \$G 2>/dev/null; fi; wait \$G; echo EXIT=\$?" | tail -2
     scp -q "$HOST:Projects/mini_$TAG.log" "$OUT/$TAG.log"
     grep -E "LogDragon|Error:|Fatal|Assertion|ensure|Automation Test|Test Completed|\[(Save|Story|UI|Hunt|Body|Fly)\]" "$OUT/$TAG.log" | cut -c1-300 | tail -60
     if [ "$MODE" = shot ]; then
