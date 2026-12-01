@@ -1,0 +1,179 @@
+{
+ "cell": 64,
+ "cells": {
+  "caret.down": [
+   10,
+   4,
+   2,
+   2
+  ],
+  "caret.up": [
+   8,
+   4,
+   2,
+   2
+  ],
+  "check.knot": [
+   4,
+   4,
+   2,
+   2
+  ],
+  "chevron": [
+   6,
+   4,
+   2,
+   2
+  ],
+  "codex.folk": [
+   12,
+   0,
+   2,
+   2
+  ],
+  "codex.hoard": [
+   10,
+   0,
+   2,
+   2
+  ],
+  "codex.lore": [
+   0,
+   2,
+   2,
+   2
+  ],
+  "codex.saga": [
+   8,
+   0,
+   2,
+   2
+  ],
+  "codex.wildlife": [
+   14,
+   0,
+   2,
+   2
+  ],
+  "eye.closed": [
+   10,
+   2,
+   2,
+   2
+  ],
+  "eye.lidded": [
+   12,
+   2,
+   2,
+   2
+  ],
+  "eye.open": [
+   14,
+   2,
+   2,
+   2
+  ],
+  "eye.rays": [
+   0,
+   4,
+   2,
+   2
+  ],
+  "injury.bruised": [
+   4,
+   2,
+   2,
+   2
+  ],
+  "injury.dazed": [
+   6,
+   2,
+   2,
+   2
+  ],
+  "injury.soaked": [
+   8,
+   2,
+   2,
+   2
+  ],
+  "injury.torn": [
+   2,
+   2,
+   2,
+   2
+  ],
+  "lock.chain": [
+   2,
+   4,
+   2,
+   2
+  ],
+  "marker.lair": [
+   6,
+   0,
+   2,
+   2
+  ],
+  "marker.objective": [
+   0,
+   0,
+   2,
+   2
+  ],
+  "marker.pin": [
+   2,
+   0,
+   2,
+   2
+  ],
+  "marker.place": [
+   4,
+   0,
+   2,
+   2
+  ],
+  "sigil.0": [
+   12,
+   4,
+   2,
+   2
+  ],
+  "sigil.1": [
+   14,
+   4,
+   2,
+   2
+  ],
+  "sigil.2": [
+   0,
+   6,
+   2,
+   2
+  ],
+  "sigil.3": [
+   2,
+   6,
+   2,
+   2
+  ],
+  "sigil.4": [
+   4,
+   6,
+   2,
+   2
+  ],
+  "sigil.5": [
+   6,
+   6,
+   2,
+   2
+  ]
+ },
+ "labels": {},
+ "notes": "every icon is 2x2 cells (128 px); chevron points right (0 rad); no weapon, net, bola or dart icons",
+ "size": [
+  1024,
+  1024
+ ]
+}

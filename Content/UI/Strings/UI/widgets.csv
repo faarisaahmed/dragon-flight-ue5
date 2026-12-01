@@ -1,0 +1,14 @@
+id,text,notes
+ui.w.on,On,SDragonToggle: the word beside a switch that is on (the state never rests on colour alone)
+ui.w.off,Off,SDragonToggle: the word beside a switch that is off
+ui.w.reset,Reset,Chip on a changed settings row or rebinding row (MenuTertiary)
+ui.w.reset_all,Reset all,Controls page: held for 0.8 s
+ui.w.hold,Hold,Prefix for hold-to-press actions where a ring is not enough (action bar tooltips)
+ui.w.hold_confirm,Hold to confirm,Under a destructive hold-to-confirm button
+ui.w.also,also:,Rebinding row: the third keyboard key ("also: K")
+ui.w.capturing,Press a key…,Rebinding cell while it waits for a key (fits a 132 px cell)
+ui.w.press_key,"Press a key… (Esc to cancel, Backspace to clear)",Rebinding overlay line (SYS_UI §12.2)
+ui.w.clear,Clear,Rebinding: MenuSecondary empties the focused cell
+ui.w.locked,Fixed,Rebinding: rows that cannot be rebound (menu keys)
+ui.w.double,×2,Glyph modifier: double-tap (subscript after the glyph)
+ui.w.preset,Preset,Text field on a pad: [X] cycles preset names (no virtual keyboard in v1)

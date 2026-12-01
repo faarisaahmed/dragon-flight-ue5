@@ -1,0 +1,162 @@
+id,text,notes
+ui.title.tagline,a saga of the Brimeyjar,"under the wordmark (Eyebrow, upper-cased by the style); the title itself is DragonUI.csv story.title"
+ui.title.press,Press any key,"title stage A prompt, keyboard and mouse"
+ui.title.press_pad,Press any button,title stage A prompt when the last device was a pad
+ui.fe.continue,Continue,main menu item
+ui.fe.new_saga,New Saga,main menu item
+ui.fe.load,Load,main menu item
+ui.fe.chapters,Chapters,main menu item (only once a chapter is reached)
+ui.fe.open_skies,Open Skies,main menu item: free flight
+ui.fe.open_skies.meta,"Free flight. No story, no hunters, the sky as you like it.",meta line under Open Skies while focused
+ui.fe.settings,Settings,main menu item
+ui.fe.credits,Credits,main menu item
+ui.fe.quit,Quit,main menu item
+ui.fe.meta.chapter_place,{0}  ·  {1},"Continue's first meta line: {0} chapter line, {1} place"
+ui.fe.bar.select,Select,action bar
+ui.fe.bar.back,Back,action bar
+ui.fe.ok,Understood,the one button of an information modal
+ui.fe.quit.title,Leave the Isles?,quit-to-desktop modal title (main menu)
+ui.fe.quit.body,The game will close. Anything not saved stays behind.,quit-to-desktop modal body
+ui.fe.quit.stay,Stay,quit modal: cancel (default)
+ui.fe.quit.confirm,Quit,quit modal: confirm
+ui.fe.load_failed.title,That Save Won't Open,modal when a slot cannot be read or applied
+ui.fe.load_failed.body,"The file is missing, or was written by something else. Nothing has changed.",modal body
+ui.fe.save_blocked,Not now. Saving waits for a quiet moment.,"a manual save refused (hunted, bound, a scene playing...)"
+ui.fe.saved,Saved,toast after a manual save
+ui.fe.sample_data,"Sample rows: nothing is loaded, begun or overwritten.","toast under -UiFake (dev only, never shipped)"
+ui.fe.last_saved,Your saga was last saved {ago}.,"quit modals; {ago} from FDragonUIFormat::Ago (2 h ago, Yesterday)"
+ui.fe.never_saved,This saga has not been saved yet.,quit modals when the saga has no slot
+ui.fe.boot.tip,Tip,"the small label before the boot screen's tip (Eyebrow, upper-cased)"
+ui.fe.boot.tuning,Tuning for this machine…,boot screen while the first-run hardware benchmark runs
+ui.veil.chapter,{0}  ·  {1},"veil card for a chapter: {0} numeral (or Prologue), {1} chapter title"
+ui.veil.open_sea,The Open Sea,veil card heading when he is far from any island
+ui.veil.open_sea.gloss,nothing between him and the ice but the swell,veil card gloss under The Open Sea
+ui.newsaga.title,New Saga,screen title (H1)
+ui.newsaga.step.hunt,The Hunt,"stepper, step 1"
+ui.newsaga.step.guidance,Guidance,"stepper, step 2"
+ui.newsaga.step.display,Display,"stepper, step 3"
+ui.newsaga.step.begin,Begin,"stepper, step 4"
+ui.newsaga.step.count,{n} / {total} · {step},"step 3 (HUD preview): where the player is, above the action bar while the stepper makes way; {n} step, {total} steps, {step} its name"
+ui.newsaga.ask.1,How hard do they hunt?,eyebrow over the step 1 options
+ui.newsaga.ask.2,How is the way shown?,eyebrow over the step 2 options
+ui.newsaga.ask.3,How much is on the screen?,eyebrow over the step 3 options
+ui.newsaga.ask.4,Your choices,eyebrow over the step 4 summary
+ui.newsaga.default,The usual choice,meta line under the default option of each step
+ui.newsaga.hunt.gentle,Gentle,difficulty
+ui.newsaga.hunt.gentle.desc,"Tired men a long way from home. They look up late, throw wide and lose heart when the light goes. You will still be chased; you will seldom be caught.",difficulty explanation
+ui.newsaga.hunt.watchful,Watchful,difficulty (default)
+ui.newsaga.hunt.watchful.desc,"The hunters see what a careful eye would see. Snares sting, nets fly true often enough, and a bad landing among them ends in ropes. The saga as it was told.",difficulty explanation
+ui.newsaga.hunt.relentless,Relentless,difficulty
+ui.newsaga.hunt.relentless.desc,"They were paid half in advance and want the rest. They watch the skyline, throw early, hold fast and keep coming after dark. Every camp is a question you must answer well.",difficulty explanation
+ui.newsaga.hunt.custom,Custom,difficulty
+ui.newsaga.hunt.custom.desc,"Set each part of the hunt yourself, from half as keen to half again. Sight is how soon they see you, aim how true they throw, grip how fast the ropes bind, pursuit how long they keep after you.",difficulty explanation
+ui.newsaga.meter.sight,Sight,hunt multiplier
+ui.newsaga.meter.aim,Aim,hunt multiplier
+ui.newsaga.meter.grip,Grip,hunt multiplier (bind gain)
+ui.newsaga.meter.pursuit,Pursuit,hunt multiplier (alarm time)
+ui.newsaga.guidance.marked,Marked,guidance (default)
+ui.newsaga.guidance.marked.desc,"The way is marked: a ring in the world, a pin on the compass, a circle on the chart. You will know where to go. How you get there is your own business.",guidance explanation
+ui.newsaga.guidance.marked.shows,"Shows a world marker, a compass pin and a ring on the chart.",guidance detail line
+ui.newsaga.guidance.told,Told,guidance
+ui.newsaga.guidance.told.desc,"No marks. Each task says where in words, the way an islander would put it: north of the twin falls, where the cliff bends. Look, and you will find it.",guidance explanation
+ui.newsaga.guidance.told.shows,"Shows spoken directions only. After a minute the chart rings the area, so nobody stays lost for good.",guidance detail line
+ui.newsaga.display.contextual,Contextual,HUD mode (default)
+ui.newsaga.display.contextual.desc,The instruments come when they are wanted and go when they are not. Flying level over open water there is next to nothing on the screen but the sea.,HUD mode explanation (live preview step)
+ui.newsaga.display.full,Full,HUD mode
+ui.newsaga.display.full.desc,"Everything, all the time: compass, place, clock, instruments and the task. For those who like to read the dials.",HUD mode explanation
+ui.newsaga.display.minimal,Minimal,HUD mode
+ui.newsaga.display.minimal.desc,"Only what you must know: prompts, the task when it changes, and warnings. The rest stays dark until you glance for it.",HUD mode explanation
+ui.newsaga.preview.note,"This is the real HUD, over the real sea. Move between the choices to see each.",step 3 note under the explanation
+ui.newsaga.later,Any of this can be changed later in Settings.,foot of the details pane on steps 1-2
+ui.newsaga.summary.title,Your Saga,step 4 details heading
+ui.newsaga.summary.line,{0}: {1},"step 4 summary item, {0} step name, {1} choice"
+ui.newsaga.summary.change,Change,meta line under a summary item while focused
+ui.newsaga.opening,"It begins at the end of winter, on Kistan, under the overhang.",step 4: where the saga starts (STORY_BIBLE Prologue)
+ui.newsaga.saga_free,It will be written into Saga {saga}.,step 4: the free saga slot; {saga} roman numeral
+ui.newsaga.saga_full,All three sagas hold a journey. Begin will ask which one to give up.,step 4 when every saga is used
+ui.newsaga.begin,Begin,the primary button on step 4
+ui.newsaga.bar.choose,Choose,action bar
+ui.newsaga.bar.steps,Next step,action bar (LB/RB step through)
+ui.slots.title.load,Load,screen title
+ui.slots.title.save,Save,screen title
+ui.slots.title.newsaga,Choose a Saga,screen title when New Saga needs a saga to overwrite
+ui.slots.saga,Saga {n},saga tab and labels; {n} roman numeral
+ui.slots.saga_empty,"Empty, a fresh page",New Saga pick: a saga with no journey
+ui.slots.empty_saga,No journeys yet in this saga.,a saga with no saves
+ui.slots.newsaga.head,All three sagas hold a journey. Choose one to begin again.,head line over the saga list
+ui.slots.keep,Keep,modal: cancel a destructive choice (default)
+ui.slots.stay,Stay,modal: cancel a load
+ui.slots.delete.title,Delete This Save?,modal title
+ui.slots.delete.body,{slot}  ·  {place}  ·  {when}. Once gone it cannot be brought back.,modal body
+ui.slots.delete.confirm,Delete,hold to confirm
+ui.slots.giveup.title,Give Up {saga}?,"modal title, {saga} e.g. Saga II"
+ui.slots.giveup.body,"{chapter}. Everything in it, every save, goes for good.",modal body
+ui.slots.giveup.confirm,Give it up,hold to confirm
+ui.slots.overwrite.title,Save Over This?,modal title
+ui.slots.overwrite.body,"{slot}, saved {when}, will be replaced.",modal body
+ui.slots.overwrite.confirm,Save over it,modal confirm
+ui.slots.load.title,Load This Save?,modal title (from the hub)
+ui.slots.load.body,Anything since then will be lost.,modal body
+ui.slots.load.confirm,Load,modal confirm
+ui.slots.save_blocked.title,Not Now,modal title when a save is refused
+ui.slots.readonly,Saves can be opened but not renamed or deleted in this session.,"modal body: -NoSave, a replayed dump or -UiFake"
+ui.slots.rename.title,Name This Save,rename panel title
+ui.slots.rename.hint,before the camp,hint text in the empty name field
+ui.slots.rename.help,"Up to 24 letters. Enter keeps it, Esc leaves it as it was. On a pad, X offers names.",rename panel help line
+ui.slots.rename.cancel,Cancel,rename panel button
+ui.slots.rename.keep,Keep this name,rename panel button
+ui.slots.bar.load,Load,action bar
+ui.slots.bar.delete,Delete,action bar
+ui.slots.bar.rename,Rename,action bar (manual saves)
+ui.slots.bar.save,Save here,action bar
+ui.slots.bar.save_named,Save with a name,action bar
+ui.slots.bar.choose,Choose,action bar
+ui.slots.bar.suggest,Offer a name,action bar while renaming on a pad
+ui.slots.preset.1,before the camp,pad name preset 1 (no typing on a pad)
+ui.slots.preset.2,at the lair,pad name preset 2 (no typing on a pad)
+ui.slots.preset.3,by the beacon,pad name preset 3 (no typing on a pad)
+ui.slots.preset.4,after the storm,pad name preset 4 (no typing on a pad)
+ui.slots.preset.5,the long way round,pad name preset 5 (no typing on a pad)
+ui.slots.preset.6,high and dry,pad name preset 6 (no typing on a pad)
+ui.slots.preset.7,before the Kettle,pad name preset 7 (no typing on a pad)
+ui.slots.preset.8,a quiet night,pad name preset 8 (no typing on a pad)
+ui.chapters.title,Chapters,screen title
+ui.chapters.saga,Saga {saga},top right; {saga} roman numeral
+ui.chapters.state.locked,Locked,card status
+ui.chapters.state.reached,Reached,card status
+ui.chapters.state.played,Played,card status
+ui.chapters.state.done,Done,card status
+ui.chapters.locked_reason,Reach this chapter in your saga and the stone opens.,line under the strip for a locked card
+ui.chapters.replay_hint,Replay keeps your saga's discoveries.,line under the strip when the card has no blurb
+ui.chapters.replay.title,Replay {numeral}  ·  {title}?,modal title
+ui.chapters.replay.body,Replay keeps your Saga's discoveries; story choices in replays do not change your Saga.,modal body (SYS_UI 3.6)
+ui.chapters.replay.stay,Stay,modal cancel
+ui.chapters.replay.confirm,Replay,modal confirm
+ui.chapters.bar.replay,Replay,action bar
+ui.chapters.bar.move,Along the stones,action bar (LB/RB)
+ui.chapters.name.0,The Coffer,chapter 0 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.0,"Winter's end under the overhang on Kistan, and two horns answering across the sea.","chapter 0 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.1,Herring Year,chapter 1 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.1,"Fog on the fjords, gannets on the boil, and a fisherman standing up in his boat to stare.","chapter 1 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.2,The Lit Cairn,chapter 2 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.2,"A beacon cold for a hundred years is burning, and someone has left herring on the stones.","chapter 2 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.3,Straight Lines,chapter 3 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.3,Nothing in a forest grows straight. Someone on Lundr is measuring him.,"chapter 3 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.4,The Kettle,chapter 4 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.4,"Braziers in the fog, a door being widened, and somewhere above, a falcon's bell.","chapter 4 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.5,The Lure,chapter 5 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.5,"One clean herring-boil left in the sea, and the gannets diving on it. Too clean.","chapter 5 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.6,Fuglabjarg,chapter 6 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.6,"A storm on the bird cliff, and a man on a rope who will not last the night.","chapter 6 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.7,The Hood,chapter 7 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.7,"The whole map drives him one way. Sleep, when it comes, is a mistake.","chapter 7 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.8,Three Nights,chapter 8 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.8,Hooded in the Great Mew. They mean to wait him out the way you wait out a hawk.,"chapter 8 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.9,The Boð,chapter 9 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.9,"The arrow-summons goes round the isles, and the sails start answering.","chapter 9 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.10,Drift Ice,chapter 10 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.10,"Fires across black ice under the first aurora, and a knarr that must not reach open water.","chapter 10 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.chapters.name.11,The Thing at the Kettle,chapter 11 title (STORY_BIBLE 8); for FDragonUIData::ChapterCards
+ui.chapters.blurb.11,"The pit becomes a Thing-field, and a whole people must decide what he is owed.","chapter 11 one-line blurb, shown only once reached (FDragonUIData::ChapterCards)"
+ui.credits.ui.faster,Faster,"action bar, hold"
+ui.credits.ui.thanks,Thank you for flying.,the last line of the credits

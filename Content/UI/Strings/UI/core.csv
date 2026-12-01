@@ -1,0 +1,59 @@
+id,text,notes
+ui.fmt.m,{n} m,"distance or altitude in metres; {n} is already formatted (820, 1,378)"
+ui.fmt.km,{n} km,"distance in kilometres, one decimal under 100 (2.4)"
+ui.fmt.ft,{n} ft,"imperial units: feet (2,690)"
+ui.fmt.mi,{n} mi,"imperial units: miles, one decimal under 10 (0.6)"
+ui.fmt.mph,MPH,speed unit beside the numerals (MPH & metres and Imperial units)
+ui.fmt.kmh,KM/H,speed unit beside the numerals (Metric units)
+ui.fmt.clock24,{hh}:{mm},"24-hour clock, both with a leading zero (06:40)"
+ui.fmt.clock_am,{h}:{mm} am,"12-hour clock, morning (6:40 am)"
+ui.fmt.clock_pm,{h}:{mm} pm,"12-hour clock, afternoon and evening (6:40 pm)"
+ui.fmt.playtime_hm,{h} h {m} m,time played (7 h 12 m)
+ui.fmt.playtime_m,{m} m,time played under an hour (42 m)
+ui.fmt.ago_now,just now,"save age, under a minute"
+ui.fmt.ago_min,{n} min ago,save age in minutes
+ui.fmt.ago_h,{n} h ago,save age in hours (the same day or under 6 h)
+ui.fmt.yesterday,Yesterday,save age: the previous calendar day
+ui.fmt.weekday_time,{dow} {time},"save age within the week (Sat 14:02); {time} follows the clock setting"
+ui.fmt.date,{d} {mon},older saves this year (12 Mar)
+ui.fmt.date_year,{d} {mon} {y},older saves from another year (12 Mar 2025)
+ui.fmt.dow.mon,Mon,weekday abbreviation
+ui.fmt.dow.tue,Tue,weekday abbreviation
+ui.fmt.dow.wed,Wed,weekday abbreviation
+ui.fmt.dow.thu,Thu,weekday abbreviation
+ui.fmt.dow.fri,Fri,weekday abbreviation
+ui.fmt.dow.sat,Sat,weekday abbreviation
+ui.fmt.dow.sun,Sun,weekday abbreviation
+ui.fmt.mon.1,Jan,month abbreviation
+ui.fmt.mon.2,Feb,month abbreviation
+ui.fmt.mon.3,Mar,month abbreviation
+ui.fmt.mon.4,Apr,month abbreviation
+ui.fmt.mon.5,May,month abbreviation
+ui.fmt.mon.6,Jun,month abbreviation
+ui.fmt.mon.7,Jul,month abbreviation
+ui.fmt.mon.8,Aug,month abbreviation
+ui.fmt.mon.9,Sep,month abbreviation
+ui.fmt.mon.10,Oct,month abbreviation
+ui.fmt.mon.11,Nov,month abbreviation
+ui.fmt.mon.12,Dec,month abbreviation
+ui.fmt.prologue,Prologue,chapter 0 where a Roman numeral would stand
+ui.fmt.day,Day {n},the saga day (hub header and Journey)
+ui.fmt.weather.clear,Clear,weather preset name (clock readout and Sky & Time)
+ui.fmt.weather.fair,Fair,weather preset name
+ui.fmt.weather.overcast,Overcast,weather preset name
+ui.fmt.weather.rain,Rain,weather preset name
+ui.fmt.weather.storm,Storm,weather preset name
+ui.fmt.weather.fog,Fog,weather preset name
+ui.core.hudmode.toast,Flight display,"toast line 1 after F6 cycles the HUD mode; line 2 is the mode"
+ui.core.hudmode.contextual,Contextual,"HUD mode: shows what the moment needs"
+ui.core.hudmode.full,Full,HUD mode: everything always
+ui.core.hudmode.minimal,Minimal,HUD mode: only when it matters
+ui.core.hudmode.off,Off,"HUD mode: prompts and subtitles only"
+ui.core.modal.quit.title,Quit to title?,"DF.UiModal quit: a dev sample of the modal layer (the hub's real one lives in hub.csv)"
+ui.core.modal.quit.body,Your saga was last saved a moment ago. Anything since then will be lost.,DF.UiModal quit sample body
+ui.core.modal.quit.stay,Stay,DF.UiModal quit sample: the default (safe) option
+ui.core.modal.quit.go,Quit to title,DF.UiModal quit sample: the destructive option (hold to confirm)
+ui.core.modal.check.title,A word before you go,DF.UiModal check: a dev sample with a checkbox
+ui.core.modal.check.body,This is a sample question with a checkbox under it. Nothing happens whichever you choose.,DF.UiModal check sample body
+ui.core.modal.check.label,Remember this,DF.UiModal check sample checkbox
+ui.core.modal.check.ok,Understood,DF.UiModal check sample: the only option

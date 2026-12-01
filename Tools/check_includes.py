@@ -68,6 +68,13 @@ SYMBOLS = [
     (r"\bFFunctionLatentCommand\b", "FFunctionLatentCommand", ["Misc/AutomationTest.h"]),
     (r"\bADD_LATENT_AUTOMATION_COMMAND\b", "ADD_LATENT_AUTOMATION_COMMAND", ["Misc/AutomationTest.h"]),
     (r"\bFTickableGameObject\b", "FTickableGameObject", ["Tickable.h"]),
+    # M1C Slate interface (IMPL_M1C §10 L)
+    (r"\bFSlateApplication\b", "FSlateApplication", ["Framework/Application/SlateApplication.h"]),
+    (r"\bFSlateDrawElement\b", "FSlateDrawElement", ["Rendering/DrawElements.h"]),
+    (r"\bFWidgetRenderer\b", "FWidgetRenderer", ["Slate/WidgetRenderer.h"]),
+    (r"\bGetMoviePlayer\b", "GetMoviePlayer", ["MoviePlayer.h"]),
+    (r"\bUTextureRenderTarget2D\b", "UTextureRenderTarget2D", ["Engine/TextureRenderTarget2D.h"]),
+    (r"\bFImageUtils\b", "FImageUtils", ["ImageUtils.h"]),
     (r"\bUTickableWorldSubsystem\b", "UTickableWorldSubsystem", ["Subsystems/WorldSubsystem.h"]),
     (r"\bUWorldSubsystem\b", "UWorldSubsystem", ["Subsystems/WorldSubsystem.h"]),
     (r"\bUGameInstanceSubsystem\b", "UGameInstanceSubsystem", ["Subsystems/GameInstanceSubsystem.h"]),

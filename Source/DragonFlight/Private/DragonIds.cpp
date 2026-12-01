@@ -7,6 +7,7 @@
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
+#include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Internationalization/Text.h"
 #include "Misc/Paths.h"
@@ -166,7 +167,7 @@ namespace
 // Re-reads every string table without restarting (edit a CSV on the mini, then type this).
 static FAutoConsoleCommand CmdReloadStrings(
 	TEXT("DF.ReloadStrings"),
-	TEXT("Reload Content/UI/Strings/Places.csv, WorldKeys.csv and DragonUI.csv."),
+	TEXT("Reload Content/UI/Strings/Places.csv, WorldKeys.csv, DragonUI.csv and every UI/*.csv (the M1C interface strings)."),
 	FConsoleCommandDelegate::CreateLambda([]()
 	{
 		FDragonIds::Load(true);
@@ -392,8 +393,38 @@ bool FDragonStrings::Load(bool bForce)
 		T.Rows.Add(Name, MoveTemp(Row));
 	}
 
+	// M1C: every package's strings live in Content/UI/Strings/UI/<area>.csv (same columns). Sorted, so
+	// which row wins a duplicate never depends on the file system's order.
+	TArray<FString> Extra;
+	IFileManager::Get().FindFiles(Extra, *(FDragonIds::StringsDir() / TEXT("UI/*.csv")), true, false);
+	Extra.Sort();
+	for (const FString& File : Extra)
+	{
+		const FString Rel = TEXT("UI/") + File;
+		DragonCore::CsvTable More;
+		if (!ReadTable(Rel, More)) continue;
+		const int MId = RequireColumn(More, *Rel, "id");
+		const int MText = RequireColumn(More, *Rel, "text");
+		if (MId < 0 || MText < 0) continue;
+		for (size_t r = 0; r < More.NumRows(); ++r)
+		{
+			const FString Key = DragonBridge::ToF(More.Cell(r, MId));
+			if (Key.IsEmpty()) continue;
+			const FName Name(*Key);
+			if (T.Rows.Contains(Name))
+			{
+				UE_LOG(LogDragon, Warning, TEXT("[Ids] %s: duplicate key '%s' (the first row wins)"), *Rel, *Key);
+				continue;
+			}
+			FStringRow Row;
+			Row.Text = DragonBridge::ToF(More.Cell(r, MText));
+			Row.AsText = FText::FromString(Row.Text);
+			T.Rows.Add(Name, MoveTemp(Row));
+		}
+	}
+
 	T.bOk = true;
-	UE_LOG(LogDragon, Log, TEXT("[Ids] %d UI strings from %s"), T.Rows.Num(), *FDragonIds::StringsDir());
+	UE_LOG(LogDragon, Log, TEXT("[Ids] %d UI strings from %s (DragonUI.csv + %d in UI/)"), T.Rows.Num(), *FDragonIds::StringsDir(), Extra.Num());
 	return true;
 }
 

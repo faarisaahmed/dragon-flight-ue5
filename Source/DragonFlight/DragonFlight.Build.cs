@@ -11,7 +11,9 @@ public class DragonFlight : ModuleRules
 			"Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput",
 			"Landscape", "Water", "Niagara", "UMG", "Slate", "SlateCore",
 			"Json", "JsonUtilities", "RenderCore", "RHI", "PhysicsCore",
-			"DeveloperSettings", "ImageWrapper", "ProceduralMeshComponent", "HTTP"
+			"DeveloperSettings", "ImageWrapper", "ProceduralMeshComponent", "HTTP",
+			// M1C interface: the boot veil (MoviePlayer) and the Mac pointer bridge (ApplicationCore cursor).
+			"MoviePlayer", "ApplicationCore"
 		});
 		// The Mac cursor fix (DragonGameMode.cpp) warps the system cursor.
 		if (Target.Platform == UnrealTargetPlatform.Mac) PublicFrameworks.Add("CoreGraphics");

@@ -1,0 +1,163 @@
+id,text,notes
+ui.group.flight,Flight,Controls page section header
+ui.group.camera,Camera,Controls page section header
+ui.group.verbs,Actions,"Controls page section header: the verbs (interact, crouch, huff, tail sweep, sense)"
+ui.group.global,General,"Controls page section header: keys that work anywhere while playing"
+ui.group.menu,Menus,Controls page section header
+ui.group.dev,Developer,Controls page section header; dev builds only
+ui.act.faster,Faster,W by default
+ui.act.slower,Slower,S by default
+ui.act.turnleft,Turn left,"A by default; on foot, step left"
+ui.act.turnright,Turn right,"D by default; on foot, step right"
+ui.act.climb,Climb / take off,Space; double-tap and hold for a zoom climb
+ui.act.sink,Sink,Left Ctrl / C / K; double-tap and hold to dive
+ui.act.sprint,Sprint,Shift
+ui.act.burst,Flat out,"Burst: his speed surge (double-tap for turbo), as the old controls page named it"
+ui.act.strafeleft,Sideslip left,Z / O
+ui.act.straferight,Sideslip right,X / P
+ui.act.knifeleft,Knife edge left,Q / L; double-tap to roll
+ui.act.kniferight,Knife edge right,E / Semicolon; double-tap to roll
+ui.act.land,Land,Hold R; on water he swims
+ui.act.fire,Spark,"His breath (STORY_BIBLE 11.1: always 'spark', the code name stays internal)"
+ui.act.aim,Aim,Right mouse button / 2
+ui.act.facecamera,Face the camera,G / H
+ui.act.recentre,Recentre view,V / middle mouse button
+ui.act.boomin,Camera closer,Mouse wheel up / D-pad left
+ui.act.boomout,Camera farther,Mouse wheel down / D-pad right
+ui.act.cruisereset,Back to cruise,Left stick click: cruise speed
+ui.act.interact,Interact,"Hold, on the ground (R is still Land in the air)"
+ui.act.crouch,Crouch,C on foot
+ui.act.huff,Huff,a short warning breath; arrives with the verbs (M2)
+ui.act.tailsweep,Tail sweep,on foot; arrives with the verbs (M2)
+ui.act.sense,Sense,hold; arrives with the verbs (M2)
+ui.act.glance,Glance,shows the whole display for a few seconds
+ui.act.pause,Pause,opens the Journey page
+ui.act.chart,Chart,Tab / M
+ui.act.saga,Saga,the saga page (Saga mode only)
+ui.act.skytime,Sky & time,Open Skies only
+ui.act.controlsref,Controls,this page
+ui.act.photo,Photo mode,a later milestone
+ui.act.hudcycle,Display mode,"cycles the flight display: contextual, full, minimal, off"
+ui.act.report,Send a report,F8; an opt-in bug report with a screenshot
+ui.act.devquality,Quality preset (dev),F2; dev builds only
+ui.act.devtime,Time of day +3 h (dev),F3; dev builds only
+ui.act.devweather,Next weather (dev),F4; dev builds only
+ui.act.devres,Render resolution (dev),F5; dev builds only
+ui.act.menuaccept,Select,"Enter, Space / A (Cross)"
+ui.act.menuback,Back,"Esc, Backspace / B (Circle)"
+ui.act.menutabprev,Previous tab,Q / LB
+ui.act.menutabnext,Next tab,E / RB
+ui.act.menusubprev,Previous page,Z / LT
+ui.act.menusubnext,Next page,C / RT
+ui.act.menusecondary,Second choice,"X / X (Square); the action bar names what it does on each screen"
+ui.act.menutertiary,Third choice,"F / Y (Triangle); the action bar names what it does on each screen"
+ui.act.menuup,Move up,"W, Up / D-pad, left stick"
+ui.act.menudown,Move down,"S, Down / D-pad, left stick"
+ui.act.menuleft,Move left,"A, Left / D-pad, left stick"
+ui.act.menuright,Move right,"D, Right / D-pad, left stick"
+ui.key.a,A,keycap label
+ui.key.b,B,keycap label
+ui.key.c,C,keycap label
+ui.key.d,D,keycap label
+ui.key.e,E,keycap label
+ui.key.f,F,keycap label
+ui.key.g,G,keycap label
+ui.key.h,H,keycap label
+ui.key.i,I,keycap label
+ui.key.j,J,keycap label
+ui.key.k,K,keycap label
+ui.key.l,L,keycap label
+ui.key.m,M,keycap label
+ui.key.n,N,keycap label
+ui.key.o,O,keycap label
+ui.key.p,P,keycap label
+ui.key.q,Q,keycap label
+ui.key.r,R,keycap label
+ui.key.s,S,keycap label
+ui.key.t,T,keycap label
+ui.key.u,U,keycap label
+ui.key.v,V,keycap label
+ui.key.w,W,keycap label
+ui.key.x,X,keycap label
+ui.key.y,Y,keycap label
+ui.key.z,Z,keycap label
+ui.key.zero,0,keycap label
+ui.key.one,1,keycap label
+ui.key.two,2,keycap label
+ui.key.three,3,keycap label
+ui.key.four,4,keycap label
+ui.key.five,5,keycap label
+ui.key.six,6,keycap label
+ui.key.seven,7,keycap label
+ui.key.eight,8,keycap label
+ui.key.nine,9,keycap label
+ui.key.f1,F1,keycap label
+ui.key.f2,F2,keycap label
+ui.key.f3,F3,keycap label
+ui.key.f4,F4,keycap label
+ui.key.f5,F5,keycap label
+ui.key.f6,F6,keycap label
+ui.key.f7,F7,keycap label
+ui.key.f8,F8,keycap label
+ui.key.f9,F9,keycap label
+ui.key.f10,F10,keycap label
+ui.key.f11,F11,keycap label
+ui.key.f12,F12,keycap label
+ui.key.spacebar,Space,keycap label (the wide Space cap)
+ui.key.enter,Enter,keycap label
+ui.key.escape,Esc,keycap label
+ui.key.backspace,Backspace,keycap label (1.5u cap)
+ui.key.tab,Tab,keycap label
+ui.key.capslock,Caps,keycap label
+ui.key.leftshift,Shift,keycap label (1.5u cap)
+ui.key.rightshift,R Shift,keycap label (1.5u cap)
+ui.key.leftcontrol,Ctrl,keycap label
+ui.key.rightcontrol,R Ctrl,keycap label
+ui.key.leftalt,Alt,keycap label (Option on a Mac keyboard)
+ui.key.rightalt,R Alt,keycap label
+ui.key.leftcommand,Cmd,keycap label
+ui.key.rightcommand,R Cmd,keycap label
+ui.key.up,Up,keycap label (arrow key)
+ui.key.down,Down,keycap label (arrow key)
+ui.key.left,Left,keycap label (arrow key)
+ui.key.right,Right,keycap label (arrow key)
+ui.key.insert,Ins,keycap label
+ui.key.delete,Del,keycap label
+ui.key.home,Home,keycap label
+ui.key.end,End,keycap label
+ui.key.pageup,PgUp,keycap label
+ui.key.pagedown,PgDn,keycap label
+ui.key.semicolon,;,keycap label
+ui.key.slash,/,keycap label
+ui.key.backslash,\,keycap label
+ui.key.comma,",",keycap label
+ui.key.period,.,keycap label
+ui.key.apostrophe,',keycap label
+ui.key.hyphen,-,keycap label
+ui.key.equals,=,keycap label
+ui.key.leftbracket,[,keycap label
+ui.key.rightbracket,],keycap label
+ui.key.tilde,`,keycap label (the key left of 1)
+ui.key.leftmousebutton,LMB,"mouse glyph fallback text: left button"
+ui.key.rightmousebutton,RMB,"mouse glyph fallback text: right button"
+ui.key.middlemousebutton,MMB,"mouse glyph fallback text: middle button"
+ui.key.thumbmousebutton,Mouse 4,mouse side button
+ui.key.thumbmousebutton2,Mouse 5,mouse side button
+ui.key.mousescrollup,Wheel Up,mouse glyph fallback text
+ui.key.mousescrolldown,Wheel Down,mouse glyph fallback text
+ui.key.gamepad_facebutton_bottom,A,"pad text fallback (Xbox naming; PlayStation: Cross); glyphs come from Glyphs.png"
+ui.key.gamepad_facebutton_right,B,pad text fallback (PlayStation: Circle)
+ui.key.gamepad_facebutton_left,X,pad text fallback (PlayStation: Square)
+ui.key.gamepad_facebutton_top,Y,pad text fallback (PlayStation: Triangle)
+ui.key.gamepad_leftshoulder,LB,pad text fallback (PlayStation: L1)
+ui.key.gamepad_rightshoulder,RB,pad text fallback (PlayStation: R1)
+ui.key.gamepad_lefttrigger,LT,pad text fallback (PlayStation: L2)
+ui.key.gamepad_righttrigger,RT,pad text fallback (PlayStation: R2)
+ui.key.gamepad_leftthumbstick,LS,pad text fallback: left stick click (PlayStation: L3)
+ui.key.gamepad_rightthumbstick,RS,pad text fallback: right stick click (PlayStation: R3)
+ui.key.gamepad_special_left,View,pad text fallback (PlayStation: Create)
+ui.key.gamepad_special_right,Menu,pad text fallback (PlayStation: Options)
+ui.key.gamepad_dpad_up,D-pad Up,pad text fallback
+ui.key.gamepad_dpad_down,D-pad Down,pad text fallback
+ui.key.gamepad_dpad_left,D-pad Left,pad text fallback
+ui.key.gamepad_dpad_right,D-pad Right,pad text fallback

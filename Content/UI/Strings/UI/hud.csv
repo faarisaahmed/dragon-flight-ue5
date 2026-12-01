@@ -1,0 +1,44 @@
+id,text,notes
+ui.hud.region.open_sea,Open Sea,top-left region title when he is not over an island
+ui.hud.region.overhead,Overhead,region sub line while he is over the island
+ui.hud.region.near,{name}  ·  {distance},"region sub line when not over it: {name} = nearest island (Places.csv), {distance} from FDragonUIFormat"
+ui.hud.tell.format,they call him {name},"Saga only, under the region line: what the nearest island calls him by its Regard tier (STORY_BIBLE 3.1); story review"
+ui.hud.tell.fear,the Beast,"Regard tier fear; placeholder, story review"
+ui.hud.tell.wary,the Stranger,"Regard tier wary; placeholder, story review"
+ui.hud.tell.tolerant,the Summer-guest,"Regard tier tolerant (children's word, STORY_BIBLE 3.1); placeholder, story review"
+ui.hud.tell.kin,Gestr,"Regard tier kin: his name (the dragon's, not the game title); placeholder, story review"
+ui.hud.tutorial.keys,[{pause}] Journey     [{chart}] Chart     [{controls}] Controls,first-flights Tutorial prompt (first 40 s of the first 3 flights); {pause} {chart} {controls} = live key labels
+ui.hud.tutorial.keys_pad,[{pause}] Journey     [{chart}] Chart,the same on a pad (no Controls button)
+ui.hud.compass.n,N,compass cardinal (Bronze)
+ui.hud.compass.ne,NE,compass intercardinal
+ui.hud.compass.e,E,compass cardinal
+ui.hud.compass.se,SE,compass intercardinal
+ui.hud.compass.s,S,compass cardinal
+ui.hud.compass.sw,SW,compass intercardinal
+ui.hud.compass.w,W,compass cardinal
+ui.hud.compass.nw,NW,compass intercardinal
+ui.hud.unit.alt,Alt,instrument label before the altitude; drawn upper-case (Micro)
+ui.hud.unit.ground,Ground,instrument label before the height over the ground; drawn upper-case (Micro)
+ui.hud.mode.flying,Flying,flight mode name (ADragonPawn::GetModeName); drawn upper-case
+ui.hud.mode.hover,Hover,flight mode name
+ui.hud.mode.flat_out,Flat out,flight mode name (burst)
+ui.hud.mode.turbo,Turbo,flight mode name (burst twice)
+ui.hud.mode.drop,Drop,flight mode name
+ui.hud.mode.zoom_climb,Zoom climb,flight mode name
+ui.hud.mode.stall,Stall,flight mode name
+ui.hud.mode.dive,Dive,flight mode name
+ui.hud.mode.pull_up,Pull-up,flight mode name
+ui.hud.mode.landing,Landing,ground gait name (on the approach)
+ui.hud.mode.swimming,Swimming,ground gait name
+ui.hud.mode.galloping,Galloping,ground gait name
+ui.hud.mode.walking,Walking,ground gait name
+ui.hud.mode.standing,Standing,ground gait name
+ui.hud.banner.discovered,Discovered,eyebrow over a region banner on the first visit; drawn upper-case
+ui.hud.cond.vigour,Vigour,condition bar label; drawn upper-case
+ui.hud.cond.spent,Spent,condition bar label under 30 % vigour; drawn upper-case
+ui.hud.cond.bind,Bind,label beside the bind cords (M2); drawn upper-case
+ui.hud.cond.mending,Mending,vigour regenerating (shown as a shimmer; reserved for the Journey condition panel)
+ui.hud.injury.torn,Torn membrane,injury name (M2)
+ui.hud.injury.bruised,Bruised,injury name (M2)
+ui.hud.injury.dazed,Dazed,injury name (M2)
+ui.hud.injury.soaked,Soaked,injury name (M2)

@@ -1,4 +1,6 @@
 #include "DragonPhotoDirector.h"
+#include "UI/DragonUIShot.h"
+#include "UI/DragonUISubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "DragonPawn.h"
 #include "DragonFlight.h"
@@ -722,6 +724,23 @@ void ADragonPhotoDirector::PlanShots()
 			Shots.Add(Sc);
 		}
 	}
+	// M1C: the interface gallery, only when asked for (-AutoShotOnly=ui_... or -UiShots), so the
+	// ordinary gallery and 40-44 never change.
+	if (FDragonUIShots::IsRequested())
+	{
+		FDragonUIShots::Plan(UiShots);
+		for (int32 i = 0; i < UiShots.Num(); ++i)
+		{
+			FShot U = Chase; U.Name = UiShots[i].Name; U.bPanel = true; U.Hours = 17.f; U.UiShot = i; U.bUiFake = true;
+			U.SettleS = 2.f + UiShots[i].SettleS;
+			Shots.Add(U);
+		}
+	}
+}
+
+bool ADragonPhotoDirector::CapturesWithUI(const FShot& S) const
+{
+	return S.UiShot >= 0 || (S.bPanel && UDragonUISubsystem::IsSlateUI());
 }
 
 bool ADragonPhotoDirector::Busy() const
@@ -755,6 +774,14 @@ void ADragonPhotoDirector::Frame(const FShot& S)
 		DPC->MenuPage = S.UiPage;
 		DPC->SetScreen(S.UiScreen, false);   // no pause: the shot still has to settle
 	}
+	UiSince = 0.f;
+	bUiCaptured = false;
+	if (S.UiShot >= 0 && UiShots.IsValidIndex(S.UiShot))
+	{
+		FDragonUIShots::Apply(GetWorld(), UiShots[S.UiShot]);
+		if (UiShots[S.UiShot].bTitleCamera) return;   // the title camera owns the view and the dragon
+	}
+	else if (UiShots.Num() > 0) FDragonUIShots::Finish(GetWorld());   // leaving the UI shots (a no-op once done)
 	if (!S.SceneId.IsNone())
 	{
 		UDragonStoryDirector* SD = UDragonStoryDirector::Get(this);
@@ -862,12 +889,14 @@ void ADragonPhotoDirector::Tick(float DeltaSeconds)
 	if (!Shots.IsValidIndex(Index))
 	{
 		UE_LOG(LogDragon, Display, TEXT("[Photo] all shots done"));
+		if (UiShots.Num()) FDragonUIShots::Finish(GetWorld());
 		RestorePlayerLevels();
 		FPlatformMisc::RequestExit(false, TEXT("AutoShot done"));
 		SetActorTickEnabled(false);
 		return;
 	}
 
+	UiSince += DeltaSeconds;   // the UI shot's own clock since Apply (FDragonUIShots::IsReady)
 	// Hold each view until the vegetation around it has been generated.
 	bool bScatterBusy = false;
 	for (TActorIterator<ADragonScatter> It(GetWorld()); It; ++It) bScatterBusy |= It->IsBusy();
@@ -936,7 +965,15 @@ void ADragonPhotoDirector::Tick(float DeltaSeconds)
 	if (!bShotRequested && Timer >= Settle)
 	{
 		const FString File = OutDir / (S.Name + Tag + TEXT(".png"));
-		FScreenshotRequest::RequestScreenshot(File, false, false);
+		if (CapturesWithUI(S))
+		{
+			// Slate is not in a scene capture: UI shots and every HUD shot capture the window (or composite).
+			const FDragonUIShotSpec Spec = S.UiShot >= 0 ? UiShots[S.UiShot] : FDragonUIShotSpec();
+			if (S.UiShot >= 0 && !FDragonUIShots::IsReady(GetWorld(), Spec, UiSince)) return;
+			TWeakObjectPtr<ADragonPhotoDirector> Self(this);
+			FDragonUIShots::Capture(GetWorld(), Spec, File, [Self](bool, EDragonUICapture) { if (Self.IsValid()) Self->bUiCaptured = true; });
+		}
+		else FScreenshotRequest::RequestScreenshot(File, false, false);
 		if (const APawn* PP = UGameplayStatics::GetPlayerPawn(this, 0))
 		{
 			FRotator AttR = FRotator::ZeroRotator;
@@ -947,7 +984,7 @@ void ADragonPhotoDirector::Tick(float DeltaSeconds)
 		bShotRequested = true;
 		UE_LOG(LogDragon, Display, TEXT("[Photo] %s"), *File);
 	}
-	else if (bShotRequested && Timer >= Settle + 1.5f)
+	else if (bShotRequested && Timer >= Settle + 1.5f && (bUiCaptured || !CapturesWithUI(S)))
 	{
 		++Index;
 		Timer = 0.f;

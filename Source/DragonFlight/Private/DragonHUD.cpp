@@ -11,6 +11,8 @@
 #include "DragonSceneDirector.h"
 #include "DragonSaveGame.h"
 #include "DragonIds.h"
+#include "UI/DragonUISubsystem.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "CanvasItem.h"
@@ -785,6 +787,21 @@ void ADragonHUD::DrawHUD()
 	ADragonPawn* P = Cast<ADragonPawn>(GetOwningPawn());
 	ADragonPlayerController* PC = Cast<ADragonPlayerController>(GetOwningPlayerController());
 	if (!P || !Canvas) return;
+	// The Slate interface draws the HUD and menus (UI/). This canvas HUD is now a debug overlay:
+	// df.ui.CanvasOverlay 1 draws the old flight HUD over the new one for side-by-side checks;
+	// -LegacyHud runs the whole old interface (the C22 fallback).
+	if (UDragonUISubsystem::IsSlateUI())
+	{
+		// (looked up each frame: the cvar is registered by the UI subsystem, after this HUD may first draw)
+		const IConsoleVariable* CV = IConsoleManager::Get().FindConsoleVariable(TEXT("df.ui.CanvasOverlay"));
+		if (!CV || CV->GetInt() == 0) return;
+		LoadArt();
+		U = FMath::Clamp(Canvas->ClipY / 1080.f, 0.6f, 2.4f);
+		const float OverlayDt = FApp::GetDeltaTime();
+		Clock += OverlayDt;
+		if (PC && PC->Screen == 0 && PC->bShowHud) { DrawFlight(P, PC, OverlayDt); DrawStory(OverlayDt); }
+		return;
+	}
 	LoadArt();
 	U = FMath::Clamp(Canvas->ClipY / 1080.f, 0.6f, 2.4f);
 	const float Dt = FApp::GetDeltaTime();   // real time: the menu and chart run while paused

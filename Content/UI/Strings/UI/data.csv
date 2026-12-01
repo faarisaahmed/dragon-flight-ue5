@@ -1,0 +1,119 @@
+id,text,notes
+ui.data.latest,Latest,"Slots: the newest save of a saga, whatever ring it is in"
+ui.data.auto,Auto,Slots: a checkpoint or calm autosave
+ui.data.rest,Rest · {place},Slots: a save made resting at a lair; {place} is the region's display name
+ui.data.rest_plain,Rest,Slots: a rest save with no known place
+ui.data.manual,Manual,"Slots: the player's own save, unnamed"
+ui.data.manual_label,Manual · “{label}”,Slots: the player's own save with the name they gave it
+ui.data.empty,Empty slot,"Slots, Save mode: a manual slot with nothing in it"
+ui.data.saga,Saga {numeral},"a saga's name in lists; {numeral} is a Roman numeral (I, II, III)"
+ui.data.saved_ago,saved {ago},"{ago} is ui.fmt.ago_* (2 h ago, yesterday, Sat 14:02)"
+ui.data.meta,Day {day} · {played} played · saved {ago},Continue's meta line; {played} is ui.fmt playtime (7 h 12 m)
+ui.data.meta_free,{played} played · saved {ago},Continue's meta line when the save has no saga day
+ui.data.chapter_line,Chapter {numeral} · {title},"Continue and Slots header; {numeral} Roman, {title} the chapter's title"
+ui.data.prologue,Prologue,"the chapter numbered 0, in place of a numeral"
+ui.data.prologue_line,Prologue · {title},chapter line for chapter 0
+ui.data.open_sea,Open sea,place name when a save was made far from any island
+ui.data.diff.gentle,Gentle,The Hunt difficulty (New Saga step 1)
+ui.data.diff.watchful,Watchful,"The Hunt difficulty, the default"
+ui.data.diff.relentless,Relentless,The Hunt difficulty
+ui.data.diff.custom,Custom,The Hunt difficulty with the four sliders
+ui.data.last_saved,Last saved {ago},the quit modals' reminder
+ui.data.build,build {id},"bottom-left of the main menu; {id} is the build id (a commit hash, or dev)"
+ui.data.journey.stats,Day {day} · {played},"Journey, This saga: the saga day and the time played"
+ui.data.journey.stats_charted,Day {day} · {played} · charted {pct} %,"Journey, This saga, once the chart counts what he has seen"
+ui.data.journey.free_eyebrow,Open Skies,Journey eyebrow in free flight
+ui.data.journey.free_line,Fly where you like,Journey's line in free flight (no objective)
+ui.data.journey.free_sub,No saga runs here. The hour and the weather are yours to set.,Journey's sub line in free flight
+ui.data.journey.no_objective,Nothing presses. The isles are open.,Journey in Saga mode between objectives
+ui.data.condition.nominal,Fit to fly,"Journey, Condition, when nothing is wrong"
+ui.data.save_blocked,You can't save just now.,Journey: why Save is greyed out (fallback)
+ui.data.save_blocked.scene,You can't save while a scene is playing.,Journey: Save greyed out during a cutscene
+ui.data.save_blocked.story,You can't save here. The saga saves at its next checkpoint.,Journey: the current beat forbids saving
+ui.data.save_blocked.free,Open Skies keeps no saves.,Journey: free flight has no saga to save into
+ui.data.injury.torn,Torn membrane,condition: a wing injury
+ui.data.injury.bruised,Bruised,condition
+ui.data.injury.dazed,Dazed,condition
+ui.data.injury.soaked,Soaked,"condition: wet wings, heavy in the air"
+ui.boot.proverb.1,"Cattle die, kinsmen die, and you will die the same. But the good name you earn does not die.","Hávamál 76, our own plain translation (the poem is public domain)"
+ui.boot.proverb.2,"Fire is best among the sons of men, and the sight of the sun.","Hávamál 68, our translation"
+ui.boot.proverb.3,"The one who comes in cold at the knee needs fire, and food, and dry clothes.","Hávamál 3-4, our translation; the guest-right the saga turns on"
+ui.boot.proverb.4,"A home is best, though it be small. Everyone is someone at home.","Hávamál 36, our translation"
+ui.boot.proverb.5,No better burden on the road than good sense.,"Hávamál 10, our translation"
+ui.boot.proverb.6,"The fool lies awake all night and worries at everything. Morning comes, and he is tired, and nothing is better.","Hávamál 23, our translation"
+ui.boot.proverb.7,"The sea gives, and the sea keeps count.","an islanders' saying, written for the game"
+ui.boot.proverb.8,A lit cairn is a promise kept.,"an islanders' saying, written for the game (the cairns of STORY_BIBLE §3.2)"
+ui.tip.1,Double-tap Q or E to roll out of a knife edge.,KnifeLeft/KnifeRight double-tap
+ui.tip.2,Hold F to fly flat out. Double-tap it for a burst more.,"Burst (Flat out), double-tap for turbo"
+ui.tip.3,Hold Shift to sprint.,Sprint
+ui.tip.4,Hold R to land. Over water he comes down to swim.,Land; on water he swims
+ui.tip.5,"Too fast to land? Let go of W, or hold S to slow down.",the pawn's 'too fast to land' rule
+ui.tip.6,Hold Space to climb. Double-tap and hold it for a zoom climb.,"Climb, zoom climb"
+ui.tip.7,Hold Ctrl to sink. Double-tap and hold it to dive.,"Sink, dive"
+ui.tip.8,Z and X slip you sideways without turning.,Sideslip
+ui.tip.9,G turns him to face the camera. V puts the view back behind him.,"FaceCamera, Recentre"
+ui.tip.10,Tab opens the chart. Esc opens the Journey page.,"Chart, Pause"
+ui.tip.11,F6 changes how much of the flight display you see.,"HudCycle: contextual, full, minimal, off"
+ui.tip.12,"F1 lists every control, and lets you change them.",ControlsRef opens Settings > Controls
+ui.credits.heading.model,Dragon model and rig,credits section: the stand-in dragon's model (moved here from Settings)
+ui.credits.heading.assets,Textures and skies,credits section: Poly Haven assets
+ui.credits.heading.fonts,Typefaces,credits section
+ui.credits.heading.engine,Engine,credits section
+ui.credits.heading.thanks,With thanks,credits section
+ui.credits.line.model,Fulonimation Studios,credit for the dragon model and rig
+ui.credits.line.model_link,ko-fi.com/fulonimationstudios,where to find them
+ui.credits.line.polyhaven,"Poly Haven, polyhaven.com",texture and sky assets
+ui.credits.line.cc0,Released under CC0,Poly Haven's licence
+ui.credits.line.ofl,SIL Open Font License 1.1,the licence every typeface here uses
+ui.credits.line.marcellus,"Marcellus SC, by Brian J. Bonislawsky (Astigmatic)",font credit
+ui.credits.line.barlow,"Barlow and Barlow Condensed, by Jeremy Tribby",font credit
+ui.credits.line.garamond,"EB Garamond, by Georg Duffner and Octavio Pardo",font credit
+ui.credits.line.noto,"Noto Sans Runic, by the Noto Project Authors",font credit
+ui.credits.line.unreal,"Unreal Engine, by Epic Games",engine credit
+ui.credits.line.havamal,"Loading sayings after the Hávamál, in our own translation",credit for the proverbs (ui.boot.proverb.*)
+ui.credits.line.players,Everyone who flew the early builds and sent a report,thanks line
+ui.fake.obj.chapter,Chapter III · Straight Lines,"sample, not shipped: objective eyebrow"
+ui.fake.obj.line,Follow the boat to Lundr,"sample, not shipped: objective line (why)"
+ui.fake.obj.sub,Straight lines run through the wood. Nothing in a forest is straight.,"sample, not shipped: objective sub (what)"
+ui.fake.obj.directions,"South-south-east from Varðvík, where the pines come down to the shore","sample, not shipped: told guidance"
+ui.fake.marker.camp,the measuring camp,"sample, not shipped: a story marker's label"
+ui.fake.marker.cairn,Austrvarða,"sample, not shipped: a place marker (the beacon cairn)"
+ui.fake.prompt.land,Land,"sample, not shipped: hold prompt"
+ui.fake.prompt.perch,Perch on the roof,"sample, not shipped: secondary prompt"
+ui.fake.prompt.too_fast,Too fast to land: slow down,"sample, not shipped: blocked reason"
+ui.fake.prompt.takeoff,Take off,"sample, not shipped: ground prompt"
+ui.fake.mode.walk,Walk,"sample, not shipped: the gait name on the ground"
+ui.fake.toast.discovered,Discovered,"sample, not shipped: discovery toast, line 1"
+ui.fake.toast.saga,Saga,"sample, not shipped: saga toast, line 1"
+ui.fake.toast.saga2,Mór's ink spreads along your tracks,"sample, not shipped: saga toast, line 2"
+ui.fake.toast.wildlife,Wildlife,"sample, not shipped: wildlife toast, line 1"
+ui.fake.toast.gannet,Gannet,"sample, not shipped: wildlife toast, line 2"
+ui.fake.sub.mor1,"Did you see that, over the water?","sample, not shipped: Mór's line"
+ui.fake.sub.solvi1,"Beacon-keeper's nonsense. Go home, Mór.","sample, not shipped: Sǫlvi's line"
+ui.fake.sub.mor2,"Gestr. That's what you are, and that's what I'll call you.","sample, not shipped: STORY_BIBLE Ch II"
+ui.fake.speaker.mor,Mór,"sample, not shipped: speaker name"
+ui.fake.speaker.mor_role,beacon-keeper of Varðvík,"sample, not shipped: speaker card role"
+ui.fake.speaker.solvi,Sǫlvi,"sample, not shipped: speaker name"
+ui.fake.tell,Gestr,"sample, not shipped: what Varðey calls him (the region tell line)"
+ui.fake.label.camp,before the camp,"sample, not shipped: a manual save's name"
+ui.fake.label.cairn,at the lit cairn,"sample, not shipped: a manual save's name"
+ui.fake.injury.torn,Torn membrane (left),"sample, not shipped: injury name with side"
+ui.fake.condition_note,Torn membrane (left) · mends in two nights' rest,"sample, not shipped: Journey's condition note"
+ui.fake.counts,Folk 11 · Wildlife 14/31 · Lore 9/40,"sample, not shipped: Journey's codex counts"
+ui.fake.chapter_counts,Lore {lore} · Wildlife {wild},"sample, not shipped: chapter card counts"
+ui.fake.ch.0,The Coffer,"sample, not shipped: STORY_BIBLE chapter titles until story.json has them"
+ui.fake.ch.1,Herring Year,"sample, not shipped"
+ui.fake.ch.2,The Lit Cairn,"sample, not shipped"
+ui.fake.ch.3,Straight Lines,"sample, not shipped"
+ui.fake.ch.4,The Kettle,"sample, not shipped"
+ui.fake.ch.5,The Lure,"sample, not shipped"
+ui.fake.ch.6,Fuglabjarg,"sample, not shipped"
+ui.fake.ch.7,The Hood,"sample, not shipped"
+ui.fake.ch.8,Three Nights,"sample, not shipped"
+ui.fake.ch.9,The Boð,"sample, not shipped"
+ui.fake.ch.10,Drift Ice,"sample, not shipped"
+ui.fake.ch.11,The Thing at the Kettle,"sample, not shipped"
+ui.fake.ch.0.blurb,"He wakes under the overhang, frost on his hide, and hears two horns answer.","sample, not shipped: chapter blurb"
+ui.fake.ch.1.blurb,"The herring come in, and the gannets show him where.","sample, not shipped"
+ui.fake.ch.2.blurb,A cairn burns on Varðey's headland for the first time in a hundred years.,"sample, not shipped"
+ui.fake.ch.3.blurb,Someone has been measuring him.,"sample, not shipped"

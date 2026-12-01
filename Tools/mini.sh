@@ -51,7 +51,7 @@ case "${1:-}" in
   build)
     sync
     lock "\"$UE/Engine/Build/BatchFiles/Mac/Build.sh\" DragonFlightEditor Mac Development -Project=\"\$PWD/DragonFlight.uproject\" > ~/Projects/build.log 2>&1; echo EXIT=\$?" | tail -1
-    $SSH "cd ~/Projects && grep -E '(error|warning)( [A-Z]+[0-9]+)?:' build.log | grep -v '/Engine/' | sed 's#/Users/claudine/$RP/##' | sort -u | head -80; grep -E '^Result:|Total execution time' build.log"
+    $SSH "cd ~/Projects && grep -E '(error|warning)( [A-Z]+[0-9]+)?:|: Error:|Undefined symbols|ld: ' build.log | grep -v '/Engine/' | sed 's#/Users/claudine/$RP/##' | sort -u | head -80; grep -E '^Result:|Total execution time' build.log"
     ;;
   game|shot|test)
     MODE=$1; shift

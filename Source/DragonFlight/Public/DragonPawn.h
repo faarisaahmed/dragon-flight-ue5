@@ -100,6 +100,8 @@ public:
 	bool IsFlaring() const { return bFlaring; }
 	float GetKnifeCharge01() const { return Flight.KnifeCharge / FDragonFlightModel::KNIFE_HOLD; }
 	FString GetModeName() const;
+	/** The next spark shot's refill, 0..1 (0 when all are ready): the Slate HUD's pips. */
+	float GetShotRecharge01() const;
 
 	/** Teleport (metres, UE axes) — debug and respawn. */
 	void TeleportToM(const FVector& NewPosM, bool bAirborne = true);

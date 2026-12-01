@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "DragonPawn.h"
+#include "UI/DragonUIShot.h"
 #include "DragonPhotoDirector.generated.h"
 
 class ACameraActor;
@@ -66,6 +67,7 @@ private:
 		FName StoryChapter;          // story_ shots: start this chapter and jump to StoryBeat first (none in M1B's gallery)
 		FName StoryBeat;
 		bool bUiFake = false;        // M1C: -UiFake view-models
+		int32 UiShot = -1;           // M1C: index into UiShots (a ui_ gallery shot)
 	};
 
 	void PlanShots();
@@ -85,6 +87,12 @@ private:
 	void PosePawn(const FShot& S);
 	FString OutDir;
 	FString Tag;
+	/** M1C: the interface gallery (FDragonUIShots::Plan), captured with Slate in the pixels. */
+	TArray<FDragonUIShotSpec> UiShots;
+	bool bUiCaptured = false;     // the UI capture's callback has run for this shot
+	float UiSince = 0.f;          // seconds since FDragonUIShots::Apply (IsReady's clock)
+	/** Slate is not in a scene capture: UI shots and (with the Slate UI) every HUD shot capture the window. */
+	bool CapturesWithUI(const FShot& S) const;
 
 	UPROPERTY(Transient) TObjectPtr<ACameraActor> Camera;
 };

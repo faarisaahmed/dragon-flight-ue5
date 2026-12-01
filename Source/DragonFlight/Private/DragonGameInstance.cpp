@@ -7,6 +7,8 @@
 #include "DragonWorldStateSubsystem.h"
 #include "Core/DragonJson.h"
 #include "Core/DragonSaveBlob.h"
+#include "UI/DragonBootVeil.h"
+#include "UI/DragonUIFake.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
@@ -64,6 +66,8 @@ void UDragonGameInstance::Init()
 {
 	// Subsystems (world state, save, story) are created inside Super::Init; everything below needs them.
 	Super::Init();
+	// The boot veil (MoviePlayer loading screen) covers the map load; the in-game Boot screen takes over.
+	FDragonBootVeil::Install(this);
 
 	const TCHAR* Cmd = FCommandLine::Get();
 	bNoSave = FParse::Param(Cmd, TEXT("NoSave"));
@@ -141,6 +145,7 @@ void UDragonGameInstance::Init()
 
 void UDragonGameInstance::Shutdown()
 {
+	FDragonBootVeil::Uninstall();
 	// The quit save runs before Super::Shutdown, which deinitialises the subsystems it needs.
 	FString Why;
 	UWorld* World = GetWorld();
@@ -148,6 +153,8 @@ void UDragonGameInstance::Shutdown()
 	if (Mode != EDragonPlayMode::Saga || ActiveSaga == 0) Why = TEXT("no saga");
 	else if (bNoSave) Why = TEXT("-NoSave");
 	else if (bReplayingDump) Why = TEXT("replaying a dump");
+	else if (bReplayingChapter) Why = TEXT("replaying a chapter");
+	else if (FDragonUIFake::IsOn()) Why = TEXT("-UiFake");
 	else if (IsUnattendedRun()) Why = TEXT("unattended run");
 	else if (!World || !World->IsGameWorld()) Why = TEXT("world already gone");
 	else if (!Cast<ADragonPawn>(UGameplayStatics::GetPlayerPawn(World, 0))) Why = TEXT("no dragon");
@@ -241,6 +248,7 @@ void UDragonGameInstance::BeginSaga(int32 Saga, bool bFresh)
 	if (bFresh)
 	{
 		SetReplayingDump(false);   // a new saga is this machine's own play
+		SetReplayingChapter(false);
 		if (UDragonWorldStateSubsystem* WS = GetSubsystem<UDragonWorldStateSubsystem>()) WS->ResetForNewSaga();
 	}
 	if (bChanged || bFresh) UE_LOG(LogDragon, Log, TEXT("[Saga] begin saga=%d fresh=%d"), Saga, bFresh ? 1 : 0);
@@ -250,6 +258,7 @@ void UDragonGameInstance::EndSaga()
 {
 	if (Mode == EDragonPlayMode::FreeFlight && ActiveSaga == 0) return;
 	UE_LOG(LogDragon, Log, TEXT("[Saga] end saga=%d: free flight"), ActiveSaga);
+	SetReplayingChapter(false);
 	Mode = EDragonPlayMode::FreeFlight;
 	ActiveSaga = 0;
 	if (UDragonWorldStateSubsystem* WS = GetSubsystem<UDragonWorldStateSubsystem>())
@@ -263,7 +272,8 @@ void UDragonGameInstance::EndSaga()
 
 bool UDragonGameInstance::IsSavingAllowed() const
 {
-	return !bNoSave && !bReplayingDump && !IsUnattendedRun() && Mode == EDragonPlayMode::Saga && DragonCore::Save::IsValidSaga(ActiveSaga);
+	// -UiFake's sample rows carry real slot names: nothing may be saved while they are shown.
+	return !bNoSave && !bReplayingDump && !bReplayingChapter && !IsUnattendedRun() && !FDragonUIFake::IsOn() && Mode == EDragonPlayMode::Saga && DragonCore::Save::IsValidSaga(ActiveSaga);
 }
 
 void UDragonGameInstance::SetReplayingDump(bool bOn)
@@ -271,6 +281,13 @@ void UDragonGameInstance::SetReplayingDump(bool bOn)
 	if (bReplayingDump == bOn) return;
 	bReplayingDump = bOn;
 	UE_LOG(LogDragon, Log, TEXT("[Save] %s"), bOn ? TEXT("replaying a dump: saving is off for this run (this machine's saga slots stay as they are)") : TEXT("dump replay over: saving follows the usual rules again"));
+}
+
+void UDragonGameInstance::SetReplayingChapter(bool bOn)
+{
+	if (bReplayingChapter == bOn) return;
+	bReplayingChapter = bOn;
+	UE_LOG(LogDragon, Log, TEXT("[Save] %s"), bOn ? TEXT("replaying a chapter: saving is off until a save is loaded or the saga ends (the saga's slots stay as they are)") : TEXT("chapter replay over: saving follows the usual rules again"));
 }
 
 // --- pending -------------------------------------------------------------------------------------

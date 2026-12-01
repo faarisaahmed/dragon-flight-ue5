@@ -501,7 +501,7 @@ bool UDragonSaveSubsystem::IsSaveBlocked(FString* OutWhy) const
 	const UDragonGameInstance* GI = Cast<UDragonGameInstance>(GetGameInstance());
 	if (!GI || GI->GetPlayMode() != EDragonPlayMode::Saga || !DFSave::IsValidSaga(GI->GetActiveSaga())) return Block(TEXT("no saga"));
 	if (UDragonGameInstance::IsUnattendedRun()) return Block(TEXT("unattended"));
-	if (!GI->IsSavingAllowed()) return Block(GI->IsReplayingDump() ? TEXT("replaying a dump") : TEXT("-NoSave"));
+	if (!GI->IsSavingAllowed()) return Block(GI->IsReplayingDump() ? TEXT("replaying a dump") : GI->IsReplayingChapter() ? TEXT("replaying a chapter") : GI->IsNoSave() ? TEXT("-NoSave") : TEXT("-UiFake"));
 	UWorld* World = GI->GetWorld();
 	if (!World || !World->IsGameWorld() || !FindDragon(World)) return Block(TEXT("no pawn"));
 	if (ADragonSceneDirector::IsScenePlaying(World)) return Block(TEXT("scene playing"));
@@ -1066,7 +1066,11 @@ bool UDragonSaveSubsystem::ApplySave(UDragonSaveGame* Save, UWorld* World, FStri
 	const int32 Saga = Save->Header.Saga;
 	const bool bDump = Save->Header.Reason == EDragonSaveReason::Dump;
 	UDragonGameInstance* DGI = Cast<UDragonGameInstance>(GI);
-	if (DGI) DGI->SetReplayingDump(bDump);
+	if (DGI)
+	{
+		DGI->SetReplayingDump(bDump);
+		DGI->SetReplayingChapter(false);   // a loaded save is the saga's own play again
+	}
 	if (DFSave::IsValidSaga(Saga))
 	{
 		if (DGI)

@@ -10,7 +10,12 @@ class ADragonPlayerController;
 class ADragonPawn;
 
 /**
- * The game's whole interface, drawn on the canvas.
+ * Debug overlay since M1C; deleted in M2. The Slate interface (UI/, UDragonUISubsystem) draws the
+ * HUD and every menu. This canvas HUD now draws only (a) nothing, by default, (b) its old flight
+ * HUD over the new one with df.ui.CanvasOverlay 1, for side-by-side checks, or (c) everything
+ * below, exactly as before, under -LegacyHud (the C22 fallback if the Slate pointer fails).
+ *
+ * What it was: the game's whole interface, drawn on the canvas.
  *
  * Look: dark glass, hairlines in aged bronze, frost-white type. Titles in Marcellus SC (an
  * engraved, inscriptional capital), numbers and labels in Barlow / Barlow Condensed. The only

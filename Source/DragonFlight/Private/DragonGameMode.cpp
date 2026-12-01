@@ -20,6 +20,10 @@
 #include "DragonSaveGame.h"
 #include "DragonSceneDirector.h"
 #include "DragonStoryDirector.h"
+#include "UI/DragonUISubsystem.h"
+#include "UI/DragonUIFlow.h"
+#include "UI/DragonInput.h"
+#include "Widgets/SWidget.h"
 #include "HAL/IConsoleManager.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Engine/Engine.h"
@@ -114,6 +118,8 @@ void ADragonGameMode::StartPlay()
 	}
 	// Saga mode: the calendar, a pending save, the story. Nothing at all in free flight or -AutoShot.
 	if (UDragonGameInstance* GI = UDragonGameInstance::Get(this)) GI->OnWorldStarted(GetWorld());
+	// The interface: boot -> title, or straight to flight in unattended runs (UI/DragonUIFlow.h).
+	if (UDragonUISubsystem* UI = UDragonUISubsystem::Get(this)) UI->OnWorldStarted(GetWorld());
 }
 
 APawn* ADragonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlayer, AActor* StartSpot)
@@ -160,6 +166,10 @@ ADragonPlayerController::ADragonPlayerController()
 
 void ADragonPlayerController::SetScreen(int32 NewScreen, bool bPause)
 {
+	// The Slate interface owns the screens; the old numbers map onto its stack (legacy shim) and come
+	// back here as mirrors through SyncFromUI.
+	if (UDragonUISubsystem::IsSlateUI())
+		if (UDragonUISubsystem* UI = UDragonUISubsystem::Get(this)) { UI->SetLegacyScreen(NewScreen, MenuPage, bPause); return; }
 	Screen = NewScreen;
 	const bool bOpen = Screen != 0;
 	bPanelOpen = bOpen;
@@ -168,6 +178,14 @@ void ADragonPlayerController::SetScreen(int32 NewScreen, bool bPause)
 	// The menu and the chart use the real system cursor, freed from mid-screen (where it was kept
 	// parked while flying, so it never sits on the Dock edge); flying takes it back.
 	if (bOpen && !FParse::Param(FCommandLine::Get(), TEXT("GamePointer"))) ReleasePointer(); else CapturePointer();
+}
+
+void ADragonPlayerController::SyncFromUI(int32 InScreen, int32 InMenuPage)
+{
+	Screen = InScreen;
+	MenuPage = InMenuPage;
+	bPanelOpen = InScreen != 0;
+	bEnableClickEvents = bPanelOpen;
 }
 
 void ADragonPlayerController::CapturePointer()
@@ -190,10 +208,21 @@ void ADragonPlayerController::ReleasePointer()
 {
 	const bool bWasCaptured = !bShowMouseCursor;
 	bShowMouseCursor = true;
-	FInputModeGameAndUI Mode;
-	Mode.SetHideCursorDuringCapture(false);
-	Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-	SetInputMode(Mode);
+	if (UDragonUISubsystem* UI = UDragonUISubsystem::IsSlateUI() ? UDragonUISubsystem::Get(this) : nullptr)
+	{
+		// Slate screens take keys and pad through focus (UIOnly); the pointer stays free and unlocked.
+		FInputModeUIOnly Mode;
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		if (TSharedPtr<SWidget> Focus = UI->GetFocusTarget()) Mode.SetWidgetToFocus(Focus);
+		SetInputMode(Mode);
+	}
+	else
+	{
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+		SetInputMode(Mode);
+	}
 	if (UGameViewportClient* VC = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
 	{
 		// clicks in the menu must not grab and hide the cursor again, and nothing may clip it: the
@@ -228,6 +257,15 @@ bool ADragonPlayerController::GetOsPointer(FVector2D& OutUV, bool& bOutLeft)
 	return true;
 #else
 	return false;
+#endif
+}
+
+void ADragonPlayerController::RecentreOsPointer()
+{
+#if PLATFORM_MAC
+	const CGRect B = CGDisplayBounds(CGMainDisplayID());
+	CGWarpMouseCursorPosition(CGPointMake(B.origin.x + B.size.width * 0.5, B.origin.y + B.size.height * 0.5));
+	CGAssociateMouseAndMouseCursorPosition(true);
 #endif
 }
 
@@ -366,8 +404,8 @@ void ADragonPlayerController::PlayerTick(float DeltaTime)
 		if (bWasForeground && !bFg && Screen == 0 && !FParse::Param(FCommandLine::Get(), TEXT("AutoShot")) && !IsBenchmarking())
 		{
 			bWasForeground = false;
-			MenuPage = 0;
-			SetScreen(1);
+			if (UDragonUISubsystem* UI = UDragonUISubsystem::IsSlateUI() ? UDragonUISubsystem::Get(this) : nullptr) UI->OnFocusLost();
+			else { MenuPage = 0; SetScreen(1); }
 		}
 		// Back in the game with the menu up: the menu keeps the system cursor.
 		if (!bWasForeground && bFg && Screen != 0) ReleasePointer();
@@ -382,55 +420,104 @@ void ADragonPlayerController::PlayerTick(float DeltaTime)
 				if (TSharedPtr<ICursor> Cur = FSlateApplication::Get().GetPlatformCursor()) Cur->Lock(nullptr);
 		}
 		bWasForeground = bFg;
-		if (bFg && !bShowMouseCursor && !FParse::Param(FCommandLine::Get(), TEXT("NoCursorPark"))) ParkSystemCursor();
+		// -GamePointer over a Slate screen: the bridge reads the hand from the OS cursor's travel and
+		// recentres it itself; a park would detach the cursor and freeze the software arrow.
+		const bool bBridgeOwnsCursor = FDragonPointerBridge::Get().Mode() == FDragonPointerBridge::EMode::GamePointer;
+		if (bFg && !bShowMouseCursor && !bBridgeOwnsCursor && !FParse::Param(FCommandLine::Get(), TEXT("NoCursorPark"))) ParkSystemCursor();
 	}
-	// Esc: menu (or back to the game from anything); Tab / M: the chart; T: weather & time; F1: controls.
-	// During a cutscene Esc belongs to the scene's skip instead, but only to open the menu: a panel
-	// opened over a scene (T, F1, Tab) pauses it, so the scene reads no keys, and its "Esc  back to
-	// the sky" must still close it.
-	if (WasInputKeyJustPressed(EKeys::Escape) && (Screen != 0 || !ADragonSceneDirector::IsScenePlaying(this))) SetScreen(Screen == 0 ? 1 : 0);
-	if (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M)) SetScreen(Screen == 2 ? 0 : 2);
-	if (WasInputKeyJustPressed(EKeys::T)) { if (Screen == 1 && MenuPage == 1) SetScreen(0); else { MenuPage = 1; SetScreen(1); } }
-	if (WasInputKeyJustPressed(EKeys::Slash) || WasInputKeyJustPressed(EKeys::F1)) { if (Screen == 1 && MenuPage == 2) SetScreen(0); else { MenuPage = 2; SetScreen(1); } }
-	if (WasInputKeyJustPressed(EKeys::F2))
+	UDragonUISubsystem* UI = UDragonUISubsystem::IsSlateUI() ? UDragonUISubsystem::Get(this) : nullptr;
+	if (UI)
 	{
-		if (UGameUserSettings* S = GEngine->GetGameUserSettings()) Quality((S->GetOverallScalabilityLevel() + 1) % 5);
+		// The Slate interface: menus, chart, HUD mode and glance through the action table (rebindable).
+		if (Screen == 0) UI->TickFlightKeys(this);
+		const FDragonActions& Act = FDragonActions::Get();
+		if (FDragonUIFlow::AreDevKeysAllowed(this))
+		{
+			if (Act.Pressed(this, EDragonAction::DevQuality)) RunDevKey(0);
+			if (Act.Pressed(this, EDragonAction::DevTime)) RunDevKey(1);
+			if (Act.Pressed(this, EDragonAction::DevWeather)) RunDevKey(2);
+			if (Act.Pressed(this, EDragonAction::DevRes)) RunDevKey(3);
+		}
 	}
-	if (WasInputKeyJustPressed(EKeys::F3))
+	else
 	{
-		if (ADragonSky* Sky = ADragonSky::Get(this)) Sky->Hours = FMath::Fmod(Sky->Hours + 3.f, 24.f);
+		// -LegacyHud: the canvas interface, exactly as before M1C.
+		// Esc: menu (or back to the game from anything); Tab / M: the chart; T: weather & time; F1: controls.
+		// During a cutscene Esc belongs to the scene's skip instead, but only to open the menu: a panel
+		// opened over a scene (T, F1, Tab) pauses it, so the scene reads no keys, and its "Esc  back to
+		// the sky" must still close it.
+		if (WasInputKeyJustPressed(EKeys::Escape) && (Screen != 0 || !ADragonSceneDirector::IsScenePlaying(this))) SetScreen(Screen == 0 ? 1 : 0);
+		if (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M)) SetScreen(Screen == 2 ? 0 : 2);
+		if (WasInputKeyJustPressed(EKeys::T)) { if (Screen == 1 && MenuPage == 1) SetScreen(0); else { MenuPage = 1; SetScreen(1); } }
+		if (WasInputKeyJustPressed(EKeys::Slash) || WasInputKeyJustPressed(EKeys::F1)) { if (Screen == 1 && MenuPage == 2) SetScreen(0); else { MenuPage = 2; SetScreen(1); } }
+		if (WasInputKeyJustPressed(EKeys::F2)) RunDevKey(0);
+		if (WasInputKeyJustPressed(EKeys::F3)) RunDevKey(1);
+		if (WasInputKeyJustPressed(EKeys::F4)) RunDevKey(2);
+		if (WasInputKeyJustPressed(EKeys::F5)) RunDevKey(3);
+		if (WasInputKeyJustPressed(EKeys::F6)) bShowHud = !bShowHud;
 	}
-	if (WasInputKeyJustPressed(EKeys::F4))
-	{
-		if (ADragonSky* Sky = ADragonSky::Get(this)) Sky->SetWeather((EDragonWeather)(((int32)Sky->Weather + 1) % 6));
-	}
-	if (WasInputKeyJustPressed(EKeys::F5)) RenderRes((GetRenderResMode() + 1) % 6);
-	if (WasInputKeyJustPressed(EKeys::F6)) bShowHud = !bShowHud;
 	// F8: a screenshot plus where you are and your settings, sent to the developers. (-ReportSelfTest
 	// sends one by itself after 20 s, for testing.)
 	static double SelfTestAt = FParse::Param(FCommandLine::Get(), TEXT("ReportSelfTest")) ? FPlatformTime::Seconds() + 20.0 : 0.0;
 	const bool bSelfTest = SelfTestAt > 0.0 && FPlatformTime::Seconds() > SelfTestAt;
 	if (bSelfTest) SelfTestAt = 0.0;
-	if (WasInputKeyJustPressed(EKeys::F8) || bSelfTest)
+	const bool bReportKey = UI ? FDragonActions::Get().Pressed(this, EDragonAction::Report) : WasInputKeyJustPressed(EKeys::F8);
+	if (bReportKey || bSelfTest) SendReport();
+}
+
+void ADragonPlayerController::RunDevKey(int32 Which)
+{
+	switch (Which)
 	{
-		FString Where = TEXT("Where: unknown");
-		const ADragonPawn* P = Cast<ADragonPawn>(GetPawn());
-		const UDragonWorldSubsystem* WS = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
-		if (P && WS)
-		{
-			double Dist = 0.0;
-			const FString Island = WS->NearestIsland(P->GetActorLocation(), Dist);
-			const FVector L = P->GetActorLocation() / 100.0;
-			Where = FString::Printf(TEXT("Where: %s%s, at (%.0f, %.0f) m, alt %.0f m, %s"), Dist < 0.0 ? TEXT("over ") : TEXT("near "), *Island, L.X, L.Y, P->GetAltitudeM(), *P->GetModeName());
-			Where += FString::Printf(TEXT(", facing %.0f"), P->GetCompassDegrees());
-		}
-		if (const ADragonSky* Sky = ADragonSky::Get(this)) Where += FString::Printf(TEXT(", %.1f h, weather %d"), Sky->Hours, (int32)Sky->Weather);
-		if (const UDragonStoryDirector* SD = UDragonStoryDirector::Get(this); SD && SD->IsRunning()) Where += TEXT(", story ") + SD->DescribeForReport();
-		// The whole game state as a save dump, so a report can be loaded and seen (-LoadDump=).
-		FString SaveJson;
-		if (UDragonSaveSubsystem* SS = UDragonSaveSubsystem::Get(this)) SaveJson = SS->DumpCurrent(GetWorld());
-		DragonReport::SendSnapshot(Where, SaveJson);
+	case 0:
+		if (UGameUserSettings* S = GEngine->GetGameUserSettings()) Quality((S->GetOverallScalabilityLevel() + 1) % 5);
+		break;
+	case 1:
+		if (ADragonSky* Sky = ADragonSky::Get(this)) Sky->Hours = FMath::Fmod(Sky->Hours + 3.f, 24.f);
+		break;
+	case 2:
+		if (ADragonSky* Sky = ADragonSky::Get(this)) Sky->SetWeather((EDragonWeather)(((int32)Sky->Weather + 1) % 6));
+		break;
+	case 3:
+		RenderRes((GetRenderResMode() + 1) % 6);
+		break;
+	default:
+		break;
 	}
+}
+
+void ADragonPlayerController::OnUiPassthroughKey(FKey Key)
+{
+	// The root has already applied the dev-key rule and dropped repeats; this runs the same bodies the
+	// key block runs while flying.
+	const FDragonActions& Act = FDragonActions::Get();
+	if (Act.Matches(Key, EDragonAction::Report)) { SendReport(); return; }
+	if (!FDragonUIFlow::AreDevKeysAllowed(this)) return;
+	if (Act.Matches(Key, EDragonAction::DevQuality)) RunDevKey(0);
+	else if (Act.Matches(Key, EDragonAction::DevTime)) RunDevKey(1);
+	else if (Act.Matches(Key, EDragonAction::DevWeather)) RunDevKey(2);
+	else if (Act.Matches(Key, EDragonAction::DevRes)) RunDevKey(3);
+}
+
+void ADragonPlayerController::SendReport()
+{
+	FString Where = TEXT("Where: unknown");
+	const ADragonPawn* P = Cast<ADragonPawn>(GetPawn());
+	const UDragonWorldSubsystem* WS = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
+	if (P && WS)
+	{
+		double Dist = 0.0;
+		const FString Island = WS->NearestIsland(P->GetActorLocation(), Dist);
+		const FVector L = P->GetActorLocation() / 100.0;
+		Where = FString::Printf(TEXT("Where: %s%s, at (%.0f, %.0f) m, alt %.0f m, %s"), Dist < 0.0 ? TEXT("over ") : TEXT("near "), *Island, L.X, L.Y, P->GetAltitudeM(), *P->GetModeName());
+		Where += FString::Printf(TEXT(", facing %.0f"), P->GetCompassDegrees());
+	}
+	if (const ADragonSky* Sky = ADragonSky::Get(this)) Where += FString::Printf(TEXT(", %.1f h, weather %d"), Sky->Hours, (int32)Sky->Weather);
+	if (const UDragonStoryDirector* SD = UDragonStoryDirector::Get(this); SD && SD->IsRunning()) Where += TEXT(", story ") + SD->DescribeForReport();
+	// The whole game state as a save dump, so a report can be loaded and seen (-LoadDump=).
+	FString SaveJson;
+	if (UDragonSaveSubsystem* SS = UDragonSaveSubsystem::Get(this)) SaveJson = SS->DumpCurrent(GetWorld());
+	DragonReport::SendSnapshot(Where, SaveJson);
 }
 
 void ADragonPlayerController::Quality(int32 Level)

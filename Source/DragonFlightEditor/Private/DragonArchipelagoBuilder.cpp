@@ -113,6 +113,22 @@ static void CopyRuntimeData()
 			FM.Copy(*(StoryDst / Rel), *F);
 		}
 	}
+	// Input bindings (M1C): Data/Input -> Content/InputData, the same way (FDragonActions::DefaultsPath
+	// prefers Data/Input; a package has only this copy, staged NonUFS).
+	{
+		const FString InputSrc = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/Input"));
+		const FString InputDst = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("InputData"));
+		FM.DeleteDirectory(*InputDst, false, true);
+		TArray<FString> Files;
+		if (FM.DirectoryExists(*InputSrc)) FM.FindFilesRecursive(Files, *InputSrc, TEXT("*.json"), true, false);
+		for (const FString& F : Files)
+		{
+			FString Rel = F;
+			FPaths::MakePathRelativeTo(Rel, *(InputSrc + TEXT("/")));
+			FM.MakeDirectory(*FPaths::GetPath(InputDst / Rel), true);
+			FM.Copy(*(InputDst / Rel), *F);
+		}
+	}
 }
 
 

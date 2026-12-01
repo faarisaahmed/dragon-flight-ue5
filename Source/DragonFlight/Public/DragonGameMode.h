@@ -65,8 +65,20 @@ public:
 	void SetScreen(int32 NewScreen, bool bPause = true);
 	void CapturePointer();
 	void ReleasePointer();
+	/** M1C: the Slate interface owns the screens; it writes Screen/MenuPage/bPanelOpen here as
+	 *  mirrors so the pawn's "panel open" rule and the cursor rules below keep working. */
+	void SyncFromUI(int32 InScreen, int32 InMenuPage);
+	/** M1C: with a Slate screen up the controller gets no keys (UIOnly input), so SDragonUIRoot hands
+	 *  over Report and the dev keys (F2-F5, already gated by FDragonUIFlow::AreDevKeysAllowed). */
+	void OnUiPassthroughKey(FKey Key);
 	/** The system pointer over the main display (0..1, top-left) and the left button, from the OS. */
 	static bool GetOsPointer(FVector2D& OutUV, bool& bOutLeft);
+	/**
+	 * Mac: puts the OS cursor back mid-display and keeps it following the mouse (re-associated,
+	 * which also ends the warp's 0.25 s event pause). -GamePointer's bridge reads hand motion from
+	 * the OS cursor's travel and recentres it this way, where the flight park would detach it.
+	 */
+	static void RecentreOsPointer();
 
 	/** Saved controls: mouse sensitivity as a multiple of the default (0.25..3), invert Y. */
 	static float GetMouseScale();
@@ -76,4 +88,11 @@ public:
 	void ApplyControls();
 
 	virtual void OnPossess(APawn* InPawn) override;
+
+private:
+	/** The F2-F5 bodies (0 quality, 1 time +3 h, 2 weather, 3 render res), shared by the key block
+	 *  and the Slate passthrough so both run exactly the same code. */
+	void RunDevKey(int32 Which);
+	/** The F8 body: a screenshot, where you are and the save dump, sent to the developers. */
+	void SendReport();
 };

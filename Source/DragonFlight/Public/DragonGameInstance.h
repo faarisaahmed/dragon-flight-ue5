@@ -63,8 +63,16 @@ public:
 	void BeginSaga(int32 Saga, bool bFresh);
 	/** Back to free flight: no saves, the calendar released (the sky's own declination returns). */
 	void EndSaga();
-	/** False under -NoSave, in an unattended run, with no saga, or while a dump is replayed. */
+	/** False under -NoSave, in an unattended run, with no saga, while a dump or a chapter replay plays. */
 	bool IsSavingAllowed() const;
+	/**
+	 * Chapters ▸ Replay (SYS_UI §3.6: "story choices in replays do not change your Saga"): the
+	 * chapter starts over the saga's latest save, which wipes the story history in memory, so
+	 * nothing is saved while it plays (no checkpoint, calm autosave or quit save lands in the
+	 * saga's slots). Applying a save, beginning a fresh saga or ending the saga ends it.
+	 */
+	void SetReplayingChapter(bool bOn);
+	bool IsReplayingChapter() const { return bReplayingChapter; }
 	/**
 	 * A dump (F8 save.json, DF.SaveDump) was applied: its saga is entered so the report plays back
 	 * as it was, but nothing is saved for the rest of the run, or the tester's state would land in
@@ -73,6 +81,8 @@ public:
 	 */
 	void SetReplayingDump(bool bOn);
 	bool IsReplayingDump() const { return bReplayingDump; }
+	/** -NoSave: never write saves (reads still work). */
+	bool IsNoSave() const { return bNoSave; }
 	bool IsAutoplayRequested() const { return bAutoplay; }
 
 	// --- what to do when the next world starts -----------------------------------------------
@@ -100,5 +110,6 @@ private:
 	bool bAutoplay = false;
 	bool bNoSave = false;
 	bool bReplayingDump = false;
+	bool bReplayingChapter = false;
 	bool bBootReady = false;
 };

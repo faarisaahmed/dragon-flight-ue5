@@ -25,6 +25,7 @@
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "InputCoreTypes.h"
+#include "UI/DragonInput.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
 
@@ -239,39 +240,45 @@ ADragonPawn::FFrameInput ADragonPawn::GatherInput(float Dt)
 
 	// Keyboard: everything under the left hand around WASD, so the right hand stays on the mouse
 	// (look, LMB fire, RMB aim, wheel zoom, middle button recentre). The web game's right-hand
-	// keys (J K L ; O P I U) still work as alternates.
-	const bool W = AnyDown({ EKeys::W }), S = AnyDown({ EKeys::S }), A = AnyDown({ EKeys::A }), D = AnyDown({ EKeys::D });
+	// keys (J K L ; O P I U) still work as alternates. Since M1C the keys come from the action table
+	// (Data/Input/bindings.json, rebindable): the defaults are exactly the old lists, read with the
+	// same IsInputKeyDown / WasInputKeyJustPressed calls (DragonFlight.UI.InputParity checks it).
+	const FDragonActions& Act = FDragonActions::Get();
+	using EA = EDragonAction;
+	using ED = EDragonDevices;
+	const bool W = Act.Down(PC, EA::Faster), S = Act.Down(PC, EA::Slower), A = Act.Down(PC, EA::TurnLeft), D = Act.Down(PC, EA::TurnRight);
 	In.Move = (W ? 1.f : 0.f) - (S ? 1.f : 0.f);
 	In.Turn = (A ? 1.f : 0.f) - (D ? 1.f : 0.f); // + left
 	In.WalkFwd = In.Move;
 	In.WalkSide = (D ? 1.f : 0.f) - (A ? 1.f : 0.f);
-	In.Vertical = (AnyDown({ EKeys::SpaceBar }) ? 1.f : 0.f) - (AnyDown({ EKeys::LeftControl, EKeys::C, EKeys::K }) ? 1.f : 0.f);
-	In.bUpPressed = AnyPressed({ EKeys::SpaceBar });
-	In.bSprint = AnyDown({ EKeys::LeftShift, EKeys::RightShift });
-	In.bBurst = AnyDown({ EKeys::F, EKeys::J, EKeys::B, EKeys::Gamepad_FaceButton_Bottom });
-	In.Strafe = (AnyDown({ EKeys::X, EKeys::P, EKeys::Gamepad_FaceButton_Right }) ? 1.f : 0.f) - (AnyDown({ EKeys::Z, EKeys::O, EKeys::Gamepad_FaceButton_Left }) ? 1.f : 0.f);
-	const bool KL = AnyDown({ EKeys::Q, EKeys::L, EKeys::Gamepad_LeftShoulder });
-	const bool KR = AnyDown({ EKeys::E, EKeys::Semicolon, EKeys::Gamepad_RightShoulder });
+	In.Vertical = (Act.Down(PC, EA::Climb) ? 1.f : 0.f) - (Act.Down(PC, EA::Sink) ? 1.f : 0.f);
+	In.bUpPressed = Act.Pressed(PC, EA::Climb);
+	In.bSprint = Act.Down(PC, EA::Sprint);
+	In.bBurst = Act.Down(PC, EA::Burst);
+	In.Strafe = (Act.Down(PC, EA::StrafeRight) ? 1.f : 0.f) - (Act.Down(PC, EA::StrafeLeft) ? 1.f : 0.f);
+	const bool KL = Act.Down(PC, EA::KnifeLeft);
+	const bool KR = Act.Down(PC, EA::KnifeRight);
 	In.Knife = KR ? -1 : KL ? 1 : 0;
-	In.bLand = AnyDown({ EKeys::I, EKeys::R });
-	In.bFire = AnyDown({ EKeys::One, EKeys::U, EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger });
-	In.bFirePressed = AnyPressed({ EKeys::One, EKeys::U, EKeys::LeftMouseButton });
-	In.bAim = AnyDown({ EKeys::RightMouseButton, EKeys::Two });
-	In.bAlignDragon = AnyPressed({ EKeys::G, EKeys::H, EKeys::Gamepad_DPad_Up });
-	In.bRecenter = AnyPressed({ EKeys::V, EKeys::MiddleMouseButton, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_RightThumbstick });
+	In.bLand = Act.Down(PC, EA::Land);
+	In.bFire = Act.Down(PC, EA::Fire);
+	In.bFirePressed = Act.Pressed(PC, EA::Fire, ED::KeyboardMouse);
+	In.bAim = Act.Down(PC, EA::Aim);
+	In.bAlignDragon = Act.Pressed(PC, EA::FaceCamera);
+	In.bRecenter = Act.Pressed(PC, EA::Recentre);
 
 	// Gamepad sticks and triggers.
-	const FVector2D LS = ShapeStick(FVector2D(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftX), PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftY)));
-	const FVector2D RS = ShapeStick(FVector2D(PC->GetInputAnalogKeyState(EKeys::Gamepad_RightX), PC->GetInputAnalogKeyState(EKeys::Gamepad_RightY)));
-	const float R2 = ShapeTrigger(PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis));
-	const float L2 = ShapeTrigger(PC->GetInputAnalogKeyState(EKeys::Gamepad_LeftTriggerAxis));
+	// (the same analog keys; the table only trades the sticks over when "Swap sticks" is on)
+	const FVector2D LS = ShapeStick(FVector2D(Act.Axis(PC, EDragonAxis::TurnX), Act.Axis(PC, EDragonAxis::MoveY)));
+	const FVector2D RS = ShapeStick(FVector2D(Act.Axis(PC, EDragonAxis::LookX), Act.Axis(PC, EDragonAxis::LookY)));
+	const float R2 = ShapeTrigger(Act.Axis(PC, EDragonAxis::TriggerR));
+	const float L2 = ShapeTrigger(Act.Axis(PC, EDragonAxis::TriggerL));
 	if (FMath::Abs(LS.Y) > 0.02f) In.Move = FMath::Clamp(In.Move + (float)(FMath::Sign(LS.Y) * LS.Y * LS.Y), -1.f, 1.f);
 	In.Turn = FMath::Clamp(In.Turn - (float)LS.X, -1.f, 1.f);
 	const float PadV = bPadClimbInvert ? (R2 - L2) : (L2 - R2);
 	In.Vertical = FMath::Clamp(In.Vertical + PadV, -1.f, 1.f);
 	In.bPadUpTakeoff = (bPadClimbInvert ? R2 : L2) > 0.6f;
 	// The fire trigger is R2 on pad only when climb is not on R2; by default fire = mouse/U.
-	if (bPadClimbInvert) In.bFire = AnyDown({ EKeys::One, EKeys::U, EKeys::LeftMouseButton });
+	if (bPadClimbInvert) In.bFire = Act.Down(PC, EA::Fire, ED::KeyboardMouse);
 	{
 		// On foot the pad gets an extra 0.12 per-axis deadzone and runs past 0.92.
 		auto DZ = [](float V) { return FMath::Abs(V) < 0.12f ? 0.f : V; };
@@ -289,9 +296,9 @@ ADragonPawn::FFrameInput ADragonPawn::GatherInput(float Dt)
 	if (DPC && DPC->bPanelOpen)
 	{
 		MX = MY = 0.f;
-		In.bFire = AnyDown({ EKeys::One, EKeys::U, EKeys::Gamepad_RightTrigger });
-		In.bFirePressed = AnyPressed({ EKeys::One, EKeys::U });
-		In.bAim = AnyDown({ EKeys::Two });
+		In.bFire = Act.Down(PC, EA::Fire, ED::Keyboard | ED::Pad);
+		In.bFirePressed = Act.Pressed(PC, EA::Fire, ED::Keyboard);
+		In.bAim = Act.Down(PC, EA::Aim, ED::Keyboard);
 	}
 	PendingYaw -= MX * MouseSensitivity * (bInvertX ? -1.f : 1.f);
 	// UE mouse Y is up-positive. Web: mouse up raises the camera over him (camPitch increases).
@@ -305,10 +312,10 @@ ADragonPawn::FFrameInput ADragonPawn::GatherInput(float Dt)
 	In.LookPitch += RS.Y * PAD_LOOK_PITCH * PadLookSpeed * Dt;
 	In.bLooked = FMath::Abs(MX) + FMath::Abs(MY) > 0.f || RS.SizeSquared() > 0.f;
 
-	In.BoomDelta = (AnyDown({ EKeys::Gamepad_DPad_Right }) ? 1.f : 0.f) - (AnyDown({ EKeys::Gamepad_DPad_Left }) ? 1.f : 0.f);
-	if (AnyPressed({ EKeys::MouseScrollDown })) In.BoomDelta += 6.f / FMath::Max(Dt, 1e-3f) / 22.f;
-	if (AnyPressed({ EKeys::MouseScrollUp })) In.BoomDelta -= 6.f / FMath::Max(Dt, 1e-3f) / 22.f;
-	if (AnyPressed({ EKeys::Gamepad_LeftThumbstick })) Flight.CurrentForwardSpeed = F::SPEED_CRUISE;
+	In.BoomDelta = (Act.Down(PC, EA::BoomOut, ED::Pad) ? 1.f : 0.f) - (Act.Down(PC, EA::BoomIn, ED::Pad) ? 1.f : 0.f);
+	if (Act.Pressed(PC, EA::BoomOut, ED::KeyboardMouse)) In.BoomDelta += 6.f / FMath::Max(Dt, 1e-3f) / 22.f;
+	if (Act.Pressed(PC, EA::BoomIn, ED::KeyboardMouse)) In.BoomDelta -= 6.f / FMath::Max(Dt, 1e-3f) / 22.f;
+	if (Act.Pressed(PC, EA::CruiseReset)) Flight.CurrentForwardSpeed = F::SPEED_CRUISE;
 	if (Script.bOn)
 	{
 		// Scripted tests (the photo director): these stand in for the keys.
@@ -1617,6 +1624,12 @@ void ADragonPawn::ApplyTransform()
 		RollDeg = -FMath::RadiansToDegrees(Flight.CurrentRoll);
 	}
 	Attitude->SetRelativeRotation(FRotator(PitchDeg, 0.f, RollDeg));
+}
+
+float ADragonPawn::GetShotRecharge01() const
+{
+	// The HUD's spark pips: how far the next shot has refilled (0 when all six are ready).
+	return Shots >= MAX_SHOTS ? 0.f : FMath::Clamp(RechargeT / RECHARGE_TIME, 0.f, 1.f);
 }
 
 FString ADragonPawn::GetModeName() const

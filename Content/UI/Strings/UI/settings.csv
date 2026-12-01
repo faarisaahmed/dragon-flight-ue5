@@ -1,0 +1,387 @@
+id,text,notes
+# --- Settings page frame (SDragonSettingsPage / SDragonSettingsScreen) ---------------------------
+ui.set.title,Settings,H1 of the standalone Settings screen (main menu)
+ui.set.saved_note,Changes are kept as you make them.,under the category list
+ui.set.bar.open,Open,action bar: Accept on a category
+ui.set.bar.category,Category,action bar: MenuSubPrev/Next switch category
+ui.set.bar.device,Device,action bar: MenuSubPrev/Next switch the Controls device tab
+ui.set.bar.categories,Categories,action bar: Back from the rows returns to the category list
+ui.set.bar.reset,Reset,action bar: MenuTertiary on a changed row
+ui.set.bar.reset_category,Reset category,action bar: MenuTertiary held 0.8 s
+ui.set.bar.reset_bindings,Reset all bindings,action bar: MenuTertiary held 0.8 s inside the rebinding table
+ui.set.bar.change,Change,action bar: Accept on a key cell
+ui.set.bar.clear,Clear,action bar: MenuSecondary on a key cell
+ui.set.bar.cancel,Cancel,action bar while a key capture waits
+ui.set.bar.listening,Listening…,"action bar (dimmed) while a gamepad capture waits: every button, B too, is an answer"
+ui.set.hold.category,Keep holding to reset {category},hold progress line; {category} = category name
+ui.set.hold.bindings,Keep holding to reset every key binding,hold progress line in the rebinding table
+ui.set.reset_category,Reset {category},held button at the end of every category; {category} = category name
+ui.set.reset_category.desc,Hold to put every {category} setting back the way the game started. Key bindings are kept.,description of that button
+ui.set.reset_done,{category} is back to its defaults.,description line after a category reset
+ui.set.modal.reset.title,Reset {category}?,modal (mouse path of the held reset)
+ui.set.modal.reset.body,Every {category} setting goes back the way the game started. Key bindings are kept.,modal body
+ui.set.modal.reset.ok,Reset,"modal option, held 0.8 s"
+ui.set.modal.cancel,Cancel,modal option
+# --- Categories ----------------------------------------------------------------------------------
+ui.set.cat.gameplay,Gameplay,settings category
+ui.set.cat.gameplay.desc,"How the hunt plays, how much help you get, the camera, units and the clock.",category description (list focused)
+ui.set.cat.hud,HUD,settings category: the flight display
+ui.set.cat.hud.desc,"What the flight display shows, when, and where on the screen.",category description
+ui.set.cat.display,Display,settings category: graphics and screen
+ui.set.cat.display.desc,"Graphics quality, resolution, frame rate and the look of the picture.",category description
+ui.set.cat.audio,Audio,settings category
+ui.set.cat.audio.desc,Volume and how the sound is mixed.,category description
+ui.set.cat.controls,Controls,settings category
+ui.set.cat.controls.desc,"Mouse, gamepad, holds and toggles, every key binding and the controls at a glance.",category description
+ui.set.cat.access,Accessibility,settings category
+ui.set.cat.access.desc,"Subtitles, colour, contrast, motion and text size.",category description
+ui.set.cat.data,Data & privacy,settings category
+ui.set.cat.data.desc,"What the game may send, and the people who made it.",category description
+# --- Sections (Eyebrow headers inside a category) ------------------------------------------------
+ui.set.sec.hunt,The hunt,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.help,Help,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.camera,Camera,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.units,Units and time,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.hud,Flight display,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.elements,Elements,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.layout,Layout,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.graphics,Graphics,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.screen,Screen,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.image,Image,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.volume,Volume,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.mix,Mix,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.mouse,Mouse,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.sticks,Sticks and triggers,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.pad,Gamepad,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.timing,Timing,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.holds,Hold or toggle,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.prompts,Prompts,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.bindings,Key bindings,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.subtitles,Subtitles,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.vision,Vision,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.motion,Motion,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.effort,Effort,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.reports,Reports,"section header (Eyebrow, upper case on screen)"
+ui.set.sec.about,About,"section header (Eyebrow, upper case on screen)"
+# --- Shared option words and value formats --------------------------------------------------------
+ui.set.opt.hold,Hold,hold/toggle choice
+ui.set.opt.toggle,Toggle,hold/toggle choice
+ui.set.opt.auto,Auto,element rule / prompts / frame limit
+ui.set.opt.always,Always,element rule
+ui.set.opt.never,Never,element rule
+ui.set.opt.off,Off,choice value
+ui.set.fmt.pct,{n} %,slider value; {n} = whole number
+ui.set.fmt.s,{n} s,slider value in seconds; {n} has one or two decimals
+ui.set.fmt.x,{n}×,"slider value as a multiple (mouse sensitivity, hunt sliders)"
+ui.set.fmt.deg,{n}°,field of view
+ui.set.fmt.ev,{n} EV,"exposure bias; {n} is signed (+0.3, -0.5, 0.0)"
+# --- Gameplay ---------------------------------------------------------------------------------------
+ui.set.hunt,The Hunt,difficulty row
+ui.set.hunt.desc,"How keen the hunters are: how far they see, how true they throw, how hard a snare grips and how long they search. Change it whenever you like.",
+ui.set.hunt.gentle,Gentle,difficulty
+ui.set.hunt.watchful,Watchful,difficulty (default)
+ui.set.hunt.relentless,Relentless,difficulty
+ui.set.hunt.custom,Custom,difficulty: the four sliders below appear
+ui.set.hunt_sight,Sight,Custom hunt slider
+ui.set.hunt_sight.desc,How far off and how quickly the hunters notice you.,
+ui.set.hunt_aim,Aim,Custom hunt slider
+ui.set.hunt_aim.desc,How true their nets and throws fly.,never name the weapons (STORY_BIBLE 11.1)
+ui.set.hunt_grip,Grip,Custom hunt slider
+ui.set.hunt_grip.desc,How fast a snare tightens once it has hold of you.,
+ui.set.hunt_pursuit,Pursuit,Custom hunt slider
+ui.set.hunt_pursuit.desc,How long they keep searching after they lose sight of you.,
+ui.set.guidance,Guidance,
+ui.set.guidance.desc,"Marked shows the way on the compass and in the world. Told leaves the marks off: the saga describes the way, and you find it.",
+ui.set.guidance.marked,Marked,
+ui.set.guidance.told,Told,
+ui.set.struggle,Snare struggle,
+ui.set.struggle.desc,"How you break free of a snare: rock between two keys, hold one, or let it happen on its own.",
+ui.set.struggle.alternate,Alternate,
+ui.set.struggle.holdassist,Hold-assist,
+ui.set.struggle.auto,Auto,
+ui.set.landing_assist,Landing assist,
+ui.set.landing_assist.desc,Eases the last few metres of a landing so he comes down on his feet.,
+ui.set.aim_assist,Aim assist,
+ui.set.aim_assist.desc,Draws the spark gently toward what you are aiming at.,
+ui.set.aim_assist.off,Off,
+ui.set.aim_assist.light,Light,
+ui.set.aim_assist.strong,Strong,
+ui.set.cam_trail,Camera auto-trail delay,
+ui.set.cam_trail.desc,How long the camera waits after you look around before it swings back behind him.,
+ui.set.cam_distance,Camera distance,
+ui.set.cam_distance.desc,How far behind him the camera rides.,
+ui.set.units,Units,
+ui.set.units.desc,"Speed, height and distance on the flight display and the chart.",
+ui.set.units.mphmetres,MPH and metres,"today's mix: speed in MPH, heights in metres"
+ui.set.units.metric,Metric,
+ui.set.units.imperial,Imperial,
+ui.set.clock,Clock,
+ui.set.clock.desc,How the time of day is written.,
+ui.set.clock.24,24-hour,
+ui.set.clock.12,12-hour,
+# --- HUD ---------------------------------------------------------------------------------------------
+ui.set.hud_mode,HUD mode,
+ui.set.hud_mode.desc,Contextual shows each part of the display only while it matters. Full keeps everything up; Minimal keeps only the essentials. [HudCycle] cycles the modes in flight.,[HudCycle] becomes the key's glyph
+ui.set.hud_mode.contextual,Contextual,
+ui.set.hud_mode.full,Full,
+ui.set.hud_mode.minimal,Minimal,
+ui.set.hud_mode.off,Off,
+ui.set.show_hud,Flight display,the old 'Show the flight display' switch
+ui.set.show_hud.desc,Turn the whole display off for a clean view of the isles. Subtitles and prompts stay.,
+ui.set.el_compass,Compass,HUD element rule
+ui.set.el_compass.desc,"The heading ribbon at the top, with the marks of where you are going. Auto follows the HUD mode; Always and Never override it.",
+ui.set.el_objective,Objective,HUD element rule
+ui.set.el_objective.desc,"What the saga asks of you now, under the compass. Auto shows it when it changes and when you glance.",
+ui.set.el_instruments,Instruments,HUD element rule
+ui.set.el_instruments.desc,"Speed, height, flight mode and the spark's charges, bottom left.",
+ui.set.el_condition,Condition,HUD element rule
+ui.set.el_condition.desc,"His vigour and anything that binds or hurts him, bottom right. Auto hides it while he is well.",
+ui.set.el_prompts,Prompts,HUD element rule
+ui.set.el_prompts.desc,The pill that names a key when there is something to do.,
+ui.set.el_reticle,Reticle,HUD element rule
+ui.set.el_reticle.desc,The aiming mark at the centre of the screen.,
+ui.set.el_stamina,Stamina,HUD element rule
+ui.set.el_stamina.desc,The arc under him that drains with knife edges and rolls.,
+ui.set.el_markers,Markers,HUD element rule
+ui.set.el_markers.desc,"Marks over places and people in the world, and the arrows at the edge when they are off screen.",
+ui.set.minimap,Minimap,greyed out in M1C
+ui.set.minimap.desc,A small chart in the corner. It arrives with the new chart; until then it stays off.,
+ui.set.vision_cones,Hunter vision cones,
+ui.set.vision_cones.desc,"On foot, shades where each hunter is looking.",
+ui.set.reticle,Reticle style,
+ui.set.reticle.desc,"When the aiming mark shows: only while you aim, all the time, or as a single dot.",
+ui.set.reticle.aimonly,Aim only,
+ui.set.reticle.always,Always,
+ui.set.reticle.dot,Dot,
+ui.set.ui_scale,Interface scale,
+ui.set.ui_scale.desc,The size of every menu and of the flight display.,
+ui.set.safe_area,HUD safe area,
+ui.set.safe_area.desc,"Draws the display in from the edges of the screen, for televisions that crop the picture.",
+ui.set.ultrawide,Ultrawide HUD,
+ui.set.ultrawide.desc,"On a wide screen, spread the display to the edges or keep it in a 16:9 frame at the centre.",
+ui.set.ultrawide.full,Full width,
+ui.set.ultrawide.clamp,16:9,
+# --- Display ------------------------------------------------------------------------------------------
+ui.set.quality,Quality,the five existing presets
+ui.set.quality.desc,The overall level of detail. Cinematic is how the isles are meant to be seen; step down if flight stutters.,
+ui.set.quality.0,Low,
+ui.set.quality.1,Medium,
+ui.set.quality.2,High,
+ui.set.quality.3,Epic,
+ui.set.quality.4,Cinematic,
+ui.set.render_res,Render resolution,
+ui.set.render_res.desc,"How many lines are drawn before the picture is upscaled to your screen. Auto draws 810, or 1080 on Cinematic.",
+ui.set.render_res.0,Auto,
+ui.set.render_res.1,720p,
+ui.set.render_res.2,900p,
+ui.set.render_res.3,1080p,
+ui.set.render_res.4,1440p,
+ui.set.render_res.5,Native,
+ui.set.render_res.now,Now rendering at {res} and upscaled to the screen,"under the row; {res} = ADragonPlayerController::GetRenderResLabel (""Auto (810p)"")"
+ui.set.fullscreen,Full screen,
+ui.set.fullscreen.desc,"Fill the screen, or play in a window.",
+ui.set.frame_limit,Frame limit,
+ui.set.frame_limit.desc,"Auto pacer caps the frame rate just under what this machine can hold, so flight stays smooth. Off lets it run free.",
+ui.set.frame_limit.auto,Auto pacer,
+ui.set.frame_limit.30,30,
+ui.set.frame_limit.60,60,
+ui.set.frame_limit.120,120,
+ui.set.frame_limit.off,Off,
+ui.set.vsync,VSync,
+ui.set.vsync.desc,"Waits for the screen before showing each frame. No tearing, at the cost of a little delay.",
+ui.set.fov,Field of view,
+ui.set.fov.desc,How wide the camera sees.,
+ui.set.motion_blur,Motion blur,
+ui.set.motion_blur.desc,The smear of speed. 50 % is the intended look.,
+ui.set.camera_shake,Camera shake,
+ui.set.camera_shake.desc,"How much the camera shakes with gusts, landings and impacts.",
+ui.set.film_grain,Film grain,
+ui.set.film_grain.desc,A fine grain over the picture.,
+ui.set.brightness,Brightness,
+ui.set.brightness.desc,Calibrate so that the darkest night still shows the shape of the land.,
+ui.set.brightness.button,Adjust · {ev},the row's button; {ev} = '+0.3 EV'
+ui.set.brightness.adjust,Adjust,"the Brightness row's control label, before the current bias as a numeral (round 2)"
+# --- Brightness calibration (SDragonBrightness) ----------------------------------------------------
+ui.set.bright.title,Brightness,panel title while calibrating
+ui.set.bright.help,Adjust until the faintest knot is only just visible.,
+ui.set.bright.sub,The other two should stay clear. The change shows in the world behind as you go.,
+ui.set.bright.ev,Exposure,slider label
+ui.set.bright.done,Done,
+ui.set.bright.reset,Reset,
+# --- Audio ----------------------------------------------------------------------------------------------
+ui.set.vol_master,Master,
+ui.set.vol_master.desc,Everything at once.,
+ui.set.vol_music,Music,
+ui.set.vol_music.desc,The score.,
+ui.set.vol_effects,Effects,
+ui.set.vol_effects.desc,"Wings, wind, the spark, landings and splashes.",
+ui.set.vol_world,World,
+ui.set.vol_world.desc,"Rain, surf, the sea, birds and the life of the settlements.",
+ui.set.vol_voices,Voices,
+ui.set.vol_voices.desc,"People talking, near and far.",
+ui.set.vol_ui,Interface,
+ui.set.vol_ui.desc,The small sounds of these menus.,
+ui.set.dyn_range,Dynamic range,
+ui.set.dyn_range.desc,Wide keeps the full reach from a wingbeat to thunder. Night evens it out for quiet listening.,
+ui.set.dyn_range.wide,Wide,
+ui.set.dyn_range.night,Night,
+ui.set.mono,Mono,
+ui.set.mono.desc,"Mixes everything to one channel, for a single speaker or one ear.",
+ui.set.captions,Sound captions,
+ui.set.captions.desc,"Writes important sounds into the subtitles: [wingbeats], [a horn, far off].","square brackets here are literal text, not glyphs"
+# --- Controls -------------------------------------------------------------------------------------------
+ui.set.device.kbm,Keyboard & mouse,Controls device tab
+ui.set.device.pad,Gamepad,Controls device tab
+ui.set.mouse_sens,Mouse sensitivity,today's 0.25-3x setting
+ui.set.mouse_sens.desc,How far the view turns for a movement of the mouse.,
+ui.set.invert_mouse,Invert vertical look,mouse; today's setting
+ui.set.invert_mouse.desc,Push the mouse forward to look down.,
+ui.set.invert_pad,Invert vertical look,gamepad
+ui.set.invert_pad.desc,Push the right stick forward to look down.,
+ui.set.stick_inner,Stick dead zone,inner
+ui.set.stick_inner.desc,How far a stick must move before it counts. Raise it if he drifts on his own.,
+ui.set.stick_outer,Stick full tilt,outer dead zone
+ui.set.stick_outer.desc,How far a stick must move to count as pushed all the way.,
+ui.set.climb_r2,Climb on the right trigger,
+ui.set.climb_r2.desc,"On: the right trigger climbs and the left sinks. Off: the left climbs, and the right sinks and also breathes the spark.",
+ui.set.takeoff_trigger,Take-off trigger point,
+ui.set.takeoff_trigger.desc,How far to pull the climb trigger to leap into the air.,
+ui.set.vibration,Vibration,
+ui.set.vibration.desc,How strongly the gamepad rumbles.,
+ui.set.confirm,Confirm button,
+ui.set.confirm.desc,Which face button selects in menus. The other one goes back.,
+ui.set.confirm.bottom,Bottom (A / Cross),
+ui.set.confirm.right,Right (B / Circle),
+ui.set.southpaw,Swap sticks,
+ui.set.southpaw.desc,Fly with the right stick and look with the left.,
+ui.set.double_tap,Double-tap window,
+ui.set.double_tap.desc,"How quickly two taps must follow each other for a roll, a turbo or a zoom climb.",
+ui.set.toggle_land,Land,hold/toggle row
+ui.set.toggle_land.desc,"Hold to come down, or tap once to start landing and again to stop.",
+ui.set.toggle_aim,Aim,hold/toggle row
+ui.set.toggle_aim.desc,"Hold to aim, or tap to start and stop aiming.",
+ui.set.toggle_sprint,Sprint,hold/toggle row
+ui.set.toggle_sprint.desc,"Hold to sprint, or tap to start and stop.",
+ui.set.toggle_interact,Interact,hold/toggle row
+ui.set.toggle_interact.desc,"Hold to interact, or tap once and let it finish.",
+ui.set.prompts,Button prompts,
+ui.set.prompts.desc,Which keys and buttons the prompts draw. Auto follows whatever you last touched.,
+ui.set.prompts.auto,Auto,
+ui.set.prompts.keyboard,Keyboard,
+ui.set.prompts.xbox,Xbox,"controller family (generic shapes, no logos)"
+ui.set.prompts.playstation,PlayStation,"controller family (generic shapes, no logos)"
+# --- Rebinding (SDragonRebindPanel) -------------------------------------------------------------------
+ui.set.rebind.col.action,Action,column header
+ui.set.rebind.col.key,Key,column header
+ui.set.rebind.col.alt,Alternate,column header
+ui.set.rebind.col.pad,Gamepad,column header
+ui.set.rebind.desc,Select a cell to give it a new key. [MenuSecondary] clears it and [MenuTertiary] puts the action back to its default; hold [MenuTertiary] to reset every binding.,glyph markup
+ui.set.rebind.locked.desc,This key belongs to the menus and cannot be moved.,description on a fixed row
+ui.set.rebind.slot.kbm0,Key,capture overlay eyebrow: which cell
+ui.set.rebind.slot.kbm1,Alternate key,
+ui.set.rebind.slot.kbm2,Third key,
+ui.set.rebind.slot.pad0,Gamepad button,
+ui.set.rebind.slot.pad1,Second gamepad button,
+ui.set.rebind.press_key,Press a key…,capture overlay
+ui.set.rebind.press_button,Press a button…,capture overlay (gamepad cell)
+ui.set.rebind.capture_hint,Esc to cancel  ·  Backspace to clear,capture overlay; SYS_UI 12.2
+ui.set.rebind.conflict.title,Key in use,conflict modal title
+ui.set.rebind.conflict.body,{key} is used by {action}. Swap?,{key} = an inline glyph; {action} = the other action's name
+ui.set.rebind.conflict.swap,Swap,conflict modal option
+ui.set.rebind.bound,{action}: {key},status line after a new key; {key} = key name
+ui.set.rebind.cleared,{action}: cleared,status line
+ui.set.rebind.fixed,{key} belongs to {action} and cannot be moved.,status line: the conflict is a fixed menu key
+ui.set.rebind.axis,{key} steers the flight; {action} cannot share it.,"status line: a trigger or stick direction flight reads raw (L2 sinks, the sticks steer)"
+ui.set.rebind.protected,{action} must keep a key.,status line: refused clear
+ui.set.rebind.swap_failed,Not swapped: {action} would be left without a key.,status line
+ui.set.rebind.reset_one,{action} is back to its default.,status line
+ui.set.rebind.reset_all,Reset all bindings,held button
+ui.set.rebind.reset_all.desc,Hold to put every key and button back the way the game started.,
+ui.set.rebind.reset_all_done,Every binding is back to its default.,status line
+ui.set.rebind.timeout,No key pressed: nothing changed.,status line after the 5 s capture ran out
+# --- Controls reference (generated from the live bindings; the old F1 page) ---------------------------
+ui.set.ref.title,At a glance,reference header
+ui.set.ref.desc,"Drawn from your current bindings, so it always matches the keys above.",description when the reference has focus
+ui.set.ref.air,In the air,reference column
+ui.set.ref.else,Everything else,reference column
+ui.set.ref.speed,Faster / slower,
+ui.set.ref.turn,Turn,
+ui.set.ref.climb,Climb / sink,
+ui.set.ref.zoom,Zoom climb / dive (hold),the double-tap and hold
+ui.set.ref.sprint,Sprint,
+ui.set.ref.burst,Flat out  (×2 turbo),
+ui.set.ref.knife,Knife edge left / right,
+ui.set.ref.roll,Barrel roll,
+ui.set.ref.slip,Sideslip left / right,
+ui.set.ref.cruise,Back to cruise,
+ui.set.ref.fly,Speed and turn,gamepad: the left stick
+ui.set.ref.look,Look,
+ui.set.ref.boom,Camera closer / farther,
+ui.set.ref.spark,Spark,the breath (never the internal name)
+ui.set.ref.aim,Aim,
+ui.set.ref.land,Land  (on water: swim),
+ui.set.ref.takeoff,Take off,
+ui.set.ref.view,Recentre view / face the camera,
+ui.set.ref.journey,Journey,the pause hub
+ui.set.ref.chart,Chart,
+ui.set.ref.skytime,Sky & time  (Open Skies),
+ui.set.ref.hud,HUD mode,
+ui.set.ref.glance,Glance at the whole display,
+ui.set.ref.controls,Controls,
+ui.set.ref.report,Send a report,
+# --- Accessibility --------------------------------------------------------------------------------------
+ui.set.subtitles,Subtitles,
+ui.set.subtitles.desc,"Shows what people say, with who is speaking.",
+ui.set.sub_size,Subtitle size,
+ui.set.sub_size.desc,From small to extra large.,
+ui.set.sub_size.s,Small,
+ui.set.sub_size.m,Medium,
+ui.set.sub_size.l,Large,
+ui.set.sub_size.xl,Extra large,
+ui.set.sub_bg,Subtitle background,
+ui.set.sub_bg.desc,How dark the band behind subtitles is.,
+ui.set.speaker_names,Speaker names,
+ui.set.speaker_names.desc,Writes the speaker's name before each line.,
+ui.set.speaker_colours,Speaker colours,
+ui.set.speaker_colours.desc,Gives each regular speaker a colour of their own.,
+ui.set.sub_direction,Direction arrows,
+ui.set.sub_direction.desc,Points to a speaker who is off screen.,
+ui.set.ambient,Overheard speech,ambient chatter subtitles
+ui.set.ambient.desc,"Subtitles for people talking among themselves: none, only those close by, or all you can hear.",
+ui.set.ambient.off,Off,
+ui.set.ambient.near,Near only,
+ui.set.ambient.all,All,
+ui.set.colour_blind,Colour-blind mode,
+ui.set.colour_blind.desc,"Changes the warning, danger and safe colours to ones you can tell apart. Shapes always carry the meaning too.",
+ui.set.colour_blind.off,Off,
+ui.set.colour_blind.protan,Protanopia,
+ui.set.colour_blind.deutan,Deuteranopia,
+ui.set.colour_blind.tritan,Tritanopia,
+ui.set.high_contrast,High-contrast HUD,
+ui.set.high_contrast.desc,"Brighter secondary text, darker panels and a heavier outline on the flight display.",
+ui.set.reduce_motion,Reduce motion,
+ui.set.reduce_motion.desc,"Replaces slides, swells and ink-draws with quick fades, and stills anything that breathes or pulses.",
+ui.set.reduce_flashes,Reduce flashes,
+ui.set.reduce_flashes.desc,Softens lightning and removes full-screen flashes.,
+ui.set.hold_toggle_all,Toggle instead of hold,every hold action
+ui.set.hold_toggle_all.desc,Every action you would hold becomes a tap to start and a tap to stop.,
+ui.set.snare_slow,Slow time when snared,
+ui.set.snare_slow.desc,"Time slows while you struggle free, so there is room to think.",
+ui.set.snare_slow.off,Off,
+ui.set.snare_slow.half,50 %,
+ui.set.text_scale,Text size,
+ui.set.text_scale.desc,The size of all text in menus and subtitles. Instruments keep their size.,
+# --- Data & privacy -------------------------------------------------------------------------------------
+ui.set.crash_reports,Send crash reports,
+ui.set.crash_reports.desc,"Off unless you turn it on. After a crash, the game's log and basic details of this machine are sent to the developers.",
+ui.set.f8_reports,Bug reports,
+ui.set.f8_reports.desc,Lets [Report] send a screenshot and where you are as a bug report.,[Report] becomes the key's glyph
+ui.set.dev_note,This test build keeps its own reporting whatever this says.,appended to the two report descriptions in development builds
+ui.set.report_modal.title,Send reports?,modal when a report switch is turned on
+ui.set.report_modal.crash,"After a crash, the game's log and basic details of this machine (system, graphics card, memory) go to the developers over a public channel. Nothing else is sent.",
+ui.set.report_modal.f8,"When you press [Report], a screenshot, your position and the game's log go to the developers over a public channel. Nothing else is sent.",
+ui.set.report_modal.on,Turn on,
+ui.set.report_modal.off,Keep off,
+ui.set.credits,Credits,
+ui.set.credits.desc,The people and the work this game stands on.,
+ui.set.credits.open,Open,button on the Credits row

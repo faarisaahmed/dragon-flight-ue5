@@ -1,0 +1,125 @@
+id,text,notes
+# --- hub shell (SDragonHub) -------------------------------------------------------------------
+ui.hub.tab.journey,Journey,hub tab (ROADMAP C31 order)
+ui.hub.tab.chart,Chart,hub tab
+ui.hub.tab.saga,Saga,hub tab (Saga mode only)
+ui.hub.tab.hoard,Hoard,hub tab (Saga mode only)
+ui.hub.tab.folk,Folk,hub tab (Saga mode only)
+ui.hub.tab.wildlife,Wildlife,hub tab (Saga mode only)
+ui.hub.tab.lore,Lore,hub tab (Saga mode only)
+ui.hub.tab.settings,Settings,hub tab
+ui.hub.header.saga,{day} · {time},"hub header, right of the tabs; {day} = ""Day 6"", {time} = clock"
+ui.hub.header.free,{time} · {weather},"hub header in Open Skies (no saga day); {weather} = ""Fair"""
+ui.hub.resume,Resume,action bar: Back on a hub page resumes the game
+ui.hub.back,Back,action bar: Back inside a sub-page
+ui.hub.select,Select,action bar: Accept
+# --- Journey (SDragonJourneyPage) ----------------------------------------------------------------
+ui.journey.resume,Resume,Journey item
+ui.journey.resume.meta,Back to the sky,Journey item meta (focused)
+ui.journey.save,Save,Journey item (Saga only)
+ui.journey.save.meta,Keep this moment in one of five slots,Journey item meta
+ui.journey.load,Load,Journey item
+ui.journey.load.meta,Return to an earlier point,Journey item meta
+ui.journey.restart,Restart from checkpoint,Journey item (Saga only)
+ui.journey.restart.meta,Back to the start of this beat,Journey item meta
+ui.journey.rest,Rest,Journey item (at a lair only; M3)
+ui.journey.rest.meta,Sleep until the hour you choose,Journey item meta
+ui.journey.skytime,Sky & Time,Journey item (Open Skies only; the old Weather & Time page)
+ui.journey.skytime.meta,The weather and the hour,Journey item meta
+ui.journey.dragon,Dragon,Journey item (the tail-fin picker)
+ui.journey.dragon.meta,His tail fin,Journey item meta
+ui.journey.quit_title,Quit to title,Journey item; meta = FDragonUIFlow::LastSavedLine
+ui.journey.quit_desktop,Quit to desktop,Journey item; meta = FDragonUIFlow::LastSavedLine
+ui.journey.no_objective,Free to roam,Journey right column when no objective is set
+ui.journey.condition,Condition,Journey eyebrow
+ui.journey.vigour,Vigour,Journey meter label
+ui.journey.bind,Bind,Journey meter label
+ui.journey.this_saga,This saga,Journey eyebrow
+ui.journey.open_skies,Open Skies,Journey eyebrow in free flight
+ui.journey.open_sea,Open sea,Journey place line when not over an island
+ui.journey.distance,{dist} from {place},"Journey sub-line in Open Skies when off an island: ""2.4 km from Varðey"""
+ui.journey.the_hour,The hour,Journey eyebrow in Open Skies
+ui.journey.hour_line,{time} · {weather},"Journey, Open Skies: ""18:20 · Fair"""
+ui.journey.free_note,Open Skies keeps no saga. Fly where you like; the isles are open.,Journey footnote in Open Skies
+# --- Sky & Time (SDragonSkyTimePage) -------------------------------------------------------------
+ui.sky.title,Sky & Time,panel title
+ui.sky.sky,Sky,row label (weather choices use FDragonUIFormat::Weather)
+ui.sky.sky.desc,"Choose the weather. Choosing one stops the sky changing by itself.",row description
+ui.sky.auto,Weather changes by itself,row label
+ui.sky.auto.desc,The sky drifts from one weather to the next on its own.,row description
+ui.sky.time,Time of day,row label
+ui.sky.time.desc,"Left and right move a quarter of an hour; hold X for five minutes. Click or drag on the band.",row description
+ui.sky.quick,Quick times,row label
+ui.sky.quick.desc,Jump to a familiar hour.,row description
+ui.sky.quick.dawn,Dawn,quick time 05:24
+ui.sky.quick.morning,Morning,quick time 09:00
+ui.sky.quick.noon,Noon,quick time 12:45
+ui.sky.quick.evening,Evening,quick time 18:30
+ui.sky.quick.sunset,Sunset,quick time 20:36
+ui.sky.quick.night,Night,quick time 00:30
+ui.sky.passes,Time passes,row label
+ui.sky.passes.desc,"Stop the clock to keep the light as it is. Starting it again restores the day's length.",row description
+# --- Dragon (SDragonDragonPage) ------------------------------------------------------------------
+ui.dragon.title,Dragon,panel title
+ui.dragon.eyebrow,Appearance,panel eyebrow
+ui.dragon.fin,Tail fin,row label
+ui.dragon.fin.desc,"Seven fin designs, or the bare frame. The change is at once, and kept for next time.",row description and footnote
+ui.dragon.fin.black,Black,fin style 0
+ui.dragon.fin.red,Red,fin style 1
+ui.dragon.fin.brown,Brown,fin style 2
+ui.dragon.fin.blue,Blue,fin style 3
+ui.dragon.fin.purple,Purple,fin style 4
+ui.dragon.fin.flames,Flames,fin style 5
+ui.dragon.fin.strike,Strike,fin style 6
+ui.dragon.fin.bare,Bare frame,fin style 7
+ui.dragon.no_fin,This dragon's tail fin has only one form.,shown when the rig has no fin styles
+# --- Chart (SDragonChart, SDragonChartPage) ------------------------------------------------------
+ui.chart.title,Chart of the Isles,title above the sheet
+ui.chart.north,N,the rose's north mark
+ui.chart.hover,Highest point {peak} · {dist} from you,"hovered island's line; {peak} = FDragonUIFormat::Altitude, {dist} = FDragonUIFormat::Distance"
+ui.chart.scale.half,500 m,scale bar
+ui.chart.scale.km,{n} km,scale bar (1/2/5)
+ui.chart.zoom,Zoom,action bar
+ui.chart.find,Find him,action bar: centre on the dragon
+ui.chart.whole,Whole chart,action bar: back to zoom 1
+# --- Codex opening leaves (SDragonCodexPage); epigraphs: two lines joined by a literal \n ------
+ui.codex.saga.title,Saga,codex leaf title (H1)
+ui.codex.saga.epigraph,The saga is told by those who saw it.\nThey did not always see it well.,codex epigraph (ProseItalic)
+ui.codex.saga.empty,"Nothing is written yet. It begins when he wakes, and is told beat by beat.",codex empty line
+ui.codex.hoard.title,Hoard,codex leaf title
+ui.codex.hoard.epigraph,"What he keeps, he keeps for a reason.\nNo one has thought to ask him what it is.",codex epigraph
+ui.codex.hoard.empty,"The shelf is bare. Things given and things found will rest here, each with its memory.",codex empty line
+ui.codex.folk.title,Folk,codex leaf title
+ui.codex.folk.epigraph,"Every isle has a name for him.\nFew of them are kind, at first.",codex epigraph
+ui.codex.folk.empty,"No one has been met. Faces, names and what they make of him gather here.",codex empty line
+ui.codex.wildlife.title,Wildlife,codex leaf title
+ui.codex.wildlife.epigraph,"The gannets were here before him,\nand mean to be here after.",codex epigraph
+ui.codex.wildlife.empty,Nothing watched yet. What he sees of the isles' creatures is noted here.,codex empty line
+ui.codex.lore.title,Lore,codex leaf title
+ui.codex.lore.epigraph,"Older than the Tithe, older than the cairns:\nwhat the stones still say, to those who stop.",codex epigraph
+ui.codex.lore.empty,"No stones read. Cairns, carvings and old tellings gather here.",codex empty line
+ui.codex.count.none,No entries yet,codex count line (Eyebrow)
+ui.codex.count.one,1 entry,codex count line (for SYS_UI P5)
+ui.codex.count.n,{n} entries,codex count line (for SYS_UI P5)
+# --- Modal (SDragonModal) and the hub's questions -----------------------------------------------
+ui.modal.stay,Stay,modal cancel (default focus)
+ui.modal.hold_hint,Hold to confirm,"under the buttons when a choice must be held (0.8 s)"
+ui.modal.quit_title.title,Quit to title?,modal title
+ui.modal.quit_title.confirm,Quit to title,modal destructive option (hold)
+ui.modal.quit_desktop.title,Quit to desktop?,modal title
+ui.modal.quit_desktop.confirm,Quit to desktop,modal destructive option (hold)
+ui.modal.body.kept,{last} Your place is kept as you leave.,"quit modal body when saving is allowed; {last} = LastSavedLine as a sentence"
+ui.modal.body.lost,{last} {why} Anything since then will be lost.,"quit modal body when saving is blocked; {why} = the save-blocked reason"
+ui.modal.body.open_skies,Open Skies keeps no saga. The sky will be here when you return.,quit modal body in free flight
+ui.modal.restart.title,Restart from checkpoint?,modal title
+ui.modal.restart.body,He returns to the start of this beat. Anything since then is undone.,modal body
+ui.modal.restart.confirm,Restart,modal destructive option (hold)
+# --- Taken card (SDragonTakenCard, M1C stub) -----------------------------------------------------
+ui.taken.title,Taken,Banner title
+ui.taken.line,"Rope and iron, and a slot of sky above.",Prose italic line under the rule
+ui.taken.break_free,Break free,the default choice (M1C: back to flight)
+ui.taken.break_free.meta,Work the knots. Find the gap.,meta line when focused
+ui.taken.return_rest,Return to last rest,Gentle difficulty only (ROADMAP C13); hold 0.6 s
+ui.taken.return_rest.meta,Hold to wake at the last lair he slept in,meta line when focused
+ui.taken.no_rest,There is no rest to return to yet.,disabled reason
+ui.taken.count,Times taken this saga: {n},"Small, Faint; hidden when 0"

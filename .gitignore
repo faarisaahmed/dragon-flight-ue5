@@ -36,6 +36,7 @@ Data/Village/Textures/
 Data/Village/Previews/
 Content/WorldData/
 Content/StoryData/
+Content/InputData/
 Tests/Core/build/
 __pycache__/
 
