@@ -49,3 +49,9 @@ Reports/
 
 # The Fulonimation Studios dragon (source .blend, export and textures) ships as a release
 Data/Dragon/Fulo/
+
+# M3 bake previews and staged look data (Tools/WorldBake/settlements.py, places.py, map_ink.py; gestr_look.py)
+Data/World/SettlementsPreview/
+Data/World/MapPreview/
+Data/Dragon/Previews/gestr_*
+Content/DragonData/

@@ -1,0 +1,19 @@
+{
+	"version": 1,
+	"tool": "settlements.py",
+	"seed": 7,
+	"settlements": [
+		{ "id": "place_vardvik", "isle": "isle_vardey", "type": "home_port", "x": 84, "z": -2330, "h": 6.6, "r": 800, "regard": 0,
+		  "plots": [0, 1, 2, 7, 3], "cairn": "cairn_vardfell", "boats": [[90, -2290, 1.5707963267948966]],
+		  "paths": { "nodes": [[84, -2330, 6.6, "square"], [100, -2310, 8, "door"], [95, -2320, 7, "path"]],
+		             "links": [[0, 2], [2, 1], [1, 9]] } },
+		{ "id": "place_hagey", "isle": "isle_hagey", "type": "farmstead", "x": -2230, "z": 10580, "h": 65, "r": 250, "regard": 2,
+		  "plots": [4, 5], "cairn": "cairn_hagey", "boats": [], "paths": { "nodes": [], "links": [] } },
+		{ "id": "camp_varpa", "isle": "isle_varpa", "type": "camp", "x": 12020, "z": 10514, "h": 76, "r": 94, "regard": -1,
+		  "plots": [6], "cairn": "cairn_varpa", "boats": [], "paths": { "nodes": [], "links": [] } },
+		{ "isle": "isle_nowhere", "type": "camp", "x": 0, "z": 0, "h": 0, "r": 10, "regard": -1, "plots": [] },
+		{ "id": "place_hagey", "isle": "isle_hagey", "type": "farmstead", "x": 0, "z": 0, "h": 0, "r": 10, "regard": 2, "plots": [] },
+		{ "id": "place_skarfasker", "isle": "isle_skarfasker", "type": "hamlet", "x": 12141, "z": -8144, "h": 44, "r": 300, "regard": 5,
+		  "plots": [], "cairn": "", "boats": [], "paths": { "nodes": [], "links": [] } }
+	]
+}

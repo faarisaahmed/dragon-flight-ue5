@@ -84,7 +84,7 @@ public:
 	const FTransform& GetMeshRelativeTransform() const { return MeshRelative; }
 	/** The Fulonimation Studios Night Fury: this rig's motion retargeted onto its own rig (DragonWebRigFulo.cpp). */
 	bool IsFulo() const { return bFulo; }
-	/** Tail fin: 0 Black, 1 Red (first film), 2 Brown, 3 Blue, 4 Purple, 5 Green flames, 6 Strike class, 7 bare frame. */
+	/** -OldLook only (M3): the fan mesh's own fin textures by index, 7 = bare frame. The game's fins are FDragonLook's. */
 	void SetFinStyle(int32 Style);
 	static int32 NumFinStyles() { return 8; }
 	static const TCHAR* FinStyleName(int32 Style);

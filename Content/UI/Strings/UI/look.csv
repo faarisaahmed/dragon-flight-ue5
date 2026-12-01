@@ -1,0 +1,6 @@
+id,text,notes
+# --- the dragon's look (IMPL_M3 §5.3; FDragonLook, Data/Dragon/look.json fins[].label) ----------------
+ui.dragon.fin.basalt,Basalt,fin look 0 (default): natural basalt hide
+ui.dragon.fin.tideworn,Tide-worn,fin look 1: paler salt-weathered edges
+ui.dragon.fin.storm,Storm-dark,fin look 2: darker with a blue-black cast
+ui.dragon.fin.desc_m3,"Three hides; the change is at once, and kept for next time.","row description and footnote (replaces ui.dragon.fin.desc's text, §8 L3)"

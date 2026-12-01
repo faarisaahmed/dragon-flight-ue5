@@ -1,0 +1,14 @@
+[
+  {"path": "Tools/WorldBake/rename.json", "term": "*", "reason": "the mapping table: every former name is listed on purpose, beside its replacement"},
+  {"path": "Tools/ip_grep.py", "term": "*", "reason": "the built-in core term list"},
+  {"path": "Tools/ip_allow.json", "term": "*", "reason": "this file names the terms it allows"},
+  {"path": "Tools/WorldBake/rename_stage.py", "term": "*", "reason": "the rename stage: its docstrings and comments show the old names it replaces"},
+  {"path": "Tools/UI/check_ui_strings.py", "term": "*", "reason": "its FORBIDDEN ban list"},
+  {"path": "Tools/Story/validate.py", "term": "*", "reason": "its IP_NAMES / IP_PLAYER_WORDS ban lists"},
+  {"path": "Tools/WorldBake/terrain/*.js", "term": "*", "reason": "web source inputs of the terrain bake, keyed by the web names; re-keyed only when the full bake re-runs (M11)"},
+  {"path": "Tools/WorldBake/cliffs.mjs", "term": "*", "reason": "web source input of the terrain bake (preview rows); re-keyed only when the full bake re-runs (M11)"},
+  {"path": "Tools/WorldBake/bake.mjs", "term": "*", "reason": "web source input of the terrain bake; its RENAME reads rename.json (IMPL_M3 §8 T1); comments re-keyed at the full re-bake (M11)"},
+  {"path": "Source/**", "term": "*", "literal": "/Game/DragonFulo/", "reason": "asset paths of the fan stand-in mesh (attribution; the mesh leaves at M11)"},
+  {"path": "Source/DragonFlight/Private/DragonPawn.cpp", "term": "Night Fury", "literal": "Fulonimation Studios", "reason": "the credit literal naming the fan stand-in mesh's authors (attribution; the mesh leaves at M11)"},
+  {"path": "Docs/Design/**", "term": "*", "reason": "design docs quote the banned list and the name table"}
+]

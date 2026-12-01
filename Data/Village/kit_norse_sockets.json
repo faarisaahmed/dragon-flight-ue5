@@ -1,0 +1,192 @@
+{
+ "austrvarda_a": {
+  "fire": [
+   0.0,
+   0.0,
+   41.5
+  ],
+  "smoke": null,
+  "door": [
+   15.96,
+   -4.93,
+   0.0
+  ],
+  "ridgeH": 40.0
+ },
+ "blackhouse_a": {
+  "fire": null,
+  "smoke": [
+   0.0,
+   1.0,
+   3.45
+  ],
+  "door": [
+   3.54,
+   -1.09,
+   0.0
+  ],
+  "ridgeH": 3.45
+ },
+ "blackhouse_b": {
+  "fire": null,
+  "smoke": [
+   0.0,
+   1.8,
+   3.45
+  ],
+  "door": [
+   3.54,
+   1.38,
+   0.0
+  ],
+  "ridgeH": 3.45
+ },
+ "bothy_a": {
+  "fire": null,
+  "smoke": [
+   -0.4,
+   0.0,
+   2.6
+  ],
+  "door": [
+   2.46,
+   -0.01,
+   0.0
+  ],
+  "ridgeH": 2.6
+ },
+ "bothy_b": {
+  "fire": null,
+  "smoke": [
+   -0.4,
+   0.0,
+   2.75
+  ],
+  "door": [
+   2.66,
+   0.02,
+   0.0
+  ],
+  "ridgeH": 2.75
+ },
+ "cairn_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 2.5
+ },
+ "cairn_b": {
+  "fire": [
+   0.0,
+   0.0,
+   5.2
+  ],
+  "smoke": null,
+  "door": null,
+  "ridgeH": 5.25
+ },
+ "deedpost_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 2.2
+ },
+ "garth_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 1.5
+ },
+ "garth_b": {
+  "fire": null,
+  "smoke": null,
+  "door": [
+   0.6,
+   0.0,
+   0.0
+  ],
+  "ridgeH": 1.92
+ },
+ "mew_a": {
+  "fire": null,
+  "smoke": null,
+  "door": [
+   2.3,
+   0.6,
+   0.0
+  ],
+  "ridgeH": 3.05
+ },
+ "mew_b": {
+  "fire": null,
+  "smoke": null,
+  "door": [
+   12.3,
+   0.0,
+   0.0
+  ],
+  "ridgeH": 12.5
+ },
+ "naust_a": {
+  "fire": null,
+  "smoke": null,
+  "door": [
+   4.6,
+   0.0,
+   0.0
+  ],
+  "ridgeH": 3.0
+ },
+ "naust_b": {
+  "fire": null,
+  "smoke": null,
+  "door": [
+   5.85,
+   0.0,
+   0.0
+  ],
+  "ridgeH": 3.48
+ },
+ "netrack_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 3.25
+ },
+ "netrack_b": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 3.05
+ },
+ "ropewalk_a": {
+  "fire": null,
+  "smoke": null,
+  "door": [
+   30.5,
+   0.0,
+   0.0
+  ],
+  "ridgeH": 3.15
+ },
+ "slingframe_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 2.75
+ },
+ "stickhall_a": {
+  "fire": null,
+  "smoke": [
+   0.0,
+   3.0,
+   7.31
+  ],
+  "door": [
+   5.05,
+   -6.6,
+   0.0
+  ],
+  "ridgeH": 7.02
+ }
+}

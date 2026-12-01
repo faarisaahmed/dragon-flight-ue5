@@ -773,6 +773,30 @@ void ADragonPhotoDirector::PlanShots()
 			Shots.Add(Hs);
 		}
 	}
+	// M3: the world gallery (Varðvík, settlements, Ketill, the dragon's look), only when asked for.
+	if (DragonWorldShots::IsRequested())
+	{
+		DragonWorldShots::Plan(GetWorld(), WorldShots);
+		for (int32 i = 0; i < WorldShots.Num(); ++i)
+		{
+			const FDragonWorldShotSpec& Wsp = WorldShots[i];
+			FShot Ws; Ws.Name = Wsp.Name; Ws.Hours = Wsp.Hours; Ws.Weather = Wsp.Weather; Ws.WorldShot = i; Ws.SettleS = Wsp.SettleS;
+			if (Wsp.bDragonClose)
+			{
+				Ws.bDragonClose = true; Ws.bPose = true; Ws.PoseM = Wsp.PoseM; Ws.PoseYaw = Wsp.PoseYawDeg; Ws.bPoseGround = Wsp.bPoseGround;
+				Ws.CloseOffset = Wsp.CloseOffset; Ws.CloseAim = Wsp.CloseAim; Ws.CloseFov = Wsp.CloseFov;
+			}
+			else if (Wsp.bChase)
+			{
+				Ws.bChase = true; Ws.bPose = true; Ws.PoseM = Wsp.PoseM; Ws.PoseYaw = Wsp.PoseYawDeg; Ws.bPoseGround = Wsp.bPoseGround; Ws.PoseSpeed = Wsp.PoseSpeed;
+				Ws.bSide = Wsp.bSide; Ws.SideOffset = Wsp.SideOffset; Ws.SideAim = Wsp.SideAim; Ws.SideFov = Wsp.SideFov;
+				Ws.bDragonFires = Wsp.bFire; Ws.Target = Wsp.TargetM * 100.0; Ws.PlasmaLead = Wsp.FireLead;
+			}
+			else { Ws.Location = Wsp.CamM * 100.0; Ws.Rotation = Wsp.CamRot; Ws.CamFov = Wsp.CamFov; Ws.PoseSpeed = -1.f; }
+			Ws.Script.bOn = true;
+			Shots.Add(Ws);
+		}
+	}
 }
 
 bool ADragonPhotoDirector::CapturesWithUI(const FShot& S) const
@@ -878,6 +902,8 @@ void ADragonPhotoDirector::Frame(const FShot& S)
 		if (!S.bChase && Camera) Camera->GetCameraComponent()->SetFieldOfView(S.CamFov);
 		DragonHuntShots::Stage(GetWorld(), HuntShots[S.HuntShot]);
 	}
+	// M3: a world shot sets its flags, prewarms the hearths and hides or poses the dragon once framed.
+	if (S.WorldShot >= 0 && WorldShots.IsValidIndex(S.WorldShot)) DragonWorldShots::Stage(GetWorld(), WorldShots[S.WorldShot]);
 }
 
 void ADragonPhotoDirector::PosePawn(const FShot& S)
@@ -1032,6 +1058,7 @@ void ADragonPhotoDirector::Tick(float DeltaSeconds)
 	else if (bShotRequested && Timer >= Settle + 1.5f && (bUiCaptured || !CapturesWithUI(S)))
 	{
 		if (S.HuntShot >= 0) DragonHuntShots::Finish(GetWorld());
+		if (S.WorldShot >= 0 && WorldShots.IsValidIndex(S.WorldShot)) DragonWorldShots::Finish(GetWorld(), WorldShots[S.WorldShot]);
 		++Index;
 		Timer = 0.f;
 		bShotRequested = false;

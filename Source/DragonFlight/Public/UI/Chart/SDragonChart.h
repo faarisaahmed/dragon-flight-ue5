@@ -5,39 +5,55 @@
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Fonts/SlateFontInfo.h"
 #include "UI/DragonUIMotion.h"
+#include "UI/DragonUITypes.h"
+#include "UI/Chart/DragonChartPainter.h"
 
-class ADragonPawn;
+enum class EDragonAction : uint8;
 
 /**
- * The chart as a leaf widget (SYS_UI §8; M1C ports ADragonHUD::DrawMap at parity, the Ink style,
- * fog, heat, pins and legend arrive with the atlas in a later milestone):
+ * Mór's Chart as a leaf widget (ROADMAP M3, C30; SYS_UI §8; STORY_BIBLE §5.4; IMPL_M3 §4). M3
+ * rewrites the M1C parity chart (whose public calls below are kept) around FDragonChartPainter and
+ * UDragonAtlasSubsystem. Implemented in Private/UI/Chart/ChartView.cpp (view, zoom, pan, input),
+ * ChartPanel.cpp (the side panel and legend) and DragonChartPainter.cpp (the paint), P7.
  *
- *  - The square sheet (Map_4096.jpg, the relief "Eagle" chart) sized min(0.84 H, 0.62 W), inside a
- *    BronzeDim frame 8 px out, a white @ 0.10 hairline, ring-chain corners (64 px).
- *  - Zoom 1x-8x about the cursor with the wheel (x1.25 per notch), MenuSubPrev/Next (Z/C, LT/RT)
- *    about the centre; drag to pan with the mouse, the right stick or WASD/D-pad pans on the pad
- *    (900 local px/s at zoom 1, scaled by 1/zoom); opening centres it at zoom 1 (as today).
- *  - Island names sized by the island (15-30 px, upper case above 17), an 8-way dark halo, hover
- *    or pad-cursor proximity: Bronze, and the top-right "<name> / Highest point 812 m · 4.3 km from
- *    you". Names are FDragonIds display names (FDragonIds::FromWorldIsland), never World.json's.
- *  - The home knot, the dragon's arrowhead with the 2 s pulse ring, the rose (Ring + Knot + N), the
- *    scale bar (0.5/1/2/5 km), the title "Chart of the Isles" (ui.chart.title) above.
- *  - Story markers (UDragonMarkerSubsystem): the objective ring in Ember (area circles drawn as
- *    rings) - new, and cheap.
- *  - Pad: a soft cursor (a small ring) in the sheet's centre that the left stick moves; island
- *    magnetism within 26 px.
+ * Layout (SYS_UI §8.5): the square sheet, side = min(H x 0.80, W - 520 - margins), left; the side
+ * panel 380 px (460 on 21:9) right: the hovered thing's card (name, gloss, highest point, distance
+ * and bearing, "Hunters seen here 2 days ago", the [Y] Track / [X] Pin hints) above the LEGEND
+ * (one row per EDragonChartLayer: glyph, name, count, show/hide; the first row is the style:
+ * "Mór's chart" / "From high above"). The readout under the sheet: "Over Varðey · heading 042 ·
+ * alt 420 m · 4.1 km to objective". The title above the sheet: "Mór's Chart" (ui.chart.title_ink)
+ * or, in charcoal, no title at all (bare hide); "From high above" (ui.chart.title_eagle) on Eagle.
  *
- * Painted with FDragonPainter; reads the pawn and world subsystem on the game thread in Tick and
- * keeps copies for OnPaint.
+ * Opening (OnShown -> ResetView): centred on the dragon at zoom 2 (SYS_UI §8.5; M1C opened at 1);
+ * plays the ink reveal when UDragonAtlasSubsystem::ConsumeInkReveal() (about 6 s, skippable with
+ * any key; instant under Reduce Motion). Zoom 1-8 (x1.25 per notch, triggers 1.8x/s), drag or right
+ * stick to pan, the left stick moves a soft cursor (380 d² px/s, 1100 after 0.6 s), magnetism 28 px
+ * (50 % speed, snaps on release).
+ *
+ * Actions (HandleAction, from SDragonChartPage::HandleMenuAction):
+ *   MenuSecondary (X)  pin on empty vellum (opens the radial picker: 8 shapes x 4 inks, then the
+ *                      label: KB/M a 24-char text field, pad 8 presets), or remove the pin under the cursor
+ *   MenuTertiary (Y)   track the pin / place / story marker under the cursor (again: untrack)
+ *   MenuSubPrev/Next   zoom out / in about the centre (also LT/RT analog)
+ *   MenuAccept (A)     inspect (the card pins open) / a legend row's toggle when the legend has focus
+ *   MenuLeft/Right...  pad cursor nudge (the stick is analog)
+ * Raw keys (OnKeyDown): Gamepad_LeftThumbstick or G toggles Ink/Eagle; Gamepad_RightThumbstick or H
+ * centres on him at zoom 2; L focuses the legend. In charcoal mode pins and the trail work; there
+ * are no labels, symbols or objective markers to inspect or track (the story objective stays on the
+ * HUD compass).
  */
 class DRAGONFLIGHT_API SDragonChart : public SLeafWidget
 {
 public:
-	SLATE_BEGIN_ARGS(SDragonChart) {}
+	SLATE_BEGIN_ARGS(SDragonChart) : _bAllowInput(true) {}
+		/** False for a non-interactive copy (shots, the Journey thumbnail). */
+		SLATE_ARGUMENT(bool, bAllowInput)
 	SLATE_END_ARGS()
 
 	void Construct(const FArguments& InArgs);
-	/** Opening resets to zoom 1, centred (ADragonHUD's bMapWasOpen rule). */
+
+	// --- M1C calls (kept) ----------------------------------------------------------------------
+	/** Opening: centred on the dragon at zoom 2 (or the sheet's centre at 1 when there is no dragon). */
 	void ResetView();
 	/** Notches > 0 zoom in (x1.25 each). AboutLocal < 0 (either axis) = the sheet's centre. Eased over ~0.2 s (instant under Reduce Motion). */
 	void Zoom(float Notches, const FVector2D& AboutLocal);
@@ -46,11 +62,34 @@ public:
 	/** Centres the view on the dragon at InZoom (the pad's "find him"; SYS_UI §8.5 [R3] Me). */
 	void CentreOnDragon(float InZoom = 2.f);
 
+	// --- M3 ---------------------------------------------------------------------------------------
+	EDragonChartStyle GetStyle() const { return Style; }
+	/** Ink <-> Eagle (persisted in FDragonUISettings::ChartStyle by the integrator edit; Ink by default, Q13). */
+	void SetStyle(EDragonChartStyle InStyle);
+	void ToggleStyle();
+	void SetLayer(EDragonChartLayer Layer, bool bOn);
+	bool IsLayerOn(EDragonChartLayer Layer) const { return Frame.bLayer[(int32)Layer]; }
+	/** The page routes its menu actions here first; true when consumed. */
+	bool HandleAction(EDragonAction Action);
+	/** The chart's part of the action bar (glyphs per device; Track/Pin only where they apply). */
+	void GetActionBar(TArray<FDragonActionBarItem>& Out) const;
+	/** Shots: a fixed view (CentreUV, zoom), no easing, no cursor. */
+	void SetShotView(const FVector2D& CentreUV, float InZoom);
+	/** Shots: show the pin picker / legend focus states. */
+	void SetShotPickerOpen(bool bOpen);
+	/**
+	 * (P7) True while a pin's label is being typed on the keyboard: SDragonUIRoot's IsTextEditing
+	 * treats the chart as a text field then, so M, T, F1, F6 and Backspace are letters, not shortcuts.
+	 */
+	bool IsTypingLabel() const { return Picker.bOpen && Picker.Stage == 2 && Picker.Preset < 0; }
+
 	virtual FVector2D ComputeDesiredSize(float LayoutScaleMultiplier) const override { return FVector2D(1600.0, 900.0); }
 	virtual void Tick(const FGeometry& AllottedGeometry, const double InCurrentTime, const float InDeltaTime) override;
 	virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeometry, const FSlateRect& MyCullingRect,
 		FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override;
-	virtual bool SupportsKeyboardFocus() const override { return true; }
+	virtual bool SupportsKeyboardFocus() const override { return bAllowInput; }
+	virtual FReply OnKeyDown(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
+	virtual FReply OnKeyChar(const FGeometry& MyGeometry, const FCharacterEvent& InCharacterEvent) override;
 	virtual FReply OnMouseWheel(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonDown(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
 	virtual FReply OnMouseButtonUp(const FGeometry& MyGeometry, const FPointerEvent& MouseEvent) override;
@@ -60,84 +99,106 @@ public:
 
 private:
 	virtual void OnMouseLeave(const FPointerEvent& MouseEvent) override;
+	/** (P7) The 0.4 s hold that removes a pin ends when its key comes up. */
+	virtual FReply OnKeyUp(const FGeometry& MyGeometry, const FKeyEvent& InKeyEvent) override;
 
-	struct FIslandLabel
+	/** The radial pin picker and label entry (SYS_UI §8.6). */
+	struct FPicker
 	{
-		FVector2D UV;           // 0..1 over the sheet
-		float RadiusUV = 0.f;
-		FString Name;
-		float PeakM = 0.f;
-		float DistanceKm = 0.f;
-		// cached so painting allocates nothing
-		FString Upper;          // the name upper-cased (Latin-1 / Latin Extended aware: VARÐEY)
-		int32 Source = -1;      // index into UDragonWorldSubsystem::GetIslands()
-		FVector2D Local = FVector2D::ZeroVector;   // this frame's position on the widget
-		float Px = 15.f;        // this frame's label size
-		bool bShown = false;    // inside the sheet this frame
-		FSlateFontInfo Font;
-		float FontPx = -1.f;
+		bool bOpen = false;
+		FVector2D AtUV = FVector2D::ZeroVector;
+		int32 Shape = 0;            // DragonCore::Atlas::PinShape
+		int32 Ink = 0;              // DragonCore::Atlas::PinInk
+		int32 Stage = 0;            // 0 shape, 1 ink, 2 label
+		FString Label;
+		int32 Preset = 0;           // pad presets ui.chart.pin_preset.0..7; -1 = typing (keyboard)
 	};
-	struct FMarkerDot
+	/** What the cursor is over (for the card and the actions). */
+	struct FHover
 	{
-		FVector2D UV;
-		float RadiusUV = 0.f;
-		bool bObjective = false;
-		uint8 Kind = 0;         // EDragonMarkerKind
+		enum class EKind : uint8 { None, Island, Place, Pin, Marker } Kind = EKind::None;
+		FName Id;
+		int32 PinId = 0;
+		FVector2D UV = FVector2D::ZeroVector;
+		FString Title, Gloss, Line1, Line2, Line3;   // the side card's lines, resolved once on change
+		bool bTracked = false;                       // (P7) the card's [Y] reads "Stop tracking"
 	};
 
-	FSlateRect SheetRect(const FGeometry& G) const;
-	FVector2D LocalToUV(const FGeometry& G, const FVector2D& Local) const;
-	FVector2D UVToLocal(const FGeometry& G, const FVector2D& UV) const;
-	void ClampView();
-	// the same three against the size cached in Tick (Zoom/Pan arrive without a geometry)
 	FSlateRect SheetRectFor(const FVector2D& Size) const;
-	FVector2D LocalToUVAt(const FSlateRect& Sheet, const FVector2D& Local) const;
-	FVector2D UVToLocalAt(const FSlateRect& Sheet, const FVector2D& UV) const;
-	void GatherWorld();
-	void UpdateHover(const FSlateRect& Sheet, double Now);
+	FSlateRect PanelRectFor(const FVector2D& Size) const;
+	FDragonChartPainter::FView ViewFor(const FVector2D& Size) const;
+	void ClampView();
+	void UpdateHover(const FDragonChartPainter::FView& V, double Now);
+	void BuildCard();
+	void PaintPanel(class FDragonPainter& P, const FSlateRect& Panel, double Now) const;
+	void PaintPicker(class FDragonPainter& P, const FDragonChartPainter::FView& V) const;
+	void CommitPicker();
+	void PlaceOrRemovePin();
+	void TrackHovered();
+	// (P7 private helpers)
+	/** Re-gathers the frame when the atlas, the markers, the style or the layers changed (bForce: now); the dragon's pose every call. */
+	void GatherNow(bool bForce);
+	/** Legend row 0 = the style, 1-6 = EDragonChartLayer. */
+	void ToggleLegendRow(int32 Row);
+	FSlateRect LegendRowRect(const FVector2D& Size, int32 Row) const;
+	/** Picker slot under a local point (stage 0: 0-7, stage 1: 0-3), -1 when none. */
+	int32 PickerSlotAt(const FVector2D& Local) const;
+	void UpdateReadout();
+	void ResolveStrings();
 
+	bool bAllowInput = true;
+	EDragonChartStyle Style = EDragonChartStyle::Ink;
+	FDragonChartFrame Frame;
+	uint32 FrameSerial = MAX_uint32;
+	double OpenedAt = 0.0;
+	double RevealStartedAt = -1.0;
+
+	// view
 	FVector2D Centre = FVector2D(0.5, 0.5);
-	float ZoomLevel = 1.f;
+	float ZoomLevel = 2.f;
+	float ZoomTarget = 2.f;
+	FVector2D ZoomAnchor = FVector2D(-1.0, -1.0);
+	FVector2D CachedSize = FVector2D(1600.0, 900.0);
+	bool bShotView = false;
+
+	// input
 	bool bDragging = false;
 	FVector2D LastMouse = FVector2D::ZeroVector;
-	FVector2D Cursor = FVector2D::ZeroVector;   // local; the hover point (mouse or pad cursor)
+	FVector2D Cursor = FVector2D::ZeroVector;    // local; the hover point (mouse or pad cursor)
 	bool bPadCursor = false;
+	bool bCursorToCentre = true;
+	bool bMouseInside = false;
 	FVector2D StickPan = FVector2D::ZeroVector;
 	FVector2D StickCursor = FVector2D::ZeroVector;
-
-	// copies made in Tick (game thread)
-	TArray<FIslandLabel> Islands;
-	TArray<FMarkerDot> Markers;
-	FVector2D DragonUV = FVector2D(0.5, 0.5);
-	float DragonYawRad = 0.f;
-	FVector2D HomeUV = FVector2D(0.5, 0.5);
-	double TerrainSizeCm = 4500000.0;
-	double OpenedAt = 0.0;
-
-	// view and input state
-	FVector2D CachedSize = FVector2D(1600.0, 900.0);
-	float ZoomTarget = 1.f;
-	FVector2D ZoomAnchor = FVector2D(-1.0, -1.0);  // local; < 0 = the sheet's centre
-	FVector2D NavPan = FVector2D::ZeroVector;       // keyboard/D-pad pan still to glide through (local px)
+	FVector2D NavPan = FVector2D::ZeroVector;
 	float TriggerL = 0.f;
 	float TriggerR = 0.f;
 	double StickHeldSince = -1.0;
-	bool bMouseInside = false;
-	bool bCursorToCentre = true;     // ResetView ran before a layout: centre the pad cursor on the next Tick
-	bool bHaveDragon = false;
-	bool bHaveHome = false;
-	// hover
-	int32 Hovered = -1;
-	int32 HoverKmTenths = -1;
-	FString HoverName;
-	FString HoverLine;
-	// world copies' change detection
-	int32 IslandSourceCount = -1;
-	uint32 MarkerSerial = MAX_uint32;
-	TWeakObjectPtr<UObject> MarkerSource;
+	bool bLegendFocus = false;
+	int32 LegendRow = 0;
+
+	FPicker Picker;
+	FHover Hover;
+	FName LastHoverId;
+	int32 LastHoverPin = 0;
+
 	// strings (resolved once)
-	FString TitleStr;
-	FString NorthStr;
+	FString TitleInk, TitleEagle, NorthStr, UnknownIsle;
 	FString ScaleStr[4];    // 500 m, 1 km, 2 km, 5 km
-	FText HoverFmt;
+	FString LayerNames[(int32)EDragonChartLayer::Count];
+	FString StyleNames[2];
+
+	// (P7 private state)
+	int32 HoldPinId = 0;                         // [X] held on a pin: removed after 0.4 s
+	double HoldStartedAt = -1.0;
+	uint32 CardKey = 0;                          // the side card is rebuilt when this changes
+	uint32 ReadoutKey = 0;
+	FString ReadoutStr;                          // "Over Varðey · heading 042 · alt 420 m · 4.1 km to the objective"
+	FString CountStr[(int32)EDragonChartLayer::Count];
+	struct FChartStrings
+	{
+		FString Shapes[8], Inks[4], Presets[8], PickerTitle[3];
+		FString TypeHint, PadHint, CharcoalNote, Legend, StyleHint, Me, InkReveal;
+		FString Track, Untrack, Pin, Unpin, Inspect, Choose, SetPin, Cancel, Toggle;
+	} Str;
 };

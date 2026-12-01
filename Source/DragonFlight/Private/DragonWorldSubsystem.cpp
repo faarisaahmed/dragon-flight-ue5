@@ -1,5 +1,6 @@
 #include "DragonWorldSubsystem.h"
 #include "DragonFlight.h"
+#include "DragonIds.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
@@ -62,6 +63,7 @@ bool UDragonWorldSubsystem::Load()
 		const TSharedPtr<FJsonObject> O = V->AsObject();
 		FDragonIsland I;
 		I.Name = O->GetStringField(TEXT("name"));
+		I.Id = FDragonIds::FromWorldIsland(I.Name);
 		I.Centre = FromWeb(O->GetNumberField(TEXT("x")), O->GetNumberField(TEXT("top")), O->GetNumberField(TEXT("z")));
 		I.Radius = O->GetNumberField(TEXT("r")) * M;
 		I.Peak = O->GetNumberField(TEXT("peak")) * M;
@@ -199,6 +201,18 @@ FString UDragonWorldSubsystem::NearestIsland(const FVector& Where, double& OutDi
 		if (D < OutDistance) { OutDistance = D; Name = I.Name; }
 	}
 	return Name;
+}
+
+FName UDragonWorldSubsystem::NearestIslandId(const FVector& Where, double& OutDistance) const
+{
+	OutDistance = TNumericLimits<double>::Max();
+	FName Id;
+	for (const FDragonIsland& I : Islands)
+	{
+		const double D = FVector2D::Distance(FVector2D(Where), FVector2D(I.Centre)) - I.Radius;
+		if (D < OutDistance) { OutDistance = D; Id = I.Id; }
+	}
+	return Id;
 }
 
 bool UDragonWorldSubsystem::IsInLake(double X, double Y, double GroundZ, double Margin) const

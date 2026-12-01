@@ -39,43 +39,9 @@ const encode = (hMetres) => {
   return v < 0 ? 0 : v > 65535 ? 65535 : v;
 };
 
-// The web game borrowed its names from a film series. This version is its own
-// world, so every borrowed name is replaced; generic and mythological ones stay.
-export const RENAME = {
-  "Berk": "Hearthholm",
-  "Raven Point": "Crowhead",
-  "Dragon Peak": "Wyrmspire",
-  "Fireworm Island": "Emberwick",
-  "Dragon Hunter Island": "Trapper's Hold",
-  "Freewing Rock": "Windfree Rock",
-  "Berserker Island": "Wrathholm",
-  "Wild Dragon Cliffs": "Wildwing Cliffs",
-  "Breakneck Bog": "Mirefall Bog",
-  "Thor's Beach": "Thunder Strand",
-  "Hobblegrunt Island": "Mossback Isle",
-  "Itchy Armpit": "Nettle Hollow",
-  "Auction Island": "Marketstead",
-  "Glacier Island": "Glacier Island",
-  "Bog-Burglar Island": "Reedthief Isle",
-  "Outcast Island": "Exile's Rock",
-  "Impossible Island": "Vanishing Isle",
-  "Sullen Sound": "Greywater Sound",
-  "Healer Island": "Mender's Isle",
-  "Scuttleclaw Island": "Clawshore",
-  "Gronckle Isle": "Boulderback Isle",
-  "Changewing Island": "Shifting Isle",
-  "Death Song Island": "Sirenstone",
-  "Melody Island": "Lullaby Isle",
-  "Vanaheim": "Vanaheim",
-  "Wingmaiden Island": "Shieldmaiden Isle",
-  "Sandbuster Island": "Dunebreak Isle",
-  "Peaceable Country": "Quietmoor",
-  "Dark Deep": "Blackwater Deep",
-  "Villainy Island": "Rogue's Isle",
-  "Sheep Island": "Sheep Island",
-  "Odin's Respite": "Odin's Rest",
-  "Eel Isle": "Eel Isle",
-};
+// Names: Tools/WorldBake/rename.json (STORY_BIBLE §11), web/film key -> stable id. Display names live in Places.csv.
+export const RENAME = Object.fromEntries(
+  JSON.parse(fs.readFileSync(path.join(HERE, "rename.json"), "utf8")).islands.flatMap((i) => i.was.map((w) => [w, i.id])));
 
 // ---------------------------------------------------------------------------
 // Worker: computes a band of rows.

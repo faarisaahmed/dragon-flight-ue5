@@ -10,6 +10,8 @@
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Internationalization/Text.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include <string>
 
@@ -264,8 +266,11 @@ bool FDragonIds::Load(bool bForce)
 		}
 	}
 
+	// M3: -AsciiNames on the command line = df.AsciiNames 1 from the start (fonts without ð, þ, ǫ; the M3 name shots).
+	if (FParse::Param(FCommandLine::Get(), TEXT("AsciiNames"))) CVarAsciiNames->Set(1, ECVF_SetByCommandline);
+
 	T.bOk = true;
-	UE_LOG(LogDragon, Log, TEXT("[Ids] %d ids, %d world keys from %s"), T.Rows.Num(), T.WorldToId.Num(), *StringsDir());
+	UE_LOG(LogDragon, Log, TEXT("[Ids] %d ids, %d world keys from %s ascii=%d"), T.Rows.Num(), T.WorldToId.Num(), *StringsDir(), UseAscii() ? 1 : 0);
 	return true;
 }
 
@@ -324,6 +329,8 @@ FName FDragonIds::FromWorldIsland(const FString& WorldJsonName)
 {
 	if (WorldJsonName.IsEmpty()) return NAME_None;
 	Load();
+	// M3: World.json names its islands by id (rename_stage.py); an id maps to itself.
+	if (WorldJsonName.StartsWith(TEXT("isle_")) && Ids().Rows.Contains(FName(*WorldJsonName))) return FName(*WorldJsonName);
 	const FName* Id = Ids().WorldToId.Find(WorldJsonName);
 	return Id ? *Id : NAME_None;
 }
@@ -347,9 +354,9 @@ FName FDragonIds::IslandAt(const UObject* WorldContext, const FVector& WorldCm, 
 
 	// NearestIsland measures to the island's rough edge, so the distance is negative over it.
 	double Distance = TNumericLimits<double>::Max();
-	const FString Name = WS->NearestIsland(WorldCm, Distance);
+	const FName Id = WS->NearestIslandId(WorldCm, Distance);
 	if (OutDistanceCm) *OutDistanceCm = Distance;
-	return FromWorldIsland(Name);
+	return Id;
 }
 
 bool FDragonIds::UseAscii()

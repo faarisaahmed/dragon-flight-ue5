@@ -13,13 +13,16 @@ ADragonVillage::ADragonVillage()
 	RootComponent = Root;
 }
 
-TMap<FString, TArray<UStaticMesh*>> ADragonVillage::LoadKit() const
+TMap<FString, TArray<UStaticMesh*>> ADragonVillage::LoadKit(TMap<FString, UStaticMesh*>* OutByName) const
 {
 	// Known names, loaded directly (the asset registry can be stale in an editor -game run, and
 	// direct paths behave the same cooked): <KitPath>/<name>/<name>/StaticMeshes/<name>, as the
 	// builder's Interchange import lays them out, with <KitPath>/<name>/<name> as a fallback.
 	TMap<FString, TArray<UStaticMesh*>> Kit;
-	static const TCHAR* Kinds[] = { TEXT("cottage"), TEXT("turf"), TEXT("longhouse"), TEXT("hallhouse"), TEXT("tall"), TEXT("shed"), TEXT("stilt"), TEXT("square") };
+	static const TCHAR* Kinds[] = { TEXT("cottage"), TEXT("turf"), TEXT("longhouse"), TEXT("hallhouse"), TEXT("tall"), TEXT("shed"), TEXT("stilt"), TEXT("square"),
+		// M3: the Norse kit (Tools/VillageKit/kit_norse.py)
+		TEXT("cairn"), TEXT("blackhouse"), TEXT("bothy"), TEXT("ropewalk"), TEXT("netrack"), TEXT("mew"), TEXT("slingframe"), TEXT("stickhall"),
+		TEXT("naust"), TEXT("austrvarda"), TEXT("garth"), TEXT("deedpost") };
 	static const TCHAR* Variants[] = { TEXT("a"), TEXT("b"), TEXT("c"), TEXT("d") };
 	for (const TCHAR* K : Kinds)
 		for (const TCHAR* V : Variants)
@@ -27,7 +30,7 @@ TMap<FString, TArray<UStaticMesh*>> ADragonVillage::LoadKit() const
 			const FString N = FString::Printf(TEXT("%s_%s"), K, V);
 			UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s/%s/%s/StaticMeshes/%s.%s"), *KitPath, *N, *N, *N, *N), nullptr, LOAD_NoWarn | LOAD_Quiet);
 			if (!M) M = LoadObject<UStaticMesh>(nullptr, *FString::Printf(TEXT("%s/%s/%s.%s"), *KitPath, *N, *N, *N), nullptr, LOAD_NoWarn | LOAD_Quiet);
-			if (M) Kit.FindOrAdd(K).Add(M);
+			if (M) { Kit.FindOrAdd(K).Add(M); if (OutByName) OutByName->Add(N, M); }
 		}
 	return Kit;
 }
@@ -40,7 +43,8 @@ void ADragonVillage::BeginPlay()
 	const TArray<TSharedPtr<FJsonValue>>* Plots = nullptr;
 	if (!J || !J->TryGetArrayField(TEXT("village"), Plots)) { UE_LOG(LogDragon, Display, TEXT("Village: no plots")); return; }
 
-	const TMap<FString, TArray<UStaticMesh*>> Kit = LoadKit();
+	TMap<FString, UStaticMesh*> ByName;
+	const TMap<FString, TArray<UStaticMesh*>> Kit = LoadKit(&ByName);
 	if (Kit.Num() == 0) { UE_LOG(LogDragon, Display, TEXT("Village: no kit under %s"), *KitPath); return; }
 	// Kinds the kit might not have yet fall back to the nearest thing it does.
 	auto Resolve = [&](const FString& Kind) -> const TArray<UStaticMesh*>*
@@ -48,7 +52,8 @@ void ADragonVillage::BeginPlay()
 		static const TMap<FString, TArray<FString>> Fallback = {
 			{ TEXT("stilt"), { TEXT("cottage") } }, { TEXT("tall"), { TEXT("cottage") } }, { TEXT("turf"), { TEXT("cottage") } },
 			{ TEXT("hallhouse"), { TEXT("longhouse") } }, { TEXT("longhouse"), { TEXT("hallhouse"), TEXT("cottage") } },
-			{ TEXT("shed"), { TEXT("cottage") } }, { TEXT("cottage"), { TEXT("turf"), TEXT("longhouse") } } };
+			{ TEXT("shed"), { TEXT("cottage") } }, { TEXT("cottage"), { TEXT("turf"), TEXT("longhouse") } },
+			{ TEXT("blackhouse"), { TEXT("turf") } }, { TEXT("bothy"), { TEXT("turf") } }, { TEXT("naust"), { TEXT("shed") } } };
 		if (const TArray<UStaticMesh*>* M = Kit.Find(Kind)) return M;
 		if (const TArray<FString>* F = Fallback.Find(Kind))
 			for (const FString& K : *F) if (const TArray<UStaticMesh*>* M = Kit.Find(K)) return M;
@@ -64,15 +69,19 @@ void ADragonVillage::BeginPlay()
 		const FString Kind = P->GetStringField(TEXT("kind")).ToLower();
 		const TArray<UStaticMesh*>* Meshes = Resolve(Kind);
 		++Index;
-		if (!Meshes || Meshes->Num() == 0) continue;
+		// M3: a plot may name its mesh (Austrvarða, Fjallskáli's hall); else the kind's variant by index.
+		FString MeshName;
+		UStaticMesh* Named = P->TryGetStringField(TEXT("mesh"), MeshName) ? ByName.FindRef(MeshName) : nullptr;
+		double Sink = SinkM; P->TryGetNumberField(TEXT("sink"), Sink);
+		if (!Named && (!Meshes || Meshes->Num() == 0)) continue;
 		// web (x, y-up, z) metres -> UE (X = x, Y = z, Z = y) centimetres; the axis swap mirrors,
 		// so a web yaw (about +Y, counter-clockwise from above) is a negative UE yaw.
 		const double X = P->GetNumberField(TEXT("x")) * 100.0, Y = P->GetNumberField(TEXT("z")) * 100.0;
 		const double H = P->GetNumberField(TEXT("h"));
 		const double YawDeg = -FMath::RadiansToDegrees(P->GetNumberField(TEXT("yaw"))) + YawOffsetDeg;
 		double S = 1.0; P->TryGetNumberField(TEXT("s"), S);
-		UStaticMesh* Mesh = (*Meshes)[(Index * 7919) % Meshes->Num()];
-		ByMesh.FindOrAdd(Mesh).Add(FTransform(FRotator(0.0, YawDeg, 0.0), FVector(X, Y, (H - SinkM) * 100.0), FVector(S)));
+		UStaticMesh* Mesh = Named ? Named : (*Meshes)[(Index * 7919) % Meshes->Num()];
+		ByMesh.FindOrAdd(Mesh).Add(FTransform(FRotator(0.0, YawDeg, 0.0), FVector(X, Y, (H - Sink) * 100.0), FVector(S)));
 	}
 
 	for (TPair<UStaticMesh*, TArray<FTransform>>& It : ByMesh)

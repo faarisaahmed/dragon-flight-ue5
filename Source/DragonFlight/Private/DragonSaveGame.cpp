@@ -4,6 +4,7 @@
 #include "DragonDialogue.h"
 #include "DragonGameInstance.h"
 #include "DragonHuntSubsystem.h"
+#include "DragonAtlasSubsystem.h"
 #include "DragonIds.h"
 #include "DragonPawn.h"
 #include "DragonReport.h"
@@ -660,7 +661,9 @@ UDragonSaveGame* UDragonSaveSubsystem::BuildSave(UWorld* World, int32 Saga, EDra
 		const FName K = BlobKey(Key);
 		// M2: the hunt owns its blob now (camps, stock, escapes); without a hunt (-NoHunt) it rides along.
 		UDragonHuntSubsystem* Hunt = K == BlobKey(DFSave::KeyHunt) ? UDragonHuntSubsystem::Get(World) : nullptr;
+		UDragonAtlasSubsystem* Atlas = K == BlobKey(DFSave::KeyAtlas) ? UDragonAtlasSubsystem::Get(World) : nullptr;
 		if (Hunt) Save->SetBlob(K, Hunt->CaptureData());
+		else if (Atlas) Save->SetBlob(K, Atlas->CaptureData());
 		else if (const FDragonSaveBlob* Carried = CarriedBlobs.Find(K)) Save->Blobs.Add(K, *Carried);
 		else Save->SetBlob(K, DragonCore::Json::MakeObject());
 	}
@@ -1122,6 +1125,14 @@ bool UDragonSaveSubsystem::ApplySave(UDragonSaveGame* Save, UWorld* World, FStri
 			NewCarried.Remove(BlobKey(DFSave::KeyHunt));
 		}
 		else Hunt->ResetLive(false, true);
+	}
+
+	// 5c. The chart (M3): fog, trail, pins, the track, heat, the ink; a save from before M3 starts a blank charcoal chart.
+	if (UDragonAtlasSubsystem* Atlas = UDragonAtlasSubsystem::Get(World))
+	{
+		DragonCore::Json J;
+		if (Save->GetBlob(BlobKey(DFSave::KeyAtlas), J)) { Atlas->RestoreData(J); NewCarried.Remove(BlobKey(DFSave::KeyAtlas)); }
+		else Atlas->ResetForNewSaga();
 	}
 
 	// 6. Everything no system owns yet rides along to the next save.

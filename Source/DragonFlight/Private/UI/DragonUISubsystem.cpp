@@ -13,6 +13,7 @@
 #include "UI/DragonUIStyle.h"
 #include "UI/DragonUITune.h"
 #include "UI/SDragonUIRoot.h"
+#include "UI/Hud/DragonHudMinimap.h"
 #include "UI/Hud/DragonHudModel.h"
 #include "UI/Hud/SDragonHudLayer.h"
 #include "UI/Screens/SDragonNewSaga.h"
@@ -937,6 +938,8 @@ void UDragonUISubsystem::BuildFrame(float RealDt)
 	Frame.Markers.Reset();
 	if (Builder.IsValid() && W) Builder->Build(W, Size, Frame.RealTime, RealDt, Frame);
 	if (FDragonUIFake::IsOn()) FDragonUIFake::FillHud(Frame, Frame.RealTime);
+	// M3: the minimap's view (fog, marks, hunters) from the atlas; off unless the setting is on.
+	BuildMinimapView(W, FDragonUISettings::Get().bMinimap, RealDt, Frame.Minimap);
 	Frame.Toasts.Append(UiToasts);
 	Frame.bGlance = bGlanceRequested;
 	bGlanceRequested = false;

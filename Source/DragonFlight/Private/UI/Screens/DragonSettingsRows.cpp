@@ -525,13 +525,8 @@ void SDragonSettingsPage::BuildHud()
 				FDragonUISettings::Edit(EG::Hud, [Index](FDragonUISettings& St) { St.ElementRules[Index] = FDragonUISettings::Defaults().ElementRules[Index]; });
 			}));
 	}
-	// The minimap arrives with the new chart (SYS_UI P4): shown, greyed, and it refuses to turn on.
-	AddControlRow(TEXT("minimap"),
-		SNew(SDragonToggle)
-		.RenderOpacity(0.45f)
-		.IsOn_Lambda([]() { return false; })
-		.OnToggled_Lambda([](bool) { DragonWidgets::Sound(EUiSfx::Deny); }),
-		TAttribute<bool>(), FSimpleDelegate());
+	// M3: the minimap is Mór's chart in the corner (FHudMinimap), live with the setting.
+	AddControlRow(TEXT("minimap"), Toggle(&S::bMinimap, EG::Hud), Changed(&S::bMinimap), Reset(&S::bMinimap, EG::Hud));
 	AddControlRow(TEXT("vision_cones"), Toggle(&S::bVisionCones, EG::Hud), Changed(&S::bVisionCones), Reset(&S::bVisionCones, EG::Hud));
 
 	AddSection(TEXT("layout"));

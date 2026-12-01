@@ -41,7 +41,10 @@ void FHudClock::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 	// Mirrors the region block: the same inset from the right edge, the same incised rule (shorter,
 	// its diamond toward the centre), so the top band reads as one composition.
 	const float X = Ctx.FromRight(1920.f - RegionX.Get());
-	const float Y = Ctx.FromTop(ClockY.Get());
+	// M3: the minimap takes the top-right corner when it is on; the clock block steps down under it.
+	static FDragonTuned MinimapSize(TEXT("Minimap.Size"), 200.f);
+	const float Down = Ctx.F().Minimap.bOn ? MinimapSize.Get() + 16.f : 0.f;
+	const float Y = Ctx.FromTop(ClockY.Get() + Down);
 	P.Digits(ClockStr, X, Y, EDragonType::Numeral, FDragonUIStyle::Color(EDragonColor::Frost), 1.f, ClockPx.Get());
 
 	const float RuleY = Y + ClockPx.Get() * 1.15f + 3.f;

@@ -5,6 +5,7 @@
 #include "DragonPawn.h"
 #include "UI/DragonUIShot.h"
 #include "DragonHuntVerify.h"
+#include "DragonWorldShots.h"
 #include "DragonPhotoDirector.generated.h"
 
 class ACameraActor;
@@ -71,6 +72,7 @@ private:
 		int32 UiShot = -1;           // M1C: index into UiShots (a ui_ gallery shot)
 		int32 HuntShot = -1;         // M2: index into HuntShots (a hunt_ gallery shot)
 		float CamFov = 60.f;         // M2: the fixed camera's FOV (hunt shots)
+		int32 WorldShot = -1;        // M3: index into WorldShots
 	};
 
 	void PlanShots();
@@ -94,6 +96,8 @@ private:
 	TArray<FDragonUIShotSpec> UiShots;
 	/** M2: the hunt gallery (DragonHuntShots::Plan), only with -AutoShotOnly=hunt_... or -HuntShots. */
 	TArray<FDragonHuntShotSpec> HuntShots;
+	/** M3: the world gallery (DragonWorldShots::Plan: Varðvík, settlements, Ketill, the dragon's look). */
+	TArray<FDragonWorldShotSpec> WorldShots;
 	bool bUiCaptured = false;     // the UI capture's callback has run for this shot
 	float UiSince = 0.f;          // seconds since FDragonUIShots::Apply (IsReady's clock)
 	/** Slate is not in a scene capture: UI shots and (with the Slate UI) every HUD shot capture the window. */

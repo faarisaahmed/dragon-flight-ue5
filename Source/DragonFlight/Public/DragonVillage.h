@@ -34,7 +34,8 @@ public:
 	int32 NumPlaced() const { return Placed; }
 
 private:
-	TMap<FString, TArray<UStaticMesh*>> LoadKit() const;
+	/** Every kit mesh by kind; with OutByName, also each one by its full name (kind_variant) for plots that name a mesh (M3). */
+	TMap<FString, TArray<UStaticMesh*>> LoadKit(TMap<FString, UStaticMesh*>* OutByName = nullptr) const;
 
 	UPROPERTY(VisibleAnywhere, Category = "Village") TObjectPtr<USceneComponent> Root;
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Parts;

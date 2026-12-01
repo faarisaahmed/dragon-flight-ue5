@@ -1,4 +1,5 @@
 #include "UI/SDragonUIRoot.h"
+#include "UI/Chart/SDragonChart.h"
 #include "DragonFlight.h"
 #include "DragonGameMode.h"
 #include "DragonReport.h"
@@ -37,6 +38,9 @@ namespace
 		if (!F.IsValid()) return false;
 		static const FName Single(TEXT("SEditableText")), Multi(TEXT("SMultiLineEditableText"));
 		const FName T = F->GetType();
+		// M3: a pin label being typed on Mór's Chart is text entry too (M, T, / and F6 must not fire hub shortcuts).
+		static const FName Chart(TEXT("SDragonChart"));
+		if (T == Chart) return StaticCastSharedPtr<SDragonChart>(F)->IsTypingLabel();
 		return T == Single || T == Multi;
 	}
 

@@ -33,7 +33,12 @@ left-handed, centimetres. One rule everywhere: `UE (X, Y, Z) = web (x, z, y) × 
 — a single axis swap, so nothing is mirrored (`DragonUnits::FromWeb`).
 
 **Names.** The web game borrowed its place names from a film series; this
-version renames them (table in `bake.mjs`, `RENAME`). Home is *Hearthholm*.
+version is its own world, the Brimeyjar (STORY_BIBLE §4, §11). World.json names
+every island by a stable id (`isle_vardey`); the display names, their ASCII
+fallbacks (`-AsciiNames`) and glosses live only in `Content/UI/Strings/Places.csv`.
+The old-name → id table is `Tools/WorldBake/rename.json` (read by `bake.mjs` and
+applied to an existing bake by `rename_stage.py`); `Tools/ip_grep.py` keeps
+borrowed names out of shipped strings and data. Home is *Varðey*, its harbour *Varðvík*.
 
 **Art.** All CC0 from Poly Haven via `Tools/fetch_assets.py`: 12 ground texture
 sets at 4K (8K with `--tex 8k`) and ~38 models (fir/pine trees and saplings,
@@ -67,8 +72,8 @@ green turf and heath, sheer sea cliffs and stacks, woods only in shelter.
   only on sheer ground; moss and lichen on the up-facing sides of rocks, snow on them in
   the cold, a dark wet band at the waterline.
 - **Island characters** (`biomes.py` -> `Masks3_4096.png`, World.json `biomes`). Most isles
-  are turf and heath. *Volcanic* (Wyrmspire, Emberwick): black sand, near-black basalt and
+  are turf and heath. *Volcanic* (Glóðfell, Brennisteinsey): black sand, near-black basalt and
   lava fields, yellow-green fringe moss, lava boulders, no trees, fumaroles steaming in the
   wind (`ADragonVents`). *Woodland* (the sheltered southern isles): conifer forest over the
-  slopes below the tree line. *Moorland* (Quietmoor, Mirefall Bog, Greywater Sound, Sheep
-  Island): heather drifts and peat bog in the wet hollows. The *arctic* north is climate.
+  slopes below the tree line. *Moorland* (Lundr, Mýrey, Lyngey,
+  Hagey): heather drifts and peat bog in the wet hollows. The *arctic* north is climate.

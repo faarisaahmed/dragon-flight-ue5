@@ -1,6 +1,7 @@
 #include "UI/DragonUIShot.h"
 #include "DragonFlight.h"
 #include "DragonIds.h"
+#include "UI/DragonAtlasFake.h"
 #include "UI/DragonInput.h"
 #include "UI/DragonTitleCamera.h"
 #include "UI/DragonUIData.h"
@@ -222,6 +223,20 @@ namespace
 		Posts.FindOrAdd(Hub(TEXT("ui_skytime"), EDragonHubTab::Journey, TEXT("skytime")).Base).bSkies = true;   // Sky & Time lives in Open Skies only
 		Hub(TEXT("ui_dragon"), EDragonHubTab::Journey, TEXT("dragon"));
 		Hub(TEXT("ui_chart"), EDragonHubTab::Chart, nullptr);
+		// M3: Mór's Chart (FDragonAtlasFake): ink and eagle at zooms 1 and 4, charcoal, and the minimap.
+		for (const TCHAR* Nm : { TEXT("ui_chart_ink_z1"), TEXT("ui_chart_ink_z4"), TEXT("ui_chart_eagle_z1"), TEXT("ui_chart_eagle_z4"), TEXT("ui_chart_charcoal") })
+		{
+			FDragonUIShotSpec& S = Hub(Nm, EDragonHubTab::Chart, nullptr);
+			S.AtlasScene = (uint8)FDragonAtlasFake::SceneForShot(Nm);
+			S.SettleS = 2.4f;
+		}
+		{
+			// (Integration: the minimap follows the compass's contextual alpha, which the Calm scene fades
+			// out; the Objective scene keeps the compass, and so the minimap, up.)
+			FDragonUIShotSpec& S = Add(TEXT("ui_minimap"), EDragonScreen::None);
+			S.Hud = EUiFakeScene::Objective;
+			S.AtlasScene = (uint8)EDragonAtlasScene::Minimap;
+		}
 		Hub(TEXT("ui_codex"), EDragonHubTab::Saga, nullptr);
 		struct FCat { const TCHAR* Name; EDragonSettingsCategory Cat; };
 		const FCat Cats[] = {
@@ -706,6 +721,7 @@ bool FDragonUIShots::Apply(UWorld* World, const FDragonUIShotSpec& Spec)
 	}
 	UE_LOG(LogDragon, Log, TEXT("[UI] shot %s: applied (%dx%d, text %.0f %%, %s)"), *Spec.Name, Spec.Res.X, Spec.Res.Y, Spec.TextScale * 100.f,
 		Spec.Hud != EUiFakeScene::None ? FDragonUIFake::SceneName(Spec.Hud) : TEXT("screen"));
+	if (Spec.AtlasScene) FDragonAtlasFake::Apply(World, (EDragonAtlasScene)Spec.AtlasScene);
 	return true;
 }
 
@@ -768,6 +784,7 @@ void FDragonUIShots::Capture(UWorld* World, const FDragonUIShotSpec& Spec, const
 
 void FDragonUIShots::Finish(UWorld* World)
 {
+	FDragonAtlasFake::Restore(World);
 	FShotState& S = State();
 	if (!S.bApplied) return;
 	if (S.Capture.bActive) Complete(false, S.Capture.Mode, 0, 0, TEXT(" (finished early)"));

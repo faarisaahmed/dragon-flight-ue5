@@ -1,6 +1,9 @@
 #include "UI/Hud/DragonHudModel.h"
 
 #include "Core/DragonHudCore.h"
+#include "Core/DragonAtlasCore.h"
+#include "DragonAtlasSubsystem.h"
+#include "DragonCoreBridge.h"
 #include "DragonDialogue.h"
 #include "DragonFlight.h"
 #include "DragonGameInstance.h"
@@ -400,17 +403,74 @@ void FDragonHudModelBuilder::BuildObjective(UWorld* World, ADragonPawn* Pawn, FU
 	Out.DistanceM = -1.f;
 	Out.BearingDeg = 0.f;
 	Out.DeltaHeightM = 0.f;
+
+	// M3: a pin or place the player tracks on Mór's Chart reads "Tracking: nest?" under the story's line
+	// (or alone in free flight), and the distance and bearing follow it (SYS_UI §8.6). The text is
+	// formatted only when the track changes, never per frame.
+	static uint32 TrackHash = 0;
+	static FText TrackText;
+	static FVector2D TrackPosM = FVector2D::ZeroVector;
+	bool bTrack = false;
+	if (const UDragonAtlasSubsystem* Atlas = UDragonAtlasSubsystem::Get(World))
+	{
+		using DragonCore::Atlas::TrackKind;
+		const DragonCore::Atlas::Track& T = Atlas->GetTrack();
+		if (T.Kind == TrackKind::Pin || T.Kind == TrackKind::Place)
+		{
+			FString Label;
+			if (T.Kind == TrackKind::Pin)
+			{
+				const DragonCore::Atlas::Pin* Pin = Atlas->GetData().Pins.Find(FCString::Atoi(*DragonBridge::ToF(T.Id)));
+				Label = Pin ? DragonBridge::ToF(Pin->Label) : FString();
+			}
+			else Label = FDragonIds::Display(FName(*DragonBridge::ToF(T.Id))).ToString();
+			const uint32 H = HashCombine(GetTypeHash(Label), HashCombine((uint32)T.Kind + 1u, GetTypeHash(DragonBridge::ToF(T.Id)))) | 1u;
+			if (H != TrackHash)
+			{
+				FFormatNamedArguments Args;
+				Args.Add(TEXT("label"), FText::FromString(Label));
+				TrackText = FDragonStrings::Format(TEXT("ui.hud.tracking"), Args);
+				TrackHash = H;
+			}
+			TrackPosM = FVector2D(T.X, T.Y);
+			bTrack = true;
+		}
+	}
+	auto ApplyTrack = [&]()
+	{
+		if (!bTrack || !Pawn || Out.bTold) return;
+		const FVector P = Pawn->GetPosM();
+		const FVector At(TrackPosM.X, TrackPosM.Y, P.Z);
+		Out.DistanceM = (float)FVector::Dist2D(P, At);
+		Out.BearingDeg = BearingDeg(P, At);
+		Out.DeltaHeightM = 0.f;
+	};
+
 	const UDragonStoryDirector* SD = UDragonStoryDirector::Get(World);
 	if (!SD || !SD->IsRunning() || !SD->GetObjective().IsVisible())
 	{
+		if (bTrack)
+		{
+			// Free flight (or between beats): the tracked waypoint alone is the objective block.
+			if (Out.Objective.Serial != TrackHash) { Out.Objective = FDragonObjective(); Out.Objective.Line = TrackText; Out.Objective.Serial = TrackHash; }
+			Out.bTold = FDragonUISettings::Get().Guidance == EDragonGuidance::Told;
+			ApplyTrack();
+			return;
+		}
 		if (Out.Objective.IsVisible() || Out.Objective.Serial != 0) Out.Objective = FDragonObjective();
 		Out.bTold = false;
 		return;
 	}
 	const FDragonObjective& O = SD->GetObjective();
-	if (O.Serial != Out.Objective.Serial || !Out.Objective.IsVisible()) Out.Objective = O;
+	const uint32 Serial = bTrack ? HashCombine(O.Serial, TrackHash) : O.Serial;
+	if (Serial != Out.Objective.Serial || !Out.Objective.IsVisible())
+	{
+		Out.Objective = O;
+		if (bTrack) { Out.Objective.Sub = TrackText; Out.Objective.Serial = Serial; }
+	}
 	// Told guidance never shows a distance; nor does a beat that gives directions (as the canvas did).
 	Out.bTold = FDragonUISettings::Get().Guidance == EDragonGuidance::Told || !O.Directions.IsEmpty();
+	if (bTrack) { ApplyTrack(); return; }
 	if (O.bHasTarget && Pawn)
 	{
 		const FVector P = Pawn->GetPosM();

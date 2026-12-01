@@ -2,6 +2,7 @@
 # Tools/mini.sh - drive the build/test Mac mini from the dev Mac (which can't run UE 5.8).
 #
 #   Tools/mini.sh sync                 rsync Source, Config, Tools, Docs, small Data and Content/UI to the mini
+#   Tools/mini.sh assets               rsync the big generated kit (Data/Village/*.glb) and T_Gestr_* textures (M3)
 #   Tools/mini.sh build                sync + compile DragonFlightEditor (prints errors/warnings from our code)
 #   Tools/mini.sh game TAG [args...]   sync is NOT done; run the game (-game, offscreen) with args, log -> Saved/mini/TAG.log
 #   Tools/mini.sh shot ONLY TAG [args] run -AutoShot -AutoShotOnly=ONLY -AutoShotTag=_TAG, fetch PNGs -> Saved/mini/shots/
@@ -43,12 +44,22 @@ sync() {
   done
   [ -f Data/World/World.json ] && rsync -t Data/World/World.json "$HOST:$RP/Data/World/"
   [ -f Data/World/Hunt.json ] && rsync -t Data/World/Hunt.json "$HOST:$RP/Data/World/"
+  # M3: settlements, places (and Tier 2 patches if baked); the dragon's look
+  for f in Settlements.json Places.json TerrainPatches.json; do [ -f Data/World/$f ] && rsync -t Data/World/$f "$HOST:$RP/Data/World/"; done
+  [ -f Data/Dragon/look.json ] && { $SSH "mkdir -p $RP/Data/Dragon"; rsync -t Data/Dragon/look.json "$HOST:$RP/Data/Dragon/"; }
   # Content/UI source images/fonts/json (never uassets: the builder makes those on the mini)
   rsync -rlt --exclude .DS_Store --exclude '*.uasset' Content/UI/ "$HOST:$RP/Content/UI/"
 }
 
 case "${1:-}" in
   sync) sync; echo "synced" ;;
+  assets)
+    # M3: the big generated kit and look files (run once per kit change; not part of sync)
+    cd "$ROOT"
+    $SSH "mkdir -p $RP/Data/Village $RP/Data/Dragon/Fulo/Textures"
+    rsync -t Data/Village/*.glb Data/Village/kit_norse_*.json "$HOST:$RP/Data/Village/"
+    rsync -t Data/Dragon/Fulo/Textures/T_Gestr_*.png "$HOST:$RP/Data/Dragon/Fulo/Textures/"
+    echo "assets synced" ;;
   build)
     sync
     lock "\"$UE/Engine/Build/BatchFiles/Mac/Build.sh\" DragonFlightEditor Mac Development -Project=\"\$PWD/DragonFlight.uproject\" > ~/Projects/build.log 2>&1; echo EXIT=\$?" | tail -1
@@ -81,5 +92,5 @@ case "${1:-}" in
     ;;
   cmd) shift; $SSH "cd ~/$RP && $*" ;;
   fetch) scp -q "$HOST:$RP/$2" "${3:-$OUT/}" && echo "fetched ${3:-$OUT/}" ;;
-  *) sed -n 2,12p "$0" ;;
+  *) sed -n 2,13p "$0" ;;
 esac

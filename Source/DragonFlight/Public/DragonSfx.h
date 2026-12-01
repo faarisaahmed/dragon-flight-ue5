@@ -13,7 +13,7 @@ class USoundAttenuation;
  * One-shots are rendered once into PCM (a few variants each) and played through a fresh
  * procedural wave at a place in the world, with distance attenuation and air absorption.
  *
- *   Plasma shot  a charged crackle and a shriek that rises then falls away as the bolt leaves
+ *   Plasma shot  a flat clap (DragonSparkSfx); under -OldLook the fan's charged crackle
  *   Blast        crack, a deep boom with a long rumbling tail, debris patter (or a splash)
  *   Thunder      a near crack or a distant roll, timed to the lightning by distance
  */

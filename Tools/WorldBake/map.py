@@ -47,6 +47,12 @@ def load_mask(name):
 
 
 def main():
+    # M3: --style ink bakes Mór's Chart (map_ink.py) instead of the relief sheet.
+    if "--style" in sys.argv and sys.argv[sys.argv.index("--style") + 1] == "ink":
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+        import map_ink
+        sys.argv = [sys.argv[0]] + [a for i, a in enumerate(sys.argv[1:], 1) if a != "--style" and sys.argv[i - 1] != "--style"]
+        return map_ink.main()
     js = json.load(open(os.path.join(W, "World.json")))
     S = float(js["terrainSize"])
     n = 8129

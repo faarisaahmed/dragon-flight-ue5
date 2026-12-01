@@ -12,6 +12,7 @@
 #include "UI/DragonUISubsystem.h"
 #include "UI/DragonUITune.h"
 #include "UI/Hud/DragonHudHunt.h"
+#include "UI/Hud/DragonHudMinimap.h"
 
 namespace
 {
@@ -102,6 +103,7 @@ void SDragonHudLayer::Construct(const FArguments& InArgs)
 	Add(new FHudCompass(), Dim | Top);
 	Add(new FHudRegion(), Dim | Top);
 	Add(new FHudClock(), Dim | Top);
+	Add(new FHudMinimap(), Dim | Top);   // M3: Mór's chart in the corner (hidden unless the setting is on)
 	Add(new FHudObjective(), Dim);
 	Add(new FHudInstruments(), Dim);
 	Add(new FHudCondition(), Dim);

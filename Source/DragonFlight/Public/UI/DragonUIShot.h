@@ -47,6 +47,7 @@ struct DRAGONFLIGHT_API FDragonUIShotSpec
 	float TextScale = 1.f;
 	FString ResTag;                         // "1080", "uw", "1610", "720t150"
 	float SettleS = 1.8f;                   // after IsSettled, before the shutter
+	uint8 AtlasScene = 0;                   // EDragonAtlasScene (M3 chart shots)
 };
 
 /**

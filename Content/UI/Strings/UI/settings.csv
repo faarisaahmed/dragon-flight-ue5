@@ -144,8 +144,8 @@ ui.set.el_stamina,Stamina,HUD element rule
 ui.set.el_stamina.desc,The arc under him that drains with knife edges and rolls.,
 ui.set.el_markers,Markers,HUD element rule
 ui.set.el_markers.desc,"Marks over places and people in the world, and the arrows at the edge when they are off screen.",
-ui.set.minimap,Minimap,greyed out in M1C
-ui.set.minimap.desc,A small chart in the corner. It arrives with the new chart; until then it stays off.,
+ui.set.minimap,Minimap,live in M3 (FHudMinimap)
+ui.set.minimap.desc,"A small chart in the corner, turning with him.",
 ui.set.vision_cones,Hunter vision cones,
 ui.set.vision_cones.desc,"On foot, shades where each hunter is looking.",
 ui.set.reticle,Reticle style,

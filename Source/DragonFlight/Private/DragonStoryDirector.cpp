@@ -1,4 +1,5 @@
 #include "DragonStoryDirector.h"
+#include "DragonAtlasSubsystem.h"
 #include "DragonFlight.h"
 #include "DragonCoreBridge.h"
 #include "DragonGameInstance.h"
@@ -446,7 +447,11 @@ void UDragonStoryDirector::ApplyObjective(const DragonCore::ObjectiveView& View)
 		O.HintLevel = View.HintLevel;
 	}
 	O.Serial = Objective.Serial + 1;
+	// M3: a new objective target takes Mór's Chart's track back (unless the player tracked something < 2 min ago).
+	const bool bNewTarget = O.bHasTarget && (!Objective.bHasTarget || !Objective.TargetM.Equals(O.TargetM, 1.0));
 	Objective = MoveTemp(O);
+	if (bNewTarget)
+		if (UDragonAtlasSubsystem* A = UDragonAtlasSubsystem::Get(this)) A->OnStoryObjectiveChanged(TEXT("story_objective"), Objective.TargetM);
 }
 
 void UDragonStoryDirector::AddToast(FName Kind, const FText& Line1, const FText& Line2)

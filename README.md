@@ -15,4 +15,4 @@ Built against **UE 5.8** (developed on an M4 Pro Mac mini).
 
 ## Credits
 
-- **Dragon model and rig:** the Night Fury by **Fulonimation Studios** — https://ko-fi.com/fulonimationstudios. Used with credit, as the creator asks; please credit them too if you post images or videos of the game.
+- **Dragon model and rig:** the stand-in dragon model and rig by **Fulonimation Studios** — https://ko-fi.com/fulonimationstudios. Used with credit, as the creator asks; please credit them too if you post images or videos of the game.

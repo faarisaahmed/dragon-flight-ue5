@@ -117,6 +117,8 @@ namespace
 			Out.Add(MoveTemp(F));
 		}
 		AddBool(Out, EG::Hud, TEXT("Minimap"), S.bMinimap);
+		static const TCHAR* NChartStyle[] = { TEXT("Ink"), TEXT("Eagle") };
+		AddEnum(Out, EG::Hud, TEXT("ChartStyle"), S.ChartStyle, NChartStyle);
 		AddBool(Out, EG::Hud, TEXT("VisionCones"), S.bVisionCones);
 		AddEnum(Out, EG::Hud, TEXT("Reticle"), S.Reticle, NReticle);
 		AddFloat(Out, EG::Hud, TEXT("UiScale"), S.UiScale);

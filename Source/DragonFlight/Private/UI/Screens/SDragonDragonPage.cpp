@@ -9,6 +9,8 @@
 #include "UI/DragonUIMotion.h"
 #include "DragonPawn.h"
 #include "DragonWebRigComponent.h"
+#include "DragonLook.h"
+#include "Components/PoseableMeshComponent.h"
 #include "DragonIds.h"
 #include "DragonFlight.h"
 #include "Widgets/SLeafWidget.h"
@@ -26,18 +28,15 @@
 
 namespace
 {
-	/** The model's seven fin designs and the bare frame, in UDragonWebRigComponent's style order. */
-	const TCHAR* GFinKeys[] = {
-		TEXT("ui.dragon.fin.black"), TEXT("ui.dragon.fin.red"), TEXT("ui.dragon.fin.brown"), TEXT("ui.dragon.fin.blue"),
-		TEXT("ui.dragon.fin.purple"), TEXT("ui.dragon.fin.flames"), TEXT("ui.dragon.fin.strike"), TEXT("ui.dragon.fin.bare") };
-	constexpr int32 GNumFins = (int32)UE_ARRAY_COUNT(GFinKeys);
+	/** The brimdreki's fin hides (M3, Data/Dragon/look.json via FDragonLook); the fan's styles are gone. */
+	int32 NumFinLooks() { return FMath::Max(1, FDragonLook::NumFins()); }
 
 	UWorld* DragonWorld()
 	{
 		return GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWorld() : nullptr;
 	}
 
-	/** The tail-fin rig, only when it is the Fulo model (the other rigs have no fin styles). */
+	/** The tail-fin rig, only when it is the Fulo model (the other rigs have no fin looks). */
 	UDragonWebRigComponent* FinRig()
 	{
 		UWorld* World = DragonWorld();
@@ -53,9 +52,9 @@ namespace
 	}
 
 	/**
-	 * A swatch of the chosen fin: the tail fin's two-lobed silhouette in the style's colours, its
-	 * spars inked, the outline a bronze hairline. Bare frame shows only the spars and outline. It is
-	 * a reading aid for the choice beside it (colour names alone say little), never the model itself.
+	 * A swatch of the chosen fin: the tail fin's two-lobed silhouette in the hide's colour, its spars
+	 * inked, the outline a bronze hairline. It is a reading aid for the choice beside it (the names
+	 * alone say little), never the model itself.
 	 */
 	class SDragonFinSwatch : public SLeafWidget
 	{
@@ -89,7 +88,7 @@ namespace
 			FSlateWindowElementList& OutDrawElements, int32 LayerId, const FWidgetStyle& InWidgetStyle, bool bParentEnabled) const override
 		{
 			FDragonPainter P(AllottedGeometry, MyCullingRect, OutDrawElements, LayerId, InWidgetStyle);
-			const int32 S = FMath::Clamp(Style.Get(0), 0, GNumFins - 1);
+			const int32 S = FMath::Clamp(Style.Get(0), 0, NumFinLooks() - 1);
 			const float W = P.W(), H = P.H();
 			auto At = [W, H](float U, float V) { return FVector2D(U * W, V * H); };
 
@@ -143,53 +142,22 @@ namespace
 			P.SoftEllipse(W * 0.5f, H * 0.5f, W * 0.5f, H * 0.55f, FLinearColor(1.f, 1.f, 1.f, 0.05f));
 			P.NextLayer();
 
-			static const FLinearColor Fill[] = {
-				FLinearColor(0.035f, 0.035f, 0.045f, 1.f),     // black
-				FLinearColor(0.50f, 0.06f, 0.05f, 1.f),        // red
-				FLinearColor(0.26f, 0.15f, 0.08f, 1.f),        // brown
-				FLinearColor(0.07f, 0.17f, 0.42f, 1.f),        // blue
-				FLinearColor(0.24f, 0.08f, 0.34f, 1.f),        // purple
-				FLinearColor(0.55f, 0.08f, 0.03f, 1.f),        // flames (base)
-				FLinearColor(0.06f, 0.10f, 0.22f, 1.f),        // strike (base)
-				FLinearColor(0.f, 0.f, 0.f, 0.f) };            // bare frame
-			const bool bBare = S == GNumFins - 1;
-			P.Tris(MakeArrayView(Shaft), bBare ? FDragonUIStyle::Color(EDragonColor::Mist, 0.5f) : FLinearColor(0.03f, 0.03f, 0.04f, 1.f));
-			if (!bBare)
+			// The hide's own colour (look.json "swatch"), a paler streak along the leading spar as on the model.
+			const TArray<FDragonFinLook>& Fins = FDragonLook::Get().Fins;
+			FLinearColor Fill = Fins.IsValidIndex(S) ? Fins[S].Swatch : FLinearColor(0.035f, 0.038f, 0.036f);
+			Fill.A = 1.f;
+			P.Tris(MakeArrayView(Shaft), FLinearColor(0.03f, 0.03f, 0.03f, 1.f));
 			{
 				TArray<FVector2D> Tri;
 				Fan(Upper, Tri);
-				P.Tris(MakeArrayView(Tri), Fill[S]);
+				P.Tris(MakeArrayView(Tri), Fill);
 				Fan(Lower, Tri);
-				P.Tris(MakeArrayView(Tri), Fill[S]);
-				P.NextLayer();
-				if (S == 5)
-				{
-					// Flames: warm tongues licking out from the root along each lobe.
-					const FLinearColor Flame(0.95f, 0.45f, 0.08f, 0.9f), Core(1.f, 0.78f, 0.30f, 0.85f);
-					for (const float Sg : { -1.f, 1.f })
-					{
-						auto Pt = [&](float U, float V) { return At(U, 0.5f + Sg * (V - 0.5f)); };
-						const FVector2D Tongues[] = { Root, Pt(0.64f, 0.12f), Pt(0.56f, 0.30f), Pt(0.42f, 0.45f), Pt(0.84f, 0.22f), Pt(0.68f, 0.38f) };
-						P.Tris(MakeArrayView(Tongues), Flame);
-						const FVector2D Inner[] = { Root, Pt(0.50f, 0.28f), Pt(0.48f, 0.42f) };
-						P.Tris(MakeArrayView(Inner), Core);
-					}
-				}
-				else if (S == 6)
-				{
-					// Strike: a pale bolt across each lobe.
-					for (const float Sg : { -1.f, 1.f })
-					{
-						auto Pt = [&](float U, float V) { return At(U, 0.5f + Sg * (V - 0.5f)); };
-						const FVector2D Bolt[] = { Pt(0.46f, 0.14f), Pt(0.60f, 0.30f), Pt(0.54f, 0.33f), Pt(0.74f, 0.44f) };
-						P.Lines(MakeArrayView(Bolt), FLinearColor(0.85f, 0.92f, 1.f, 0.95f), 3.f);
-					}
-				}
+				P.Tris(MakeArrayView(Tri), Fill);
 				P.NextLayer();
 			}
 
 			// Spars and the outline: always drawn, so the bare frame still reads as a fin.
-			const FLinearColor Spar = bBare ? FDragonUIStyle::Color(EDragonColor::Mist) : FLinearColor(0.f, 0.f, 0.f, 0.55f);
+			const FLinearColor Spar(0.f, 0.f, 0.f, 0.55f);
 			for (const TArray<FVector2D>* Ends : { &UpperSpars, &LowerSpars })
 				for (const FVector2D& E : *Ends) P.Line(Root.X, Root.Y, E.X, E.Y, Spar, 1.4f);
 			const FLinearColor Edge = FDragonUIStyle::Color(EDragonColor::Bronze);
@@ -237,11 +205,10 @@ void SDragonDragonPage::Construct(const FArguments& InArgs)
 	if (bFins)
 	{
 		TArray<FText> Names;
-		for (const TCHAR* Key : GFinKeys) Names.Add(Str(Key));
+		for (int32 i = 0; i < NumFinLooks(); ++i) Names.Add(FDragonLook::FinName(i));
 		auto Current = []() -> int32
 		{
-			const UDragonWebRigComponent* Rig = FinRig();
-			return Rig ? FMath::Clamp(Rig->GetFinStyle(), 0, GNumFins - 1) : 0;
+			return FMath::Clamp(FDragonLook::SavedFin(), 0, NumFinLooks() - 1);
 		};
 
 		// (Round 2, item 13) The fin first, large and centred, then its row and the note: the 1000 px
@@ -266,12 +233,14 @@ void SDragonDragonPage::Construct(const FArguments& InArgs)
 					.Selected_Lambda(Current)
 					.OnChanged_Lambda([](int32 Index)
 					{
-						UDragonWebRigComponent* Rig = FinRig();
-						if (!Rig || Index < 0 || Index >= GNumFins) return;
-						// Applied live and remembered for the next start (the canvas rows did the same two calls).
-						Rig->SetFinStyle(Index);
-						UDragonWebRigComponent::SaveFinStyle(Index);
-						UE_LOG(LogDragon, Log, TEXT("[UI] dragon: fin style %d"), Index);
+						if (!FinRig() || Index < 0 || Index >= NumFinLooks()) return;
+						// Applied live and remembered for the next start.
+						UWorld* World = DragonWorld();
+						const APlayerController* PC = World ? World->GetFirstPlayerController() : nullptr;
+						const ADragonPawn* Pawn = PC ? Cast<ADragonPawn>(PC->GetPawn()) : nullptr;
+						if (Pawn && Pawn->DragonMesh) FDragonLook::ApplyFin(Pawn->DragonMesh.Get(), Index);
+						FDragonLook::SaveFin(Index);
+						UE_LOG(LogDragon, Log, TEXT("[UI] dragon: fin look %d"), Index);
 					})
 				]
 			]

@@ -10,6 +10,8 @@ struct FDragonIsland
 	GENERATED_BODY()
 
 	UPROPERTY(BlueprintReadOnly) FString Name;
+	/** isle_* (M3: World.json names islands by id); None for an unknown name. */
+	UPROPERTY(BlueprintReadOnly) FName Id;
 	/** Centre in UE world space (cm), Z = summit height at centre. */
 	UPROPERTY(BlueprintReadOnly) FVector Centre = FVector::ZeroVector;
 	/** Rough radius (cm). */
@@ -90,6 +92,8 @@ public:
 	/** The named island nearest to a point, and the distance to its centre (cm). */
 	UFUNCTION(BlueprintPure, Category = "Dragon|World")
 	FString NearestIsland(const FVector& Where, double& OutDistance) const;
+	/** The id of the island nearest a point (UE cm) and the distance to its edge (cm; < 0 over it). */
+	FName NearestIslandId(const FVector& Where, double& OutDistance) const;
 
 	const TArray<FDragonIsland>& GetIslands() const { return Islands; }
 	const TArray<FDragonRiver>& GetRivers() const { return Rivers; }

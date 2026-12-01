@@ -2,6 +2,7 @@
 #include "DragonFlight.h"
 #include "DragonSky.h"
 #include "DragonRegistry.h"
+#include "DragonLook.h"
 #include "HAL/PlatformTime.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -21,10 +22,12 @@ namespace
 	const TCHAR* CorePath = TEXT("/Game/World/Materials/M_PlasmaCore.M_PlasmaCore");
 	const TCHAR* ScorchPath = TEXT("/Game/World/Materials/M_Scorch.M_Scorch");
 
-	// Plasma: a white-hot heart in a violet-blue sheath (the colours of an electric arc).
-	const FLinearColor PlasmaHot(0.85f, 0.9f, 1.f);
-	const FLinearColor PlasmaBlue(0.32f, 0.42f, 1.f);
-	const FLinearColor PlasmaViolet(0.55f, 0.28f, 1.f);
+	// M3: the spark is white-gold with a copper fringe (STORY_BIBLE §3.3); -OldLook restores the fan's.
+	// Resolved at use, so a DF.Look.Reload shows at the next shot. (The old names are kept so the
+	// effect code below reads as before: Hot = the heart, Blue = the core, Violet = the fringe.)
+	#define PlasmaHot (FDragonLook::SparkLook().Hot)
+	#define PlasmaBlue (FDragonLook::SparkLook().Core)
+	#define PlasmaViolet (FDragonLook::SparkLook().Fringe)
 	const FLinearColor FireOrange(1.f, 0.42f, 0.10f);
 	const FLinearColor FireDeep(0.75f, 0.16f, 0.03f);
 }
@@ -338,7 +341,7 @@ void ADragonFX::PlasmaBlast(const FVector& At, const FVector& Normal, bool bWate
 	const float R = RadiusCm;
 
 	// 1. The flash: blue-white, then the orange of what is burning.
-	Flash(At + Up * 300.f, 2.5e6f, R * 9.f, 1.6f, FLinearColor(0.7f, 0.75f, 1.f), FireOrange);
+	Flash(At + Up * 300.f, 2.5e6f, R * 9.f, 1.6f, FDragonLook::SparkLook().Light, FireOrange);
 
 	// 2. The plasma ball: a white core bursting into a violet shell.
 	for (int32 k = 0; k < 6; ++k)
@@ -375,7 +378,7 @@ void ADragonFX::PlasmaBlast(const FVector& At, const FVector& Normal, bool bWate
 		// Plasma into water: it flashes the water to steam. A white column bursts up and falls
 		// back as rain, a ring of spray races out across the surface, a cloud of steam boils up
 		// lit blue from inside for a moment, and the water churns where it went in.
-		Flash(At + FVector(0, 0, 150.f), 1.2e6f, R * 7.f, 0.5f, FLinearColor(0.6f, 0.7f, 1.f), FLinearColor(0.75f, 0.8f, 0.9f));
+		Flash(At + FVector(0, 0, 150.f), 1.2e6f, R * 7.f, 0.5f, FDragonLook::SparkLook().Light, FLinearColor(0.75f, 0.8f, 0.9f));
 		for (int32 k = 0; k < 30; ++k)   // the column
 		{
 			FDragonPuff P;
@@ -544,3 +547,7 @@ void ADragonFX::LightningBolt(const FVector& Cloud, const FVector& To, float Wid
 	Channel(Cloud, To, 18, WidthCm, 60.f, 0);
 	Flash(FMath::Lerp(Cloud, To, 0.4f), 4.0e7f, 600000.f, 0.35f, FLinearColor(0.75f, 0.8f, 1.f), FLinearColor(0.6f, 0.65f, 1.f));
 }
+
+#undef PlasmaHot
+#undef PlasmaBlue
+#undef PlasmaViolet

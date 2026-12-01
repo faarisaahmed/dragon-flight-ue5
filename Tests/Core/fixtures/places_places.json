@@ -1,0 +1,18 @@
+{
+	"version": 1,
+	"tool": "places.py",
+	"places": [
+		{ "id": "perch_0001", "kind": "perch", "x": 100, "z": -2300, "h": 20, "isle": "isle_vardey", "yaw": 0, "r": 3, "prom": 7.5, "name": "", "flags": [], "fireH": -1 },
+		{ "id": "perch_0002", "kind": "perch", "x": 499, "z": -2300, "h": 30, "isle": "isle_vardey", "yaw": 0, "r": 3, "prom": 6, "name": "", "flags": [], "fireH": -1 },
+		{ "id": "perch_0003", "kind": "perch", "x": 501, "z": -2300, "h": 31, "isle": "isle_vardey", "yaw": 0, "r": 3, "prom": 6, "name": "", "flags": [], "fireH": -1 },
+		{ "id": "perch_0004", "kind": "perch", "x": -1, "z": -1, "h": 5, "isle": "isle_vardey", "yaw": 0, "r": 3, "prom": 6, "name": "", "flags": [], "fireH": -1 },
+		{ "id": "perch_0005", "kind": "perch", "x": 1, "z": 1, "h": 5, "isle": "isle_vardey", "yaw": 0, "r": 3, "prom": 6, "name": "", "flags": [], "fireH": -1 },
+		{ "id": "view_vardey", "kind": "viewpoint", "x": 0, "z": -6000, "h": 560, "isle": "isle_vardey", "yaw": 0, "r": 3, "prom": 12, "name": "", "flags": [], "fireH": -1 },
+		{ "id": "cairn_vardfell", "kind": "cairn", "x": -50, "z": -3470, "h": 505, "isle": "isle_vardey", "yaw": 0, "r": 2.6, "prom": 0, "name": "cairn_vardfell", "flags": ["lit"], "fireH": 5.2 },
+		{ "id": "place_austrvarda", "kind": "landmark", "x": 145, "z": -1480, "h": 18.4, "isle": "isle_vardey", "yaw": 1.5707963267948966, "r": 0, "prom": 0, "name": "place_austrvarda", "flags": [], "fireH": 41.5 },
+		{ "id": "perch_0600", "kind": "perch", "x": -320, "z": -2790, "h": 196.16, "isle": "isle_vardey", "yaw": -1.071, "r": 2, "prom": 0, "name": "place_fjallskali", "flags": ["roof", "listen", "sparkly"], "fireH": -1 },
+		{ "id": "hoard_01", "kind": "hoard", "x": 0, "z": 0, "h": 0, "isle": "isle_vardey", "yaw": 0, "r": 1, "prom": 0, "name": "", "flags": [], "fireH": -1 },
+		{ "id": "perch_0001", "kind": "perch", "x": 9, "z": 9, "h": 9, "isle": "isle_vardey", "yaw": 0, "r": 3, "prom": 6, "name": "", "flags": [], "fireH": -1 },
+		{ "id": "perch_0009", "kind": "perch", "z": 9, "h": 9, "isle": "isle_vardey", "yaw": 0, "r": 3, "prom": 6, "name": "", "flags": [], "fireH": -1 }
+	]
+}

@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "_note": "STORY_BIBLE §3.3; DragonLook.h; IMPL_M3 §5.1. Colours linear RGB. Slots are SK_DragonFulo's material slot names ('.' or '_' both match). Textures are /Game/DragonFulo/Textures/<name> (Tools/DragonModel/gestr_look.py). sheen*/roughMin*: dry and wet ends of the wet lerp; leave a key out to keep the MI's value.",
+  "slots": [
+    { "slot": "Body",  "texture": "T_Gestr_Body_D", "tint": [0.62, 0.64, 0.62], "sheenColour": [0.36, 0.44, 0.30],
+      "sheenDry": 0.05, "sheenWet": 0.24, "roughMinDry": 0.62, "roughMinWet": 0.38 },
+    { "slot": "Claws", "tint": [0.95, 0.92, 0.86] },
+    { "slot": "Eyes",  "texture": "T_Gestr_Eye_D", "tint": [1, 1, 1] },
+    { "slot": "Fin",   "texture": "T_Gestr_Fin_Basalt", "tint": [1, 1, 1], "sheenColour": [0.36, 0.44, 0.30], "sheenDry": 0.04, "sheenWet": 0.2 },
+    { "slot": "EarBumps", "tint": [0.020, 0.022, 0.020] },
+    { "slot": "Metal", "hidden": true }, { "slot": "Metal2", "hidden": true }, { "slot": "Material.016", "hidden": true },
+    { "slot": "Main.001", "hidden": true }, { "slot": "Main.002", "hidden": true }, { "slot": "Main.005", "hidden": true },
+    { "slot": "Lining.002", "hidden": true }
+  ],
+  "glow": { "texture": "T_Gestr_Body_Glow" },
+  "fins": [
+    { "id": "basalt",   "texture": "T_Gestr_Fin_Basalt",   "label": "ui.dragon.fin.basalt",   "swatch": [0.035, 0.038, 0.036] },
+    { "id": "tideworn", "texture": "T_Gestr_Fin_Tideworn", "label": "ui.dragon.fin.tideworn", "swatch": [0.09, 0.09, 0.08] },
+    { "id": "storm",    "texture": "T_Gestr_Fin_Storm",    "label": "ui.dragon.fin.storm",    "swatch": [0.02, 0.024, 0.03] }
+  ],
+  "spark": { "hot": [1.0, 0.95, 0.84], "core": [1.0, 0.80, 0.46], "fringe": [0.86, 0.42, 0.15],
+             "light": [1.0, 0.83, 0.58], "glowColour": [3.6, 2.5, 1.2], "clap": true }
+}

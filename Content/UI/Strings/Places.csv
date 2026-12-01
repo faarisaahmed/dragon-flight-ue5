@@ -62,6 +62,16 @@ place_hettuskali,place,Hettuskáli,Hettuskali,the Hood's hall
 place_great_mew,place,the Great Mew,the Great Mew,a cage built to his measure
 place_sundit,place,Sundit,Sundit,the cut through the Kettle's rim
 place_lair,place,the Lair,the Lair,where he chose to roost
+camp_lundr,place,the Lundr camp,the Lundr camp,the Tíund's net-lag in Lundr's clearing
+camp_jadarey,place,the Jaðarey net-camp,the Jadarey net-camp,the Tíund's northern camp
+camp_varpa,place,the Varpa post,the Varpa post,the Tíund's picket
+works_ketill,place,the Kettle works,the Kettle works,the Tíund's works in the pit
+place_toki_house,place,Tóki's house,Toki's house,
+place_gormlaith_house,place,Gormlaith's house,Gormlaith's house,
+place_klakkr_lookout,place,the lookout on Klakkr,the lookout on Klakkr,
+place_mor_hut,place,Mór's beacon hut,Mor's beacon hut,
+place_deed_post,place,the deed-post,the deed-post,Mór's carved tally post
+cairn_vardfell,place,Mór's cairn,Mor's cairn,lit every spring for fifty years
 stack_snaelda,stack,Snælda,Snaelda,the spindle
 stack_stedji,stack,Steðji,Stedji,the anvil
 stack_kerlingin,stack,Kerlingin,Kerlingin,the old woman

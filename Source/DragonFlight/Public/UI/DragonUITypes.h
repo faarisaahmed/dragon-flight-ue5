@@ -8,6 +8,7 @@
 #include "DragonMarkers.h"
 #include "DragonSaveGame.h"
 #include "UI/DragonUIHuntTypes.h"   // FUiHuntView (M2; UHT wants every include before .generated.h)
+#include "UI/DragonUIMinimapTypes.h"   // FUiMinimapView (M3)
 #include "DragonUITypes.generated.h"
 
 class SDragonScreen;
@@ -439,6 +440,7 @@ struct DRAGONFLIGHT_API FUiHudFrame
 	FUiSubtitleView Subtitles;
 	FUiCinemaView Cinema;
 	FUiHuntView Hunt;
+	FUiMinimapView Minimap;      // M3 (DragonHudMinimap.h)
 	bool bSaving = false;               // the spinning knot
 	FText Notice;                       // DragonReport::Notice() ("Report sent")
 	bool bGlance = false;               // Glance pressed this frame

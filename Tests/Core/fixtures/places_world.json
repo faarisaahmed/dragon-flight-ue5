@@ -1,0 +1,19 @@
+{
+	"version": 1,
+	"terrainSize": 45000,
+	"seaLevel": 0,
+	"islands": [
+		{ "name": "isle_vardey", "id": "isle_vardey", "x": 0, "z": -5850, "r": 4800 },
+		{ "name": "isle_hagey", "id": "isle_hagey", "x": -2025, "z": 9900, "r": 1560 }
+	],
+	"village": [
+		{ "x": 84, "z": -2330, "h": 6.6, "yaw": 0, "kind": "square", "s": 1, "r": 15, "stilt": false, "settlement": "place_vardvik", "role": "square", "landmark": "place_naust_torg" },
+		{ "x": 100, "z": -2300, "h": 8, "yaw": 1.5707963267948966, "kind": "turf", "s": 1.25, "r": 8, "stilt": false, "settlement": "place_vardvik", "role": "house" },
+		{ "x": 120, "z": -2350, "h": 9, "yaw": 0, "kind": "cottage", "s": 1, "r": 7, "stilt": true },
+		{ "x": "bad", "z": 0, "h": 0 },
+		{ "x": -2215, "z": 10563, "h": 69, "yaw": -0.5, "kind": "blackhouse", "s": 1, "r": 7, "stilt": false, "settlement": "place_hagey", "role": "house", "mesh": "blackhouse_a", "landmark": "place_gormlaith_house", "sink": 0.6, "by": "settlements.py" },
+		{ "x": -2250, "z": 10600, "h": 60, "yaw": 0, "kind": "shed", "s": 1, "r": 5, "stilt": false, "settlement": "place_hagey", "role": "byre", "mesh": "shed_a", "by": "settlements.py" },
+		{ "x": 12000, "z": 10436, "h": 68, "yaw": 0, "kind": "cairn", "s": 1, "r": 3, "stilt": false, "settlement": "camp_varpa", "role": "cairn", "mesh": "cairn_b", "by": "settlements.py" },
+		{ "x": -320, "z": -2790, "h": 190, "yaw": 0.5, "kind": "longhouse", "s": 1.25, "r": 13, "stilt": false, "settlement": "place_vardvik", "role": "hall", "mesh": "longhouse_b", "landmark": "place_fjallskali", "by": "vardvik_layout.py" }
+	]
+}

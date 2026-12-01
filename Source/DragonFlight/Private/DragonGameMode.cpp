@@ -2,6 +2,10 @@
 #include "DragonPhotoDirector.h"
 #include "DragonReport.h"
 #include "DragonVillage.h"
+#include "DragonHearths.h"
+#include "DragonPlacesSubsystem.h"
+#include "DragonScatter.h"
+#include "Core/DragonPlacesCore.h"
 #include "DragonVents.h"
 #include "DragonSurfSpray.h"
 #include "EngineUtils.h"
@@ -84,6 +88,27 @@ void ADragonGameMode::StartPlay()
 		W->SpawnActor<ADragonVents>(ADragonVents::StaticClass(), FTransform::Identity, SP);
 		W->SpawnActor<ADragonSurfSpray>(ADragonSurfSpray::StaticClass(), FTransform::Identity, SP);
 	}
+	// M3: the new settlements stand in cleared ground (Inis Ghiuthais and Inis Chaorainn sit in forest).
+	// Before Super::StartPlay, so before the scatter's first tile. Varðvík keeps the forest it always had
+	// (the pre-M3 flight shots frame it), and the Lundr camp's clearing is the hunt's (IMPL_M2 §10 S).
+	if (const UDragonPlacesSubsystem* Places = UDragonPlacesSubsystem::Get(this); Places && Places->IsLoaded())
+	{
+		int32 N = 0;
+		for (const DragonCore::Places::Settlement& St : Places->GetIndex().GetSettlements())
+		{
+			if (St.Id == "place_vardvik" || St.Id == "camp_lundr" || St.RadiusM <= 0.0) continue;
+			const float Inner = (float)(St.RadiusM * 0.75), Outer = (float)(St.RadiusM + 30.0);
+			ADragonScatter::AddClearing(FVector2D(St.CentreM.X, St.CentreM.Y), Inner, Outer);
+			++N;
+		}
+		// Fjallskáli moved 300 m west into the wood (STORY_BIBLE §4.2): its yard is cleared ground.
+		if (const DragonCore::Places::Place* Hall = Places->GetIndex().FindPlace("place_fjallskali"))
+		{
+			ADragonScatter::AddClearing(FVector2D(Hall->PosM.X, Hall->PosM.Y), 55.f, 95.f);
+			++N;
+		}
+		UE_LOG(LogDragon, Log, TEXT("[Places] %d settlement clearings"), N);
+	}
 	Super::StartPlay();
 
 	if (UGameUserSettings* S = GEngine ? GEngine->GetGameUserSettings() : nullptr)
@@ -114,6 +139,11 @@ void ADragonGameMode::StartPlay()
 	if (!TActorIterator<ADragonVillage>(GetWorld()))
 	{
 		GetWorld()->SpawnActor<ADragonVillage>();
+	}
+	// M3: chimney smoke, door lamps and the beacon fires over the village and settlements (-NoHearths: none, the Bench A/B).
+	if (!FParse::Param(FCommandLine::Get(), TEXT("NoHearths")) && !TActorIterator<ADragonHearths>(GetWorld()))
+	{
+		GetWorld()->SpawnActor<ADragonHearths>();
 	}
 	// The hunt (M2): the Lundr camp's structures and people from Data/World/Hunt.json (-NoHunt: none).
 	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this)) Hunt->SpawnStaticSites();

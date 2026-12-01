@@ -1,0 +1,76 @@
+id,text,notes
+# --- Mór's Chart (M3, IMPL_M3 §4.3; P7: ChartView.cpp, ChartPanel.cpp, DragonChartPainter.cpp, HudMinimap.cpp) ---
+ui.chart.title_ink,Mór's Chart,title above the sheet on the Ink style once inked (none in charcoal: bare hide)
+ui.chart.title_eagle,From high above,"title above the sheet on the Eagle style (the shaded relief, as he sees it)"
+ui.chart.unknown_isle,Unknown isle,a sighted but not yet discovered island's label (InkFaded italic)
+ui.chart.charcoal_note,Mór has not inked it yet,"charcoal mode: greyed legend rows (Story, Places, Hunters) and the empty card"
+ui.chart.style.ink,Mór's chart,legend style row: the Ink style
+ui.chart.style.eagle,From high above,legend style row: the Eagle style
+ui.chart.style,Ink / Eagle,the style toggle's hint beside its key (G / L3)
+ui.chart.layer.story,Story,"legend layer: objective, story places, search areas"
+ui.chart.layer.places,Places,"legend layer: settlements, cairns, stones, viewpoints, lairs"
+ui.chart.layer.hunters,Hunters,legend layer: the Tíund's camps and the heat hatching
+ui.chart.layer.trail,Trail,legend layer: his breadcrumb (last 20 minutes)
+ui.chart.layer.pins,Pins,legend layer: the player's own pins
+ui.chart.layer.grid,Grid,"legend layer: the 5 km grid, A-I / 1-9"
+ui.chart.count,{n} of {total},"legend count: {n} found / scouted / placed, {total} on the chart"
+ui.chart.legend,Legend,"the legend's heading (Eyebrow, upper-cased by the style)"
+ui.chart.pin,Pin,action: place a pin on empty vellum ([X])
+ui.chart.unpin,Remove pin,action: remove the pin under the cursor (hold [X])
+ui.chart.track,Track,"action: make the hovered pin, place or objective the tracked waypoint ([Y])"
+ui.chart.untrack,Stop tracking,action: the hovered thing is already tracked ([Y])
+ui.chart.inspect,Inspect,action: centre and zoom on the hovered thing ([A])
+ui.chart.me,Find him,key hint: centre on the dragon at zoom 2 (H / R3)
+ui.chart.choose,Choose,"action bar in the pin picker (shape, ink)"
+ui.chart.set_pin,Set pin,action bar in the pin picker's last step (the label)
+ui.chart.cancel,Back,action bar in the pin picker and the legend: one step back
+ui.chart.toggle,Show or hide,action bar with the legend focused: toggle the row
+ui.chart.picker.shape,Choose a mark,"pin picker, step 1 of 3"
+ui.chart.picker.ink,Choose an ink,"pin picker, step 2 of 3"
+ui.chart.picker.label,Name it,"pin picker, step 3 of 3"
+ui.chart.picker.type_hint,Type a name · Enter to set · Esc to go back,"pin picker label step, keyboard (24 characters at most)"
+ui.chart.picker.pad_hint,Left and right to choose a word,"pin picker label step, pad (eight presets)"
+ui.chart.pin_shape.stone,Stone,pin shape
+ui.chart.pin_shape.eye,Eye,pin shape (round pupil)
+ui.chart.pin_shape.knot,Knot,pin shape
+ui.chart.pin_shape.flame,Flame,pin shape
+ui.chart.pin_shape.tree,Tree,pin shape
+ui.chart.pin_shape.wave,Wave,pin shape
+ui.chart.pin_shape.question,Question,pin shape
+ui.chart.pin_shape.cross,Cross,pin shape
+ui.chart.pin_ink.ink,Ink,pin ink: iron-gall black-brown
+ui.chart.pin_ink.woad,Woad,pin ink: blue
+ui.chart.pin_ink.madder,Madder,pin ink: red
+ui.chart.pin_ink.ochre,Ochre,pin ink: yellow-brown
+ui.chart.pin_preset.0,nest?,pad pin label preset (lower case: his own scrawl)
+ui.chart.pin_preset.1,camp,pad pin label preset
+ui.chart.pin_preset.2,fish,pad pin label preset
+ui.chart.pin_preset.3,view,pad pin label preset
+ui.chart.pin_preset.4,come back,pad pin label preset
+ui.chart.pin_preset.5,danger,pad pin label preset
+ui.chart.pin_preset.6,rest,pad pin label preset
+ui.chart.pin_preset.7,cairn,pad pin label preset (C19: never a hollow in the rock)
+ui.chart.peak,Highest point {peak},side card: an island's summit; {peak} = FDragonUIFormat::Altitude
+ui.chart.bearing,{km} · bearing {deg},"side card: distance and compass bearing from him; {km} = FDragonUIFormat::Distance, {deg} = 3 digits"
+ui.chart.heat_seen,Tíund seen here {when},side card: hunter activity he witnessed at the point; {when} = ui.chart.when.*
+ui.chart.when.0,today,"heat age, strongest hatching (or a camp watched now)"
+ui.chart.when.1,a day or two ago,"heat age, cross-hatching"
+ui.chart.when.2,some days ago,"heat age, single hatching"
+ui.chart.readout,Over {place} · heading {hdg} · alt {alt} · {km} to the objective,"under the sheet; {place} = island display name or ui.chart.open_sea, {hdg} = 3 digits, {alt} = FDragonUIFormat::Altitude, {km} = FDragonUIFormat::Distance to the tracked waypoint or the objective"
+ui.chart.readout_noobj,Over {place} · heading {hdg} · alt {alt},under the sheet when nothing is tracked and there is no objective
+ui.chart.open_sea,the open sea,readout {place} away from every island
+ui.chart.kind.settlement,Settlement,side card kind line
+ui.chart.kind.cairn,Cairn,side card kind line (cold)
+ui.chart.kind.cairn_lit,Cairn · lit,side card kind line (its fire burns)
+ui.chart.kind.stone,Picture stone,side card kind line
+ui.chart.kind.viewpoint,Viewpoint,side card kind line
+ui.chart.kind.lair,Lair,side card kind line (a shelf or arch; never a hollow in the rock)
+ui.chart.kind.landmark,Landmark,"side card kind line (a stack, a named rock)"
+ui.chart.kind.camp,Tíund camp,side card kind line (scouted)
+ui.chart.kind.camp_unknown,A camp?,side card kind line (only sighted: the ? glyph)
+ui.chart.kind.camp_disrupted,Tíund camp · broken up,side card kind line (struck through)
+ui.chart.kind.pin,Your pin,"side card title of an unlabelled pin, and a pin's kind line"
+ui.chart.kind.objective,Objective,side card kind line (the story objective or a search area)
+ui.chart.ink_reveal,Mór's ink,"caption while the ink spreads over his charcoal (the hand-over at Ch I's end, about 6 s)"
+ui.hud.tracking,Tracking: {label},objective block sub line when the player tracks a pin or place; {label} = the pin's label or the place's name
+ui.set.minimap.desc_m3,"A small chart in the corner, turning with him.",settings row description once the minimap is live (integrator edit M2 copies it to ui.set.minimap.desc)

@@ -13,10 +13,10 @@ class UNiagaraSystem;
  * shot, 1800 m range, swept in <= 6 m sub-steps so nothing is tunnelled, and a
  * 26 m blast where it lands.
  *
- * The look is an electric arc's: a white-hot heart inside a violet-blue sheath that
+ * The look (M3, FDragonLook::SparkLook): a white-gold heart inside a copper-fringed sheath that
  * stretches with speed, a glowing wake, a flickering light; where it lands, a flash,
  * a plasma burst, fire, smoke, embers and a scorch mark (or spray and steam on water),
- * with a shriek as it leaves and a boom where it lands (ADragonFX, DragonSfx).
+ * with a flat clap as it leaves and a boom where it lands (ADragonFX, DragonSfx).
  */
 UCLASS()
 class DRAGONFLIGHT_API ADragonPlasma : public AActor

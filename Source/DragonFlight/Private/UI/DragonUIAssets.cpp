@@ -56,6 +56,10 @@ namespace
 		{ TEXT("RopeEdge.png"), TEXT("T_RopeEdge"), true },
 		{ TEXT("Keyhole.png"), TEXT("T_Keyhole"), true },
 		{ TEXT("Beast.png"), TEXT("T_Beast"), true },
+		{ TEXT("Map_Ink_4096.jpg"), TEXT("T_MapInk"), false },
+		{ TEXT("Map_Charcoal_2048.jpg"), TEXT("T_MapCharcoal"), false },
+		{ TEXT("Map_Blank_1024.png"), TEXT("T_MapBlank"), false },
+		{ TEXT("ChartIcons.png"), TEXT("T_ChartIcons"), true },
 	};
 
 	FString UiDir()
@@ -234,6 +238,7 @@ void UDragonUIAssets::EnsureLoaded()
 	}
 	if (GlyphCells.Num() == 0) LoadAtlas(UiDir() / TEXT("Glyphs.json"), GlyphCells, TextureSize(EDragonTex::Glyphs));
 	if (IconCells.Num() == 0) LoadAtlas(UiDir() / TEXT("Icons.json"), IconCells, TextureSize(EDragonTex::Icons));
+	if (ChartIconCells.Num() == 0) LoadAtlas(UiDir() / TEXT("ChartIcons.json"), ChartIconCells, TextureSize(EDragonTex::ChartIcons));
 	if (Loaded > 0)
 	{
 		UE_LOG(LogDragon, Log, TEXT("[UI] assets: %d textures, %d glyphs, %d icons in %.1f ms"),
@@ -381,6 +386,12 @@ bool UDragonUIAssets::Glyph(FName Name, FDragonAtlasCell& Out) const
 		return Textures.IsValidIndex((int32)EDragonTex::Glyphs) && Textures[(int32)EDragonTex::Glyphs] != nullptr;
 	}
 	return false;
+}
+
+const FDragonAtlasCell* UDragonUIAssets::ChartIconCell(FName Name) const
+{
+	const FDragonAtlasCell* C = ChartIconCells.Find(Name);
+	return C && Textures.IsValidIndex((int32)EDragonTex::ChartIcons) && Textures[(int32)EDragonTex::ChartIcons] != nullptr ? C : nullptr;
 }
 
 bool UDragonUIAssets::Icon(FName Name, FDragonAtlasCell& Out) const

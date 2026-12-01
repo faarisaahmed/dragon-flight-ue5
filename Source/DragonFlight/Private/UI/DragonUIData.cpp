@@ -1,5 +1,6 @@
 #include "UI/DragonUIData.h"
 #include "DragonFlight.h"
+#include "DragonAtlasSubsystem.h"
 #include "DragonCoreBridge.h"
 #include "DragonGameInstance.h"
 #include "DragonIds.h"
@@ -408,7 +409,13 @@ FUiJourneyView FDragonUIData::Journey(const UObject* WorldContext)
 		FFormatNamedArguments A;
 		A.Add(TEXT("day"), FText::AsNumber(WS->GetDay()));
 		A.Add(TEXT("played"), FDragonUIFormat::Playtime((float)WS->GetPlaytimeSeconds()));
-		J.SagaStats = FDragonStrings::Format(TEXT("ui.data.journey.stats"), A);
+		// M3: the share of land on Mór's Chart he has seen (saga mode only; free flight returned above).
+		if (const UDragonAtlasSubsystem* Atlas = UDragonAtlasSubsystem::Get(WorldContext))
+		{
+			A.Add(TEXT("pct"), FText::AsNumber(FMath::RoundToInt(Atlas->GetChartedFraction() * 100.f)));
+			J.SagaStats = FDragonStrings::Format(TEXT("ui.data.journey.stats_charted"), A);
+		}
+		else J.SagaStats = FDragonStrings::Format(TEXT("ui.data.journey.stats"), A);
 	}
 
 	if (const UDragonSaveSubsystem* S = GI ? GI->GetSubsystem<UDragonSaveSubsystem>() : nullptr)

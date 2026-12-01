@@ -1,4 +1,5 @@
 #include "DragonArchipelagoBuilder.h"
+#include "TextureCompiler.h"
 #include "DragonFlight.h"
 #include "DragonSky.h"
 #include "DragonScatter.h"
@@ -106,7 +107,8 @@ static void CopyRuntimeData()
 	FFileHelper::LoadFileToString(Res, *(Src / TEXT("LandscapeRes.txt")));
 	Res.TrimStartAndEndInline();
 	for (const FString& F : { FString(TEXT("World.json")), FString(TEXT("LandscapeRes.txt")), FString::Printf(TEXT("Heightmap_%s.r16"), *Res),
-		FString(TEXT("Masks_4096.png")), FString(TEXT("Masks2_4096.png")), FString(TEXT("Masks3_4096.png")), FString(TEXT("Flow_4096.png")) })
+		FString(TEXT("Masks_4096.png")), FString(TEXT("Masks2_4096.png")), FString(TEXT("Masks3_4096.png")), FString(TEXT("Flow_4096.png")),
+		FString(TEXT("Settlements.json")), FString(TEXT("Places.json")), FString(TEXT("TerrainPatches.json")) })
 	{
 		if (FM.FileExists(*(Src / F))) FM.Copy(*(Dst / F), *(Src / F));
 	}
@@ -142,6 +144,12 @@ static void CopyRuntimeData()
 			FM.MakeDirectory(*FPaths::GetPath(InputDst / Rel), true);
 			FM.Copy(*(InputDst / Rel), *F);
 		}
+	}
+	// The dragon's look (M3): Data/Dragon/look.json -> Content/DragonData/look.json (staged NonUFS).
+	{
+		const FString LookSrc = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/Dragon/look.json"));
+		const FString LookDst = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("DragonData"));
+		if (FM.FileExists(*LookSrc)) { FM.MakeDirectory(*LookDst, true); FM.Copy(*(LookDst / TEXT("look.json")), *LookSrc); }
 	}
 }
 
@@ -1779,7 +1787,7 @@ TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>> FDragonArchipelagoBuilder::Impo
 // ===========================================================================
 // Dragon
 // ===========================================================================
-int32 FDragonArchipelagoBuilder::ImportVillage()
+int32 FDragonArchipelagoBuilder::ImportVillage(bool bMissingOnly)
 {
 	const FString Src = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/Village"));
 	TArray<FString> Files;
@@ -1792,6 +1800,8 @@ int32 FDragonArchipelagoBuilder::ImportVillage()
 	{
 		const FString Base = FPaths::GetBaseFilename(F);
 		const FString Dest = TEXT("/Game/World/Village/") + Base;
+		// M3: -VillageMissingOnly leaves the already-imported kit alone (re-importing 16 Nanite meshes costs ~10 min).
+		if (bMissingOnly && UEditorAssetLibrary::DoesDirectoryExist(Dest)) continue;
 		// Fresh each run, so a regenerated kit replaces the old one completely.
 		if (UEditorAssetLibrary::DoesDirectoryExist(Dest)) UEditorAssetLibrary::DeleteDirectory(Dest);
 		UAutomatedAssetImportData* Data = NewObject<UAutomatedAssetImportData>();
@@ -1835,6 +1845,39 @@ int32 FDragonArchipelagoBuilder::ImportVillage()
 		Count += Meshes.Num() > 0;
 	}
 	return Count;
+}
+
+int32 FDragonArchipelagoBuilder::ImportUiArt()
+{
+	// The chart's sheets as cooked textures: ImportFileAsTexture2D would make 64 MB uncompressed BGRA with
+	// no mips per 4096² map; DXT1 with mips is ~11 MB (SYS_UI §8.1). The loose files stay as the fallback.
+	struct FArt { const TCHAR* File; const TCHAR* Asset; bool bAlpha; };
+	const FArt Arts[] = {
+		{ TEXT("Map_4096.jpg"), TEXT("T_Map"), false }, { TEXT("Map_Ink_4096.jpg"), TEXT("T_MapInk"), false },
+		{ TEXT("Map_Charcoal_2048.jpg"), TEXT("T_MapCharcoal"), false }, { TEXT("Map_Blank_1024.png"), TEXT("T_MapBlank"), false },
+		{ TEXT("ChartIcons.png"), TEXT("T_ChartIcons"), true } };
+	const FString Src = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("UI"));
+	int32 N = 0;
+	for (const FArt& A : Arts)
+	{
+		const FString Pkg = FString(TEXT("/Game/UI/")) + A.Asset;
+		if (UEditorAssetLibrary::DoesAssetExist(Pkg)) UEditorAssetLibrary::DeleteAsset(Pkg);
+		UTexture2D* T = ImportTexture(Src / A.File, TEXT("/Game/UI"), A.Asset, false, false);
+		if (!T) { Log(FString::Printf(TEXT("! ui art %s missing"), A.File)); continue; }
+		T->LODGroup = TEXTUREGROUP_UI;
+		T->MipGenSettings = TMGS_SimpleAverage;      // the UI group defaults to no mips; zoomed-out sheets need them
+		T->CompressionSettings = TC_Default;
+		T->CompressionNoAlpha = !A.bAlpha;           // DXT1 for the opaque sheets, DXT5 for the icons
+		T->SRGB = true;
+		T->NeverStream = false;
+		T->PostEditChange();
+		// The compressed mips build asynchronously; wait, so the size logged (and the DDC) is real.
+		FTextureCompilingManager::Get().FinishCompilation({ T });
+		UEditorAssetLibrary::SaveLoadedAsset(T, false);
+		Log(FString::Printf(TEXT("ui art %s -> %s %dx%d"), A.File, *Pkg, T->GetSizeX(), T->GetSizeY()));
+		++N;
+	}
+	return N;
 }
 
 int32 FDragonArchipelagoBuilder::ImportHuntKit()
@@ -2301,6 +2344,13 @@ bool FDragonArchipelagoBuilder::BuildLevel(const FDragonBuildOptions& Options, c
 bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 {
 	const double T0 = FPlatformTime::Seconds();
+	if (Options.bUiOnly)
+	{
+		const int32 N = ImportUiArt();
+		CopyRuntimeData();
+		Log(FString::Printf(TEXT("ui-only: %d textures imported, runtime data copied in %.0f s"), N, FPlatformTime::Seconds() - T0));
+		return N > 0;
+	}
 	if (Options.bHuntOnly)
 	{
 		const int32 N = ImportHuntKit();
@@ -2310,7 +2360,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 	}
 	if (Options.bVillageOnly)
 	{
-		const int32 N = ImportVillage();
+		const int32 N = ImportVillage(Options.bVillageMissingOnly);
 		Log(FString::Printf(TEXT("village-only: %d buildings imported in %.0f s"), N, FPlatformTime::Seconds() - T0));
 		return N > 0;
 	}
@@ -2343,7 +2393,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 		CreateMasterMaterials();
 	}
 	TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>> Meshes;
-	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); }
+	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); ImportUiArt(); }
 	else
 	{
 		// Reuse what's already imported.
@@ -2408,6 +2458,9 @@ bool FDragonArchipelagoBuilder::ImportDragonFulo()
 	UTexture2D* MetalR = Tex(TEXT("T_Fulo_Metal_R"), false, true);
 	for (const TCHAR* Fin : { TEXT("Black"), TEXT("Red"), TEXT("Brown"), TEXT("Blue"), TEXT("Purple"), TEXT("GreenFlames"), TEXT("StrikeClass") })
 		Tex(*FString::Printf(TEXT("T_Fulo_Fin_%s"), Fin), false, false);
+	// M3: the brimdreki look (Tools/DragonModel/gestr_look.py; FDragonLook applies them at runtime).
+	for (const TCHAR* G : { TEXT("T_Gestr_Body_D"), TEXT("T_Gestr_Eye_D"), TEXT("T_Gestr_Fin_Basalt"), TEXT("T_Gestr_Fin_Tideworn"), TEXT("T_Gestr_Fin_Storm") }) Tex(G, false, false);
+	Tex(TEXT("T_Gestr_Body_Glow"), false, false);
 	UTexture2D* FinRed = LoadObject<UTexture2D>(nullptr, *(TexPkg / TEXT("T_Fulo_Fin_Red.T_Fulo_Fin_Red")));
 
 	// --- master surface
@@ -2436,7 +2489,7 @@ bool FDragonArchipelagoBuilder::ImportDragonFulo()
 		C->Description = TEXT("Fulo surface");
 		C->OutputType = CMOT_Float3;
 		C->Inputs.Reset();
-		const TCHAR* Ins[] = { TEXT("Dt"), TEXT("Nt"), TEXT("Rt"), TEXT("Gt"), TEXT("UseTex"), TEXT("Tint"), TEXT("NStr"), TEXT("RA"), TEXT("RB"), TEXT("RLo"), TEXT("RHi"), TEXT("RMin"), TEXT("SssCol"), TEXT("Sheen"), TEXT("GlowAmt"), TEXT("GlowCol"), TEXT("Sat") };
+		const TCHAR* Ins[] = { TEXT("Dt"), TEXT("Nt"), TEXT("Rt"), TEXT("Gt"), TEXT("UseTex"), TEXT("Tint"), TEXT("NStr"), TEXT("RA"), TEXT("RB"), TEXT("RLo"), TEXT("RHi"), TEXT("RMin"), TEXT("SssCol"), TEXT("Sheen"), TEXT("GlowAmt"), TEXT("GlowCol"), TEXT("Sat"), TEXT("SheenCol") };
 		for (const TCHAR* In : Ins) { FCustomInput I; I.InputName = In; C->Inputs.Add(I); }
 		C->AdditionalOutputs.Reset();
 		for (const TCHAR* O : { TEXT("NormalOut"), TEXT("SssOut"), TEXT("EmisOut") }) { FCustomOutput Ou; Ou.OutputName = O; Ou.OutputType = CMOT_Float3; C->AdditionalOutputs.Add(Ou); }
@@ -2450,7 +2503,7 @@ bool FDragonArchipelagoBuilder::ImportDragonFulo()
 			"float3 n = Nt.xyz; n.xy *= NStr; NormalOut = normalize(n);\n"
 			"float3 V = normalize(Parameters.CameraVector);\n"
 			"float f = pow(1.0 - saturate(dot(Parameters.WorldNormal, V)), 4.0) * Sheen;\n"
-			"col = lerp(col, col * 0.7 + float3(0.06, 0.07, 0.14), f);\n"   // the cool, violet-blue sheen of the scales at grazing angles
+			"col = lerp(col, col * 0.7 + 0.14 * SheenCol, f);\n"   // the grazing sheen of the scales; SheenCol's default is the fan's violet-blue, FDragonLook sets green-bronze (M3)
 			"SssOut = col * SssCol;\n"
 			"EmisOut = Gt.rgb * GlowCol * GlowAmt;\n"
 			"return col;\n");
@@ -2473,6 +2526,8 @@ bool FDragonArchipelagoBuilder::ImportDragonFulo()
 		UMaterialEditingLibrary::ConnectMaterialExpressions(Sc(TEXT("GlowAmount"), 0.f, 1500), TEXT(""), C, TEXT("GlowAmt"));
 		UMaterialEditingLibrary::ConnectMaterialExpressions(Ve(TEXT("GlowColor"), FLinearColor(0.2f, 0.6f, 4.f), 1560), TEXT(""), C, TEXT("GlowCol"));
 		UMaterialEditingLibrary::ConnectMaterialExpressions(Sc(TEXT("Saturation"), 1.f, 1620), TEXT(""), C, TEXT("Sat"));
+		// M3: (0.06, 0.07, 0.14) / 0.14 = the pre-M3 sheen exactly, so the fan look is unchanged until FDragonLook applies.
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Ve(TEXT("SheenCol"), FLinearColor(0.4286f, 0.5f, 1.f), 1650), TEXT(""), C, TEXT("SheenCol"));
 		UMaterialEditingLibrary::ConnectMaterialProperty(C, TEXT(""), MP_BaseColor);
 		UMaterialEditingLibrary::ConnectMaterialProperty(C, TEXT("NormalOut"), MP_Normal);
 		UMaterialEditingLibrary::ConnectMaterialProperty(C, TEXT("RoughOut"), MP_Roughness);

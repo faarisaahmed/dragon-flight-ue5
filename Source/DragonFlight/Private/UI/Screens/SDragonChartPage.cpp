@@ -52,6 +52,8 @@ TSharedPtr<SWidget> SDragonChartPage::GetInitialFocus() const
 bool SDragonChartPage::HandleMenuAction(EDragonAction Action)
 {
 	if (!Chart.IsValid()) return false;
+	// M3: the chart handles its own actions first (Pin, Track, Style, Find him, the picker and legend).
+	if (Chart->HandleAction(Action)) return true;
 	switch (Action)
 	{
 	case EDragonAction::MenuSubPrev:
@@ -59,12 +61,6 @@ bool SDragonChartPage::HandleMenuAction(EDragonAction Action)
 		// Z/C zoom a notch about the centre. On a pad the same buttons are the triggers, which the
 		// chart already reads as a continuous zoom (OnAnalogValueChanged): don't zoom twice.
 		if (!IsPadNow()) Chart->Zoom(Action == EDragonAction::MenuSubNext ? 1.f : -1.f, FVector2D(-1.0, -1.0));
-		return true;
-	case EDragonAction::MenuTertiary:
-		Chart->CentreOnDragon(2.f);
-		return true;
-	case EDragonAction::MenuSecondary:
-		Chart->ResetView();
 		return true;
 	default:
 		return false;
@@ -74,8 +70,14 @@ bool SDragonChartPage::HandleMenuAction(EDragonAction Action)
 void SDragonChartPage::GetActionBar(TArray<FDragonActionBarItem>& Out) const
 {
 	Out.Add(BarItem(EDragonAction::MenuSubNext, FDragonStrings::Get(TEXT("ui.chart.zoom"))));
-	Out.Add(BarItem(EDragonAction::MenuTertiary, FDragonStrings::Get(TEXT("ui.chart.find"))));
-	Out.Add(BarItem(EDragonAction::MenuSecondary, FDragonStrings::Get(TEXT("ui.chart.whole"))));
+	// M3: the chart adds Pin / Track / Style / Find him for what is under the cursor.
+	if (Chart.IsValid()) Chart->GetActionBar(Out);
+}
+
+bool SDragonChartPage::HandleBack()
+{
+	// Esc / B steps the pin picker or the legend back before it closes the hub.
+	return Chart.IsValid() && Chart->HandleAction(EDragonAction::MenuBack);
 }
 
 void SDragonChartPage::GetNavTargets(TArray<TSharedRef<SWidget>>& Out) const

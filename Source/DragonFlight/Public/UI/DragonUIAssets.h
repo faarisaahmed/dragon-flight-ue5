@@ -21,6 +21,10 @@ enum class EDragonTex : uint8
 	RopeEdge,       // RopeEdge.png 1024²: rope vignette (Taken)
 	Keyhole,        // Keyhole.png 300x420 mask: picture-stone card
 	Beast,          // Beast.png 2048x256: Urnes ribbon beast (title frame, chapter cards)
+	MapInk,         // Map_Ink_4096.jpg: Mór's Chart (M3)
+	MapCharcoal,    // Map_Charcoal_2048.jpg: the chart before chart_inked
+	MapBlank,       // Map_Blank_1024.png: the vellum under the fog
+	ChartIcons,     // ChartIcons.png + ChartIcons.json: the chart's marks and legend
 	Count
 };
 
@@ -81,6 +85,8 @@ public:
 
 	bool Glyph(FName Name, FDragonAtlasCell& Out) const;
 	bool Icon(FName Name, FDragonAtlasCell& Out) const;
+	/** A cell of ChartIcons.png (M3: chart.*, pin.*, legend.*); nullptr when absent or the texture is missing. */
+	const FDragonAtlasCell* ChartIconCell(FName Name) const;
 
 	/** Content/UI/Chapters/<File> loaded on demand (chapter card art), cached; nullptr when absent. */
 	UTexture2D* LoadLoose(const FString& RelativePath);
@@ -106,6 +112,7 @@ private:
 	TMap<FString, TSharedPtr<FSlateBrush>> ThumbBrushes;
 	TMap<FName, FDragonAtlasCell> GlyphCells;
 	TMap<FName, FDragonAtlasCell> IconCells;
+	TMap<FName, FDragonAtlasCell> ChartIconCells;
 	TBitArray<> Tried;
 	FSlateBrush EmptyBrush;
 };

@@ -105,6 +105,15 @@ public:
 	void ImgBrush(const FSlateBrush* Brush, float X, float Y, float W, float H, const FLinearColor& C,
 		FVector2D UV0 = FVector2D(0.0, 0.0), FVector2D UV1 = FVector2D(1.0, 1.0), float RotDeg = 0.f);
 	/**
+	 * (M3) A textured mesh in LOCAL units (offset stack applied), one UV per vertex, triangles by index,
+	 * colour multiplied by the alpha stack: FSlateDrawElement::MakeCustomVerts with the brush's resource
+	 * handle. The chart's minimap disc (a 64-segment fan sampling the map heading-up) and the fog/heat
+	 * overlays inside it. Nothing is drawn when the brush has no resource yet. Implemented in
+	 * Private/UI/Chart/DragonPainterMesh.cpp (IMPL_M3 P7).
+	 */
+	void TexturedMesh(const FSlateBrush* Brush, TArrayView<const FVector2D> LocalPoints, TArrayView<const FVector2D> UVs,
+		TArrayView<const uint16> Indices, const FLinearColor& C);
+	/**
 	 * (Round 2) An image strip as ONE element whose alpha eases in over FadeL and out over FadeR (in
 	 * local units) at its ends, by vertex colour: abutting slices with their own alpha showed seams
 	 * every slice (the Taken card's rope read as a barber pole: art direction round 2, item 17).

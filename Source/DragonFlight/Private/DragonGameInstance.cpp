@@ -2,6 +2,7 @@
 #include "DragonFlight.h"
 #include "DragonCoreBridge.h"
 #include "DragonHuntSubsystem.h"
+#include "DragonAtlasSubsystem.h"
 #include "DragonPawn.h"
 #include "DragonSaveGame.h"
 #include "DragonStoryDirector.h"
@@ -251,6 +252,8 @@ void UDragonGameInstance::BeginSaga(int32 Saga, bool bFresh)
 		SetReplayingDump(false);   // a new saga is this machine's own play
 		SetReplayingChapter(false);
 		if (UDragonWorldStateSubsystem* WS = GetSubsystem<UDragonWorldStateSubsystem>()) WS->ResetForNewSaga();
+		// M3: a new saga starts a blank charcoal chart (Mór has not inked it yet).
+		if (UDragonAtlasSubsystem* Atlas = GetSubsystem<UDragonAtlasSubsystem>()) Atlas->ResetForNewSaga();
 		// The same world goes on (no level travel): the hunt's record (captures, escapes, camps scouted,
 		// rack stock) and anything live of it belong to the game before this one.
 		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(GetWorld())) Hunt->ResetLive(true, true);

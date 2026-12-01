@@ -14,6 +14,7 @@
 #include "DragonWebRigComponent.h"
 #include "DragonFlight.h"
 #include "Components/PoseableMeshComponent.h"
+#include "DragonLook.h"
 #include "Engine/SkinnedAsset.h"
 #include "Engine/SkeletalMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -59,7 +60,7 @@ namespace
 
 int32 UDragonWebRigComponent::SavedFinStyle()
 {
-	int32 V = 1;   // the red fin of the first film
+	int32 V = 0;   // -OldLook only (M3): the fan's fin texture by index
 	if (GConfig) GConfig->GetInt(TEXT("/Script/DragonFlight.DragonControls"), TEXT("FinStyle"), V, GGameUserSettingsIni);
 	FParse::Value(FCommandLine::Get(), TEXT("FinStyle="), V);   // test runs
 	return FMath::Clamp(V, 0, 7);
@@ -74,8 +75,9 @@ void UDragonWebRigComponent::SaveFinStyle(int32 Style)
 
 const TCHAR* UDragonWebRigComponent::FinStyleName(int32 Style)
 {
-	static const TCHAR* Shown[] = { TEXT("Black"), TEXT("Red (first film)"), TEXT("Brown"), TEXT("Blue"), TEXT("Purple"), TEXT("Green flames"), TEXT("Strike class"), TEXT("Bare frame") };
-	return Shown[FMath::Clamp(Style, 0, 7)];
+	// M3: the fan's fin designs are not shown in the game any more (FDragonLook's fin hides replace
+	// them); the texture names are all -OldLook needs.
+	return GFinNames[FMath::Clamp(Style, 0, 6)];
 }
 
 void UDragonWebRigComponent::SetFinStyle(int32 Style)
@@ -459,6 +461,13 @@ bool UDragonWebRigComponent::BindFulo(const FReferenceSkeleton& Ref)
 		for (int32 m = 0; m < Mats.Num(); ++m) if (Mats[m].MaterialSlotName.ToString().Equals(TEXT("Fin"), ESearchCase::IgnoreCase)) FinMaterial = m;
 	}
 	MembraneMaterial = INDEX_NONE;
+	// M3: the brimdreki's look (Data/Dragon/look.json): basalt hide, amber round-pupilled eyes, stroke-bars,
+	// no prosthetic. Before -FuloSkin so that test hook still wins; -OldLook makes both calls no-ops.
+	if (Mesh)
+	{
+		FDragonLook::Apply(Mesh);
+		FDragonLook::ApplyFin(Mesh, FDragonLook::SavedFin());
+	}
 	// test runs: -FuloSkin=Name=Value,Name=Value ... sets the hide's material parameters (Body and Claws)
 	{
 		FString Skin;

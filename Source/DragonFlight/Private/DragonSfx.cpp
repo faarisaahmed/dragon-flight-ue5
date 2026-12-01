@@ -1,6 +1,8 @@
 #include "DragonSfx.h"
 #include "DragonFlight.h"
 #include "DragonSky.h"
+#include "DragonLook.h"
+#include "DragonSparkSfx.h"
 #include "DragonWorldSubsystem.h"
 #include "Sound/SoundWaveProcedural.h"
 #include "Sound/SoundAttenuation.h"
@@ -337,6 +339,8 @@ namespace
 
 void DragonSfx::PlasmaShot(const UObject* Ctx, const FVector& At)
 {
+	// M3: the brimdreki's spark leaves with a flat clap, never a shriek (STORY_BIBLE §13).
+	if (FDragonLook::SparkLook().bClap) { DragonSparkSfx::Clap(Ctx, At); return; }
 	FBank& B = Bank();
 	const int32 i = (B.Pick++) % B.Shot.Num();
 	PlayPCM(Ctx, B.Shot[i], At, 0.9f, 0.95f + 0.1f * ((B.Pick * 7) % 10) / 10.f, B.Near);

@@ -2,6 +2,7 @@
 #include "DragonWake.h"
 #include "DragonFX.h"
 #include "DragonSfx.h"
+#include "DragonLook.h"
 #include "DragonWorldSubsystem.h"
 #include "DragonHuntSubsystem.h"
 #include "Engine/GameInstance.h"
@@ -55,12 +56,16 @@ void ADragonPlasma::BeginPlay()
 		CoreMID = UMaterialInstanceDynamic::Create(Mat, this);
 		CoreMID->SetScalarParameterValue(TEXT("Intensity"), 10.f);
 		CoreMID->SetScalarParameterValue(TEXT("Hot"), 1.f);
+		CoreMID->SetVectorParameterValue(TEXT("Colour"), FDragonLook::SparkLook().Core);
 		Core->SetMaterial(0, CoreMID);
 		SheathMID = UMaterialInstanceDynamic::Create(Mat, this);
 		SheathMID->SetScalarParameterValue(TEXT("Intensity"), 3.5f);
 		SheathMID->SetScalarParameterValue(TEXT("Hot"), 0.f);
+		SheathMID->SetVectorParameterValue(TEXT("Colour"), FDragonLook::SparkLook().Fringe);
 		Sheath->SetMaterial(0, SheathMID);
 	}
+	// M3: white-gold (STORY_BIBLE §3.3), or the fan's blue under -OldLook.
+	Colour = FDragonLook::SparkLook().Light;
 	Glow->SetLightColor(Colour);
 }
 

@@ -9,6 +9,7 @@
 #include "DragonPrompts.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
+#include "DragonLook.h"
 #include "Engine/SkeletalMesh.h"
 #include "DragonWindAudio.h"
 #include "DragonSfx.h"
@@ -195,7 +196,8 @@ void ADragonPawn::BeginPlay()
 			DragonMesh->SetRelativeTransform(WebRig->GetMeshRelativeTransform() * FTransform(FRotator(0.f, DragonMeshYaw, 0.f)));
 			// Wing tips beat well outside the bind-pose bounds.
 			DragonMesh->SetBoundsScale(2.f);
-			if (WebRig->IsFulo()) WebRig->SetFinStyle(UDragonWebRigComponent::SavedFinStyle());
+			// M3: the look (FDragonLook) is applied by the rig's bind; the fan's fin styles only under -OldLook.
+			if (WebRig->IsFulo() && FParse::Param(FCommandLine::Get(), TEXT("OldLook"))) WebRig->SetFinStyle(UDragonWebRigComponent::SavedFinStyle());
 		}
 		else
 		{
@@ -488,6 +490,8 @@ void ADragonPawn::TickFlight(float Dt, const FFrameInput& In)
 	if (bCollide) FlightFloor(Dt);
 	else bFloorContact = false;
 	TickWaterFlight(Dt);
+	// M3: the hide glosses when wet (look only; skipped unless Wet01 moved by 0.02).
+	if (WebRig && WebRig->IsFulo()) FDragonLook::ApplyWetness(DragonMesh.Get(), Wet01);
 	if (Script.bOn || bTelemetry)
 	{
 		TelemetryT += Dt;

@@ -1,4 +1,6 @@
 #include "DragonHUD.h"
+#include "DragonLook.h"
+#include "Components/PoseableMeshComponent.h"
 #include "DragonWebRigComponent.h"
 #include "DragonPawn.h"
 #include "DragonGameMode.h"
@@ -340,25 +342,19 @@ void ADragonHUD::DrawSettings(ADragonPlayerController* PC, float X, float Y, flo
 			S->SaveSettings();
 		}
 	}
-	// The tail fin: the model's seven fin designs, or just the bare frame.
+	// The tail fin (M3): the brimdreki's fin hides from Data/Dragon/look.json (FDragonLook).
 	ADragonPawn* DP = Cast<ADragonPawn>(PC->GetPawn());
 	if (DP && DP->WebRig && DP->WebRig->IsFulo())
 	{
 		Y += 52.f * U;
 		Label(TEXT("Tail fin"), Y);
-		static const TCHAR* Row1[] = { TEXT("Black"), TEXT("Red"), TEXT("Brown"), TEXT("Blue") };
-		static const TCHAR* Row2[] = { TEXT("Purple"), TEXT("Flames"), TEXT("Strike"), TEXT("Bare frame") };
-		const int32 FinCur = DP->WebRig->GetFinStyle();
-		TArray<FString> A, Bb;
-		for (const TCHAR* N : Row1) A.Add(N);
-		for (const TCHAR* N : Row2) Bb.Add(N);
-		int32 FinHit = Segmented(A, FinCur < 4 ? FinCur : -1, X, Y + 24.f * U, W, 34.f * U);
-		const int32 FinHit2 = Segmented(Bb, FinCur >= 4 ? FinCur - 4 : -1, X, Y + 62.f * U, W, 34.f * U);
-		if (FinHit2 >= 0) FinHit = FinHit2 + 4;
+		TArray<FString> A;
+		for (int32 i = 0; i < FDragonLook::NumFins(); ++i) A.Add(FDragonLook::FinName(i).ToString());
+		const int32 FinHit = Segmented(A, FDragonLook::SavedFin(), X, Y + 24.f * U, W, 34.f * U);
 		if (FinHit >= 0)
 		{
-			DP->WebRig->SetFinStyle(FinHit);
-			UDragonWebRigComponent::SaveFinStyle(FinHit);
+			FDragonLook::ApplyFin(DP->DragonMesh.Get(), FinHit);
+			FDragonLook::SaveFin(FinHit);
 		}
 		Txt(TEXT("Dragon model and rig by Fulonimation Studios  \u00b7  ko-fi.com/fulonimationstudios"), X, Y + 108.f * U, EFace::Body, 13.f, Faint);
 	}
@@ -434,7 +430,7 @@ void ADragonHUD::DrawControls(float X, float Y, float W)
 	};
 	static const FRow Other[] = {
 		{ TEXT("Mouse"), TEXT("Look  (wheel: zoom)") },
-		{ TEXT("Left click"), TEXT("Plasma blast") },
+		{ TEXT("Left click"), TEXT("Spark") },
 		{ TEXT("Right click"), TEXT("Aim") },
 		{ TEXT("Hold R"), TEXT("Land  (on water: swim)") },
 		{ TEXT("Space"), TEXT("Take off") },

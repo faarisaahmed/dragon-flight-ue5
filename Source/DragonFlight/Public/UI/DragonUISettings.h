@@ -15,7 +15,7 @@ class UWorld;
  *   mouse sensitivity, invert Y      -> ADragonPlayerController::Get/SetMouseScale, Get/SetInvertY
  *   render resolution                -> ADragonPlayerController::RenderRes
  *   quality preset, fullscreen, vsync, frame limit -> UGameUserSettings
- *   tail fin                         -> UDragonWebRigComponent::SaveFinStyle (Journey ▸ Dragon page)
+ *   tail fin                         -> FDragonLook::SaveFin (Journey ▸ Dragon page)
  *
  * Some rows have no consumer before later milestones (difficulty, guidance, struggle, aim assist,
  * vision cones...). They are real settings: stored, shown, and read by those systems when they
@@ -72,6 +72,7 @@ struct DRAGONFLIGHT_API FDragonUISettings
 	EDragonHudMode HudMode = EDragonHudMode::Contextual;
 	EHudElementRule ElementRules[(int32)EHudElement::Count] = {};
 	bool bMinimap = false;
+	uint8 ChartStyle = 0;               // EDragonChartStyle: 0 Ink (Mór's chart, Q13), 1 Eagle (M3)
 	bool bVisionCones = true;
 	EDragonReticle Reticle = EDragonReticle::AimOnly;
 	float UiScale = 1.f;                // 0.8-1.5 (UUserInterfaceSettings::ApplicationScale)

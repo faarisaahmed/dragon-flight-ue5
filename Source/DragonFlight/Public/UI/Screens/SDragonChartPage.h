@@ -9,7 +9,7 @@ class SDragonChart;
  * The hub's Chart tab: SDragonChart filling the content area, focused when shown (so the stick and
  * keys drive it), the hover line top right, and the action bar "[LT/RT] Zoom  [RS] Pan  [B] Resume"
  * (glyphs per device). Opening plays MapOpen and resets the view (today's behaviour). Codex
- * register (the vellum frame is drawn by the chart itself; the sheet stays the relief chart in M1C).
+ * register (the vellum frame is drawn by the chart itself). Mór's Chart (Ink) by default, Eagle as a toggle (M3).
  */
 class DRAGONFLIGHT_API SDragonChartPage : public SDragonHubPage
 {
@@ -26,6 +26,7 @@ public:
 	virtual bool HandleMenuAction(EDragonAction Action) override;
 	virtual void GetActionBar(TArray<FDragonActionBarItem>& Out) const override;
 	virtual void GetNavTargets(TArray<TSharedRef<SWidget>>& Out) const override;
+	virtual bool HandleBack() override;
 
 private:
 	TSharedPtr<SDragonChart> Chart;
