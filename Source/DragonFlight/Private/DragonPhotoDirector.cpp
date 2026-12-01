@@ -7,6 +7,10 @@
 #include "DragonWorldSubsystem.h"
 #include "DragonScatter.h"
 #include "DragonPlasma.h"
+#include "DragonSceneDirector.h"
+#include "DragonStoryDirector.h"
+#include "Engine/Engine.h"
+#include "HAL/PlatformTime.h"
 #include "Dom/JsonObject.h"
 #include "EngineUtils.h"
 #include "LandscapeSubsystem.h"
@@ -701,9 +705,23 @@ void ADragonPhotoDirector::PlanShots()
 		Pn = Chase; Pn.Name = TEXT("23c_chart"); Pn.bPanel = true; Pn.UiScreen = 2; Pn.Hours = 17.f;
 		Shots.Add(Pn);
 	}
-	// The chase again, last, once everything the dragon uses has certainly compiled.
+	// The chase again, once everything the dragon uses has certainly compiled.
 	FShot Late = Chase; Late.Name = TEXT("99_chase_late");
 	Shots.Add(Late);
+	// Cutscenes (M1B): three moments of the test scene, held still. Deterministic: the camera is a
+	// pure function of the scene time. After every other shot: a scene poses the dragon (hovering
+	// still over the tarn shore) and nothing puts him back where he flew, so a plain shot after
+	// these would film him somewhere else than it always has.
+	{
+		const float Ts[] = { 1.0f, 4.5f, 7.5f };
+		const TCHAR* Ns[] = { TEXT("a"), TEXT("b"), TEXT("c") };
+		for (int32 i = 0; i < 3; ++i)
+		{
+			FShot Sc; Sc.Name = FString::Printf(TEXT("scene_test_%s"), Ns[i]);
+			Sc.SceneId = TEXT("test_scene"); Sc.SceneT = Ts[i]; Sc.bPanel = true; Sc.SettleS = 6.f;
+			Shots.Add(Sc);
+		}
+	}
 }
 
 bool ADragonPhotoDirector::Busy() const
@@ -720,6 +738,8 @@ bool ADragonPhotoDirector::Busy() const
 
 void ADragonPhotoDirector::Frame(const FShot& S)
 {
+	// A scene held by the previous shot lets go of the camera, sky and dragon first.
+	if (ADragonSceneDirector* Sd = ADragonSceneDirector::Get(this); Sd && Sd->IsPlaying() && S.SceneId.IsNone()) Sd->Stop();
 	if (ADragonSky* Sky = ADragonSky::Get(this))
 	{
 		Sky->Hours = S.Hours;
@@ -735,6 +755,18 @@ void ADragonPhotoDirector::Frame(const FShot& S)
 		DPC->MenuPage = S.UiPage;
 		DPC->SetScreen(S.UiScreen, false);   // no pause: the shot still has to settle
 	}
+	if (!S.SceneId.IsNone())
+	{
+		UDragonStoryDirector* SD = UDragonStoryDirector::Get(this);
+		if (SD && !SD->IsLoaded()) SD->LoadAll();
+		const DragonCore::SceneData* Data = SD ? SD->FindScene(S.SceneId) : nullptr;
+		ADragonSceneDirector* Dir = ADragonSceneDirector::GetOrSpawn(GetWorld());
+		if (Data && Dir) Dir->SeekAndHold(*Data, S.SceneT);
+		else UE_LOG(LogDragon, Warning, TEXT("[Photo] %s: scene %s not found"), *S.Name, *S.SceneId.ToString());
+		return;   // the scene owns the camera, the sky and the dragon
+	}
+	if (!S.StoryChapter.IsNone())
+		if (UDragonStoryDirector* SD = UDragonStoryDirector::Get(this); SD && SD->StartChapter(S.StoryChapter) && !S.StoryBeat.IsNone()) SD->JumpToBeat(S.StoryBeat);
 	bFired = false;
 	if (S.bDragonClose && Camera)
 	{

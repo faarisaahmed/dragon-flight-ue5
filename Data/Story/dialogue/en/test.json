@@ -1,0 +1,90 @@
+{
+  "_note": "English text for the test chapter ch00_test and test_scene, plus the story-level strings (title, chapter, calendar, roles, endings). Lines are subtitles only in M1B; 'audio' names the wav a later voice pass may add under Content/Audio (none exists yet, so nothing plays). Every card fits 2 x 42 characters. The dragon is wordless: his lines carry no text.",
+  "format": 1,
+  "lang": "en",
+  "speakers": {
+    "npc_mor": { "colour": 2, "role": "@role.mor" },
+    "dragon_gestr": { "wordless": true }
+  },
+  "strings": {
+    "story.title": "Gestr",
+    "cal.test": "A grey morning, no day in particular",
+    "role.mor": "Beacon-keeper of Varðvík",
+
+    "end.test": "The End of the Test",
+    "end.peace": "The Peace",
+    "end.coffer": "The Coffer",
+    "end.hunted": "Hunted",
+    "end.kings_hall": "The King's Hall",
+
+    "ch00.title": "A Test of the Runner",
+
+    "ch00.b01.obj": "Know your own ground.",
+    "ch00.b01.sub": "Look over the hearth-stone and the spring, then rest at the lair.",
+    "ch00.b01.dir": "Both lie a stone's throw from the lair, on the high moor.",
+
+    "ch00.b02.obj": "Find Mór's cairn in the fog.",
+    "ch00.b02.sub": "Search the rise west of the lair.",
+    "ch00.b02.dir": "West of the lair, past the first dip, where the moor lifts again.",
+
+    "ch00.b03.obj": "Meet the seal on the west strand.",
+    "ch00.b03.sub": "Come in slowly. Fast wings send her into the sea.",
+    "ch00.b03.dir": "Down to the shingle on the west shore.",
+
+    "ch00.b04.obj": "Learn the bay.",
+    "ch00.b04.sub": "Hang over each of the three marks until you know it.",
+
+    "ch00.b05.obj": "Choose a path off the rise.",
+    "ch00.b05.sub": "North to where Mór waits, or south towards the sea.",
+
+    "ch00.b06.obj": "Hear Mór out.",
+    "ch00.b06a.sub": "Settle at the north path and keep still.",
+    "ch00.b06b.sub": "Settle at the south path and keep still.",
+
+    "ch00.b07.obj": "Free the snagged nets.",
+    "ch00.b07.sub": "Two of the three will do.",
+    "ch00.b07.dir": "On the heath above the west strand.",
+
+    "ch00.b08.obj": "Get clear before the horn-men come up.",
+    "ch00.b08.sub": "Put the heath well behind you.",
+
+    "ch00.b09.obj": "Touch the carved stone.",
+    "ch00.b09.sub": "Hold your snout to it a moment.",
+    "ch00.b09.dir": "The stone stands alone on the moor, west of the lair.",
+    "ch00.b09.prompt": "Hold R to nuzzle the stone",
+
+    "ch00.b10.obj": "Go home.",
+    "ch00.b10.sub": "Come down at the lair.",
+
+    "ch00.b11.obj": "Rest.",
+    "ch00.b11.sub": "Settle at the lair and be still."
+  },
+  "lines": {
+    "d.test.scene_01": { "speaker": "npc_mor", "text": "There he hangs, bold as a gull on a mast.", "audio": "VO/en/d.test.scene_01.wav", "mood": "dry" },
+    "d.test.scene_02": { "speaker": "npc_mor", "text": "Mind that water. It's colder than it looks, and so am I.", "audio": "VO/en/d.test.scene_02.wav", "mood": "wry" },
+
+    "d.test.001": { "speaker": "npc_mor", "text": "Up, then. Sniff round your own door before you come sniffing round mine.", "audio": "VO/en/d.test.001.wav", "mood": "loud, fond" },
+
+    "d.test.010": { "speaker": "npc_mor", "text": "Fog's down. My cairn's up on the rise somewhere. Follow the tar smell.", "audio": "VO/en/d.test.010.wav", "mood": "calm" },
+    "d.test.011": { "speaker": "npc_mor", "text": "Left of the two boulders. No, your other left.", "audio": "VO/en/d.test.011.wav", "mood": "wry" },
+    "d.test.012": { "speaker": "npc_mor", "text": "Never mind. I've tied a rag to it. A gull could find it now.", "audio": "VO/en/d.test.012.wav", "mood": "dry" },
+
+    "d.test.015": { "speaker": "npc_mor", "text": "There's a seal hauled out on the west strand. Go gently, or she's gone.", "audio": "VO/en/d.test.015.wav", "mood": "calm" },
+    "d.test.016": { "speaker": "npc_mor", "text": "Too fast. She's under. Wait, and she'll come up to look at you.", "audio": "VO/en/d.test.016.wav", "mood": "patient", "interrupt": true },
+
+    "d.test.018": { "speaker": "npc_mor", "text": "Fly the bay and look at it properly. Rocks, boats, anything that moves.", "audio": "VO/en/d.test.018.wav", "mood": "calm" },
+    "d.test.019": { "speaker": "npc_mor", "text": "Two paths off the rise. Take the north one if you want my gossip.", "audio": "VO/en/d.test.019.wav", "mood": "sly" },
+
+    "d.test.020": { "speaker": "npc_mor", "text": "Fifty springs I've lit that cairn, and nobody answered till you.", "audio": "VO/en/d.test.020.wav", "mood": "quiet" },
+    "d.test.021": { "speaker": "npc_mor", "text": "Don't look so pleased. A guest still wipes his feet.", "audio": "VO/en/d.test.021.wav", "mood": "dry" },
+    "d.test.022": { "speaker": "npc_mor", "text": "The south path, is it? Then you'll hear the sea and not me.", "audio": "VO/en/d.test.022.wav", "mood": "wry" },
+    "d.test.023": { "speaker": "npc_mor", "text": "Suit yourself. The sea talks more sense than the headman.", "audio": "VO/en/d.test.023.wav", "mood": "dry" },
+
+    "d.test.025": { "speaker": "npc_mor", "text": "Somebody's left nets on the heath, snagged on the stones. Pull two free.", "audio": "VO/en/d.test.025.wav", "mood": "calm" },
+    "d.test.027": { "speaker": "npc_mor", "text": "Horn on the hill. Someone's coming up the path. Off with you, quick.", "audio": "VO/en/d.test.027.wav", "mood": "urgent", "priority": 0, "interrupt": true },
+    "d.test.029": { "speaker": "npc_mor", "text": "There's a stone on the moor with a hand cut in it. Go and say hello.", "audio": "VO/en/d.test.029.wav", "mood": "calm" },
+    "d.test.031": { "speaker": "npc_mor", "text": "Good. Now home with you, and come down soft. The moor's not yours to dent.", "audio": "VO/en/d.test.031.wav", "mood": "fond" },
+    "d.test.033": { "speaker": "npc_mor", "text": "Rest, then. A guest who sleeps well is a guest who stays.", "audio": "VO/en/d.test.033.wav", "mood": "quiet" },
+    "d.test.034": { "speaker": "dragon_gestr", "text": "", "mood": "a long, slow huff", "priority": 2 }
+  }
+}

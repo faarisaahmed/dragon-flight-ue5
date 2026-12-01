@@ -91,7 +91,8 @@ namespace
 
 	FString SavedNote;   // "Saved to Desktop/Dragon Flight Screenshots" when the local copy worked
 
-	void PostFile(const FString& Title, const FString& Tags, const FString& Message, const FString& FileName, const TArray<uint8>& Data)
+	/** bNotice: the screenshot's answer tells the player; the save attachment's only logs. */
+	void PostFile(const FString& Title, const FString& Tags, const FString& Message, const FString& FileName, const TArray<uint8>& Data, bool bNotice = true)
 	{
 		TSharedRef<IHttpRequest, ESPMode::ThreadSafe> R = FHttpModule::Get().CreateRequest();
 		R->SetURL(Url());
@@ -101,11 +102,12 @@ namespace
 		R->SetHeader(TEXT("Filename"), FileName);
 		R->SetHeader(TEXT("Message"), HeaderSafe(Message));
 		R->SetContent(Data);
-		R->OnProcessRequestComplete().BindLambda([](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
+		R->OnProcessRequestComplete().BindLambda([FileName, bNotice](FHttpRequestPtr, FHttpResponsePtr Resp, bool bOk)
 		{
 			const bool bGood = bOk && Resp.IsValid() && Resp->GetResponseCode() == 200;
-			UE_LOG(LogDragon, Display, TEXT("Report: screenshot %s (%d)"), bGood ? TEXT("ok") : TEXT("FAILED"), Resp.IsValid() ? Resp->GetResponseCode() : 0);
-			SetNotice(SavedNote + (bGood ? TEXT("Screenshot sent to Faaris - tell him what you saw") : TEXT("(it could not be sent - no internet?)")), 6.0);
+			UE_LOG(LogDragon, Display, TEXT("Report: %s %s (%d)"), *FileName, bGood ? TEXT("ok") : TEXT("FAILED"), Resp.IsValid() ? Resp->GetResponseCode() : 0);
+			if (!bNotice) return;
+			SetNotice(SavedNote + (bGood ? TEXT("Screenshot sent - tell the developers what you saw") : TEXT("(it could not be sent - no internet?)")), 6.0);
 		});
 		R->ProcessRequest();
 	}
@@ -215,14 +217,22 @@ void DragonReport::CheckPreviousCrash()
 	UE_LOG(LogDragon, Display, TEXT("Report: the previous run crashed (%s), sending a report"), *Key);
 	PostText(TEXT("Crash: ") + Anonymise(First).Left(90), TEXT("boom"), Body, [](bool bOk)
 	{
-		SetNotice(bOk ? TEXT("The game crashed last time - a crash report was sent to Faaris") : TEXT("The game crashed last time (the report could not be sent - no internet?)"), 12.0);
+		SetNotice(bOk ? TEXT("The game crashed last time - a crash report was sent") : TEXT("The game crashed last time (the report could not be sent - no internet?)"), 12.0);
 	});
 }
 
-void DragonReport::SendSnapshot(const FString& Where)
+// F8 is a tester's tool: it must be compiled out of a public release (ROADMAP M11).
+void DragonReport::SendSnapshot(const FString& Where, const FString& SaveJson)
 {
 	const FString Summary = SystemSummary() + TEXT("- ") + Anonymise(Where) + TEXT("\n");
 	PostText(TEXT("F8 snapshot"), TEXT("camera"), FString(TEXT("**F8 snapshot** (screenshot follows)\n\n")) + Summary);
+	// The game state as a save dump: the developers can load it with -LoadDump= and stand there.
+	if (!SaveJson.IsEmpty())
+	{
+		const FTCHARToUTF8 Utf8(*SaveJson);
+		const TArray<uint8> Bytes((const uint8*)Utf8.Get(), Utf8.Length());
+		PostFile(TEXT("F8 save"), TEXT("floppy_disk"), TEXT("Game state at the screenshot"), TEXT("save.json"), Bytes, false);
+	}
 	if (!GEngine || !GEngine->GameViewport) return;
 
 	// The next frame, as pixels: compress to JPEG and send it as an attachment.
@@ -249,7 +259,7 @@ void DragonReport::SendSnapshot(const FString& Where)
 		if (bSaved) FFileHelper::SaveStringToFile(WhereCopy + TEXT("\n") + SystemSummary(), *(Dir / Name + TEXT(".txt")));
 		SavedNote = bSaved ? TEXT("Screenshot saved to Desktop > Dragon Flight Screenshots. ") : TEXT("");
 		UE_LOG(LogDragon, Display, TEXT("Report: screenshot saved %s (%s)"), bSaved ? TEXT("ok") : TEXT("FAILED"), *(Dir / Name));
-		SetNotice(SavedNote + TEXT("Sending it to Faaris..."), 4.0);
+		SetNotice(SavedNote + TEXT("Sending it..."), 4.0);
 		// (A "Name: value" message would be read as a header line; keep it plain.)
 		PostFile(TEXT("F8 screenshot"), TEXT("camera"), Anonymise(WhereCopy.Replace(TEXT("Where: "), TEXT("Screenshot taken "))), Name + TEXT(".jpg"), Data);
 	});

@@ -54,7 +54,8 @@ case "${1:-}" in
   game|shot|test)
     MODE=$1; shift
     if [ "$MODE" = shot ]; then ONLY=$1; TAG=$2; shift 2; ARGS="-AutoShot -AutoShotOnly=$ONLY -AutoShotTag=_$TAG -RenderOffscreen"
-    elif [ "$MODE" = test ]; then FILTER=$1; TAG=${2:-test}; shift; [ $# -gt 0 ] && shift; ARGS="-ExecCmds=\\\"Automation RunTests $FILTER; Quit\\\" -RenderOffscreen -NoSound"
+    elif [ "$MODE" = test ]; then FILTER=$1; TAG=${2:-test}; shift; [ $# -gt 0 ] && shift; ARGS="-ExecCmds=\"Automation RunTests $FILTER; Quit\" -TestExit=\"Automation Test Queue Empty\" -RenderOffscreen -NoSound"
+      # (one level of \" only: lock() wraps this in bash -lc '...', where a literal quote must reach the inner shell)
     else TAG=$1; shift; ARGS="-RenderOffscreen"; fi
     EXTRA="$*"
     $SSH "touch ~/Projects/.shotstamp_$TAG"

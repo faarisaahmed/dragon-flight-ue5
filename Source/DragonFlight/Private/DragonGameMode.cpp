@@ -16,6 +16,11 @@
 #include "DragonHUD.h"
 #include "DragonSky.h"
 #include "DragonWorldSubsystem.h"
+#include "DragonGameInstance.h"
+#include "DragonSaveGame.h"
+#include "DragonSceneDirector.h"
+#include "DragonStoryDirector.h"
+#include "HAL/IConsoleManager.h"
 #include "GameFramework/GameUserSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -107,10 +112,26 @@ void ADragonGameMode::StartPlay()
 	{
 		GetWorld()->SpawnActor<ADragonPhotoDirector>();
 	}
+	// Saga mode: the calendar, a pending save, the story. Nothing at all in free flight or -AutoShot.
+	if (UDragonGameInstance* GI = UDragonGameInstance::Get(this)) GI->OnWorldStarted(GetWorld());
 }
 
 APawn* ADragonGameMode::SpawnDefaultPawnFor_Implementation(AController* NewPlayer, AActor* StartSpot)
 {
+	// A save waiting to be applied (-LoadSave=, -LoadDump=): start where it was. ApplyPending
+	// (StartPlay) then sets him down exactly, on his feet or hovering.
+	if (const UDragonGameInstance* GI = UDragonGameInstance::Get(this))
+	{
+		FVector PosM; float YawDeg = 0.f; bool bGround = false;
+		if (GI->GetPendingPose(PosM, YawDeg, bGround))
+		{
+			FActorSpawnParameters P;
+			P.Instigator = GetInstigator();
+			P.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			const FVector At = PosM * DragonUnits::M + FVector(0.0, 0.0, bGround ? 300.0 : 0.0);
+			return GetWorld()->SpawnActor<APawn>(GetDefaultPawnClassForController(NewPlayer), At, FRotator(0.f, YawDeg, 0.f), P);
+		}
+	}
 	UDragonWorldSubsystem* WS = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
 	if (WS && WS->IsLoaded())
 	{
@@ -364,7 +385,10 @@ void ADragonPlayerController::PlayerTick(float DeltaTime)
 		if (bFg && !bShowMouseCursor && !FParse::Param(FCommandLine::Get(), TEXT("NoCursorPark"))) ParkSystemCursor();
 	}
 	// Esc: menu (or back to the game from anything); Tab / M: the chart; T: weather & time; F1: controls.
-	if (WasInputKeyJustPressed(EKeys::Escape)) SetScreen(Screen == 0 ? 1 : 0);
+	// During a cutscene Esc belongs to the scene's skip instead, but only to open the menu: a panel
+	// opened over a scene (T, F1, Tab) pauses it, so the scene reads no keys, and its "Esc  back to
+	// the sky" must still close it.
+	if (WasInputKeyJustPressed(EKeys::Escape) && (Screen != 0 || !ADragonSceneDirector::IsScenePlaying(this))) SetScreen(Screen == 0 ? 1 : 0);
 	if (WasInputKeyJustPressed(EKeys::Tab) || WasInputKeyJustPressed(EKeys::M)) SetScreen(Screen == 2 ? 0 : 2);
 	if (WasInputKeyJustPressed(EKeys::T)) { if (Screen == 1 && MenuPage == 1) SetScreen(0); else { MenuPage = 1; SetScreen(1); } }
 	if (WasInputKeyJustPressed(EKeys::Slash) || WasInputKeyJustPressed(EKeys::F1)) { if (Screen == 1 && MenuPage == 2) SetScreen(0); else { MenuPage = 2; SetScreen(1); } }
@@ -382,7 +406,7 @@ void ADragonPlayerController::PlayerTick(float DeltaTime)
 	}
 	if (WasInputKeyJustPressed(EKeys::F5)) RenderRes((GetRenderResMode() + 1) % 6);
 	if (WasInputKeyJustPressed(EKeys::F6)) bShowHud = !bShowHud;
-	// F8: a screenshot plus where you are and your settings, sent to Faaris. (-ReportSelfTest
+	// F8: a screenshot plus where you are and your settings, sent to the developers. (-ReportSelfTest
 	// sends one by itself after 20 s, for testing.)
 	static double SelfTestAt = FParse::Param(FCommandLine::Get(), TEXT("ReportSelfTest")) ? FPlatformTime::Seconds() + 20.0 : 0.0;
 	const bool bSelfTest = SelfTestAt > 0.0 && FPlatformTime::Seconds() > SelfTestAt;
@@ -401,7 +425,11 @@ void ADragonPlayerController::PlayerTick(float DeltaTime)
 			Where += FString::Printf(TEXT(", facing %.0f"), P->GetCompassDegrees());
 		}
 		if (const ADragonSky* Sky = ADragonSky::Get(this)) Where += FString::Printf(TEXT(", %.1f h, weather %d"), Sky->Hours, (int32)Sky->Weather);
-		DragonReport::SendSnapshot(Where);
+		if (const UDragonStoryDirector* SD = UDragonStoryDirector::Get(this); SD && SD->IsRunning()) Where += TEXT(", story ") + SD->DescribeForReport();
+		// The whole game state as a save dump, so a report can be loaded and seen (-LoadDump=).
+		FString SaveJson;
+		if (UDragonSaveSubsystem* SS = UDragonSaveSubsystem::Get(this)) SaveJson = SS->DumpCurrent(GetWorld());
+		DragonReport::SendSnapshot(Where, SaveJson);
 	}
 }
 

@@ -1,0 +1,12 @@
+{
+  "_note": "First match wins (IMPL_M1AB §5.6). end_test closes the runner's test chapter; the four story endings are placeholders whose conditions the content milestones replace (STORY_BIBLE §10, ROADMAP C15: High >= 9 Kin of 12 settlements, Mid 5-8).",
+  "format": 1,
+  "thresholds": { "kinHigh": 9, "kinMidMin": 5 },
+  "endings": [
+    { "id": "end_test", "title": "@end.test", "when": { "flag": "test_complete" } },
+    { "id": "end_peace", "title": "@end.peace", "when": { "kinCount": { "ge": 9 } } },
+    { "id": "end_coffer", "title": "@end.coffer", "when": { "flag": "chose_coffer" } },
+    { "id": "end_kings_hall", "title": "@end.kings_hall", "when": { "flag": "taken_to_hall" } }
+  ],
+  "default": "end_hunted"
+}

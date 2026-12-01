@@ -1,6 +1,8 @@
 #include "DragonFX.h"
 #include "DragonFlight.h"
 #include "DragonSky.h"
+#include "DragonRegistry.h"
+#include "HAL/PlatformTime.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/DecalComponent.h"
@@ -38,6 +40,7 @@ ADragonFX* ADragonFX::Get(const UObject* WorldContext)
 {
 	UWorld* W = WorldContext ? WorldContext->GetWorld() : nullptr;
 	if (!W) return nullptr;
+	if (const UDragonRegistry* R = UDragonRegistry::Get(W)) if (ADragonFX* F = R->GetFX()) return F;
 	TActorIterator<ADragonFX> It(W);
 	if (It) return *It;
 	FActorSpawnParameters SP;

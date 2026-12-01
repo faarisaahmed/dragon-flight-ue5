@@ -8,6 +8,7 @@
 #include "Materials/MaterialInterface.h"
 #include "ProceduralMeshComponent.h"
 #include "DragonSky.h"
+#include "DragonRegistry.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "EngineUtils.h"
 
@@ -107,6 +108,7 @@ ADragonSea* ADragonSea::Get(const UObject* Ctx)
 {
 	UWorld* W = Ctx ? Ctx->GetWorld() : nullptr;
 	if (!W) return nullptr;
+	if (const UDragonRegistry* R = UDragonRegistry::Get(W)) if (ADragonSea* S = R->GetSea()) return S;
 	TActorIterator<ADragonSea> It(W);
 	return It ? *It : nullptr;
 }

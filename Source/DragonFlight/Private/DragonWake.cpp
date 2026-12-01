@@ -1,6 +1,7 @@
 #include "DragonWake.h"
 #include "DragonFlight.h"
 #include "DragonSea.h"
+#include "DragonRegistry.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -24,6 +25,7 @@ ADragonWake* ADragonWake::Get(const UObject* Ctx)
 {
 	UWorld* W = Ctx ? Ctx->GetWorld() : nullptr;
 	if (!W || !W->IsGameWorld()) return nullptr;
+	if (const UDragonRegistry* R = UDragonRegistry::Get(W)) if (ADragonWake* K = R->GetWake()) return K;
 	{ TActorIterator<ADragonWake> It(W); if (It) return *It; }
 	FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	return W->SpawnActor<ADragonWake>(ADragonWake::StaticClass(), FTransform::Identity, SP);

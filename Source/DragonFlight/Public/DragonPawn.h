@@ -197,6 +197,9 @@ private:
 	FVector PrevPosM = FVector::ZeroVector;
 	float Agl = 0.f;
 	FString Prompt;
+	uint8 PromptPriority = 2;   // EDragonPromptPriority of Prompt (Movement unless the chart edge speaks)
+	/** Offers Prompt to the prompt bus (every tick, also when held). */
+	void PushPrompt();
 
 	// Ground
 	bool bGrounded = false;

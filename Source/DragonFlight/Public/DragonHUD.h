@@ -60,6 +60,10 @@ private:
 	void DrawWeather(float X, float Y, float W);
 	void DrawControls(float X, float Y, float W);
 	void DrawMap(ADragonPawn* P, ADragonPlayerController* PC, float Dt);
+	/** The story's objective (eyebrow, line, sub/directions), under the compass. Nothing without a story. */
+	void DrawStory(float Dt);
+	/** Letterbox, subtitles and speaker card, the skip ring, the saving knot and the scene fade. */
+	void DrawCinema(float Dt);
 	void LoadArt();
 
 	UPROPERTY() TObjectPtr<UTexture2D> TexMap;

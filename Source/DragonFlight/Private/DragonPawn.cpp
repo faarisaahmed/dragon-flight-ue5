@@ -6,6 +6,7 @@
 #include "DragonWebRigComponent.h"
 #include "DragonPlasma.h"
 #include "DragonGameMode.h"
+#include "DragonPrompts.h"
 #include "Camera/CameraComponent.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -330,7 +331,8 @@ void ADragonPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	const float Dt = FMath::Min(DeltaSeconds, 0.1f);
-	if (Dt <= 0.f) return;
+	// A held pawn (Dt 0) still offers last frame's prompt, so the HUD never loses it for a frame.
+	if (Dt <= 0.f) { PushPrompt(); return; }
 
 	// Pick up anything that moved us (teleport, editor).
 	PrevPosM = PosM;
@@ -338,11 +340,13 @@ void ADragonPawn::Tick(float DeltaSeconds)
 	const FFrameInput In = GatherInput(Dt);
 
 	Prompt.Reset();
+	PromptPriority = (uint8)EDragonPromptPriority::Movement;
 	if (bGrounded) TickGround(Dt, In);
 	else TickFlight(Dt, In);
 
 	TickHealth(Dt);
 	TickFire(Dt, In);
+	PushPrompt();
 	ApplyTransform();
 
 	// Rig / stand-in animation read the flight state.
@@ -683,8 +687,8 @@ void ADragonPawn::CheckLanding(float Dt, const FFrameInput& In)
 		else if (bOverLand && AglLand < 260.f) Prompt = TEXT("Too high to land — hold Ctrl to drop");
 		else if (!bOverLand && AglSea < 140.f && !bSlow) Prompt = TEXT("Too fast to come down — let go of W");
 	}
-	if (Flight.EdgeT > 0.45f) Prompt = TEXT("He will not go further. The chart ends here.");
-	else if (Flight.EdgeT > 0.02f) Prompt = TEXT("The last of the chart. He is drifting back.");
+	if (Flight.EdgeT > 0.45f) { Prompt = TEXT("He will not go further. The chart ends here."); PromptPriority = (uint8)EDragonPromptPriority::WorldEdge; }
+	else if (Flight.EdgeT > 0.02f) { Prompt = TEXT("The last of the chart. He is drifting back."); PromptPriority = (uint8)EDragonPromptPriority::WorldEdge; }
 }
 
 // The flight model hands over to the body: wings still working, legs reaching for the ground.
@@ -1109,6 +1113,7 @@ void ADragonPawn::TickGround(float Dt, const FFrameInput& In)
 	}
 	Agl = 0.f;
 	Prompt = bApproach ? TEXT("Landing — Space to go round") : bSwimming ? TEXT("Swimming — Space to take off") : TEXT("");
+	PromptPriority = (uint8)EDragonPromptPriority::Movement;
 
 	// Telemetry for the scripted tests.
 	if (Script.bOn || bTelemetry)
@@ -1630,4 +1635,13 @@ FString ADragonPawn::GetModeName() const
 	if (Flight.bBursting) return TEXT("Flat out");
 	if (Flight.ActiveSpeed < 3.f) return TEXT("Hover");
 	return TEXT("Flying");
+}
+
+// The prompt bus (DragonPrompts.h) shows the most important prompt of any system. The pawn still
+// writes its one FString (last writer wins inside the pawn, as before) and offers it every tick.
+void ADragonPawn::PushPrompt()
+{
+	if (Prompt.IsEmpty()) return;
+	if (UDragonPromptBus* Bus = UDragonPromptBus::Get(this))
+		Bus->PushText(TEXT("pawn"), FText::FromString(Prompt), (EDragonPromptPriority)PromptPriority);
 }

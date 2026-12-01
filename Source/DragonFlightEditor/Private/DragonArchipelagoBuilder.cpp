@@ -3,6 +3,8 @@
 #include "DragonSky.h"
 #include "DragonScatter.h"
 #include "DragonWorldSubsystem.h"
+#include "Misc/CommandLine.h"
+#include "HAL/PlatformTime.h"
 
 #include "Editor.h"
 #include "FileHelpers.h"
@@ -94,6 +96,22 @@ static void CopyRuntimeData()
 		FString(TEXT("Masks_4096.png")), FString(TEXT("Masks2_4096.png")), FString(TEXT("Masks3_4096.png")), FString(TEXT("Flow_4096.png")) })
 	{
 		if (FM.FileExists(*(Src / F))) FM.Copy(*(Dst / F), *(Src / F));
+	}
+	// Story data: Data/Story -> Content/StoryData, staged NonUFS like WorldData. The game prefers
+	// Data/Story itself when it exists (editor and -game runs); a package has only this copy.
+	{
+		const FString StorySrc = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/Story"));
+		const FString StoryDst = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("StoryData"));
+		FM.DeleteDirectory(*StoryDst, false, true);
+		TArray<FString> Files;
+		if (FM.DirectoryExists(*StorySrc)) FM.FindFilesRecursive(Files, *StorySrc, TEXT("*.json"), true, false);
+		for (const FString& F : Files)
+		{
+			FString Rel = F;
+			FPaths::MakePathRelativeTo(Rel, *(StorySrc + TEXT("/")));
+			FM.MakeDirectory(*FPaths::GetPath(StoryDst / Rel), true);
+			FM.Copy(*(StoryDst / Rel), *F);
+		}
 	}
 }
 

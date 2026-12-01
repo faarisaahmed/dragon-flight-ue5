@@ -126,7 +126,7 @@ Remove-Item $zip -Force
 Remove-Tree $src
 
 # --- Rebuild the island only when what it is made from has changed.
-$inputs = @('Source\DragonFlightEditor', 'Config', 'Data\World', 'Data\Defaults', 'Tools\fetch_world.py', 'Tools\fetch_assets.py') |
+$inputs = @('Source\DragonFlightEditor', 'Config', 'Data\World', 'Data\Defaults', 'Data\Story', 'Data\Input', 'Data\Sites', 'Tools\fetch_world.py', 'Tools\fetch_assets.py') |
     ForEach-Object { Join-Path $Build $_ } | Where-Object { Test-Path $_ } |
     ForEach-Object { Get-ChildItem $_ -Recurse -File | Where-Object { $_.Extension -notin '.r16', '.zip' -and $_.Name -ne 'Heightmap.release' } } |
     Sort-Object FullName | Get-FileHash -Algorithm MD5 | ForEach-Object { $_.Hash }

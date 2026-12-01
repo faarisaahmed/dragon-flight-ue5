@@ -6,6 +6,8 @@
 #include "DragonSfx.h"
 #include "DragonFX.h"
 #include "DragonFlight.h"
+#include "DragonWorldStateSubsystem.h"
+#include "DragonRegistry.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Components/VolumetricCloudComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -224,6 +226,8 @@ void ADragonSky::BeginPlay()
 		CloudMaterial->GetAllScalarParameterInfo(Infos, Ids);
 		for (const FMaterialParameterInfo& I : Infos) UE_LOG(LogDragon, Log, TEXT("Cloud material scalar: %s"), *I.Name.ToString());
 	}
+	// Saga mode: the calendar's declination and any held weather (nothing in free flight).
+	if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this)) WS->OnSkyBegin(this);
 }
 
 ADragonSky* ADragonSky::Get(const UObject* WorldContext)
@@ -231,6 +235,7 @@ ADragonSky* ADragonSky::Get(const UObject* WorldContext)
 	if (!WorldContext) return nullptr;
 	UWorld* World = WorldContext->GetWorld();
 	if (!World) return nullptr;
+	if (const UDragonRegistry* R = UDragonRegistry::Get(World)) if (ADragonSky* S = R->GetSky()) return S;
 	TActorIterator<ADragonSky> It(World);
 	return It ? *It : nullptr;
 }
@@ -287,8 +292,12 @@ void ADragonSky::Tick(float DeltaSeconds)
 
 	if (DayLengthMinutes > 0.f)
 	{
+		const float Prev = Hours;
 		Hours = FMath::Fmod(Hours + DeltaSeconds * 24.f / (DayLengthMinutes * 60.f), 24.f);
 		if (Hours < 0.f) Hours += 24.f;
+		// Midnight: the saga's day count and Regard's daily drift (nothing in free flight).
+		if (Hours < Prev && GetWorld() && GetWorld()->IsGameWorld())
+			if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this)) WS->OnDayRolledOver();
 	}
 
 	if (WeatherT < 1.f)

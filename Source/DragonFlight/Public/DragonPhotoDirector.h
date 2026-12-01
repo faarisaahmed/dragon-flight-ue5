@@ -61,6 +61,11 @@ private:
 		FVector SideOffset = FVector(0.0, 1500.0, 120.0);   // forward, right, up of the dragon's heading (cm)
 		FVector SideAim = FVector(0.0, 0.0, 60.0);
 		float SideFov = 45.f;
+		FName SceneId;               // scene_ shots: hold this scene at SceneT (letterbox and subtitles drawn)
+		float SceneT = 0.f;
+		FName StoryChapter;          // story_ shots: start this chapter and jump to StoryBeat first (none in M1B's gallery)
+		FName StoryBeat;
+		bool bUiFake = false;        // M1C: -UiFake view-models
 	};
 
 	void PlanShots();

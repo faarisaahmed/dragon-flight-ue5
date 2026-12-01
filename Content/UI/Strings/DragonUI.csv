@@ -1,0 +1,43 @@
+id,text,notes
+warm.lower,Lower. It lies near the ground.,search: inside the radius but above aglMax
+warm.close,Close.,search warmth band
+warm.closer,Closer.,search warmth band
+warm.here,"Here, somewhere.",search warmth band: the narrowest
+dir.n,north,compass point
+dir.ne,north-east,compass point
+dir.e,east,compass point
+dir.se,south-east,compass point
+dir.s,south,compass point
+dir.sw,south-west,compass point
+dir.w,west,compass point
+dir.nw,north-west,compass point
+hint.compass,It lies to the {dir}.,{dir} = a dir.* string
+ui.prompt.interact,Hold R,interact beat with no prompt of its own
+ui.prompt.free,Hold R to free it,liberate beat with no prompt of its own
+ui.prompt.hold_still,Hold still,blocked: moving while a hold or a listen wants him still
+ui.prompt.nuzzle,Hold R to nuzzle the stone,example interact prompt (ch00_test)
+ui.prompt.land,Hold R or Ctrl to land,"pawn, Movement"
+ui.prompt.land_water,Hold R to come down on the water,"pawn, Movement"
+ui.prompt.too_fast_land,Too fast to land — let go of W,"pawn, Movement, blocked"
+ui.prompt.too_steep,Too steep to stand,"pawn, Movement, blocked"
+ui.prompt.too_high,Too high to land — hold Ctrl to drop,"pawn, Movement, blocked"
+ui.prompt.too_fast_water,Too fast to come down — let go of W,"pawn, Movement, blocked"
+ui.prompt.edge_stop,He will not go further. The chart ends here.,"pawn, WorldEdge"
+ui.prompt.edge_drift,The last of the chart. He is drifting back.,"pawn, WorldEdge"
+ui.prompt.landing,Landing — Space to go round,"pawn, Movement, on the approach"
+ui.prompt.swimming,Swimming — Space to take off,"pawn, Movement, on the water"
+ui.scene.skip,Hold to skip,"beside the skip ring (Space, Esc, Enter or pad A)"
+ui.save.saving,Saving,under the spinning knot; drawn upper-case
+ui.subtitle.distant,[distant],tag on lines spoken beyond 35 m
+ui.chapter.eyebrow,Chapter {n} · {title},"{n} = chapter number, {title} = chapter title"
+ui.story.weather_held,Held by the story,Weather page while a beat holds the weather
+toast.journal,The Saga grows,"saga toast, line 1"
+toast.hoard,Added to the Hoard,"hoard toast, line 2"
+toast.discovery,Added to the chart,"discovery toast, line 2 (line 1 is the place name)"
+story.scared,It took fright. Come in slower.,approach beat: he came in too fast
+story.title,Gestr,the saga's title
+end.peace,The Peace,ending title
+end.coffer,The Coffer,ending title
+end.hunted,Hunted,ending title
+end.kings_hall,The King's Hall,ending title
+end.test,The End of the Test,ending title (ch00_test)

@@ -5,6 +5,12 @@
 #include "DragonSky.h"
 #include "DragonReport.h"
 #include "DragonWorldSubsystem.h"
+#include "DragonPrompts.h"
+#include "DragonStoryDirector.h"
+#include "DragonDialogue.h"
+#include "DragonSceneDirector.h"
+#include "DragonSaveGame.h"
+#include "DragonIds.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
 #include "CanvasItem.h"
@@ -389,8 +395,10 @@ void ADragonHUD::DrawFlight(ADragonPawn* P, ADragonPlayerController* PC, float D
 		Rect(CX - 1.5f * U, CY - 1.5f * U, 3.f * U, 3.f * U, Frost);
 	}
 
-	// The prompt: one line, low and central, on a soft dark band.
-	const FString Prompt = P->GetPrompt();
+	// The prompt: one line, low and central, on a soft dark band. The bus picks the most important
+	// one of every system's; with only the pawn speaking it is the pawn's own string.
+	const UDragonPromptBus* Bus = UDragonPromptBus::Get(this);
+	const FString Prompt = Bus ? Bus->GetPrimaryString() : P->GetPrompt();
 	if (!Prompt.IsEmpty())
 	{
 		const FVector2D Sz = Measure(Prompt, Font(EFace::Medium, 19.f * U));
@@ -857,7 +865,11 @@ void ADragonHUD::DrawHUD()
 	if (PC && PC->Screen == 2) { DrawMap(P, PC, Dt); }
 	else
 	{
-		if (!PC || PC->bShowHud) DrawFlight(P, PC, Dt);
+		// A cutscene hides the flight display; the cinema layer (letterbox, subtitles, skip ring,
+		// fade) is drawn even with the display off, for accessibility.
+		const bool bScene = ADragonSceneDirector::IsScenePlaying(this);
+		if ((!PC || PC->bShowHud) && !bScene) { DrawFlight(P, PC, Dt); DrawStory(Dt); }
+		DrawCinema(Dt);
 		if (PC && PC->Screen == 1) DrawMenu(PC);
 	}
 
@@ -865,6 +877,82 @@ void ADragonHUD::DrawHUD()
 
 	const FString Notice = DragonReport::Notice();
 	if (!Notice.IsEmpty()) Txt(Notice, Canvas->ClipX * 0.5f, Canvas->ClipY * 0.1f, EFace::Medium, 18.f, Bronze, 0.5f);
+}
+
+void ADragonHUD::DrawStory(float Dt)
+{
+	const UDragonStoryDirector* SD = UDragonStoryDirector::Get(this);
+	if (!SD || !SD->IsRunning()) return;
+	const FDragonObjective& O = SD->GetObjective();
+	if (!O.IsVisible()) return;
+	const float W = Canvas->ClipX;
+	float Y = 92.f * U;
+	if (!O.Chapter.IsEmpty()) { Txt(UpperSpaced(O.Chapter.ToString()), W * 0.5f, Y, EFace::Cond, 14.f, Bronze, 0.5f); Y += 22.f * U; }
+	Txt(O.Line.ToString(), W * 0.5f, Y, EFace::Title, 26.f, O.bDone ? Ember : Frost, 0.5f);
+	Y += 36.f * U;
+	const FText& Sub = O.Directions.IsEmpty() ? O.Sub : O.Directions;
+	FString SubS = Sub.ToString();
+	if (O.bHasTarget && O.Directions.IsEmpty())
+		if (const ADragonPawn* P = Cast<ADragonPawn>(GetOwningPawn()))
+			SubS += FString::Printf(TEXT("   ·  %.1f km"), FVector::Dist2D(P->GetPosM(), O.TargetM) / 1000.0);
+	if (!SubS.IsEmpty()) Txt(SubS, W * 0.5f, Y, EFace::Body, 18.f, Mist, 0.5f);
+}
+
+void ADragonHUD::DrawCinema(float Dt)
+{
+	const float W = Canvas->ClipX, H = Canvas->ClipY;
+	const ADragonSceneDirector* Sc = ADragonSceneDirector::Get(this);
+	const bool bScene = Sc && Sc->IsPlaying();
+	float Base = H * 0.86f;   // subtitle block bottom
+	if (bScene)
+	{
+		const float Bar = 0.11f * H * Sc->GetLetterbox01();
+		if (Bar > 0.5f) { Rect(0, 0, W, Bar, FLinearColor::Black); Rect(0, H - Bar, W, Bar, FLinearColor::Black); Base = H - Bar - 24.f * U; }
+	}
+	if (const UDragonDialogueSubsystem* D = UDragonDialogueSubsystem::Get(this))
+	{
+		static const FLinearColor SpeakerColours[6] = { Bronze, Plasma, FLinearColor(0.62f, 0.80f, 0.56f, 0.95f), FLinearColor(0.85f, 0.70f, 0.90f, 0.95f), Mist, FLinearColor(0.95f, 0.85f, 0.55f, 0.95f) };
+		const TArray<FDragonSubtitle>& Lines = D->GetVisible();
+		float Y = Base;
+		for (int32 i = Lines.Num() - 1; i >= 0; --i)   // newest at the bottom
+		{
+			const FDragonSubtitle& L = Lines[i];
+			TArray<FString> Rows; L.Text.ToString().ParseIntoArray(Rows, TEXT("\n"));
+			const float RowH = 30.f * U;
+			Y -= Rows.Num() * RowH + 14.f * U;
+			float MaxW = 0.f;
+			for (const FString& R : Rows) MaxW = FMath::Max(MaxW, (float)Measure(R, Font(EFace::Medium, 22.f * U)).X);
+			const FString Who = L.Speaker.IsEmpty() ? FString() : L.Speaker.ToString() + TEXT(":  ");
+			const float WhoW = Who.IsEmpty() ? 0.f : (float)Measure(Who, Font(EFace::Medium, 22.f * U)).X;
+			const float BoxW = MaxW + WhoW + 24.f * U;
+			Rect(W * 0.5f - BoxW * 0.5f, Y - 6.f * U, BoxW, Rows.Num() * RowH + 12.f * U, FLinearColor(0.f, 0.f, 0.f, 0.55f * L.Alpha));
+			for (int32 r = 0; r < Rows.Num(); ++r)
+			{
+				const float X0 = W * 0.5f - BoxW * 0.5f + 12.f * U;
+				if (r == 0 && !Who.IsEmpty()) Txt(Who, X0, Y + r * RowH, EFace::Medium, 22.f, WithA(SpeakerColours[FMath::Clamp(L.ColourIdx, 0, 5)], L.Alpha));
+				Txt(Rows[r], X0 + WhoW, Y + r * RowH, EFace::Medium, 22.f, WithA(Frost, L.Alpha));
+			}
+		}
+		if (const FDragonSpeakerCard* C = D->GetSpeakerCard())
+		{
+			const float A = FMath::Clamp(FMath::Min(C->Age / 0.3f, (C->Duration - C->Age) / 0.4f), 0.f, 1.f);
+			Txt(C->Name.ToString(), W * 0.5f - 300.f * U, Y - 70.f * U, EFace::Title, 22.f, WithA(Frost, A));
+			Txt(C->Role.ToString(), W * 0.5f - 300.f * U, Y - 42.f * U, EFace::Body, 15.f, WithA(Mist, A));
+		}
+	}
+	if (bScene && Sc->ShowSkipPrompt())
+	{
+		const float CX = W - 70.f * U, CY = H - 60.f * U, R = 14.f * U, Fill = Sc->GetSkipHold01();
+		Txt(FDragonStrings::Get(TEXT("ui.scene.skip")).ToString(), CX - 26.f * U, CY - 10.f * U, EFace::Cond, 16.f, Mist, 1.f);
+		for (int32 k = 0; k < 24; ++k)
+		{
+			const float A0 = -HALF_PI + k / 24.f * 2.f * PI, A1 = -HALF_PI + (k + 1) / 24.f * 2.f * PI;
+			Line(CX + R * FMath::Cos(A0), CY + R * FMath::Sin(A0), CX + R * FMath::Cos(A1), CY + R * FMath::Sin(A1), (k + 0.5f) / 24.f <= Fill ? Ember : Faint, 2.f * U);
+		}
+	}
+	if (const UDragonSaveSubsystem* SS = UDragonSaveSubsystem::Get(this); SS && SS->ShouldShowSavingKnot())
+		Img(TexKnot, W - 64.f * U, H - 200.f * U, 24.f * U, 24.f * U, Bronze, FVector2D(0, 0), FVector2D(1, 1), FMath::Fmod(Clock * 60.f, 360.f));
+	if (bScene && Sc->GetFade01() > 0.001f) Rect(0, 0, W, H, FLinearColor(0.f, 0.f, 0.f, Sc->GetFade01()));
 }
 
 void ADragonHUD::DrawPointer()

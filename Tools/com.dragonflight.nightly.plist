@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  The nightly loop on the build mini (Tools/nightly.sh; IMPL_M1AB §9.3), at 03:15 every night.
+  Paths assume the project lives at ~/Projects/dragon-flight-ue5 for the user "claudine", as
+  Tools/mini.sh expects; edit them if the mini's layout differs.
+
+  Installing it is a human step, done once on the mini (nothing in the repo loads it):
+      mkdir -p ~/Projects/dragon-flight-ue5/Saved/nightly
+      cp ~/Projects/dragon-flight-ue5/Tools/com.dragonflight.nightly.plist ~/Library/LaunchAgents/
+      launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.dragonflight.nightly.plist
+  Try one night by hand:   launchctl kickstart gui/$(id -u)/com.dragonflight.nightly
+  Remove:                  launchctl bootout gui/$(id -u)/com.dragonflight.nightly
+                           rm ~/Library/LaunchAgents/com.dragonflight.nightly.plist
+  The morning's verdict:   ~/Projects/dragon-flight-ue5/Saved/nightly/latest.txt
+  The mini must be awake at 03:15 (System Settings > Energy: prevent automatic sleep, or a
+  wake schedule: sudo pmset repeat wakeorpoweron MTWRFSU 03:10:00).
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.dragonflight.nightly</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>/Users/claudine/Projects/dragon-flight-ue5/Tools/nightly.sh</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/claudine/Projects/dragon-flight-ue5</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key><integer>3</integer>
+    <key>Minute</key><integer>15</integer>
+  </dict>
+  <key>RunAtLoad</key><false/>
+  <key>LowPriorityIO</key><true/>
+  <key>ProcessType</key><string>Background</string>
+  <key>StandardOutPath</key><string>/Users/claudine/Projects/dragon-flight-ue5/Saved/nightly/launchd.log</string>
+  <key>StandardErrorPath</key><string>/Users/claudine/Projects/dragon-flight-ue5/Saved/nightly/launchd.log</string>
+</dict>
+</plist>

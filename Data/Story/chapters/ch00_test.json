@@ -1,0 +1,155 @@
+{
+  "_note": "The runner's test chapter (IMPL_M1AB §6.11): twelve beats, every archetype once, eleven on the autoplay path (b06b is the choice's other branch), ending end_test. All points are metres on UE axes (X east, Y south; north is -Y) on Vardey (home centre (0, -5850), radius 4.8 km). Ground heights were sampled from Data/World/Heightmap_4033.r16 (height_m = (v - 32768) / 128 * 4, cross-checked: spawn reads -195.0 against World.json's -194.9, the home centre 254.5 against the island's top 238.4). Ground points sit on the west-central plateau (slope < 10 deg over 45 m, no lake within 25 m); the bay points are over open water in the south-west inlet, hover-only (recon flies them at 40 m), with no land above 20 m within 100 m.",
+  "id": "ch00_test",
+  "title": "@ch00.title",
+  "start": "b01_inspect",
+  "points": {
+    "_note": "Heights (m above sea): lair 212.8, obj_hearth 204.9, obj_spring 219.1, cairn 184.9, seal 4.8 (shingle on the west strand, slope 7 deg), bay_s seabed -103.5, bay_mid seabed -83.9, bay_n seabed -13.7, fork_n 224.4, fork_s 203.9, net_a 176.0, net_b 171.2, net_c 174.6, stone 189.8. Legs on the autoplay path: lair-cairn 1.46 km, cairn-seal 1.49, seal-bay_s 2.94, bay_n-fork_n 1.21, fork_n-net_a 2.11, escape end-stone 0.76, stone-lair 1.21: all under 4.9 km.",
+    "lair": [-1295, -4196],
+    "obj_hearth": [-1205, -4096],
+    "obj_spring": [-1451, -4297],
+    "cairn": [-2667, -3705],
+    "seal": [-3975, -4420],
+    "bay_s": [-1625, -2650],
+    "bay_mid": [-1500, -2900],
+    "bay_n": [-1325, -3225],
+    "fork_n": [-1451, -4431],
+    "fork_s": [-1585, -3895],
+    "net_a": [-3292, -3404],
+    "net_b": [-3203, -3482],
+    "net_c": [-3371, -3504],
+    "stone": [-2500, -4241]
+  },
+  "beats": [
+    {
+      "id": "b01_inspect",
+      "type": "inspect",
+      "objective": "@ch00.b01.obj",
+      "sub": "@ch00.b01.sub",
+      "directions": "@ch00.b01.dir",
+      "params": { "points": ["pt:obj_hearth", "pt:obj_spring"], "r": 12, "restAt": "pt:lair", "restR": 25, "rest": 3 },
+      "enter": [ { "scene": "test_scene" }, { "say": "d.test.001" } ],
+      "exit": [ { "discover": "isle_vardey" } ],
+      "next": "b02_search"
+    },
+    {
+      "id": "b02_search",
+      "type": "search",
+      "objective": "@ch00.b02.obj",
+      "sub": "@ch00.b02.sub",
+      "directions": "@ch00.b02.dir",
+      "sky": { "hour": 6.5, "weather": "fog", "lockWeather": true },
+      "params": { "at": "pt:cairn", "r": 60, "aglMax": 120,
+                  "warmth": [ { "r": 600, "word": "@warm.close" }, { "r": 250, "word": "@warm.closer" }, { "r": 100, "word": "@warm.here" } ] },
+      "enter": [ { "say": "d.test.010" } ],
+      "hints": [ { "after": 30, "compass": true, "sub": "@hint.compass" },
+                 { "after": 60, "preciseMarker": true, "say": "d.test.011" } ],
+      "fallback": { "after": 180, "actions": [ { "say": "d.test.012" } ], "complete": true },
+      "exit": [ { "flag": { "test_cairn_found": 1 } }, { "unlockWeather": true }, { "sky": { "weather": "fair" } } ],
+      "next": "b03_approach"
+    },
+    {
+      "id": "b03_approach",
+      "type": "approach",
+      "objective": "@ch00.b03.obj",
+      "sub": "@ch00.b03.sub",
+      "directions": "@ch00.b03.dir",
+      "params": { "at": "pt:seal", "r": 25, "speedMax": 6, "scareR": 120, "scareSpeed": 25,
+                  "onScare": [ { "say": "d.test.016" } ] },
+      "enter": [ { "say": "d.test.015" } ],
+      "hold": 1.0,
+      "next": "b04_recon"
+    },
+    {
+      "id": "b04_recon",
+      "type": "recon",
+      "objective": "@ch00.b04.obj",
+      "sub": "@ch00.b04.sub",
+      "params": { "points": ["pt:bay_s", "pt:bay_mid", "pt:bay_n"], "r": 60, "dwell": 1.5, "need": 3, "showMarks": true },
+      "enter": [ { "say": "d.test.018" } ],
+      "next": "b05_choice"
+    },
+    {
+      "id": "b05_choice",
+      "type": "choice",
+      "objective": "@ch00.b05.obj",
+      "sub": "@ch00.b05.sub",
+      "params": {
+        "options": [
+          { "id": "north", "when": { "all": [ { "near": { "at": "pt:fork_n", "r": 40 } }, { "grounded": true } ] }, "goto": "b06a_listen_north" },
+          { "id": "south", "when": { "all": [ { "near": { "at": "pt:fork_s", "r": 40 } }, { "grounded": true } ] }, "goto": "b06b_listen_south" }
+        ],
+        "default": "north"
+      },
+      "enter": [ { "say": "d.test.019" } ],
+      "fallback": { "after": 240, "complete": true }
+    },
+    {
+      "id": "b06a_listen_north",
+      "type": "listen",
+      "objective": "@ch00.b06.obj",
+      "sub": "@ch00.b06a.sub",
+      "params": { "at": "pt:fork_n", "r": 40, "lines": ["d.test.020", "d.test.021"], "still": 1.0, "gap": 0.6 },
+      "next": "b07_liberate"
+    },
+    {
+      "id": "b06b_listen_south",
+      "type": "listen",
+      "objective": "@ch00.b06.obj",
+      "sub": "@ch00.b06b.sub",
+      "params": { "at": "pt:fork_s", "r": 40, "lines": ["d.test.022", "d.test.023"], "still": 1.0, "gap": 0.6 },
+      "next": "b07_liberate"
+    },
+    {
+      "id": "b07_liberate",
+      "type": "liberate",
+      "objective": "@ch00.b07.obj",
+      "sub": "@ch00.b07.sub",
+      "directions": "@ch00.b07.dir",
+      "params": { "points": ["pt:net_a", "pt:net_b", "pt:net_c"], "r": 15, "need": 2, "hold": 1.0, "grounded": true, "prompt": "@ui.prompt.free" },
+      "enter": [ { "say": "d.test.025" } ],
+      "next": "b08_escape"
+    },
+    {
+      "id": "b08_escape",
+      "type": "escape",
+      "objective": "@ch00.b08.obj",
+      "sub": "@ch00.b08.sub",
+      "params": { "from": "start", "distance": 600, "timeLimit": 60 },
+      "enter": [ { "say": "d.test.027" } ],
+      "noSave": true,
+      "next": "b09_interact"
+    },
+    {
+      "id": "b09_interact",
+      "type": "interact",
+      "objective": "@ch00.b09.obj",
+      "sub": "@ch00.b09.sub",
+      "directions": "@ch00.b09.dir",
+      "params": { "at": "pt:stone", "r": 8, "hold": 1.0, "grounded": true, "prompt": "@ch00.b09.prompt" },
+      "enter": [ { "say": "d.test.029" } ],
+      "exit": [ { "flag": { "test_stone_touched": 1 } } ],
+      "next": "b10_deliver"
+    },
+    {
+      "id": "b10_deliver",
+      "type": "deliver",
+      "objective": "@ch00.b10.obj",
+      "sub": "@ch00.b10.sub",
+      "params": { "at": "pt:lair", "r": 30, "aglMax": 20, "requireFlag": "test_stone_touched" },
+      "enter": [ { "say": "d.test.031" } ],
+      "next": "b11_rest"
+    },
+    {
+      "id": "b11_rest",
+      "type": "custom",
+      "objective": "@ch00.b11.obj",
+      "sub": "@ch00.b11.sub",
+      "enter": [ { "say": "d.test.033" }, { "log": "ch00_test: resting at the lair" } ],
+      "trigger": { "all": [ { "near": { "at": "pt:lair", "r": 40 } }, { "grounded": true }, { "held": 2 } ] },
+      "exit": [ { "say": "d.test.034" }, { "flag": { "test_complete": 1 } } ],
+      "advance": 2.0,
+      "next": [ { "end": "auto" } ]
+    }
+  ]
+}

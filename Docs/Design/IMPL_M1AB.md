@@ -148,7 +148,7 @@ Files: `UGameplayStatics` slots, i.e. `Saved/SaveGames/<slot>.sav` (Mac: `~/Libr
   "discovered": [ "isle_vardey" ],
   "pose":     { "posM": [120.5, -5300.25, 64.0], "yawDeg": 90.0, "grounded": true, "swimming": false } }
 ```
-`weather.preset` is `EDragonWeather` as an int (0 Clear … 5 Fog); `lock` −1 = not held. `pose` is absent when there is no dragon. `hoard`/`discovered` sorted. Unknown members are ignored on read.
+`weather.preset` is `EDragonWeather` as an int (0 Clear … 5 Fog); `lock` −1 = not held. `clock.held: true` appears only while a beat's sky `hold` freezes the clock (absent = running; a hold outlives the beat that set it, so the save carries it like `lock`). `pose` is absent when there is no dragon. `hoard`/`discovered` sorted. Unknown members are ignored on read.
 
 **Story** (`StoryStateData`; owner `UDragonStoryDirector` via `StoryRunner::Snapshot/Resume`)
 
@@ -191,20 +191,24 @@ RequestSave(kind, reason)
 ```
 One write in flight; a later request while one is in flight replaces the waiting one. The `[Save] wrote` line is always logged (it is cheap); `-DragonTelemetry` adds a breakdown line.
 
-Triggers: beat entry (the story runner calls `Checkpoint`, after the beat's enter actions), calm autosave (300 s of unpaused saga play since the last save, retried each tick while blocked), `DF.Save`, and quit (`UDragonGameInstance::Shutdown` → `BuildSave` + `WriteSync`, skipped when the world is already gone).
+Triggers: beat entry (the story runner calls `Checkpoint`, after the beat's enter actions; when they start a scene, or a `checkpoint` action runs while saving is blocked — an exit list mid beat change, a noSave beat — the runner keeps the request and makes it at the first tick that may save, e.g. the first tick after the opening scene), calm autosave (300 s of unpaused saga play since the last save, retried each tick while blocked), `DF.Save`, and quit (`UDragonGameInstance::Shutdown` → `BuildSave` + `WriteSync`, skipped when the world is already gone).
 
 ### 4.5 Loading (always in place in M1)
 
 ```
 ApplySave(save, world)
   1. every blob: parse + Upgrade to current; World or Story failing → abort, nothing applied
-  2. save.Header.Saga valid (1-3, 9) → GI->BeginSaga(saga, bFresh=false); saga 0 (a free-flight dump) leaves the mode alone
-  3. WorldState->RestoreData(world, bApplyPose=true): sky hours + weather (+lock), calendar,
+  2. a playing scene is cancelled (no "finished" reported) and dialogue stopped: they belong to the game being replaced
+  3. reason dump → GI->SetReplayingDump(true): saving is off for the run, so a tester's F8 state never lands in
+     this machine's slots (a real save or a fresh saga clears it); save.Header.Saga valid (1-3, 9) →
+     GI->BeginSaga(saga, bFresh=false); saga 0 (a free-flight dump) leaves the mode alone
+  4. WorldState->RestoreData(world, bApplyPose=true): sky hours + weather (+lock) + clock hold, calendar,
      regard, flags, hoard, discoveries; pose: grounded → ADragonPawn::PhotoGround,
      else PhotoPose + PhotoSpeed(0)
-  4. Story: active → Director->RestoreFromSave (loads data if needed; Runner::Resume re-enters the beat,
-     replaying only markers/sky); inactive → Director->StopStory()
-  5. Hunt/Atlas/Needs → CarriedBlobs
+  5. Story: active → Director->RestoreFromSave (loads data if needed; Runner::Resume re-enters the beat,
+     replaying markers/sky (not its hour or hold: the World blob has them) and the enter list's lines/scenes
+     not yet in said/scenesSeen); inactive → StopStory + Runner::RestoreIdle (the saved history and ending are adopted)
+  6. Hunt/Atlas/Needs → CarriedBlobs
   log "[Save] loaded slot=saga1_auto0 saga=1 chapter=ch00_test beat=b04_recon day=3 hours=7.25"
 ```
 Pending loads (`-LoadSave=`, `-LoadDump=`): `UDragonGameInstance::Init` reads the file into `PendingSave`; `ADragonGameMode::SpawnDefaultPawnFor` spawns the pawn at the pending pose (§10 edit E); `StartPlay` → `GI->OnWorldStarted` → `ApplyPending` sets everything exactly. Title-screen travel loads arrive with M1C and will reuse `SetPendingSave` + `OpenLevel`.
@@ -350,11 +354,12 @@ First match wins. The four story endings are placeholders whose conditions the c
 Enter(beat, bResume):
   Visited += beat (not on resume); BeatT = 0 (resume: saved); Conds.Reset; local = {} (resume: saved)
   sky (if any) → SetSky
-  enter actions (resume: only IsReplayedOnResume ones: marker, unmarker, sky, unlockWeather)
+  enter actions (resume: only IsReplayedOnResume ones: marker, unmarker, sky without hour/hold, unlockWeather;
+                 plus say/scene whose id is not yet in said/scenesSeen: cut off by the save, played again)
   archetype markers (ids "<beat>.target", "<beat>.p<i>")
   objective → ShowObjective
-  not resume and not noSave → Checkpoint("checkpoint")
   Trace "enter chapter=… beat=… t=…"
+  not resume and not noSave → Checkpoint("checkpoint"), or kept pending while a scene plays (made at the next tick that may save)
 Active, each Tick(Dt) unless a scene plays:
   BeatT += Dt; archetype update (progress in local); trigger evaluated (Held timers advance)
   hints whose `after` ≤ BeatT, in order → HintLevel, sub-line / precise marker / say; Trace "hint …"
@@ -390,7 +395,7 @@ Every `search` beat must have `fallback.after` (validator error otherwise). Choi
 
 ### 6.7 Resume
 
-`Runner.Resume(state)`: chapter and beat restored, `local` and `BeatT` restored, only replayed actions run, no checkpoint. Hints already shown are not re-said (level restored, its sub-line shown again).
+`Runner.Resume(state)`: chapter and beat restored, `local` and `BeatT` restored, only replayed actions run (plus enter-list lines and scenes the save never heard finish, so a `said`/`sceneDone` trigger on them cannot soft-lock), no checkpoint. The beat's sky comes back without its hour or hold (the World blob restored the clock first). Hints already shown are not re-said (level restored, its sub-line shown again). `Runner.RestoreIdle(state)` adopts a save with no running chapter (complete or not), so its history and ending survive the next save.
 
 ### 6.8 Endings and the calendar
 

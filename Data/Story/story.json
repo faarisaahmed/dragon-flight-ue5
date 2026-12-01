@@ -1,0 +1,16 @@
+{
+  "_note": "The saga's table of contents (IMPL_M1AB §5.2). M1B ships only the runner's test chapter; the content milestones add the prologue and the acts.",
+  "format": 1,
+  "id": "gestr",
+  "title": "@story.title",
+  "start": "ch00_test",
+  "chapters": [
+    { "id": "ch00_test", "file": "chapters/ch00_test.json", "act": 0, "number": 0, "title": "@ch00.title",
+      "calendar": { "declination": -2.0, "seasonShift": 0.0, "startDay": 0, "label": "@cal.test" },
+      "next": "" }
+  ],
+  "dialogue": [ "dialogue/{lang}/test.json" ],
+  "scenes": [ "scenes/test_scene.json" ],
+  "endings": "endings.json",
+  "pacing": { "cruise": 55, "flatOut": 335 }
+}

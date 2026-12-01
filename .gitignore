@@ -35,6 +35,8 @@ Data/Village/*.glb
 Data/Village/Textures/
 Data/Village/Previews/
 Content/WorldData/
+Content/StoryData/
+Tests/Core/build/
 __pycache__/
 
 # Tester reports pulled by Tools/fetch_reports.py

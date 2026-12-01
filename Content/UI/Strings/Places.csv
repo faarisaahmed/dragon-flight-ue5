@@ -1,0 +1,102 @@
+id,kind,display,ascii,gloss
+isle_vardey,isle,Varðey,Vardey,the beacon isle
+isle_glodfell,isle,Glóðfell,Glodfell,the ember fell
+isle_grasey,isle,Grasey,Grasey,the grass isle
+isle_skarfasker,isle,Skarfasker,Skarfasker,the cormorant skerry
+isle_kaupangr,isle,Kaupangr,Kaupangr,the market bay
+isle_hjallnes,isle,Hjallnes,Hjallnes,the terrace ness
+isle_hrimey,isle,Hrímey,Hrimey,the rime isle
+isle_fuglabjarg,isle,Fuglabjarg,Fuglabjarg,the bird cliff
+isle_myrey,isle,Mýrey,Myrey,the mire isle
+isle_isasandr,isle,Ísasandr,Isasandr,the ice sands
+isle_kopey,isle,Kópey,Kopey,the seal-pup isle
+isle_rostungsey,isle,Rostungsey,Rostungsey,the walrus isle
+isle_jadarey,isle,Jaðarey,Jadarey,the edge isle
+isle_hvitserkr,isle,Hvítserkr,Hvitserkr,"the white shirt, clad in ice"
+isle_hellisey,isle,Hellisey,Hellisey,the cave isle
+isle_saetrey,isle,Sætrey,Saetrey,the shieling isle
+isle_lyngey,isle,Lyngey,Lyngey,the heather isle
+isle_kistan,isle,Kistan,Kistan,the coffer
+isle_lundr,isle,Lundr,Lundr,the grove
+isle_mavastakkr,isle,Mávastakkr,Mavastakkr,the gull stack
+isle_varpa,isle,Varpa,Varpa,the cast-heap
+isle_hagey,isle,Hagey,Hagey,the pasture isle
+isle_langeyrr,isle,Langeyrr,Langeyrr,the long gravel-bank
+isle_brennisteinsey,isle,Brennisteinsey,Brennisteinsey,the brimstone isle
+isle_urdey,isle,Urðey,Urdey,the scree isle
+isle_skogey,isle,Skógey,Skogey,the wood isle
+isle_inis_chaorainn,isle,Inis Chaorainn,Inis Chaorainn,the rowan isle
+isle_inis_ghiuthais,isle,Inis Ghiuthais,Inis Ghiuthais,the pine isle
+isle_eilean_nan_eas,isle,Eilean nan Eas,Eilean nan Eas,the isle of the waterfalls
+isle_selvaer,isle,Selvær,Selvaer,the seal-station
+isle_nalin,isle,Nálin,Nalin,the needle
+isle_hamarsey,isle,Hamarsey,Hamarsey,the crag isle
+isle_ketill,isle,Ketill,Ketill,the kettle
+place_vardvik,place,Varðvík,Vardvik,"the beacon bay, home harbour on Varðey"
+place_skarfasker,place,Skarfasker,Skarfasker,the fowlers' crofts on the cormorant skerry
+place_hagey,place,Hagey,Hagey,the farms of the pasture isle
+place_saetrey,place,Sætrey,Saetrey,the herders of the summer shielings
+place_kaupangr,place,Kaupangr,Kaupangr,the market town and its merchants
+place_inis_chaorainn,place,Inis Chaorainn,Inis Chaorainn,Gaelic households of the rowan isle
+place_inis_ghiuthais,place,Inis Ghiuthais,Inis Ghiuthais,Gaelic households of the pine isle
+place_hrimey,place,Hrímey,Hrimey,the winter crofts on the rime isle
+place_hjallnes,place,Hjallnes,Hjallnes,the terrace farms of the ness
+place_grasey,place,Grasey,Grasey,the sheep farms of the grass isle
+place_lyngey,place,Lyngey,Lyngey,"the heather isle, home of the shieling fair"
+place_ketilshofn,place,Ketilshǫfn,Ketilshofn,"Kettle harbour, where the Tithe's crews keep house"
+place_logberg,place,Lǫgberg,Logberg,the Law Rock
+place_brimeyjar,place,Brimeyjar,Brimeyjar,the Surf Isles
+place_austrlond,place,Austrlǫnd,Austrlond,the King's land over the sea
+place_sildargrunn,place,Síldargrunn,Sildargrunn,the herring shallows
+place_malsbud,place,Málsbúð,Malsbud,the Measuring Camp
+place_vestrnaust,place,Vestrnaust,Vestrnaust,the west boathouse
+place_austrvarda,place,Austrvarða,Austrvarda,"the east beacon, the great harbour cairn"
+place_fjallskali,place,Fjallskáli,Fjallskali,the fell-hall
+place_skalastigr,place,Skálastigr,Skalastigr,the hall stair
+place_vardfell,place,Varðfell,Vardfell,the beacon fell
+place_laekr,place,Lækr,Laekr,the burn
+place_naust_torg,place,Naust-torg,Naust-torg,the boathouse square
+place_klakkr_torg,place,Klakkr-torg,Klakkr-torg,the square under Klakkr
+place_brunnr,place,Brunnr,Brunnr,the well
+place_hettuskali,place,Hettuskáli,Hettuskali,the Hood's hall
+place_great_mew,place,the Great Mew,the Great Mew,a cage built to his measure
+place_sundit,place,Sundit,Sundit,the cut through the Kettle's rim
+place_lair,place,the Lair,the Lair,where he chose to roost
+stack_snaelda,stack,Snælda,Snaelda,the spindle
+stack_stedji,stack,Steðji,Stedji,the anvil
+stack_kerlingin,stack,Kerlingin,Kerlingin,the old woman
+stack_karlinn,stack,Karlinn,Karlinn,the old man
+stack_drangr,stack,Drangr,Drangr,the lone rock
+stack_hestr,stack,Hestr,Hestr,the horse
+stack_mjostakkr,stack,Mjóstakkr,Mjostakkr,the slender stack
+stack_gylta,stack,Gylta,Gylta,the sow
+stack_klakkr,stack,Klakkr,Klakkr,the lump
+npc_mor,npc,Mór,Mor,beacon-keeper of Varðvík
+npc_solvi,npc,Sǫlvi,Solvi,headman of Varðvík
+npc_ragnfridr,npc,Ragnfríðr,Ragnfrid,Tithe-master
+npc_kolbeinn,npc,Kolbeinn,Kolbeinn,Hand of Nets
+npc_ylva,npc,Ylva,Ylva,apprentice austringer
+npc_toki,npc,Tóki,Toki,fowler of Skarfasker
+npc_thrandr,npc,Þrándr,Thrand,the King's reeve
+npc_gauti,npc,Gauti,Gauti,Hand of Hounds
+npc_asdis,npc,Ásdís,Asdis,Hand of Smoke
+npc_gormlaith,npc,Gormlaith,Gormlaith,midwife of Hagey
+animal_fonn,animal,Fǫnn,Fonn,Ragnfríðr's white gyrfalcon
+animal_thoka,animal,Þoka,Thoka,one of Gauti's elkhounds
+animal_hrid,animal,Hríð,Hrid,one of Gauti's elkhounds
+animal_el,animal,Él,El,one of Gauti's elkhounds
+animal_bjornunginn,animal,Bjǫrnunginn,Bjornunginn,a white-bear cub on the ice off Kópey
+animal_bersi,animal,Bersi,Bersi,the white bear in the Kettle pen
+animal_bishop,animal,the Bishop,the Bishop,the great black-backed gull who rules Mávastakkr
+ship_gjold,ship,Gjǫld,Gjold,"payment, a warship of the King's levy"
+ship_hlekkr,ship,Hlekkr,Hlekkr,"chain-link, a warship of the King's levy"
+ship_taumr,ship,Taumr,Taumr,"rein, a warship of the King's levy"
+ship_byrdr,ship,Byrðr,Byrdr,"burden, the tribute knarr"
+law_grid,law,grið,grid,"peace and sanctuary: no net, no rope, no iron on a guest"
+law_thinghelgi,law,þinghelgi,thinghelgi,the Thing-peace: blood drawn at a sitting Thing outlaws the man who draws it
+dragon_gestr,dragon,Gestr,Gestr,"the guest, a brimdreki"
+end_peace,ending,The Peace,The Peace,Grið is sworn at the Law Rock.
+end_coffer,ending,The Coffer,The Coffer,A chosen solitude.
+end_hunted,ending,Hunted,Hunted,"The Tithe stays, and the cairns are dark."
+end_kings_hall,ending,The King's Hall,The King's Hall,Not every saga ends where it should.
+end_test,ending,The End of the Test,The End of the Test,The test chapter ran to its end.

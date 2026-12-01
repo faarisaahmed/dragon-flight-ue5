@@ -1,0 +1,22 @@
+{
+  "_note": "The runner's test cutscene (IMPL_M1AB §5.5): 9 s, rail -> orbit -> static, two lines, a fade at the end. Anchored at home ((0, -5850), yaw 0: local X = east, local Y = south), so local (0, 600) is the east shore of the tarn at world (0, -5250), ground 245.9 m (lake surface 244.5 m). Heights are written as metres above sea level, assuming the home anchor sits at Z 0 (UDragonWorldSubsystem::GetHome reads x/z only): the dragon hovers about 44 m over the shore and every camera is at least 40 m above the highest ground within 60 m of it (254 m). If the anchor were ever resolved onto the ground instead, the whole scene would simply lift by the same amount, framing unchanged. AutoShot holds it at 1.0, 4.5 and 7.5 s (scene_test_a/b/c).",
+  "format": 1,
+  "id": "test_scene",
+  "duration": 9.0,
+  "skipTo": 9.0,
+  "letterbox": true,
+  "anchor": { "at": "home", "yaw": 0 },
+  "sky": { "hour": 17.5, "weather": "fair" },
+  "dragon": { "mode": "air", "at": [0, 600, 290], "yaw": 90, "speed": 0 },
+  "shots": [
+    { "t": 0.0, "dur": 3.0, "rail": { "from": [-60, 560, 300], "to": [-40, 580, 296] }, "lookAt": "dragon", "lookOffset": [0, 0, 2], "fov": [55, 45], "ease": "inout" },
+    { "t": 3.0, "dur": 3.0, "orbit": { "centre": "dragon", "radius": 22, "height": 5, "from": 200, "to": 260 }, "fov": 40 },
+    { "t": 6.0, "dur": 3.0, "static": { "at": [30, 640, 300] }, "lookAt": [0, 600, 290], "fov": 35 }
+  ],
+  "events": [
+    { "t": 0.4, "say": "d.test.scene_01" },
+    { "t": 3.2, "say": "d.test.scene_02" },
+    { "t": 8.2, "fade": { "to": 1, "dur": 0.6 } },
+    { "t": 8.9, "fade": { "to": 0, "dur": 0.4 } }
+  ]
+}
