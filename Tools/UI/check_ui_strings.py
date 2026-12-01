@@ -45,6 +45,7 @@ OWNERS = {
     "hub.csv": ["ui.hub.", "ui.journey.", "ui.sky.", "ui.dragon.", "ui.chart.", "ui.codex.", "ui.modal.", "ui.taken."],
     "settings.csv": ["ui.set."],
     "data.csv": ["ui.data.", "ui.boot.", "ui.tip.", "ui.credits.", "ui.fake."],
+    "hunt.csv": ["ui.hunt."],
 }
 
 # STORY_BIBLE §11.1 and §13: franchise and weapon words never reach the player

@@ -740,6 +740,7 @@ void UDragonWebRigComponent::UpdateWings(float Dt, const FDragonWebRigInput& In)
 	float TargetAmp = Lerp(Lerp(A_CRUISE, A_FAST, FastK), A_HOVER, SlowK) + A_CLIMB * ClimbK;
 	TargetAmp *= (1.f - DiveK * 0.85f) * (1.f - Knife * 0.6f) * (1.f - Hang * 0.95f) * (1.f - Roll * 0.95f) * (1.f - GlideK);
 	TargetAmp = FMath::Min(A_MAX, TargetAmp);
+	if (In.WingBindL > 0.f || In.WingBindR > 0.f) TargetAmp *= 1.f - 0.55f * FMath::Max(In.WingBindL, In.WingBindR);   // a netted wing can't beat
 	const float TargetBias = Lerp(BIAS_CRUISE, BIAS_HOVER, SlowK) * (1.f - GlideK) + 0.07f * GlideK;
 	const float TargetSweep = FMath::Clamp(DiveK * 0.65f + SpeedT * 0.5f + Knife * 0.6f + Roll * 0.95f, 0.f, 1.f) * (1.f - SlowK * 0.6f);
 

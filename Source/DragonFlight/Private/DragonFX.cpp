@@ -95,11 +95,21 @@ void ADragonFX::Release(int32 Slot)
 
 void ADragonFX::Spawn(const FDragonPuff& P)
 {
-	if (Live.Num() >= MaxPuffs)
+	const bool bHunt = P.Channel == 1;
+	const int32 Cap = bHunt ? MaxHuntPuffs : MaxPuffs;
+	if ((bHunt ? HuntLive : Live.Num() - HuntLive) >= Cap)
 	{
-		// Make room: the oldest (by share of life) goes.
-		int32 Oldest = 0; float Most = -1.f;
-		for (int32 i = 0; i < Live.Num(); ++i) { const float A = Live[i].P.Age / Live[i].P.Life; if (A > Most) { Most = A; Oldest = i; } }
+		// Make room in this channel only: its oldest (by share of life) goes. With no hunt puffs this is
+		// the pre-M2 eviction exactly (channel 0 against MaxPuffs).
+		int32 Oldest = INDEX_NONE; float Most = -1.f;
+		for (int32 i = 0; i < Live.Num(); ++i)
+		{
+			if ((Live[i].P.Channel == 1) != bHunt) continue;
+			const float A = Live[i].P.Age / Live[i].P.Life;
+			if (A > Most) { Most = A; Oldest = i; }
+		}
+		if (Oldest == INDEX_NONE) return;
+		if (Live[Oldest].P.Channel == 1) --HuntLive;
 		Release(Live[Oldest].Slot);
 		Live.RemoveAtSwap(Oldest);
 	}
@@ -108,6 +118,7 @@ void ADragonFX::Spawn(const FDragonPuff& P)
 	FLive L; L.P = P; L.Slot = S;
 	if (SlotMIDs[S]) SlotMIDs[S]->SetScalarParameterValue(TEXT("Seed"), Rand() * 100.f);
 	Live.Add(L);
+	if (bHunt) ++HuntLive;
 }
 
 void ADragonFX::Tick(float Dt)
@@ -130,7 +141,7 @@ void ADragonFX::Tick(float Dt)
 	{
 		FDragonPuff& P = Live[i].P;
 		P.Age += Dt;
-		if (P.Age >= P.Life) { Release(Live[i].Slot); Live.RemoveAtSwap(i); continue; }
+		if (P.Age >= P.Life) { if (P.Channel == 1) --HuntLive; Release(Live[i].Slot); Live.RemoveAtSwap(i); continue; }
 		const float T = P.Age / P.Life;
 		P.Vel *= FMath::Exp(-P.Drag * Dt);
 		P.Vel.Z += (P.Buoyancy - P.Gravity) * Dt;

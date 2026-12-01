@@ -53,7 +53,10 @@ void FHudBanners::Tick(const FHudCtx& Ctx)
 	if (F.Region.ArrivalSerial != LastArrival)
 	{
 		LastArrival = F.Region.ArrivalSerial;
-		if (F.Region.ArrivalSerial != 0 && F.Region.bOver && !F.Region.Name.IsEmpty())
+		// Hunted (or bound): no "DISCOVERED" card over an encounter; the place is still known, the
+		// banner is just not the thing to read with a net in the air (playtest round 1).
+		const bool bHuntBusy = F.Hunt.bHunted || F.Hunt.bBound || F.Hunt.bCaptive;
+		if (F.Region.ArrivalSerial != 0 && F.Region.bOver && !F.Region.Name.IsEmpty() && !bHuntBusy)
 		{
 			Arrival = F.Region;
 			bFirstVisit = F.Region.bArrivalFirstVisit;
@@ -103,6 +106,9 @@ void FHudBanners::PaintArrival(FDragonPainter& P, const FHudCtx& Ctx) const
 	static FDragonTuned BannerPx(TEXT("Banner.Px"), 54.f);
 	static FDragonTuned RuleW(TEXT("Banner.RuleW"), 520.f);
 
+	// A banner already up when the lag sees him gives way at once.
+	const FUiHuntView& Hv = Ctx.F().Hunt;
+	if (Hv.bHunted || Hv.bBound || Hv.bCaptive) return;
 	const double T = Ctx.Now - ArrivalAt;
 	const float In = FDragonUIStyle::Motion(EDragonMotion::BannerIn);
 	const float Out = FDragonUIStyle::Motion(EDragonMotion::BannerOut);

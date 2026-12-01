@@ -11,6 +11,7 @@
 #include "UI/DragonUIStyle.h"
 #include "UI/DragonUISubsystem.h"
 #include "UI/DragonUITune.h"
+#include "UI/Hud/DragonHudHunt.h"
 
 namespace
 {
@@ -80,32 +81,44 @@ void SDragonHudLayer::Construct(const FArguments& InArgs)
 
 	// Paint order, bottom to top (header comment). The flag says which survive a hidden HUD: the
 	// cinema layer the canvas HUD drew even with the display off (DrawCinema), plus the report notice.
-	auto Add = [this](FDragonHudModule* M, bool bCinema)
+	// M2: three more flags per module. Captive: still drawn while he is taken. Always: drawn whatever
+	// the HUD mode (outside a scene). Dim: a general flight module that steps back while pinned.
+	enum : uint8 { Cin = 1, Cap = 2, Alw = 4, Dim = 8, Top = 16 };
+	auto Add = [this](FDragonHudModule* M, uint8 Flags)
 	{
 		Modules.Add(TUniquePtr<FDragonHudModule>(M));
-		CinemaModule.Add(bCinema);
+		CinemaModule.Add((Flags & Cin) != 0);
+		CaptiveModule.Add((Flags & Cap) != 0);
+		AlwaysModule.Add((Flags & Alw) != 0);
+		PinDimModule.Add((Flags & Dim) != 0);
+		TopBandModule.Add((Flags & Top) != 0);
 	};
-	Add(new FHudBands(), false);
-	Add(new FHudMarkers(), false);
-	Add(new FHudReticle(), false);
-	Add(new FHudStamina(), false);
-	Add(new FHudCompass(), false);
-	Add(new FHudRegion(), false);
-	Add(new FHudClock(), false);
-	Add(new FHudObjective(), false);
-	Add(new FHudInstruments(), false);
-	Add(new FHudCondition(), false);
-	Add(new FHudToasts(), false);
+	Add(new FHudBands(), Dim);
+	Add(new FHudHuntMarks(), Cap);
+	Add(new FHudMarkers(), Dim);
+	Add(new FHudReticle(), Dim);
+	Add(new FHudThreatRing(), Alw);
+	Add(new FHudStamina(), Dim);
+	Add(new FHudCompass(), Dim | Top);
+	Add(new FHudRegion(), Dim | Top);
+	Add(new FHudClock(), Dim | Top);
+	Add(new FHudObjective(), Dim);
+	Add(new FHudInstruments(), Dim);
+	Add(new FHudCondition(), Dim);
+	Add(new FHudBindCords(), 0);
+	Add(new FHudExposure(), Cap);
+	Add(new FHudToasts(), Dim);
 	{
 		FHudBanners* B = new FHudBanners();
 		BannersModule = B;
-		Add(B, false);
+		Add(B, Dim);
 	}
-	Add(new FHudPrompts(), false);
-	Add(new FHudSubtitles(), true);
-	Add(new FHudLetterbox(), true);
-	Add(new FHudSaveKnot(), true);
-	Add(new FHudNotice(), true);
+	Add(new FHudStruggle(), Cap | Alw);
+	Add(new FHudPrompts(), Cap);
+	Add(new FHudSubtitles(), Cin | Cap);
+	Add(new FHudLetterbox(), Cin | Cap);
+	Add(new FHudSaveKnot(), Cin);
+	Add(new FHudNotice(), Cin);
 
 	Presence.Reset();
 	Presence.SetTuning(CurrentTuning());
@@ -172,9 +185,9 @@ void SDragonHudLayer::FeedMachine(const FUiHudFrame& Frame, float Dt)
 
 	Hud::Inputs In;
 	In.bCutscene = Frame.Cinema.bScene;
-	In.bBound = false;          // M2: the hunter director
-	In.bHunted = false;         // M2
-	In.bNearPeople = false;     // M2
+	In.bBound = Frame.Hunt.bBound;            // M2: the hunt (FDragonHudHuntModel)
+	In.bHunted = Frame.Hunt.bHunted;
+	In.bNearPeople = Frame.Hunt.bNearPeople;
 	In.bAiming = Fl.bValid && Fl.bAiming;
 	In.bManoeuvring = Fl.bValid && Manoeuvre.IsActive();
 	In.bGrounded = Fl.bValid && Fl.bGrounded;
@@ -222,6 +235,13 @@ void SDragonHudLayer::Tick(const FGeometry& AllottedGeometry, const double InCur
 			bShowGeneral = bShowGeneral && PC->bShowHud;
 	// In at HudIn; out almost at once, as the canvas did (a cutscene cut must not show a fading HUD).
 	GeneralShown.Tick(DtS, bShowGeneral ? 1.f : 0.f, FDragonUIStyle::Motion(EDragonMotion::HudIn), 0.12f);
+	// Pinned or in the last struggle the top band (compass, region, clock) fades right out: the nets and
+	// the men round him are the whole screen (playtest round 2).
+	{
+		const FUiStruggleView::EMode SM = Frame.Hunt.Struggle.Mode;
+		const bool bHeld = SM == FUiStruggleView::EMode::Pinned || SM == FUiStruggleView::EMode::LastStruggle;
+		TopBandShown += ((bHeld ? 0.f : 1.f) - TopBandShown) * FMath::Min(1.f, DtS * 5.f);
+	}
 
 	const FHudCtx Ctx = MakeCtx(LastSize, NowS, DtS);
 	if (!Ctx.Frame) return;
@@ -245,9 +265,16 @@ int32 SDragonHudLayer::OnPaint(const FPaintArgs& Args, const FGeometry& Allotted
 		if (Ctx.Frame && Ctx.Frame->bValid)
 		{
 			P.PushAlpha(Visible);
+			const FUiHuntView& Hv = Ctx.Frame->Hunt;
+			const bool bPinned = Hv.Struggle.Mode == FUiStruggleView::EMode::Pinned;
 			for (int32 i = 0; i < Modules.Num(); ++i)
 			{
-				const float A = CinemaModule[i] ? 1.f : GeneralShown.Value;
+				// Taken: only what he can still act on. Otherwise the cinema layer always, the threat ring and
+				// the struggle always outside a scene, the rest with the general fade (x0.4 while pinned).
+				float A = Hv.bCaptive ? (CaptiveModule[i] ? 1.f : 0.f)
+					: CinemaModule[i] ? 1.f : (AlwaysModule[i] && !Ctx.Frame->Cinema.bScene ? 1.f : GeneralShown.Value);
+				if (bPinned && !Hv.bCaptive && PinDimModule[i]) A *= 0.4f;
+				if (TopBandModule[i]) A *= TopBandShown;
 				if (A <= 0.003f || !Modules[i]) continue;
 				P.PushAlpha(A);
 				Modules[i]->Paint(P, Ctx);

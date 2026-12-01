@@ -91,6 +91,8 @@ SYMBOLS = [
     (r"\bFBufferArchive\b", "FBufferArchive", ["Serialization/BufferArchive.h"]),
     (r"\bFObjectAndNameAsStringProxyArchive\b", "FObjectAndNameAsStringProxyArchive", ["Serialization/ObjectAndNameAsStringProxyArchive.h"]),
     (r"\bUStaticMeshComponent\b", "UStaticMeshComponent", ["Components/StaticMeshComponent.h"]),
+    (r"\bUProceduralMeshComponent\b", "UProceduralMeshComponent", ["ProceduralMeshComponent.h"]),
+    (r"\bUPointLightComponent\b", "UPointLightComponent", ["Components/PointLightComponent.h"]),
     (r"\bUInstancedStaticMeshComponent\b", "UInstancedStaticMeshComponent", ["Components/InstancedStaticMeshComponent.h"]),
     (r"\bUHierarchicalInstancedStaticMeshComponent\b", "UHierarchicalInstancedStaticMeshComponent", ["Components/HierarchicalInstancedStaticMeshComponent.h"]),
     (r"\bUSkeletalMeshComponent\b", "USkeletalMeshComponent", ["Components/SkeletalMeshComponent.h"]),

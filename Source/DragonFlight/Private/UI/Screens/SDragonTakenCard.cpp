@@ -19,6 +19,8 @@
 #include "DragonSaveGame.h"
 #include "DragonIds.h"
 #include "DragonFlight.h"
+#include "DragonHuntSubsystem.h"
+#include "DragonCaptivity.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SCompoundWidget.h"
@@ -191,7 +193,10 @@ void SDragonTakenCard::Construct(const FArguments& InArgs)
 			{
 				// Keys pressed while the rope is still closing must not skip the moment.
 				if (CardAlpha() < 0.6f) return;
-				UE_LOG(LogDragon, Log, TEXT("[UI] taken: break free (M1C: back to flight)"));
+				UE_LOG(LogDragon, Log, TEXT("[UI] taken: break free"));
+				// M2: the night's escape begins (the captivity goes on to the cart, the ford, the slip-out).
+				if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(TakenWorld()))
+					if (UDragonCaptivity* C = Hunt->GetCaptivity()) C->ChooseBreakFree();
 				if (UDragonUISubsystem* UI = GetUI()) UI->Pop();
 			}))
 		];
@@ -209,6 +214,9 @@ void SDragonTakenCard::Construct(const FArguments& InArgs)
 				UDragonUISubsystem* UI = GetUI();
 				if (!UI || RestSlot.IsEmpty()) return;
 				UE_LOG(LogDragon, Log, TEXT("[UI] taken: return to last rest (%s)"), *RestSlot);
+				// M2: the captivity lets him go before the rest's save puts him back where he slept.
+				if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(TakenWorld()))
+					if (UDragonCaptivity* C = Hunt->GetCaptivity()) C->Cancel();
 				FDragonUIFlow::LoadSlot(*UI, RestSlot);
 			}))
 			[
@@ -377,6 +385,10 @@ void SDragonTakenCard::OnActivated(const FDragonScreenArgs& Args, bool bFirst)
 	if (FDragonUIFake::IsOn())
 	{
 		TimesTaken = 2;   // the gallery card shows the line (the real count arrives with captivity, M2)
+	}
+	else if (const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(TakenWorld()); Hunt && Hunt->GetCaptivity())
+	{
+		TimesTaken = Hunt->GetCaptivity()->GetTimesTaken();   // M2: the hunt_taken flag
 	}
 	else if (const UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(TakenWorld()))
 	{

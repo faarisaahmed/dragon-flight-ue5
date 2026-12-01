@@ -34,6 +34,10 @@ Data/World/Heightmap.release
 Data/Village/*.glb
 Data/Village/Textures/
 Data/Village/Previews/
+
+# Hunt kit outputs (regenerate with Tools/HuntKit/build_kit.py); kit_stats.json and the perception JSONs stay tracked
+Data/Hunt/*.glb
+Data/Hunt/Previews/
 Content/WorldData/
 Content/StoryData/
 Content/InputData/

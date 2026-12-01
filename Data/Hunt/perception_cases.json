@@ -1,0 +1,2087 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "name": "snow_noon_air_below",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [
+     {
+      "x": 0.0,
+      "h": 80.0,
+      "w": 60.0
+     }
+    ],
+    "forest": [],
+    "kind": "snow"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     81.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     300.0,
+     0.0,
+     40.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 136.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 40.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "snow_noon_ground_150m",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "snow"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     150.0,
+     0.3,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.6333333333333333,
+    "noiseR": 7.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "grass_noon_ground_150m",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     150.0,
+     0.3,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.6333333333333333,
+    "noiseR": 7.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "upsun_dazzle_air",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 15.0,
+    "sunAzDeg": 0.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     300.0,
+     0.0,
+     80.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 80.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "dusk_sea_low",
+   "terrain": {
+    "base": -6.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "sea"
+   },
+   "env": {
+    "sunElevDeg": -1.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     20.0
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     150.0,
+     0.0,
+     4.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 0.4,
+    "plasmaGlow": 0.0,
+    "agl": 10.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "dusk_west_toward_sun",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": -1.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 180.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     -150.0,
+     0.0,
+     30.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 0.5,
+    "plasmaGlow": 0.0,
+    "agl": 30.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "dusk_east_away_from_sun",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": -1.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     150.0,
+     0.0,
+     30.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 0.5,
+    "plasmaGlow": 0.0,
+    "agl": 30.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "night_open_air",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": -30.0,
+    "sunAzDeg": 0.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     45.0,
+     0.0,
+     20.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 0.04,
+    "plasmaGlow": 0.0,
+    "agl": 20.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "night_brazier_lit_ground",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": -30.0,
+    "sunAzDeg": 0.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     60.0,
+     0.0,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.6333333333333333,
+    "noiseR": 7.0,
+    "lightOn": 0.8,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "night_observer_firelight",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": -30.0,
+    "sunAzDeg": 0.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 0.8
+   },
+   "dragon": {
+    "pos": [
+     50.0,
+     0.0,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.6333333333333333,
+    "noiseR": 7.0,
+    "lightOn": 0.1,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "night_moon_silhouette",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": -30.0,
+    "sunAzDeg": 0.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": true,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 20.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     50.0,
+     0.0,
+     19.85
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 0.04,
+    "plasmaGlow": 0.0,
+    "agl": 19.85,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "night_aurora",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": -30.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": true,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     50.0,
+     0.0,
+     20.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 0.04,
+    "plasmaGlow": 0.0,
+    "agl": 20.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "night_lightning",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": -30.0,
+    "sunAzDeg": 180.0,
+    "overcast": 1.0,
+    "rain": 0.8,
+    "fog": false,
+    "storm": true,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": true
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     300.0,
+     0.0,
+     60.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 0.04,
+    "plasmaGlow": 0.0,
+    "agl": 60.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "overcast_air",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 1.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     250.0,
+     0.0,
+     50.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 0.85,
+    "plasmaGlow": 0.0,
+    "agl": 50.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "rain_air",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.8,
+    "rain": 0.8,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     180.0,
+     0.0,
+     40.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 81.60000000000001,
+    "lightOn": 0.8,
+    "plasmaGlow": 0.0,
+    "agl": 40.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "fog_ground_120m",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.5,
+    "rain": 0.0,
+    "fog": true,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     120.0,
+     0.2,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.6333333333333333,
+    "noiseR": 7.0,
+    "lightOn": 0.9,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "forest_band_06_200m",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [
+     {
+      "x0": 80.0,
+      "x1": 140.0,
+      "c": 0.6
+     }
+    ],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     200.0,
+     0.4,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.6333333333333333,
+    "noiseR": 7.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "undergrowth_grounded",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [
+     {
+      "x0": 93.0,
+      "x1": 112.0,
+      "c": 0.5
+     }
+    ],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     100.0,
+     0.4,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.45,
+    "noiseR": 0.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.5
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "ridge_block",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [
+     {
+      "x": 100.0,
+      "h": 10.0,
+      "w": 20.0
+     }
+    ],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     200.0,
+     0.0,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.6333333333333333,
+    "noiseR": 7.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "grazing_last4m_clear",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [
+     {
+      "x": 16.666666666666668,
+      "h": 2.5,
+      "w": 1.5
+     }
+    ],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     20.0,
+     0.0,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.45,
+    "noiseR": 0.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "grazing_mid_blocked",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [
+     {
+      "x": 10.0,
+      "h": 2.5,
+      "w": 1.5
+     }
+    ],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     20.0,
+     0.0,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.45,
+    "noiseR": 0.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "fov_edge_calm",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     64.83627670417677,
+     100.97651817694758,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.6333333333333333,
+    "noiseR": 0.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "fov_edge_keen",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": true,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     64.83627670417677,
+     100.97651817694758,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.6333333333333333,
+    "noiseR": 0.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "behind_fov0",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     -50.0,
+     0.5,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.6333333333333333,
+    "noiseR": 0.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "behind_within_5m",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     -4.0,
+     0.3,
+     1.45
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.45,
+    "noiseR": 0.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "elev_air_calm",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     60.0,
+     0.0,
+     77.25949305302035
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 77.25949305302035,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "elev_air_keen",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": true,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     60.0,
+     0.0,
+     77.25949305302035
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 77.25949305302035,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "elev_ground_calm",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 1.2651582175503389,
+    "ridges": [],
+    "forest": [],
+    "kind": "rock"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     40.0,
+     0.0,
+     52.05632870201356
+    ],
+    "air": false,
+    "size": 0.55,
+    "motion": 0.45,
+    "noiseR": 0.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "heard_only_no_los",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [
+     {
+      "x": 100.0,
+      "h": 12.0,
+      "w": 20.0
+     }
+    ],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     200.0,
+     0.0,
+     6.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 300.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 6.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "heard_with_los_burst",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     -200.0,
+     0.0,
+     30.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 300.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 30.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "turbo_noise_far",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     -600.0,
+     0.0,
+     80.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 900.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 80.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "crouched_ground",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     80.0,
+     0.3,
+     1.45
+    ],
+    "air": false,
+    "size": 0.35,
+    "motion": 0.45,
+    "noiseR": 0.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 1.45,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "swimming",
+   "terrain": {
+    "base": -4.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "sea"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     3.0
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     120.0,
+     0.0,
+     0.3
+    ],
+    "air": false,
+    "size": 0.25,
+    "motion": 0.56,
+    "noiseR": 0.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 4.3,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "hovering",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     100.0,
+     0.0,
+     20.0
+    ],
+    "air": true,
+    "size": 0.9,
+    "motion": 0.85,
+    "noiseR": 136.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 20.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "tower_watch_rolesight",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     12.0
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.2,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     470.0,
+     0.0,
+     70.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 70.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "difficulty_gentle",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     300.0,
+     0.0,
+     50.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 50.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "gentle"
+  },
+  {
+   "name": "difficulty_relentless",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     380.0,
+     0.0,
+     50.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 1.0,
+    "plasmaGlow": 0.0,
+    "agl": 50.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "relentless"
+  },
+  {
+   "name": "plasma_glow_night",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": -30.0,
+    "sunAzDeg": 0.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     50.0,
+     0.0,
+     15.0
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 1500.0,
+    "lightOn": 0.05,
+    "plasmaGlow": 1.0,
+    "agl": 15.0,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "range_edge_in",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     233.8,
+     0.0,
+     21.65
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 0.5,
+    "plasmaGlow": 0.0,
+    "agl": 21.65,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  },
+  {
+   "name": "range_edge_out",
+   "terrain": {
+    "base": 0.0,
+    "slopeX": 0.0,
+    "ridges": [],
+    "forest": [],
+    "kind": "grass"
+   },
+   "env": {
+    "sunElevDeg": 40.0,
+    "sunAzDeg": 180.0,
+    "overcast": 0.0,
+    "rain": 0.0,
+    "fog": false,
+    "storm": false,
+    "moonUp": false,
+    "moonAzDeg": 0.0,
+    "moonElevDeg": 0.0,
+    "aurora": false,
+    "lightning": false
+   },
+   "obs": {
+    "eye": [
+     0.0,
+     0.0,
+     1.65
+    ],
+    "facingDeg": 0.0,
+    "attention": 1.0,
+    "keen": false,
+    "roleSight": 1.0,
+    "ownLight": 1.0
+   },
+   "dragon": {
+    "pos": [
+     235.0,
+     0.0,
+     21.65
+    ],
+    "air": true,
+    "size": 1.3,
+    "motion": 0.9,
+    "noiseR": 120.0,
+    "lightOn": 0.5,
+    "plasmaGlow": 0.0,
+    "agl": 21.65,
+    "forestAt": 0.0
+   },
+   "difficulty": "watchful"
+  }
+ ]
+}

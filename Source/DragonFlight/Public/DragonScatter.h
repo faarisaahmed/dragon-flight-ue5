@@ -83,6 +83,12 @@ public:
 	/** Forest cover 0..1 at a world point (cm); loads the masks if needed. */
 	float ForestAt(double X, double Y);
 
+	/** A clearing (m): no trees inside InnerM, the mask's own cover back by OuterM (M2 hunt camps). Call before tiles build; cleared with ClearClearings. */
+	static void AddClearing(const FVector2D& CentreM, float InnerM, float OuterM);
+	static void ClearClearings();
+	/** 0 inside a clearing .. 1 outside every one (1 when there are none). Metres. */
+	static float ClearingFactor(double XM, double YM);
+
 private:
 	struct FTileKey
 	{

@@ -249,172 +249,8 @@ void ADragonHUD::LoadArt()
 	TexRing = Load(TEXT("Ring.png"));
 }
 
-// --- flight -----------------------------------------------------------------------------------
-
-void ADragonHUD::DrawCompass(float Deg)
-{
-	const float CX = Canvas->ClipX * 0.5f, Y = 28.f * U, Span = 640.f * U, Range = 110.f;
-	// the base: the knotted rule, its knot marking straight ahead
-	Img(TexRule, CX - Span * 0.5f, Y + 30.f * U, Span, Span / 16.f, WithA(Bronze, 0.85f));
-	for (int32 d = 0; d < 360; d += 15)
-	{
-		const float Off = FMath::Fmod(d - Deg + 540.f, 360.f) - 180.f;
-		if (FMath::Abs(Off) > Range * 0.5f) continue;
-		const float X = CX + Off / Range * Span;
-		const float A = 1.f - FMath::Pow(FMath::Abs(Off) / (Range * 0.5f), 2.f);
-		if (d % 90 == 0)
-		{
-			static const TCHAR* Card[] = { TEXT("N"), TEXT("E"), TEXT("S"), TEXT("W") };
-			Txt(Card[d / 90], X, Y - 2.f * U, EFace::Title, 27.f, WithA(d == 0 ? Bronze : Frost, A), 0.5f);
-		}
-		else if (d % 45 == 0)
-		{
-			static const TCHAR* Inter[] = { TEXT("NE"), TEXT("SE"), TEXT("SW"), TEXT("NW") };
-			Txt(Inter[d / 90], X, Y + 4.f * U, EFace::CondBold, 17.f, WithA(Frost, A * 0.8f), 0.5f);
-		}
-		else
-		{
-			Line(X, Y + 12.f * U, X, Y + 24.f * U, WithA(Frost, A * 0.6f), 1.5f * U);
-		}
-	}
-	Txt(FString::Printf(TEXT("%03d"), FMath::RoundToInt(FMath::Fmod(Deg + 360.f, 360.f)) % 360), CX, Y + 52.f * U, EFace::CondBold, 17.f, Frost, 0.5f);
-}
-
-void ADragonHUD::DrawFlight(ADragonPawn* P, ADragonPlayerController* PC, float Dt)
-{
-	const float W = Canvas->ClipX, H = Canvas->ClipY;
-	// Soft dark bands at the top and bottom edges so the type reads over a bright sky or sea.
-	// Each band is a stack of gradient quads that share their edges exactly (per-vertex alpha,
-	// no overlap): overlapping strips doubled up into visible scanlines across the screen.
-	{
-		TArray<FCanvasUVTri> Tris;
-		auto Band = [&](float Y0, float Hgt, float AMax, bool bFromTop)
-		{
-			const int32 NS = 12;
-			for (int32 k = 0; k < NS; ++k)
-			{
-				const float T0 = k / (float)NS, T1 = (k + 1) / (float)NS;
-				const float A0 = AMax * FMath::Square(1.f - T0), A1 = AMax * FMath::Square(1.f - T1);
-				const float Ya = bFromTop ? Y0 + T0 * Hgt : Y0 - T0 * Hgt, Yb = bFromTop ? Y0 + T1 * Hgt : Y0 - T1 * Hgt;
-				const FLinearColor Ca(0.f, 0.01f, 0.02f, A0), Cb(0.f, 0.01f, 0.02f, A1);
-				FCanvasUVTri T; T.V0_Pos = FVector2D(0, Ya); T.V1_Pos = FVector2D(W, Ya); T.V2_Pos = FVector2D(W, Yb);
-				T.V0_Color = Ca; T.V1_Color = Ca; T.V2_Color = Cb; Tris.Add(T);
-				FCanvasUVTri T2; T2.V0_Pos = FVector2D(0, Ya); T2.V1_Pos = FVector2D(W, Yb); T2.V2_Pos = FVector2D(0, Yb);
-				T2.V0_Color = Ca; T2.V1_Color = Cb; T2.V2_Color = Cb; Tris.Add(T2);
-			}
-		};
-		Band(0.f, 130.f * U, 0.30f, true);
-		Band(H, 200.f * U, 0.27f, false);
-		FCanvasTriangleItem It(Tris, GWhiteTexture);
-		It.BlendMode = SE_BLEND_Translucent;
-		Canvas->DrawItem(It);
-	}
-
-	// Where: the island you are over (or the nearest), top left.
-	if (UDragonWorldSubsystem* WS = GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>())
-	{
-		double Dist = 0.0;
-		const FString Island = WS->NearestIsland(P->GetActorLocation(), Dist);
-		const bool bOver = Dist < 0.0;
-		if (bOver && Island != LastIsland) { LastIsland = Island; IslandBanner = 5.5f; }
-		if (!bOver && Dist > 1500.0 * 100.0) LastIsland.Reset();
-		const float X = 44.f * U, Y = 34.f * U;
-		Txt(bOver ? Island : TEXT("Open Sea"), X, Y, EFace::Title, 26.f, Frost);
-		Line(X, Y + 40.f * U, X + 150.f * U, Y + 40.f * U, BronzeDim, 1.f * U);
-		Diamond(X + 150.f * U, Y + 40.f * U, 3.f * U, Bronze, true);
-		Txt(bOver ? FString(TEXT("Overhead")) : FString::Printf(TEXT("%s  ·  %.1f km"), *Island, Dist / 100000.0), X, Y + 48.f * U, EFace::Body, 15.f, Mist);
-
-		// Arrival: the name, large and quiet, with the knotted rule beneath it.
-		if (IslandBanner > 0.f)
-		{
-			IslandBanner -= Dt;
-			const float A = FMath::Clamp(IslandBanner / 1.2f, 0.f, 1.f) * FMath::Clamp((5.5f - IslandBanner) * 1.5f, 0.f, 1.f);
-			Txt(Island, W * 0.5f, H * 0.20f, EFace::Title, 54.f, WithA(Frost, A), 0.5f);
-			Img(TexRule, W * 0.5f - 260.f * U, H * 0.20f + 70.f * U, 520.f * U, 32.5f * U, WithA(Bronze, A * 0.9f));
-		}
-	}
-
-	DrawCompass(P->GetCompassDegrees());
-
-	// Clock and sky, top right; the two keys that open everything else beneath.
-	if (ADragonSky* Sky = ADragonSky::Get(this))
-	{
-		const int32 Hh = FMath::FloorToInt(Sky->Hours), Mm = FMath::FloorToInt((Sky->Hours - Hh) * 60.f);
-		const float X = W - 44.f * U, Y = 34.f * U;
-		Txt(FString::Printf(TEXT("%02d:%02d"), Hh, Mm), X, Y - 4.f * U, EFace::CondBold, 30.f, Frost, 1.f);
-		Txt(WeatherName(Sky->Weather), X, Y + 34.f * U, EFace::Title, 18.f, Bronze, 1.f);
-		Txt(TEXT("Esc  Menu     Tab  Chart"), X, Y + 62.f * U, EFace::CondBold, 15.f, Mist, 1.f);
-	}
-
-	// Flight block, bottom left: a bronze stem with the knot at its head, then the numbers.
-	{
-		const float X = 44.f * U, Base = H - 44.f * U;
-		const float Top = Base - 150.f * U;
-		Line(X, Top + 34.f * U, X, Base, BronzeDim, 1.f * U);
-		Img(TexKnot, X - 15.f * U, Top, 30.f * U, 30.f * U, Bronze);
-		const float TX = X + 22.f * U;
-
-		// plasma: six diamonds
-		for (int32 i = 0; i < 6; ++i)
-		{
-			const bool bFull = i < P->GetShots();
-			Diamond(TX + 6.f * U + i * 17.f * U, Top + 15.f * U, 5.f * U, bFull ? Plasma : FLinearColor(1, 1, 1, 0.22f), bFull);
-		}
-		Txt(UpperSpaced(P->GetModeName()), TX + 112.f * U, Top + 6.f * U, EFace::Cond, 14.f, Bronze);
-
-		const float Mph = FMath::Abs(P->GetSpeedMS()) / 0.44704f;
-		const FVector2D S = Txt(FString::Printf(TEXT("%d"), FMath::RoundToInt(Mph)), TX, Top + 26.f * U, EFace::CondBold, 64.f, Frost);
-		Txt(TEXT("MPH"), TX + S.X + 8.f * U, Top + 62.f * U, EFace::Cond, 16.f, Mist);
-
-		const float RY = Base - 30.f * U;
-		const FVector2D A1 = Txt(TEXT("ALT"), TX, RY + 4.f * U, EFace::Cond, 13.f, Faint);
-		const FVector2D A2 = Txt(FString::Printf(TEXT("%d m"), FMath::RoundToInt(P->GetAltitudeM())), TX + A1.X + 6.f * U, RY, EFace::Cond, 19.f, Frost);
-		const float BX = TX + A1.X + A2.X + 26.f * U;
-		const FVector2D B1 = Txt(TEXT("GROUND"), BX, RY + 4.f * U, EFace::Cond, 13.f, Faint);
-		Txt(FString::Printf(TEXT("%d m"), FMath::RoundToInt(P->GetAGL())), BX + B1.X + 6.f * U, RY, EFace::Cond, 19.f, Frost);
-
-		if (P->GetHealth() < 99.5f)
-		{
-			const float HW = 200.f * U, HY = Base + 8.f * U;
-			Line(TX, HY, TX + HW, HY, FLinearColor(1, 1, 1, 0.12f), 3.f * U);
-			Line(TX, HY, TX + HW * FMath::Clamp(P->GetHealth() / 100.f, 0.f, 1.f), HY, Ember, 3.f * U);
-		}
-	}
-
-	if (P->IsAiming())
-	{
-		// A thin ring of four arcs and a point.
-		const float CX = W * 0.5f, CY = H * 0.5f, R = 18.f * U;
-		for (int32 q = 0; q < 4; ++q)
-		{
-			const float A0 = q * HALF_PI + 0.35f, A1 = (q + 1) * HALF_PI - 0.35f;
-			for (int32 k = 0; k < 6; ++k)
-			{
-				const float a = FMath::Lerp(A0, A1, k / 6.f), b = FMath::Lerp(A0, A1, (k + 1) / 6.f);
-				Line(CX + R * FMath::Cos(a), CY + R * FMath::Sin(a), CX + R * FMath::Cos(b), CY + R * FMath::Sin(b), Frost, 1.5f * U);
-			}
-		}
-		Rect(CX - 1.5f * U, CY - 1.5f * U, 3.f * U, 3.f * U, Frost);
-	}
-
-	// The prompt: one line, low and central, on a soft dark band. The bus picks the most important
-	// one of every system's; with only the pawn speaking it is the pawn's own string.
-	const UDragonPromptBus* Bus = UDragonPromptBus::Get(this);
-	const FString Prompt = Bus ? Bus->GetPrimaryString() : P->GetPrompt();
-	if (!Prompt.IsEmpty())
-	{
-		const FVector2D Sz = Measure(Prompt, Font(EFace::Medium, 19.f * U));
-		const float Y = H * 0.76f;
-		Rect(W * 0.5f - Sz.X * 0.5f - 40.f * U, Y - 8.f * U, Sz.X + 80.f * U, Sz.Y + 16.f * U, FLinearColor(0.f, 0.f, 0.f, 0.32f));
-		Diamond(W * 0.5f - Sz.X * 0.5f - 22.f * U, Y + Sz.Y * 0.5f, 3.5f * U, Bronze, true);
-		Diamond(W * 0.5f + Sz.X * 0.5f + 22.f * U, Y + Sz.Y * 0.5f, 3.5f * U, Bronze, true);
-		Txt(Prompt, W * 0.5f, Y, EFace::Medium, 19.f, Frost, 0.5f);
-	}
-
-	// First minute: where the controls are.
-	if (Clock < 40.f)
-		Txt(TEXT("F1  Controls"), W - 44.f * U, H - 60.f * U, EFace::Cond, 16.f, WithA(Mist, FMath::Clamp((40.f - Clock) / 5.f, 0.f, 1.f)), 1.f);
-}
+// The flight display moved to the Slate HUD (UI/Hud, M1C) and the hunt's modules (M2); this canvas
+// HUD keeps only the -LegacyHud menus and chart, the story line, the cinema layer and the pointer.
 
 // --- menu -------------------------------------------------------------------------------------
 
@@ -788,7 +624,7 @@ void ADragonHUD::DrawHUD()
 	ADragonPlayerController* PC = Cast<ADragonPlayerController>(GetOwningPlayerController());
 	if (!P || !Canvas) return;
 	// The Slate interface draws the HUD and menus (UI/). This canvas HUD is now a debug overlay:
-	// df.ui.CanvasOverlay 1 draws the old flight HUD over the new one for side-by-side checks;
+	// df.ui.CanvasOverlay 1 draws the old story line over the new HUD (the flight display is gone, M2);
 	// -LegacyHud runs the whole old interface (the C22 fallback).
 	if (UDragonUISubsystem::IsSlateUI())
 	{
@@ -799,7 +635,7 @@ void ADragonHUD::DrawHUD()
 		U = FMath::Clamp(Canvas->ClipY / 1080.f, 0.6f, 2.4f);
 		const float OverlayDt = FApp::GetDeltaTime();
 		Clock += OverlayDt;
-		if (PC && PC->Screen == 0 && PC->bShowHud) { DrawFlight(P, PC, OverlayDt); DrawStory(OverlayDt); }
+		if (PC && PC->Screen == 0 && PC->bShowHud) DrawStory(OverlayDt);
 		return;
 	}
 	LoadArt();
@@ -885,7 +721,7 @@ void ADragonHUD::DrawHUD()
 		// A cutscene hides the flight display; the cinema layer (letterbox, subtitles, skip ring,
 		// fade) is drawn even with the display off, for accessibility.
 		const bool bScene = ADragonSceneDirector::IsScenePlaying(this);
-		if ((!PC || PC->bShowHud) && !bScene) { DrawFlight(P, PC, Dt); DrawStory(Dt); }
+		if ((!PC || PC->bShowHud) && !bScene) DrawStory(Dt);
 		DrawCinema(Dt);
 		if (PC && PC->Screen == 1) DrawMenu(PC);
 	}

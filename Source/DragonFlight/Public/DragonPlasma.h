@@ -43,6 +43,8 @@ public:
 
 private:
 	void Explode(const FVector& AtCm, const FVector& Normal = FVector::UpVector, bool bWater = false);
+	/** S1: no clear point to burst at (the mercy fuse's bFizzle): a puff, no blast. */
+	void Fizzle(const FVector& AtCm);
 	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> CoreMID;
 	UPROPERTY(Transient) TObjectPtr<class UMaterialInstanceDynamic> SheathMID;
 	float Age = 0.f;
@@ -53,5 +55,6 @@ private:
 	/** The water surface under a point (cm): a lake's, or the sea's 0. */
 	float WaterAt(const FVector& Cm) const;
 	bool bExploded = false;
+	bool bMercy = false;   // M2: burst short of a person (ROADMAP C9)
 	float FlashT = 0.f;
 };

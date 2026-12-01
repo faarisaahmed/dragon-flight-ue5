@@ -75,8 +75,8 @@ void FHudCondition::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 
 	if (C.Bind01 > 0.f)
 	{
-		// Bind: ten crossed cords in Rope. From 8 up they draw together (2 px closer each) and turn
-		// Madder: shape and colour both say "nearly pinned".
+		// Bind: ten knots in Rope (playtest round 2: crossed cords read as ten failures). From 8 up they draw
+		// together (2 px closer each) and turn Madder: shape and colour both say "nearly pinned".
 		const int32 Filled = FMath::Clamp(FMath::CeilToInt(C.Bind01 * 10.f - 0.01f), 0, 10);
 		const float SegW = 16.f;
 		const float Gap = FMath::Lerp(5.f, 3.f, Tight.Value);
@@ -87,8 +87,8 @@ void FHudCondition::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 		{
 			if (i < Filled)
 			{
-				P.Line(X, SY, X + SegW, SY + SH, Cord, 1.6f);
-				P.Line(X, SY + SH, X + SegW, SY, Cord, 1.6f);
+				P.Disc(X + SegW * 0.5f, SY + SH * 0.5f, 5.5f, FDragonUIStyle::Color(EDragonColor::Shadow, 0.6f), 10);
+				P.Knot(X + SegW * 0.5f, SY + SH * 0.5f, 13.f, Cord);
 			}
 			else P.Line(X + 3.f, SY + SH * 0.5f, X + SegW - 3.f, SY + SH * 0.5f, FLinearColor(1.f, 1.f, 1.f, 0.2f), 1.f);
 			X -= SegW + Gap;
@@ -97,16 +97,17 @@ void FHudCondition::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 		Y -= SH + 16.f;
 	}
 
-	// Vigour: 220 x 4 in Frost with the Madder ghost; under 30 % it turns Madder and reads SPENT.
+	// Weariness (C5; playtest round 2: "VIGOUR" contradicted the canon meter): 220 x 4, filling from the left
+	// as he tires, the newest part a Madder ghost; at 70 % (vigour under 30 %) it turns Madder and reads SPENT.
 	const float W = BarW.Get(), BH = 4.f;
 	const float BX = Right - W, BY = Y - BH - 2.f;
-	const float V = FMath::Clamp(C.Vigour01, 0.f, 1.f);
-	const float G = FMath::Clamp(FMath::Max(C.VigourGhost01, V), 0.f, 1.f);
+	const float V = FMath::Clamp(1.f - C.Vigour01, 0.f, 1.f);                                       // weariness
+	const float G = FMath::Clamp(1.f - FMath::Max(C.VigourGhost01, C.Vigour01), 0.f, 1.f);          // ... before the last drain
 	P.Rect(BX - 1.f, BY - 1.f, W + 2.f, BH + 2.f, FDragonUIStyle::Color(EDragonColor::Shadow, 0.6f));
 	P.Rect(BX, BY, W, BH, FLinearColor(1.f, 1.f, 1.f, 0.12f));
-	if (G > V) P.Rect(BX + W * V, BY, W * (G - V), BH, FDragonUIStyle::Color(EDragonColor::Madder, 0.5f));
 	const FLinearColor Fill = FMath::Lerp(FDragonUIStyle::Color(EDragonColor::Frost), Madder, Spent.Value);
-	P.Rect(BX, BY, W * V, BH, Fill);
+	P.Rect(BX, BY, W * G, BH, Fill);
+	if (V > G) P.Rect(BX + W * G, BY, W * (V - G), BH, FDragonUIStyle::Color(EDragonColor::Madder, 0.6f));
 	if (C.bMending && V > 0.02f)
 	{
 		// Mending: a Moss shimmer runs along the bar (a still hairline under Reduce Motion).
@@ -122,10 +123,10 @@ void FHudCondition::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 		}
 	}
 
-	// The label crossfades VIGOUR -> SPENT, left-aligned over the bar.
+	// The label crossfades WEARINESS -> SPENT, left-aligned over the bar.
 	const float LY = BY - 18.f;
 	if (Spent.Value < 0.99f)
-		P.Txt(Label(TEXT("ui.hud.cond.vigour"), TEXT("Vigour")).ToString(), BX, LY, EDragonType::Micro, FDragonUIStyle::WithAlpha(Mist, 1.f - Spent.Value), 0.f, EDragonTextFx::Outline);
+		P.Txt(Label(TEXT("ui.hud.cond.weariness"), TEXT("Weariness")).ToString(), BX, LY, EDragonType::Micro, FDragonUIStyle::WithAlpha(Mist, 1.f - Spent.Value), 0.f, EDragonTextFx::Outline);
 	if (Spent.Value > 0.01f)
 		P.Txt(Label(TEXT("ui.hud.cond.spent"), TEXT("Spent")).ToString(), BX, LY, EDragonType::Micro, FDragonUIStyle::WithAlpha(Madder, Spent.Value), 0.f, EDragonTextFx::Outline);
 

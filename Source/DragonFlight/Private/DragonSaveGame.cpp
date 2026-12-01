@@ -3,6 +3,7 @@
 #include "DragonCoreBridge.h"
 #include "DragonDialogue.h"
 #include "DragonGameInstance.h"
+#include "DragonHuntSubsystem.h"
 #include "DragonIds.h"
 #include "DragonPawn.h"
 #include "DragonReport.h"
@@ -510,6 +511,12 @@ bool UDragonSaveSubsystem::IsSaveBlocked(FString* OutWhy) const
 		FString StoryWhy;
 		if (SD->IsSaveBlocked(&StoryWhy)) return Block(StoryWhy.IsEmpty() ? FString(TEXT("story")) : TEXT("story: ") + StoryWhy);
 	}
+	// M2: roused, bound, struggling or taken (C28).
+	if (const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World))
+	{
+		FString HuntWhy;
+		if (Hunt->IsSaveBlocked(&HuntWhy)) return Block(HuntWhy.IsEmpty() ? FString(TEXT("hunt")) : TEXT("hunt: ") + HuntWhy);
+	}
 	if (OutWhy) OutWhy->Reset();
 	return false;
 }
@@ -651,7 +658,10 @@ UDragonSaveGame* UDragonSaveSubsystem::BuildSave(UWorld* World, int32 Saga, EDra
 	for (const char* Key : { DFSave::KeyHunt, DFSave::KeyAtlas, DFSave::KeyNeeds })
 	{
 		const FName K = BlobKey(Key);
-		if (const FDragonSaveBlob* Carried = CarriedBlobs.Find(K)) Save->Blobs.Add(K, *Carried);
+		// M2: the hunt owns its blob now (camps, stock, escapes); without a hunt (-NoHunt) it rides along.
+		UDragonHuntSubsystem* Hunt = K == BlobKey(DFSave::KeyHunt) ? UDragonHuntSubsystem::Get(World) : nullptr;
+		if (Hunt) Save->SetBlob(K, Hunt->CaptureData());
+		else if (const FDragonSaveBlob* Carried = CarriedBlobs.Find(K)) Save->Blobs.Add(K, *Carried);
 		else Save->SetBlob(K, DragonCore::Json::MakeObject());
 	}
 	// Blobs a later build wrote that this one has no name for: carried too, never dropped.
@@ -1059,6 +1069,10 @@ bool UDragonSaveSubsystem::ApplySave(UDragonSaveGame* Save, UWorld* World, FStri
 	//    scene gives the dragon back the dilation and script it had before it.
 	if (ADragonSceneDirector* Scene = ADragonSceneDirector::Get(World)) Scene->Cancel();
 	if (UDragonDialogueSubsystem* Dlg = UDragonDialogueSubsystem::Get(World)) Dlg->StopAll();
+	//    The hunt likewise (a load from the hub while bound, struggling, collapsing or riding in the cage):
+	//    the captivity, the encounter, the nets and everything on him go before the pose is set, or the
+	//    cage would take him back the next frame. The camp follows the saved hour in 5b.
+	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World)) Hunt->ResetLive(false, false);
 
 	// 3. The saga. A free-flight dump (saga 0) leaves the mode alone. A dump is someone else's game
 	//    (a tester's F8): it is replayed in its saga with saving off, so this machine's slots of
@@ -1094,6 +1108,20 @@ bool UDragonSaveSubsystem::ApplySave(UDragonSaveGame* Save, UWorld* World, FStri
 	if (!SD->RestoreFromSave(S))
 	{
 		UE_LOG(LogDragon, Warning, TEXT("[Save] the story could not resume chapter=%s beat=%s (the world is restored)"), *DragonBridge::ToF(S.ChapterId), *DragonBridge::ToF(S.BeatId));
+	}
+
+	// 5b. The hunt (M2): the camp at the saved hour's routine (racks full), then the saved camps, stock and
+	//     escapes over it; a save from before the hunt had its blob starts the hunt's record fresh.
+	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World))
+	{
+		Hunt->ResetCamp();
+		DragonCore::Json J;
+		if (Save->GetBlob(BlobKey(DFSave::KeyHunt), J))
+		{
+			Hunt->RestoreData(J);
+			NewCarried.Remove(BlobKey(DFSave::KeyHunt));
+		}
+		else Hunt->ResetLive(false, true);
 	}
 
 	// 6. Everything no system owns yet rides along to the next save.

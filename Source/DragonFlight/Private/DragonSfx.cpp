@@ -367,6 +367,24 @@ void DragonSfx::Thunder(const UObject* Ctx, const FVector& At, float DistanceCm)
 	StopAfter(W, C, Wave->Duration / Pitch);
 }
 
+void DragonSfx::PlayPcm(const UObject* Ctx, const TArray<int16>& Pcm, const FVector& At, float Volume, float Pitch, bool bFar)
+{
+	FBank& B = Bank();
+	PlayPCM(Ctx, Pcm, At, Volume, Pitch, bFar ? B.Far : B.Near);
+}
+
+void DragonSfx::PlayPcm2D(const UObject* Ctx, const TArray<int16>& Pcm, float Volume, float Pitch)
+{
+	// As Thunder: heard everywhere, not spatialised.
+	UWorld* W = Ctx ? Ctx->GetWorld() : nullptr;
+	if (!W || Pcm.Num() == 0) return;
+	USoundWaveProcedural* Wave = NewObject<USoundWaveProcedural>(GetTransientPackage());
+	Wave->SetSampleRate(RATE); Wave->NumChannels = 1; Wave->Duration = (float)Pcm.Num() / RATE; Wave->bLooping = false;
+	Wave->QueueAudio(reinterpret_cast<const uint8*>(Pcm.GetData()), Pcm.Num() * sizeof(int16));
+	UAudioComponent* C = UGameplayStatics::SpawnSound2D(W, Wave, Volume, Pitch, 0.f, nullptr, false, true);
+	StopAfter(W, C, Wave->Duration / FMath::Max(0.1f, Pitch));
+}
+
 void DragonSfx::Thud(const UObject* Ctx, const FVector& At, float Strength)
 {
 	if (Strength < 0.03f) return;

@@ -20,6 +20,10 @@
 #include "DragonSaveGame.h"
 #include "DragonSceneDirector.h"
 #include "DragonStoryDirector.h"
+#include "DragonHuntSubsystem.h"
+#include "DragonHuntVerify.h"
+#include "DragonCaptivity.h"
+#include "DragonCoreBridge.h"
 #include "UI/DragonUISubsystem.h"
 #include "UI/DragonUIFlow.h"
 #include "UI/DragonInput.h"
@@ -110,6 +114,13 @@ void ADragonGameMode::StartPlay()
 	if (!TActorIterator<ADragonVillage>(GetWorld()))
 	{
 		GetWorld()->SpawnActor<ADragonVillage>();
+	}
+	// The hunt (M2): the Lundr camp's structures and people from Data/World/Hunt.json (-NoHunt: none).
+	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this)) Hunt->SpawnStaticSites();
+	if (UDragonHuntVerify::IsRequested())
+	{
+		HuntVerify = NewObject<UDragonHuntVerify>(this);
+		HuntVerify->Start(GetWorld());
 	}
 	// Unattended screenshots (-AutoShot): see ADragonPhotoDirector.
 	if (FParse::Param(FCommandLine::Get(), TEXT("AutoShot")))
@@ -514,6 +525,10 @@ void ADragonPlayerController::SendReport()
 	}
 	if (const ADragonSky* Sky = ADragonSky::Get(this)) Where += FString::Printf(TEXT(", %.1f h, weather %d"), Sky->Hours, (int32)Sky->Weather);
 	if (const UDragonStoryDirector* SD = UDragonStoryDirector::Get(this); SD && SD->IsRunning()) Where += TEXT(", story ") + SD->DescribeForReport();
+	if (const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this))
+		Where += FString::Printf(TEXT(", hunt stage=%s bind=%.0f wear=%.0f strain=%.0f captivity=%s"),
+			ANSI_TO_TCHAR(DragonCore::Hunt::StageName(Hunt->GetStage())), Hunt->GetTelemetry().Bind, Hunt->GetTelemetry().Weariness,
+			Hunt->GetTelemetry().Strain, Hunt->GetCaptivity() ? UDragonCaptivity::PhaseName(Hunt->GetCaptivity()->GetPhase()) : TEXT("none"));
 	// The whole game state as a save dump, so a report can be loaded and seen (-LoadDump=).
 	FString SaveJson;
 	if (UDragonSaveSubsystem* SS = UDragonSaveSubsystem::Get(this)) SaveJson = SS->DumpCurrent(GetWorld());

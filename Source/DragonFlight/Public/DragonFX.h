@@ -39,6 +39,8 @@ struct FDragonPuff
 	float Spin = 0.f;
 	FVector Axis = FVector::ZeroVector;     // fixed streak direction (lightning), with LengthCm
 	float LengthCm = 0.f;
+	/** 0 = the dragon's (plasma, spray, dust), 1 = the hunt's (fires, braziers): separate budgets. */
+	uint8 Channel = 0;
 };
 
 /**
@@ -87,6 +89,8 @@ public:
 
 	/** Max live sprites (oldest smoke goes first). */
 	UPROPERTY(EditAnywhere, Category = "FX") int32 MaxPuffs = 700;
+	/** The hunt channel's own budget (fires, braziers, burning nets), so plasma and spray stay crisp. */
+	UPROPERTY(EditAnywhere, Category = "FX") int32 MaxHuntPuffs = 300;
 
 private:
 	struct FLive
@@ -111,6 +115,7 @@ private:
 	void Release(int32 Slot);
 
 	TArray<FLive> Live;
+	int32 HuntLive = 0;   // live puffs on channel 1 (the hunt's)
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Slots;
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> SlotMIDs;
 	TArray<uint8> SlotKind;

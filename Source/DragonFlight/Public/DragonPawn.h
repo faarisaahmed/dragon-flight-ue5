@@ -4,6 +4,7 @@
 #include "GameFramework/Pawn.h"
 #include "InputCoreTypes.h"
 #include "DragonFlightModel.h"
+#include "DragonRestraintComponent.h"
 #include "DragonPawn.generated.h"
 
 class UCameraComponent;
@@ -14,6 +15,8 @@ class UDragonWebRigComponent;
 class ADragonPlasma;
 class UDragonWindAudio;
 class USkeletalMesh;
+class ADragonCageCart;
+class UStaticMeshComponent;
 
 /**
  * The player dragon.
@@ -58,6 +61,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonRigComponent> Rig;
 	/** The web game's own animation for its 152-bone dragon (wings.js / flightrig.js / dragonrig.js / gait.js). Used instead of Rig when the mesh has that skeleton. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonWebRigComponent> WebRig;
+	/** M2: what holds him (nets, captivity straps), Weariness and Strain (C5: Health is gone). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonRestraintComponent> Restraint;
+	/** M2: the captivity hood, shown while hooded, set on his head each frame. */
+	UPROPERTY(VisibleAnywhere, Category = "Dragon") TObjectPtr<UStaticMeshComponent> HoodMesh;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonWindAudio> WindAudio;
 	/** Rain, surf, the sea, the storm's roar. */
@@ -88,7 +95,8 @@ public:
 	UFUNCTION(BlueprintPure, Category = "Dragon") float GetSpeedMS() const { return bGrounded ? WalkSpeed : Flight.ActiveSpeed; }
 	UFUNCTION(BlueprintPure, Category = "Dragon") float GetAltitudeM() const { return PosM.Z; }
 	UFUNCTION(BlueprintPure, Category = "Dragon") float GetAGL() const { return Agl; }
-	UFUNCTION(BlueprintPure, Category = "Dragon") float GetHealth() const { return Health; }
+	/** C5 shim for M1C callers: 100 - Weariness. There is no Health any more. */
+	UFUNCTION(BlueprintPure, Category = "Dragon") float GetHealth() const;
 	UFUNCTION(BlueprintPure, Category = "Dragon") int32 GetShots() const { return Shots; }
 	UFUNCTION(BlueprintPure, Category = "Dragon") bool IsAiming() const { return AimBlend > 0.5f; }
 	UFUNCTION(BlueprintPure, Category = "Dragon") FString GetPrompt() const { return Prompt; }
@@ -102,6 +110,33 @@ public:
 	FString GetModeName() const;
 	/** The next spark shot's refill, 0..1 (0 when all are ready): the Slate HUD's pips. */
 	float GetShotRecharge01() const;
+
+	// --- M2: the hunt (IMPL_M2 §10 F) --------------------------------------------
+	UDragonRestraintComponent* GetRestraint() const { return Restraint; }
+	/** The restraint component took a net: the established first moment (Flight.Snare) and the snare ring. */
+	void ApplyHuntHit(const FHuntHit& Hit, float SnareSeconds);
+	/** C5: lies down where he is (3 s, then 2 game-hours); at sea or in the air, set down on the nearest dry ground. */
+	void Collapse();
+	bool IsCollapsed() const { return CollapseLeft > 0.f; }
+	void SetCaptive(ADragonCageCart* Cart);
+	void ReleaseCaptive(const FVector& NewPosM, float YawDeg, bool bInWater);
+	bool IsCaptive() const { return Captive.IsValid(); }
+	/** Taken (UDragonCaptivity Taking/Card): not yet in the cage, held where he went down. */
+	bool IsBeingTaken() const;
+	/** A load or a new saga (UDragonHuntSubsystem::ResetLive): out of any cage, no collapse, no snare. */
+	void ResetHuntState();
+	bool IsCrouching() const { return bCrouching; }
+	float GetWet01() const { return Wet01; }
+	/** Downwash under him this frame (0 = none); OutCentreM on the ground or water under him. */
+	float GetDownwash(FVector& OutCentreM) const { OutCentreM = WashCentreM; return Wash01; }
+	/** Side 0 left, 1 right: wing root, tip and the wing's up (m), from his attitude and fold (C25 hit volume, draped nets). */
+	bool GetWingFrameM(int32 Side, FVector& OutRootM, FVector& OutTipM, FVector& OutUpM) const;
+	FVector GetVelocityM() const { return bGrounded ? GroundVel : Flight.GetVelocity(); }
+	/** Camera pitch relative to level (rad): the grounded burn wants it below -0.35. */
+	float GetAimPitch() const { return -CamPitch; }
+	bool ConsumeShots(int32 N);
+	float GetSinceSparkShot() const { return SinceShot; }
+	bool IsShotPending() const { return bShotPending; }
 
 	/** Teleport (metres, UE axes) — debug and respawn. */
 	void TeleportToM(const FVector& NewPosM, bool bAirborne = true);
@@ -126,6 +161,8 @@ public:
 		float AimPitch = -99.f;     // and hold the camera at this pitch (rad; -99: leave it)
 		float AimYaw = -99.f;       // and this far right of his heading (rad; -99: leave it)
 		float FireAt = -1.f;        // press fire at this script time (s)
+		bool bInteract = false;     // M2: hold Interact (bite, the cart's pin)
+		bool bFireHeld = false;     // M2: hold Fire (the ground burn: with AimPitch below -0.35)
 	};
 	void SetScript(const FDragonScript& In) { Script = In; ScriptTime = 0.f; }
 	/** Seconds the dragon itself has lived since SetScript (his own clock, for timing test shots). */
@@ -152,6 +189,7 @@ private:
 		float LookYaw = 0, LookPitch = 0; // radians this frame
 		bool bLooked = false;
 		float BoomDelta = 0;
+		bool bInteract = false, bCrouch = false, bHuff = false, bTail = false;   // M2 verbs
 	};
 	FFrameInput GatherInput(float Dt);
 	bool AnyDown(std::initializer_list<FKey> Keys) const;
@@ -174,8 +212,28 @@ private:
 	void WaterSpray(const FVector& AtM, const FVector& VelM, int32 N, float Size);
 	void GroundAttitude(float X, float Y, float H, float& OutPitch, float& OutRoll, float& OutSteep) const;
 	float Impact(const FVector& V, const FVector& N, bool bWater);
-	void TickHealth(float Dt);
-	void Respawn();
+	void TickCondition(float Dt);
+	void TickVerbs(float Dt, const FFrameInput& In);
+	void TickCaptive(float Dt, const FFrameInput& In);
+	void TickCollapse(float Dt);
+	/** Where a spark leaves him (the rig's mouth socket, else 5.2 m ahead and 1.6 m up), m. */
+	FVector MuzzleM() const;
+	/** S1: someone within 3.5 m of the muzzle (the spark is held: any burst would be within 3 m of him). */
+	bool IsPersonAtMuzzle(const FVector& MuzzleAtM) const;
+	void UpdateDownwash(float Dt);
+	FRestraintFrame MakeRestraintFrame(const FFrameInput& In) const;
+	TWeakObjectPtr<ADragonCageCart> Captive;
+	bool bCrouching = false;
+	float Wet01 = 0.f;
+	FVector WashCentreM = FVector::ZeroVector;
+	float Wash01 = 0.f;
+	float TailCooldown = 0.f, HuffCooldown = 0.f, SinceShot = 99.f, SnareStart = 0.f;
+	float CollapseLeft = 0.f;
+	int32 CollapseRing = -1;
+	bool bCollapseFound = false;
+	FVector CollapseBest = FVector::ZeroVector;
+	float SparkHeldT = 0.f;          // "too close to loose a spark" prompt time left (S1: a man at the mouth)
+	int32 PrevRollDir = 0;
 
 	// --- Camera --------------------------------------------------------------
 	void TickCamera(float Dt, const FFrameInput& In);
@@ -237,8 +295,7 @@ private:
 	float TelemetryT = 0.f;
 	bool bFloorContact = false;
 
-	// Health
-	float Health = 100.f;
+	// Condition (C5: Weariness and Strain live in the restraint component; no Health)
 	float HitGrace = 0.f;
 	float SinceHit = 99.f;
 	float ScrapeTimer = 0.f;
@@ -259,6 +316,7 @@ private:
 	FVector CamPosM = FVector::ZeroVector;
 	FVector FocusM = FVector::ZeroVector;
 	float BoomScale = 1.f;
+	float HuntCamBlend = 0.f;   // hunted and low (AGL < 40): the chase camera 3 m higher and 8 deg down, so the camp shows past his back
 	float LookIdle = 99.f;
 	bool bRecentering = false;
 	float FovV = 70.f;

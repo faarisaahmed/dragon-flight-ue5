@@ -122,6 +122,10 @@ void FHudPrompts::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 
 	const float A = Ctx.Alpha(EHudElement::Prompts) * Shown.Value;
 	if (A <= 0.003f || !Last.bHasPrimary) return;
+	// The struggle ring's chips carry the verbs while they show: the restraint's own prompt line would say
+	// them a third time (playtest round 2).
+	static const FName RestraintSource(TEXT("restraint"));
+	if (Last.Primary.Source == RestraintSource && Ctx.F().Hunt.Struggle.Chips.Num() > 0) return;
 	P.PushAlpha(A);
 
 	const float CX = Ctx.CentreX();

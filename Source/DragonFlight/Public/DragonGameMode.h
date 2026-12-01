@@ -5,6 +5,8 @@
 #include "GameFramework/PlayerController.h"
 #include "DragonGameMode.generated.h"
 
+class UDragonHuntVerify;
+
 /**
  * Spawns the dragon where the web game did (300 m over the home island's
  * approach), applies the graphics preset on first run (the highest the
@@ -24,6 +26,9 @@ public:
 
 	/** Height above the sea to start at, metres (web: 300). */
 	UPROPERTY(EditAnywhere, Category = "Dragon") float SpawnHeightM = 300.f;
+
+	/** M2: -HuntSelfTest / -HuntAutoplay driver. */
+	UPROPERTY(Transient) TObjectPtr<UDragonHuntVerify> HuntVerify;
 };
 
 UCLASS()

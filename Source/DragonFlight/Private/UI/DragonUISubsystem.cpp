@@ -53,7 +53,7 @@ namespace
 #if !UE_BUILD_SHIPPING
 	TAutoConsoleVariable<int32> CVarCanvasOverlay(
 		TEXT("df.ui.CanvasOverlay"), 0,
-		TEXT("1 = draw the old canvas flight HUD over the Slate HUD, for side-by-side parity checks (ADragonHUD reads it)."));
+		TEXT("1 = draw the old canvas story line over the Slate HUD (the canvas flight display was deleted in M2; ADragonHUD reads it)."));
 #endif
 
 	bool IsTracing()

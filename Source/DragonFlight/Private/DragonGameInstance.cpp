@@ -1,6 +1,7 @@
 #include "DragonGameInstance.h"
 #include "DragonFlight.h"
 #include "DragonCoreBridge.h"
+#include "DragonHuntSubsystem.h"
 #include "DragonPawn.h"
 #include "DragonSaveGame.h"
 #include "DragonStoryDirector.h"
@@ -250,6 +251,9 @@ void UDragonGameInstance::BeginSaga(int32 Saga, bool bFresh)
 		SetReplayingDump(false);   // a new saga is this machine's own play
 		SetReplayingChapter(false);
 		if (UDragonWorldStateSubsystem* WS = GetSubsystem<UDragonWorldStateSubsystem>()) WS->ResetForNewSaga();
+		// The same world goes on (no level travel): the hunt's record (captures, escapes, camps scouted,
+		// rack stock) and anything live of it belong to the game before this one.
+		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(GetWorld())) Hunt->ResetLive(true, true);
 	}
 	if (bChanged || bFresh) UE_LOG(LogDragon, Log, TEXT("[Saga] begin saga=%d fresh=%d"), Saga, bFresh ? 1 : 0);
 }

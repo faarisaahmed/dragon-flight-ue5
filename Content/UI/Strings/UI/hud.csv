@@ -35,6 +35,7 @@ ui.hud.mode.walking,Walking,ground gait name
 ui.hud.mode.standing,Standing,ground gait name
 ui.hud.banner.discovered,Discovered,eyebrow over a region banner on the first visit; drawn upper-case
 ui.hud.cond.vigour,Vigour,condition bar label; drawn upper-case
+ui.hud.cond.weariness,Weariness,"condition bar label (C5: the bar fills as he tires; under 30 % vigour it reads Spent); drawn upper-case"
 ui.hud.cond.spent,Spent,condition bar label under 30 % vigour; drawn upper-case
 ui.hud.cond.bind,Bind,label beside the bind cords (M2); drawn upper-case
 ui.hud.cond.mending,Mending,vigour regenerating (shown as a shimmer; reserved for the Journey condition panel)

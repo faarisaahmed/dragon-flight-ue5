@@ -27,6 +27,8 @@ struct FDragonBuildOptions
 	bool bLandscapeNanite = false;
 	/** Only (re)import the village kit. */
 	bool bVillageOnly = false;
+	/** Only (re)import the hunt kit (Data/Hunt). */
+	bool bHuntOnly = false;
 	/** Only rebuild the materials (landscape, water, effects...) and copy the runtime data. */
 	bool bMaterialsOnly = false;
 };
@@ -60,6 +62,8 @@ public:
 	static bool ImportDragonFulo();
 	/** The Norse building kit: Data/Village/<kind>_<variant>.glb -> /Game/World/Village/<name>/ (Nanite). */
 	static int32 ImportVillage();
+	/** The hunt kit: Data/Hunt/<name>.glb -> /Game/World/Hunt/<name>/ (structures Nanite + collision; person parts and props neither). */
+	static int32 ImportHuntKit();
 	static bool BuildLevel(const FDragonBuildOptions& Options, const TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>>& Meshes);
 
 	static UTexture2D* ImportTexture(const FString& File, const FString& PackagePath, const FString& AssetName, bool bNormal, bool bLinear);

@@ -28,6 +28,15 @@
 #include "UI/DragonInput.h"
 #include "Kismet/KismetMaterialLibrary.h"
 #include "Materials/MaterialParameterCollection.h"
+#include "DragonHuntSubsystem.h"
+#include "DragonHuntStructure.h"
+#include "DragonCaptivity.h"
+#include "DragonHuntSfx.h"
+#include "DragonPerson.h"
+#include "DragonRestraintComponent.h"
+#include "Core/DragonHuntSafety.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 
 using F = FDragonFlightModel;
 
@@ -109,6 +118,17 @@ ADragonPawn::ADragonPawn()
 
 	Rig = CreateDefaultSubobject<UDragonRigComponent>(TEXT("Rig"));
 	WebRig = CreateDefaultSubobject<UDragonWebRigComponent>(TEXT("WebRig"));
+	// M2: what holds him, and the captivity hood (hidden until he is hooded).
+	Restraint = CreateDefaultSubobject<UDragonRestraintComponent>(TEXT("Restraint"));
+	HoodMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Hood"));
+	HoodMesh->SetupAttachment(Feet);
+	HoodMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	HoodMesh->SetGenerateOverlapEvents(false);
+	HoodMesh->SetUsingAbsoluteLocation(true);
+	HoodMesh->SetUsingAbsoluteRotation(true);
+	HoodMesh->SetUsingAbsoluteScale(true);
+	HoodMesh->SetVisibility(false);
+	HoodMesh->SetCastShadow(true);
 
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(Feet);
@@ -158,6 +178,9 @@ void ADragonPawn::BeginPlay()
 		else UE_LOG(LogDragon, Log, TEXT("No usable dragon skeletal mesh; using the stand-in."));
 	}
 	DragonMesh->SetRelativeRotation(FRotator(0.f, DragonMeshYaw, 0.f));
+	// The captivity hood: the kit's (Data/Hunt/dragon_hood.glb), else a plain sphere until the kit is imported.
+	if (UStaticMesh* Hood = FDragonPersonKits::LoadKitMesh(TEXT("dragon_hood"))) HoodMesh->SetStaticMesh(Hood);
+	else HoodMesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
 	const bool bHasMesh = DragonMesh->GetSkinnedAsset() != nullptr;
 	DragonMesh->SetVisibility(bHasMesh);
 	// The hero is always on screen: keep full detail (and LOD0's materials) at chase distance.
@@ -265,6 +288,11 @@ ADragonPawn::FFrameInput ADragonPawn::GatherInput(float Dt)
 	In.bAim = Act.Down(PC, EA::Aim);
 	In.bAlignDragon = Act.Pressed(PC, EA::FaceCamera);
 	In.bRecenter = Act.Pressed(PC, EA::Recentre);
+	// M2 verbs (ROADMAP C32/C33). Reading them changes nothing in flight.
+	In.bInteract = Act.Down(PC, EA::Interact);
+	In.bCrouch = Act.Down(PC, EA::Crouch);
+	In.bHuff = Act.Pressed(PC, EA::Huff);
+	In.bTail = Act.Pressed(PC, EA::TailSweep);
 
 	// Gamepad sticks and triggers.
 	// (the same analog keys; the table only trades the sticks over when "Swap sticks" is on)
@@ -327,6 +355,8 @@ ADragonPawn::FFrameInput ADragonPawn::GatherInput(float Dt)
 		if (Script.AimPitch > -90.f) { CamPitch = Script.AimPitch; In.LookPitch = 0.f; }
 		if (Script.AimYaw > -90.f) { CamYaw = (bGrounded ? WalkYaw : Flight.Heading) + PI + Script.AimYaw; In.LookYaw = 0.f; }
 		In.bFirePressed = In.bFire = Script.FireAt >= 0.f && ScriptTime >= Script.FireAt && ScriptTime - Dt < Script.FireAt;
+		if (Script.bFireHeld) In.bFire = true;
+		In.bInteract = Script.bInteract; In.bCrouch = false; In.bHuff = false; In.bTail = false;
 	}
 	return In;
 }
@@ -344,14 +374,32 @@ void ADragonPawn::Tick(float DeltaSeconds)
 	// Pick up anything that moved us (teleport, editor).
 	PrevPosM = PosM;
 	if (Script.bOn) ScriptTime += Dt;
-	const FFrameInput In = GatherInput(Dt);
+	FFrameInput In = GatherInput(Dt);
+	if (IsBeingTaken())
+	{
+		// Taken (the 2.5 s fade and the card): he lies where they brought him down until the cage takes
+		// him; nothing he presses moves him, only the camera looks about.
+		FFrameInput Held;
+		Held.LookYaw = In.LookYaw; Held.LookPitch = In.LookPitch; Held.bLooked = In.bLooked;
+		Held.BoomDelta = In.BoomDelta; Held.bRecenter = In.bRecenter;
+		In = Held;
+	}
 
 	Prompt.Reset();
 	PromptPriority = (uint8)EDragonPromptPriority::Movement;
-	if (bGrounded) TickGround(Dt, In);
+	SinceShot += Dt;
+	// M2: what holds him decides what the wings and legs may do this frame. With nothing on him the
+	// flight input stays default and flight is bit-identical (DragonRestraintInput.h).
+	if (Restraint) Restraint->TickRestraint(Dt, MakeRestraintFrame(In));
+	PrevRollDir = Flight.RollDir;
+	if (CollapseLeft > 0.f) TickCollapse(Dt);
+	else if (Captive.IsValid()) TickCaptive(Dt, In);
+	else if (bGrounded) TickGround(Dt, In);
 	else TickFlight(Dt, In);
 
-	TickHealth(Dt);
+	TickCondition(Dt);
+	UpdateDownwash(Dt);
+	TickVerbs(Dt, In);
 	TickFire(Dt, In);
 	PushPrompt();
 	ApplyTransform();
@@ -367,6 +415,9 @@ void ADragonPawn::Tick(float DeltaSeconds)
 		WI.bBoost = Flight.bBursting;
 		WI.bGrounded = bGrounded && !bApproach;   // flying in, the wings are still working
 		WI.bFlaring = bFlaring;
+		WI.WingBindL = Restraint ? Restraint->GetWingBind(0) : 0.f;
+		WI.WingBindR = Restraint ? Restraint->GetWingBind(1) : 0.f;
+		WI.bHooded = Restraint && Restraint->IsHooded();
 		WI.GroundSpeed = FMath::Abs(WalkSpeed) / FMath::Max(DragonScale, 0.01f);
 		WI.MaxGroundSpeed = RUN_SPEED / FMath::Max(DragonScale, 0.01f);
 		// aim.js setTarget: the head turns toward the crosshair's point, off his heading and flight path.
@@ -384,6 +435,19 @@ void ADragonPawn::Tick(float DeltaSeconds)
 		Heave = WebRig->Animate(Dt, WI);
 	}
 	else if (Rig && Rig->IsBound()) Heave = Rig->Animate(Dt, FS, bGrounded, WalkSpeed, bFlaring);
+	{
+		// The captivity hood sits over his eyes (the rig's mouth socket, pushed back along the head).
+		const bool bHood = Restraint && Restraint->IsHooded();
+		HoodMesh->SetVisibility(bHood);
+		if (bHood)
+		{
+			const float Hd = bGrounded ? WalkYaw : Flight.Heading;
+			FVector MouthCm = (PosM + FVector(0, 0, 1.6f * DragonScale) + F::Forward(Hd) * (5.2f * DragonScale)) * M;
+			if (WebRig && WebRig->IsBound()) WebRig->GetMouthWorld(MouthCm);
+			HoodMesh->SetWorldLocationAndRotation(MouthCm - F::Forward(Hd) * (60.f * DragonScale), FRotator(0.f, F::HeadingToYaw(Hd), 0.f));
+			HoodMesh->SetWorldScale3D(FVector(DragonScale));
+		}
+	}
 	MeshPivot->SetRelativeLocation(FVector(0, 0, (-BODY_CENTRE + Heave) * M));
 
 	TickCamera(Dt, In);
@@ -417,7 +481,9 @@ void ADragonPawn::TickFlight(float Dt, const FFrameInput& In)
 	FI.KnifeWant = In.Knife;
 	FI.bAlignRequest = In.bAlignDragon;
 	FI.CamYaw = CamYaw;
+	FI.Restraint = Restraint ? Restraint->GetFlightInput() : FDragonRestraintInput();
 	Flight.Update(Dt, FI, PosM);
+	if (Restraint) Restraint->SetSnareState(Flight.Snared, SnareStart);
 
 	if (bCollide) FlightFloor(Dt);
 	else bFloorContact = false;
@@ -484,6 +550,7 @@ void ADragonPawn::FlightFloor(float Dt)
 			WaterSpray(PosM, FVector(V.X, V.Y, 0.f) * 0.25f, 40, 1.4f + 2.0f * Str);
 			Shake = FMath::Max(Shake, 0.35f * Str);
 			PlungeT = 1e-3f;
+			if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this)) Hunt->NotifyDragonEvent(EHuntDragonEvent::Splash, PosM);
 			PlungeDepth = FMath::Lerp(0.8f, 3.2f, Str) * S;
 			Flight.Plunge(FMath::Lerp(0.9f, 0.75f, Str));
 		}
@@ -532,7 +599,7 @@ void ADragonPawn::FlightFloor(float Dt)
 			if (!bFirst && bDamage && Sp > 45.f)
 			{
 				ScrapeTimer += Dt;
-				if (ScrapeTimer >= 0.3f) { ScrapeTimer = 0.f; Health -= (Sp - 45.f) * 0.02f; SinceHit = 0.f; }
+				if (ScrapeTimer >= 0.3f) { ScrapeTimer = 0.f; if (Restraint) Restraint->AddScrapeDamage((Sp - 45.f) * 0.02f); SinceHit = 0.f; }
 			}
 		}
 	}
@@ -548,42 +615,224 @@ float ADragonPawn::Impact(const FVector& V, const FVector& N, bool bWater)
 	float Dmg = 100.f * FMath::Pow(T, 1.5f);
 	if (bWater) Dmg *= 0.5f;
 	if (N.Z > 0.75f && V.Z < 0.f) Dmg *= 1.25f;
-	Health -= Dmg;
+	if (Restraint) Restraint->AddImpactDamage(Dmg);   // C5: Strain, never Health
 	HitGrace = 0.9f;
 	SinceHit = 0.f;
 	return Dmg;
 }
 
-void ADragonPawn::TickHealth(float Dt)
+float ADragonPawn::GetHealth() const { return Restraint ? 100.f - Restraint->GetWeariness() : 100.f; }
+
+void ADragonPawn::TickCondition(float Dt)
 {
 	HitGrace = FMath::Max(0.f, HitGrace - Dt);
 	SinceHit += Dt;
-	if (SinceHit > 6.f) Health = FMath::Min(100.f, Health + 7.f * Dt);
-	if (Health <= 0.f) Respawn();
+	// He dries over two minutes out of the water (a wet dragon's wash damps the hunt's fires).
+	Wet01 = FMath::Max(0.f, Wet01 - Dt / 120.f);
+	// C5: nothing wounds him. Strain and Weariness live in the restraint component; spent past bearing
+	// (and nobody near to take him) he lies down where he is. No teleport, no traces.
+	if (CollapseLeft <= 0.f && !Captive.IsValid() && Restraint && Restraint->WantsCollapse() && !IsBeingTaken()) Collapse();
 }
 
-void ADragonPawn::Respawn()
+bool ADragonPawn::IsBeingTaken() const
 {
-	Health = 100.f;
-	// 28 m above the nearest gentle dry ground: walk outward in a spiral until we find some.
-	FVector Best = PosM;
-	for (int32 Ring = 0; Ring < 24; ++Ring)
-	{
-		bool bFound = false;
-		for (int32 k = 0; k < 12 && !bFound; ++k)
-		{
-			const float A = k * PI / 6.f;
-			const float R = Ring * 40.f;
-			const float X = PosM.X + FMath::Cos(A) * R, Y = PosM.Y + FMath::Sin(A) * R;
-			const float H = SolidAtM(X, Y);
-			float P, Ro, Steep;
-			GroundAttitude(X, Y, H, P, Ro, Steep);
-			if (H > SEA_LEVEL + 1.f && Steep < 0.5f) { Best = FVector(X, Y, H + 28.f); bFound = true; }
-		}
-		if (bFound) break;
-	}
-	TeleportToM(Best, true);
+	const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this);
+	const UDragonCaptivity* C = Hunt ? Hunt->GetCaptivity() : nullptr;
+	return C && C->IsBeingTaken();
+}
+
+void ADragonPawn::ResetHuntState()
+{
+	Captive = nullptr;
+	CollapseLeft = 0.f;
+	CollapseRing = -1;
+	bCollapseFound = false;
+	Flight.Snared = 0.f;
+	SnareStart = 0.f;
+	SparkHeldT = 0.f;
+}
+
+void ADragonPawn::Collapse()
+{
+	CollapseLeft = 3.f;
+	CollapseRing = (bGrounded && !bSwimming) ? -1 : 0;   // on land he lies where he is; else find the shore
+	bCollapseFound = false;
+	CollapseBest = PosM;
 	Flight.BleedSpeed(1.f);
+	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this)) Hunt->NotifyDragonEvent(EHuntDragonEvent::Collapsed, PosM);
+}
+
+void ADragonPawn::TickCollapse(float Dt)
+{
+	Prompt = TEXT("He lies down, spent.");
+	// The old Respawn spiral, six rings a frame on the CPU heightfield (never SolidAtM's multi-trace,
+	// never GroundAttitude, which uses it): dry, above the sea, not in a lake, gentle.
+	if (CollapseRing >= 0 && CollapseRing < 24 && !bCollapseFound)
+	{
+		const UDragonWorldSubsystem* WS = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
+		auto H = [WS](float X, float Y) { return (float)(WS->HeightAt(X * M, Y * M) / M); };
+		for (int32 Ring = CollapseRing; WS && Ring < FMath::Min(CollapseRing + 6, 24) && !bCollapseFound; ++Ring)
+			for (int32 k = 0; k < 12 && !bCollapseFound; ++k)
+			{
+				const float A = k * PI / 6.f, R = Ring * 40.f;
+				const float X = PosM.X + FMath::Cos(A) * R, Y = PosM.Y + FMath::Sin(A) * R;
+				const float Gz = H(X, Y);
+				const float Steep = FMath::Sqrt(FMath::Square(H(X + FOOT_R, Y) - H(X - FOOT_R, Y)) + FMath::Square(H(X, Y + FOOT_R) - H(X, Y - FOOT_R))) / (2.f * FOOT_R);
+				if (Gz > SEA_LEVEL + 1.f && Steep < 0.5f && !WS->IsInLake(X * M, Y * M, Gz * M)) { CollapseBest = FVector(X, Y, Gz); bCollapseFound = true; }
+			}
+		CollapseRing += 6;
+	}
+	// Spent in the air he does not hang there: he sinks toward whatever is under him (ground or water,
+	// the heightfield's, not a trace) over the 3 s, then is set down on the shore found above.
+	if (!bGrounded)
+		if (const UDragonWorldSubsystem* WS = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr)
+		{
+			const float Below = FMath::Max((float)(WS->HeightAt(PosM.X * M, PosM.Y * M) / M), WaterLevelAtM(PosM.X, PosM.Y));
+			if (PosM.Z > Below) PosM.Z += (Below - PosM.Z) * (1.f - FMath::Exp(-1.6f * Dt));
+		}
+	CollapseLeft -= Dt;
+	if (CollapseLeft > 0.f) return;
+	CollapseLeft = 0.f;
+	if (CollapseRing >= 0)
+	{
+		const float Yaw = F::HeadingToYaw(bGrounded ? WalkYaw : Flight.Heading);
+		if (bCollapseFound) PhotoGround(CollapseBest, Yaw);
+		else
+		{
+			// No dry ground within reach (open sea, a lake's middle): he is set down swimming at the surface.
+			// PhotoGround alone stands him on the solid ground, which under water is the bed.
+			const float Water = WaterLevelAtM(PosM.X, PosM.Y);
+			PhotoGround(PosM, Yaw);
+			if (PosM.Z < Water)
+			{
+				TeleportToM(FVector(PosM.X, PosM.Y, Water - 1.4f * DragonScale), false);
+				bSwimming = true;
+				Wet01 = 1.f;
+			}
+		}
+	}
+	CollapseRing = -1;
+	UDragonHuntSubsystem::AdvanceClock(this, 2.f);
+	if (Restraint) Restraint->AfterCollapse();
+}
+
+FRestraintFrame ADragonPawn::MakeRestraintFrame(const FFrameInput& In) const
+{
+	FRestraintFrame R;
+	R.bGrounded = bGrounded && !bSwimming; R.bSwimming = bSwimming; R.bCaptive = Captive.IsValid();
+	R.Turn = In.Turn; R.Vertical = In.Vertical; R.bRollStarted = Flight.RollDir != 0 && PrevRollDir == 0;
+	R.bBurst = !bGrounded && Flight.bBursting; R.bInteractHeld = In.bInteract; R.bFireHeld = In.bFire;
+	R.bAimingDown = bGrounded && In.bFire && GetAimPitch() < -0.35f;
+	R.bStillOnGround = bGrounded && FMath::Abs(WalkSpeed) < 0.3f;
+	R.PosM = PosM; R.SpeedMS = GetSpeedMS(); R.Shots = Shots;
+	return R;
+}
+
+bool ADragonPawn::ConsumeShots(int32 N)
+{
+	if (Shots < N) return false;
+	Shots -= N;
+	return true;
+}
+
+void ADragonPawn::ApplyHuntHit(const FHuntHit& Hit, float SnareSeconds)
+{
+	if (!bGrounded && SnareSeconds > 0.f) { Flight.Snare(SnareSeconds); SnareStart = SnareSeconds; }
+	Shake = FMath::Max(Shake, 0.35f);
+	DragonHuntSfx::NetThump(this, Hit.AtM * M);
+}
+
+void ADragonPawn::UpdateDownwash(float Dt)
+{
+	// The same wash TickWaterFlight blows on the sea, over any ground: hovering or slow and low.
+	Wash01 = 0.f;
+	if ((bGrounded && !bApproach) || Captive.IsValid() || CollapseLeft > 0.f) return;
+	const float S = DragonScale;
+	const float Speed = (float)Flight.GetVelocity().Size();
+	const float Under = (float)PosM.Z - Agl;   // TickFlight's ground-or-water this frame (no new trace)
+	const float Alt = (float)(PosM.Z + BODY_CENTRE * S - Under);
+	Wash01 = FMath::Square(FMath::Clamp(1.f - Alt / (18.f * S), 0.f, 1.f)) * (1.f - Smooth(Speed, 8.f, 30.f));
+	WashCentreM = FVector(PosM.X, PosM.Y, Under);
+	if (Wash01 > 0.02f)
+		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this)) Hunt->Downwash(WashCentreM, Wash01, Dt, Wet01 > 0.5f);
+}
+
+void ADragonPawn::TickVerbs(float Dt, const FFrameInput& In)
+{
+	TailCooldown = FMath::Max(0.f, TailCooldown - Dt);
+	HuffCooldown = FMath::Max(0.f, HuffCooldown - Dt);
+	if (Captive.IsValid() || CollapseLeft > 0.f) return;
+	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this);
+	if (In.bTail && bGrounded && TailCooldown <= 0.f)
+	{
+		TailCooldown = 1.4f;
+		DragonHuntSfx::TailSweep(this, PosM * M);
+		if (Hunt) Hunt->DragonVerb(EHuntVerb::TailSweep, PosM, F::HeadingToYaw(WalkYaw) * PI / 180.f);
+	}
+	if (In.bHuff && HuffCooldown <= 0.f)
+	{
+		HuffCooldown = 20.f;
+		DragonHuntSfx::Huff(this, (PosM + FVector(0, 0, 1.6f * DragonScale)) * M);
+		if (Hunt) Hunt->DragonVerb(EHuntVerb::Huff, PosM, F::HeadingToYaw(bGrounded ? WalkYaw : Flight.Heading) * PI / 180.f);
+	}
+}
+
+void ADragonPawn::SetCaptive(ADragonCageCart* Cart)
+{
+	Captive = Cart;
+	bGrounded = true; bApproach = false; bFlaring = false; bSwimming = false;
+	WalkSpeed = 0.f; GroundVel = FVector::ZeroVector;
+	Flight.ClearRoll(); Flight.Snared = 0.f;
+	if (WebRig && WebRig->IsBound()) WebRig->SnapFold(1.f);
+}
+
+void ADragonPawn::ReleaseCaptive(const FVector& NewPosM, float YawDeg, bool bInWater)
+{
+	Captive = nullptr;
+	PhotoGround(NewPosM, YawDeg);
+	bSwimming = bInWater;
+	if (bInWater) Wet01 = 1.f;
+}
+
+void ADragonPawn::TickCaptive(float Dt, const FFrameInput& In)
+{
+	ADragonCageCart* Cart = Captive.Get();
+	if (!Cart) { Captive = nullptr; return; }
+	// He rides in the cage: his feet on its floor, facing along it; the cart sways him. No leg traces
+	// here (they would find the cage's roof): the pose is the cart's.
+	const FTransform T = Cart->GetCaptiveTransformM();
+	PosM = T.GetLocation();
+	WalkYaw = F::YawToHeading(T.Rotator().Yaw);
+	GroundPitch = FMath::DegreesToRadians(T.Rotator().Pitch);
+	GroundRoll = FMath::DegreesToRadians(T.Rotator().Roll);
+	WalkSpeed = 0.f; GroundVel = FVector::ZeroVector; Agl = 0.f;
+	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this))
+		if (UDragonCaptivity* C = Hunt->GetCaptivity())
+		{
+			FCaptiveInput CI; CI.Turn = In.Turn; CI.bInteractHeld = In.bInteract; CI.bClimbPressed = In.bUpPressed; CI.Dt = Dt;
+			C->CaptiveInput(CI);
+		}
+}
+
+bool ADragonPawn::GetWingFrameM(int32 Side, FVector& OutRootM, FVector& OutTipM, FVector& OutUpM) const
+{
+	// From the body's roll and the fold (as TickWaterFlight finds the tips): root 1 m off the spine,
+	// tip at HALF_SPAN, both a little behind the shoulders; folded, the tip comes back along the flank.
+	const float S = DragonScale;
+	const float Hd = bGrounded ? WalkYaw : Flight.Heading;
+	const FVector Fw = F::Forward(Hd), Ri = -F::Left(Hd);
+	const float Rl = bGrounded ? GroundRoll : -Flight.CurrentRoll;
+	const float Fold = (WebRig && WebRig->IsBound()) ? WebRig->GetFold() : (bGrounded ? 1.f : 0.f);
+	const float Sg = Side == 0 ? -1.f : 1.f;
+	const FVector Centre = PosM + FVector(0, 0, BODY_CENTRE * S) - Fw * (1.2f * S);
+	const FVector Out = Ri * (Sg * FMath::Cos(Rl)) + FVector(0, 0, -Sg * FMath::Sin(Rl));
+	OutRootM = Centre + Out * (1.0f * S);
+	const FVector Open = Centre + Out * (HALF_SPAN * S);
+	const FVector Folded = Centre + Out * (1.6f * S) - Fw * (3.0f * S) + FVector(0, 0, 0.4f * S);
+	OutTipM = FMath::Lerp(Open, Folded, FMath::Clamp(Fold, 0.f, 1.f));
+	// (Out x Fw: +Z for both wings when level; IMPL_M2 §10 F had Fw x Out, which pointed both wings' up into the ground.)
+	OutUpM = FVector::CrossProduct(Out, Fw).GetSafeNormal() * -Sg;
+	return true;
 }
 
 void ADragonPawn::TeleportToM(const FVector& NewPosM, bool bAirborne)
@@ -751,6 +1000,7 @@ void ADragonPawn::TouchDown(float Vz)
 			FX->Spawn(P);
 		}
 	}
+	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this)) Hunt->NotifyDragonEvent(EHuntDragonEvent::Landed, PosM);
 }
 
 void ADragonPawn::TakeOff(bool bLeap)
@@ -950,9 +1200,17 @@ void ADragonPawn::TickGround(float Dt, const FFrameInput& In)
 	const float S = FMath::Max(DragonScale, 0.05f);
 	if (In.bUpPressed || In.bPadUpTakeoff)
 	{
-		// Mid-approach: go round. On the ground or in the water: leap (or haul) into the air.
-		TakeOff(!bApproach);
-		return;
+		UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this);
+		if (Hunt && In.bUpPressed && !bApproach) Hunt->NotifyDragonEvent(EHuntDragonEvent::TakeOffAttempt, PosM);
+		FText Why;
+		if (bApproach || !Restraint || Restraint->CanTakeOff(&Why))
+		{
+			// Mid-approach: go round. On the ground or in the water: leap (or haul) into the air.
+			TakeOff(!bApproach);
+			if (Hunt) Hunt->NotifyDragonEvent(EHuntDragonEvent::TookOff, PosM);
+			return;
+		}
+		Restraint->NoteTakeOffRefused();   // netted or strapped: the blocked prompt says what fixes it
 	}
 	ApproachDrop = bApproach && In.Vertical < -0.5f;
 
@@ -964,6 +1222,7 @@ void ADragonPawn::TickGround(float Dt, const FFrameInput& In)
 	const FVector Wish = F::Forward(CamFwd) * FwdIn + F::Forward(CamFwd - HALF_PI) * SideIn;
 	const float GearT = FMath::Clamp((FMath::Abs(WalkSpeed) - WALK_SPEED) / (RUN_SPEED - WALK_SPEED), 0.f, 1.f);
 	const bool bInWater = Submerged > 0.35f && LegLoad < 0.5f;
+	bCrouching = In.bCrouch && !bApproach && !bInWater;
 	// He can only turn with feet on the ground, paddling, or with the wings in the air.
 	const float Grip = bApproach ? 0.35f : bInWater ? 0.6f : FMath::Clamp(LegLoad, 0.f, 1.f);
 	float Align = 1.f;
@@ -1001,7 +1260,9 @@ void ADragonPawn::TickGround(float Dt, const FFrameInput& In)
 
 	const float Gear = bInWater ? (bRunning ? 4.2f : 2.4f) : bReversing ? WALK_SPEED * REVERSE_FRAC : (bRunning ? RUN_SPEED : WALK_SPEED);
 	const FVector Fw = F::Forward(WalkYaw);
-	const FVector WantV = Fw * (Mag * Align * Gear * S);
+	// M2: the crouch (2 m/s, quiet, SYS_Hunters §8.5) and bound legs (x0.4, body net x0.25).
+	const float GearM = (bCrouching ? FMath::Min(Gear, 2.f) : Gear) * (Restraint ? Restraint->GetWalkScale() : 1.f);
+	const FVector WantV = Fw * (Mag * Align * GearM * S);
 	// Walking pace picks up quickly; a gallop takes a few strides to build and to stop.
 	const float Kacc = bRunning ? 2.2f : 3.6f;
 	const float AccMax = (bRunning ? 6.5f : 4.5f) * S;
@@ -1071,6 +1332,7 @@ void ADragonPawn::TickGround(float Dt, const FFrameInput& In)
 
 	// In and out of the water.
 	bSwimming = Submerged > 0.25f && LegLoad < 0.6f;
+	if (bSwimming) Wet01 = 1.f;
 	if (bApproach && Submerged > 0.1f)
 	{
 		// Settled onto the water: wings fold, he swims.
@@ -1195,6 +1457,7 @@ void ADragonPawn::TickWaterFlight(float Dt)
 		const FVector Tip = Centre - Fw * (1.2f * S) + Ri * (Side * FMath::Cos(R) * HALF_SPAN * S) + FVector(0, 0, -Side * FMath::Sin(R) * HALF_SPAN * S);
 		const float Depth = SeaAtM(Tip.X, Tip.Y) - (float)Tip.Z;
 		if (Depth < -0.25f) continue;
+		Wet01 = 1.f;   // M2: a wet dragon's wash damps fires (SYS_Hunters §9)
 		// It cuts the surface: a moving point pushing water aside (the V of a wake falls out of
 		// the wave equation), a sheet of spray thrown up and back, and a drag on that wing.
 		const float D = FMath::Clamp(Depth + 0.25f, 0.f, 0.9f);
@@ -1217,6 +1480,7 @@ void ADragonPawn::TickWaterFlight(float Dt)
 		const float FeetDepth = SeaHere - (float)PosM.Z;
 		if (FeetDepth > -0.3f)
 		{
+			Wet01 = 1.f;
 			const float D = FMath::Clamp(FeetDepth + 0.3f, 0.f, 1.f);
 			const float SpT = FMath::Clamp(Speed / 30.f, 0.2f, 1.6f);
 			if (Wk) { Wk->Disturb((PosM - Fw * 0.8f * S + Ri * 0.6f * S) * M, 60.f * S, -(0.08f + 0.2f * D), 1.f); Wk->Disturb((PosM - Fw * 0.8f * S - Ri * 0.6f * S) * M, 60.f * S, -(0.08f + 0.2f * D), 1.f); }
@@ -1458,7 +1722,16 @@ void ADragonPawn::TickCamera(float Dt, const FFrameInput& In)
 	const float Armed = FMath::Max(Dist * BoomScale * (1.f - (1.f - AIM_BOOM) * AimBlend), BOOM_HARD_MIN * FMath::Min(1.f, DragonScale));
 	const FVector Right(Boom.Y, -Boom.X, 0.f);
 	const FVector RightN = Right.GetSafeNormal();
-	const FVector Desired = FocusM + Boom * Armed + FVector(0, 0, Lift) + RightN * (AIM_SHOULDER * AimBlend) + FVector(0, 0, AIM_RISE * AimBlend);
+	// Hunted and low (playtest round 2: his own body hid the camp and the men about to throw): 3 m higher,
+	// 8 deg more down. Calm, the blend is 0 and the camera is exactly the old one.
+	{
+		const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this);
+		const bool bHuntLow = Hunt && !Captive.IsValid() && Hunt->IsRoused() && (bGrounded || GetAGL() < 40.f);
+		HuntCamBlend += ((bHuntLow ? 1.f : 0.f) - HuntCamBlend) * F::Damp(1.5f, Dt);
+		if (!bHuntLow && HuntCamBlend < 1e-3f) HuntCamBlend = 0.f;
+	}
+	const FVector Desired = FocusM + Boom * Armed + FVector(0, 0, Lift) + RightN * (AIM_SHOULDER * AimBlend) + FVector(0, 0, AIM_RISE * AimBlend)
+		+ FVector(0, 0, 3.f * HuntCamBlend * (1.f - AimBlend));
 	const FVector LagV = (-CamVel / FMath::Max(9.f, Speed / 12.f)).GetClampedToMaxSize(BOOM_MAX_LAG);
 	if (!bCamInit) CamRel = Desired - FocusM;
 	CamRel = FMath::Lerp(CamRel, Desired - FocusM + LagV, F::Damp(9.f, Dt));
@@ -1483,6 +1756,7 @@ void ADragonPawn::TickCamera(float Dt, const FFrameInput& In)
 	const FVector AimDir = FlatFwd * FMath::Cos(AimPitch) + FVector(0, 0, FMath::Sin(AimPitch));
 	LookAtM = FMath::Lerp(FocusM, CamPosM + AimDir * 80.f, AimBlend);
 	FRotator Rot = (LookAtM - CamPosM).Rotation();
+	if (HuntCamBlend > 0.f) Rot.Pitch -= 8.f * HuntCamBlend * (1.f - AimBlend);
 
 	// Horizon lean in a carve (subtle).
 	const float TurnT = bGrounded ? 0.f : Flight.GetTurnT();
@@ -1554,7 +1828,11 @@ FVector ADragonPawn::AimPointM() const
 
 void ADragonPawn::TickFire(float Dt, const FFrameInput& In)
 {
+	// Hooded, caged or lying spent, there is no spark (C12).
+	if ((Restraint && Restraint->IsHooded()) || Captive.IsValid() || CollapseLeft > 0.f) return;
 	FireCooldown = FMath::Max(0.f, FireCooldown - Dt);
+	SparkHeldT = FMath::Max(0.f, SparkHeldT - Dt);
+	if (SparkHeldT > 0.f) Prompt = TEXT("Too close to loose a spark");
 	if (Shots < MAX_SHOTS)
 	{
 		RechargeT += Dt;
@@ -1564,6 +1842,11 @@ void ADragonPawn::TickFire(float Dt, const FFrameInput& In)
 
 	if (!(In.bFirePressed || (In.bFire && FireCooldown <= 0.f))) return;
 	if (FireCooldown > 0.f || Shots <= 0) return;
+	// Netted on the ground and aiming down, Fire is the burn (the restraint component spends the charges), not a bolt.
+	if (bGrounded && Restraint && Restraint->IsBound() && GetAimPitch() < -0.35f) return;
+	// S1: a man within reach of the mouth. Wherever it burst it would be within 3 m of him, so the spark
+	// is not loosed at all (no charge spent).
+	if (IsPersonAtMuzzle(MuzzleM())) { SparkHeldT = 1.2f; return; }
 
 	// The jaw snaps open first; the bolt leaves between the lips 45 ms later (ReleaseShot).
 	bShotPending = true;
@@ -1571,6 +1854,26 @@ void ADragonPawn::TickFire(float Dt, const FFrameInput& In)
 	if (WebRig) WebRig->NotifyFire();
 	--Shots;
 	FireCooldown = FIRE_COOLDOWN;
+	SinceShot = 0.f;
+	if (Restraint) Restraint->OnSparkShot();
+	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this)) Hunt->NotifyDragonEvent(EHuntDragonEvent::SparkFired, PosM);
+}
+
+FVector ADragonPawn::MuzzleM() const
+{
+	const FVector Fwd = F::Forward(bGrounded ? WalkYaw : Flight.Heading);
+	FVector Muzzle = PosM + FVector(0, 0, 1.6f * DragonScale) + Fwd * (5.2f * DragonScale);
+	FVector MouthCm;
+	if (WebRig && WebRig->GetMouthWorld(MouthCm)) Muzzle = MouthCm / M;
+	return Muzzle;
+}
+
+bool ADragonPawn::IsPersonAtMuzzle(const FVector& MuzzleAtM) const
+{
+	// The bolt's first sub-step starts here: the mercy fuse needs it 3 m clear (half a metre to spare for
+	// a man walking in during the 45 ms jaw snap).
+	const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this);
+	return Hunt && Hunt->NearestPersonM(MuzzleAtM) < (float)DragonCore::Hunt::Safety::MinBurstClearM + 0.5f;
 }
 
 void ADragonPawn::ReleaseShot(float Dt)
@@ -1583,9 +1886,9 @@ void ADragonPawn::ReleaseShot(float Dt)
 	const float H = bGrounded ? WalkYaw : Flight.Heading;
 	const float Path = bGrounded ? 0.f : Flight.PathAngle;
 	const FVector Fwd = F::Forward(H);
-	FVector Muzzle = PosM + FVector(0, 0, 1.6f * DragonScale) + Fwd * (5.2f * DragonScale);
-	FVector MouthCm;
-	if (WebRig && WebRig->GetMouthWorld(MouthCm)) Muzzle = MouthCm / M;
+	const FVector Muzzle = MuzzleM();
+	// (45 ms after the press: someone may have stepped up to the mouth since. The charge comes back.)
+	if (IsPersonAtMuzzle(Muzzle)) { ++Shots; SparkHeldT = 1.2f; bShotAtTarget = false; return; }
 	FVector Dir;
 	if (bShotAtTarget) Dir = (ShotTargetM - Muzzle).GetSafeNormal();
 	else if (AimBlend > 0.5f) Dir = (AimPointM() - Muzzle).GetSafeNormal();

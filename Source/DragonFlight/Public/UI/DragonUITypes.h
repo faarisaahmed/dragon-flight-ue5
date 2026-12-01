@@ -7,6 +7,7 @@
 #include "DragonDialogue.h"
 #include "DragonMarkers.h"
 #include "DragonSaveGame.h"
+#include "UI/DragonUIHuntTypes.h"   // FUiHuntView (M2; UHT wants every include before .generated.h)
 #include "DragonUITypes.generated.h"
 
 class SDragonScreen;
@@ -178,7 +179,12 @@ enum class EUiFakeScene : uint8
 	Ground,         // standing: gait name, no speed numerals
 	Hurt,           // vigour 42 % with the ghost bar, bind 3/10, two injuries
 	Arrival,        // the region banner mid-hold
-	Everything      // every module at once (layout stress at 150 % text)
+	Everything,     // every module at once (layout stress at 150 % text)
+	Near,           // M2: walking near the camp, suspicious marks
+	Hunted,         // M2: the Pin stage, nets incoming
+	Snared,         // M2: a hand net on a wing, the rope ring
+	Pinned,         // M2: grounded under nets, the bind ring
+	Captive         // M2: in the cart, the chant's beat
 };
 
 // ------------------------------------------------------------------------------------------------
@@ -410,15 +416,7 @@ struct DRAGONFLIGHT_API FUiCinemaView
 	float SkipHold01 = 0.f;
 };
 
-/** Reserved for M2 (SYS_UI §6, §14.4): the hunter director fills it; no M1C module draws it. */
-struct DRAGONFLIGHT_API FUiHuntView
-{
-	bool bRoused = false;
-	float AlarmLeftS = 0.f;
-	float Exposure = 0.f;
-	bool bInLight = false;
-	TArray<float> HeardBearingsDeg;
-};
+// FUiHuntView: UI/DragonUIHuntTypes.h (M2, SYS_UI §6, §14.4).
 
 /** Everything the flight HUD draws this frame. */
 struct DRAGONFLIGHT_API FUiHudFrame

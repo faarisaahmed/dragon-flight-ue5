@@ -7,6 +7,7 @@
 #include "UI/DragonUIFake.h"
 #include "UI/DragonBootVeil.h"
 #include "UI/DragonTitleCamera.h"
+#include "DragonHuntSubsystem.h"
 #include "DragonFlight.h"
 #include "DragonFlightModel.h"
 #include "DragonGameInstance.h"
@@ -413,6 +414,8 @@ void FDragonUIFlow::OpenSkies(UDragonUISubsystem& UI)
 		{
 			if (GI->GetPlayMode() == EDragonPlayMode::Saga) GI->EndSaga();
 		}
+		// Whatever the hunt had going is the left game's (nets, cage, a chase).
+		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(W)) Hunt->ResetLive(true, false);
 		PlaceAtSpawn(W);
 		UE_LOG(LogDragon, Log, TEXT("[UI] flow: open skies"));
 	};
@@ -527,6 +530,8 @@ void FDragonUIFlow::StageTitleWorld(UWorld* World)
 	if (!World) return;
 	FTitleWorldState& T = TitleState();
 	StopStoryIfRunning(World);
+	// The title flies over a calm world: no net on him, no cage, no chase left from the game quit.
+	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World)) Hunt->ResetLive(true, false);
 
 	float Hour = 19.6f;
 	UDragonWorldSubsystem* WS = WorldData(World);

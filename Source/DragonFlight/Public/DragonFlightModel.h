@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "DragonRestraintInput.h"
 
 /**
  * The player dragon's flight model, ported line for line from the web game's
@@ -60,6 +61,8 @@ struct FDragonFlightInput
 	int32 KnifeWant = 0;     // +1 left wing down, -1 right
 	bool bAlignRequest = false; // turn him to face where the camera looks
 	float CamYaw = 0.f;      // camera bearing focus->camera, web heading convention
+	/** M2: what holds him (DragonRestraintInput.h). Default = nothing: Update runs exactly its pre-M2 instructions. */
+	FDragonRestraintInput Restraint;
 };
 
 /** What the wing/body rig and camera read every frame (getFlightState). */

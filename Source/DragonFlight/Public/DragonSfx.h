@@ -29,6 +29,10 @@ namespace DragonSfx
 	void Thud(const UObject* WorldContext, const FVector& At, float Strength);
 	/** Water struck: a slap and falling spray. Strength 0..1. */
 	void Splash(const UObject* WorldContext, const FVector& At, float Strength);
+	/** Plays 48 kHz mono PCM at a place (bFar: the 6 km attenuation, else the 1.5 km one). The hunt's synth (DragonHuntSfx) uses it. */
+	void PlayPcm(const UObject* WorldContext, const TArray<int16>& Pcm, const FVector& At, float Volume, float Pitch, bool bFar);
+	/** The same, unspatialised (the captivity chant). */
+	void PlayPcm2D(const UObject* WorldContext, const TArray<int16>& Pcm, float Volume, float Pitch);
 }
 
 /**

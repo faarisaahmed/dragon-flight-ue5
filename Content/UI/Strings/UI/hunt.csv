@@ -1,0 +1,50 @@
+id,text,notes
+ui.hunt.horn.format,"Horn, {dir}, {band}: {call}","horn subtitle (speaker hunt_horn, 2.5 s): {dir} = dir.<x> compass words from him to the horn, {band} = ui.hunt.band.*, {call} = ui.hunt.horn.*; e.g. Horn, north-east, close: SIGHTED"
+ui.hunt.horn.sighted,SIGHTED,"horn call: one long blast; the Tithe has seen him"
+ui.hunt.horn.converge,TO ME,"horn call: two short; the lag gathers on the horn"
+ui.hunt.horn.down,DOWN,"horn call: three short; he is down, the netters close"
+ui.hunt.horn.away,AWAY,"horn call: long-short-long; the hunt is off"
+ui.hunt.horn.rise,RISE,"horn call: rising glide; beacons (H2, kept for the subtitle)"
+ui.hunt.band.close,close,horn subtitle distance band: under 400 m
+ui.hunt.band.near,near,horn subtitle distance band: under 1 km
+ui.hunt.band.far,far off,horn subtitle distance band: 1 km and beyond
+ui.hunt.prompt.netted_air,Netted. Thrash [{left}] [{right}] or roll it off,"restraint prompt in the air (Struggle priority); {left} {right} = live key labels of the turn keys"
+ui.hunt.prompt.netted_ground,"Netted. Spark down to burn it, or bite [{interact}]","restraint prompt on the ground; 'spark', never the engine word; {interact} = live key label"
+ui.hunt.prompt.cant_takeoff,Can't take off: netted,blocked prompt when a take-off is refused under a body net
+ui.hunt.prompt.cant_takeoff_hobble,Can't take off: wings strapped,blocked prompt when a take-off is refused under the wing-strap (captivity hobble)
+ui.hunt.prompt.burning,Burning the net…,while the grounded spark-burn runs (1.5 s)
+ui.hunt.prompt.biting,Biting through…,while he holds the bite on a net or strap
+ui.hunt.prompt.struggle,Heave! [{left}] [{right}] on the beat,"the last struggle (three heaves on the haul chant); {left} {right} = live key labels"
+ui.hunt.prompt.struggle_hold,Hold [{interact}] on the heave,the last struggle in Hold-assist mode; {interact} = live key label
+ui.hunt.cap.waking,"Hooded and strapped, on the Tithe's cart",captivity objective line while he wakes in the cage (4 s)
+ui.hunt.cap.riding,Wait for the ford,captivity objective line while the cart is hauled along the drag-road
+ui.hunt.cap.ford,Throw your weight: [{left}] [{right}] on the haul,"captivity at the ford: four weight throws on the chant's beat tip the cart; {left} {right} = live key labels"
+ui.hunt.cap.tipped_hood,Shake the hood off,"captivity, the cart is over in the water: wrench the hood loose"
+ui.hunt.cap.tipped_hobble,Bite the wing-strap [{interact}],captivity in the water: bite through the hobble (3 s); {interact} = live key label
+ui.hunt.cap.night_hood,"Rub the hood off on the bars, unseen",night route step 1: alternate turns while the guard is not looking
+ui.hunt.cap.night_pin,Bite the door-pin [{interact}] while he looks away,night route step 2 (4 s unseen); 'he' is the guard; {interact} = live key label
+ui.hunt.cap.night_slip,"Away, on foot. Find an edge or a fire for the strap",night route step 3: out of the cage; cut the hobble on a sharp rock or burn it at a brazier
+ui.hunt.cap.free,Free. Fly.,captivity: every strap off; take off
+ui.hunt.cap.seen,Seen. The guard bangs the bars.,captivity: a step failed because the guard saw him (the step starts again)
+ui.hunt.cap.ride_hood,Rub the hood off on the bars: hold [{interact}] and [{left}] [{right}] while no one looks,"captivity on the road: work the hood loose while the escorts look away; {interact} {left} {right} = live key labels"
+ui.hunt.cap.watched,An escort is watching the cage. Be still.,captivity on the road: an escort looks at the cage now; working at the bars would be seen
+ui.hunt.cap.ride_seen,Seen. The escort bangs the bars.,captivity on the road: caught working at the hood or the jesses (the step starts again)
+ui.hunt.cap.tipped_net,A net over you: bite it off [{interact}],"captivity in the water: an escort's throw-net landed over him; bite it off (1.5 s) before the strap; {interact} = live key label"
+ui.hunt.cap.tipped_jesses,Bite the jesses [{interact}],captivity in the water: the hobble is off; bite the leg straps (2 s); {interact} = live key label
+ui.hunt.cap.cast,An escort is casting: thrash [{left}] [{right}] to duck it,"captivity in the water: a throw-net's 1.4 s swing; alternate the turn keys to duck under it; {left} {right} = live key labels"
+ui.hunt.struggle.heave,HEAVE,struggle ring: shown on the chant's beat (the heave window)
+ui.hunt.struggle.hold,Hold,struggle ring chip in Hold-assist mode (replaces the alternation)
+ui.hunt.struggle.thrash,Thrash,pinned/rock chip: alternate the turn keys
+ui.hunt.struggle.burn,Spark down to burn,pinned chip: hold fire with the view pitched down (costs 2 spark charges)
+ui.hunt.struggle.bite,Bite,pinned/captivity chip: hold interact; the ring round the glyph is the bite's progress
+ui.hunt.exposure.hidden,Hidden,"exposure eye caption, closed eye (< 0.15): dark, still and covered; a hood-man would look past him"
+ui.hunt.exposure.shadowed,In shadow,"exposure eye caption, lidded (0.15-0.45): hard to pick out unless someone is looking his way"
+ui.hunt.exposure.seen,Seen if watched,"exposure eye caption, open (0.45-0.8): anyone facing him will see him"
+ui.hunt.exposure.lit,Lit up,"exposure eye caption, rays (> 0.8): in firelight or full sun; snuff the lights"
+ui.hunt.tutorial.first_net,Double-tap [{knife}] to roll clear,"the one slow-motion tutorial (first net ever at him, once per saga); {knife} = live labels of the two roll keys, e.g. Q / E"
+ui.hunt.banter.1,Steady on the rope. He weighs more than the last one.,"a hauler on the cart road (speaker hunt_hood, subtitle 4 s); the Tithe are working men, not villains: tired, wary, paid"
+ui.hunt.banter.2,"Hands off the bars. Hood or no hood.",hauler banter on the cart road
+ui.hunt.banter.3,"Ford's high this year. Mind the stones under the wheels.",hauler banter on the cart road (foreshadows the ford)
+ui.hunt.banter.4,The Hall pays by the span. We eat till spring on this one.,hauler banter on the cart road
+ui.hunt.banter.5,"Sing it, then. Feet go easier with a song.",hauler banter on the cart road (the haul chant)
+ui.hunt.banter.6,Quiet. He's listening. They always listen.,hauler banter on the cart road

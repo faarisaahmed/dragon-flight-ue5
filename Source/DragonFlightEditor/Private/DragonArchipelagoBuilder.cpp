@@ -82,6 +82,19 @@
 static FString BakeDir() { return FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/World")); }
 
 /** Copy just what the game reads at runtime into Content/WorldData (staged by packaging). */
+/** The hunt's camps and roads (M2): Data/World/Hunt.json is hand-tuned, not baked: copied beside World.json. */
+static void CopyHuntData()
+{
+	IFileManager& FM = IFileManager::Get();
+	const FString HuntSrc = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/World/Hunt.json"));
+	const FString Dst = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("WorldData"));
+	if (FM.FileExists(*HuntSrc))
+	{
+		FM.MakeDirectory(*Dst, true);
+		FM.Copy(*(Dst / TEXT("Hunt.json")), *HuntSrc);
+	}
+}
+
 static void CopyRuntimeData()
 {
 	const FString Src = BakeDir();
@@ -97,6 +110,7 @@ static void CopyRuntimeData()
 	{
 		if (FM.FileExists(*(Src / F))) FM.Copy(*(Dst / F), *(Src / F));
 	}
+	CopyHuntData();
 	// Story data: Data/Story -> Content/StoryData, staged NonUFS like WorldData. The game prefers
 	// Data/Story itself when it exists (editor and -game runs); a package has only this copy.
 	{
@@ -1823,6 +1837,89 @@ int32 FDragonArchipelagoBuilder::ImportVillage()
 	return Count;
 }
 
+int32 FDragonArchipelagoBuilder::ImportHuntKit()
+{
+	// As ImportVillage, from Data/Hunt (Tools/HuntKit/build_kit.py). Structures get the village's
+	// settings (Nanite, the render mesh as collision); a person's parts, props and the dragon's hood
+	// are small, animated or carried: no Nanite, and no collision at all.
+	const FString Src = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/Hunt"));
+	TArray<FString> Files;
+	IFileManager::Get().FindFiles(Files, *(Src / TEXT("*.glb")), true, false);
+	if (Files.Num() == 0) { Log(TEXT("no Data/Hunt/*.glb — no hunt kit (the game uses primitive stand-ins)")); return 0; }
+	IAssetTools& AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get();
+	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+	int32 Count = 0;
+	for (const FString& F : Files)
+	{
+		const FString Base = FPaths::GetBaseFilename(F);
+		const bool bPart = Base.StartsWith(TEXT("p_")) || Base.StartsWith(TEXT("prop_")) || Base == TEXT("iron_cap") || Base == TEXT("sealskin_hood")
+			|| Base == TEXT("smoke_mask") || Base == TEXT("drogue_float") || Base == TEXT("dragon_hood");
+		const FString Dest = TEXT("/Game/World/Hunt/") + Base;
+		// Fresh each run, so a regenerated kit replaces the old one completely.
+		if (UEditorAssetLibrary::DoesDirectoryExist(Dest)) UEditorAssetLibrary::DeleteDirectory(Dest);
+		UAutomatedAssetImportData* Data = NewObject<UAutomatedAssetImportData>();
+		Data->Filenames.Add(Src / F);
+		Data->DestinationPath = Dest;
+		Data->bReplaceExisting = true;
+		AssetTools.ImportAssetsAutomated(Data);
+		Registry.ScanPathsSynchronous({ Dest }, true);
+		TArray<FAssetData> Found;
+		Registry.GetAssetsByPath(FName(*Dest), Found, true);
+		TArray<UStaticMesh*> Meshes;
+		for (const FAssetData& A : Found) if (UStaticMesh* M = Cast<UStaticMesh>(A.GetAsset())) Meshes.Add(M);
+		// Every texture in the kit is a base colour (build_kit bakes sRGB PNGs): keep them sRGB. (Checked in
+		// playtest round 1: Interchange already imports these sRGB, unlike the dragon's shared images; the
+		// guard stays so a pipeline change cannot wash the kit out.)
+		for (const FAssetData& A : Found)
+			if (UTexture2D* T2 = Cast<UTexture2D>(A.GetAsset()))
+				if (!T2->SRGB || T2->CompressionSettings != TC_Default)
+				{
+					T2->SRGB = true;
+					T2->CompressionSettings = TC_Default;
+					T2->PostEditChange();
+					UEditorAssetLibrary::SaveLoadedAsset(T2, false);
+					Log(FString::Printf(TEXT("  %s -> sRGB colour"), *T2->GetName()));
+				}
+		for (UStaticMesh* Mesh : Meshes)
+		{
+			for (FStaticMaterial& SM : Mesh->GetStaticMaterials())
+			{
+				UMaterial* M = SM.MaterialInterface ? SM.MaterialInterface->GetMaterial() : nullptr;
+				if (!M || M->GetPathName().StartsWith(TEXT("/Engine/"))) continue;
+				if (!M->GetUsageByFlag(MATUSAGE_InstancedStaticMeshes) || !M->GetUsageByFlag(MATUSAGE_Nanite))
+				{
+					M->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
+					M->SetUsageByFlag(MATUSAGE_Nanite, true);
+					M->PostEditChange();
+					UEditorAssetLibrary::SaveLoadedAsset(M, false);
+				}
+			}
+			FMeshNaniteSettings NS = Mesh->GetNaniteSettings();
+			NS.bEnabled = !bPart;
+			Mesh->SetNaniteSettings(NS);
+			if (UBodySetup* BS = Mesh->GetBodySetup())
+			{
+				if (bPart)
+				{
+					BS->RemoveSimpleCollision();
+					BS->CollisionTraceFlag = CTF_UseSimpleAsComplex;   // no shapes: nothing to hit
+				}
+				else BS->CollisionTraceFlag = CTF_UseComplexAsSimple;   // the rack, the cart: walk on them, land on them
+			}
+			Mesh->Build(false);
+			Mesh->PostEditChange();
+			UEditorAssetLibrary::SaveLoadedAsset(Mesh, false);
+		}
+		// One mesh per file, named for it (ADragonPerson / the structures load /Game/World/Hunt/<n>/<n>).
+		if (Meshes.Num() == 1 && Meshes[0]->GetName() != Base)
+			UEditorAssetLibrary::RenameAsset(Meshes[0]->GetPathName(), Dest / Base);
+		UEditorAssetLibrary::SaveDirectory(Dest, false, true);
+		Log(FString::Printf(TEXT("hunt kit %s: %d mesh(es)"), *Base, Meshes.Num()));
+		Count += Meshes.Num() > 0;
+	}
+	return Count;
+}
+
 bool FDragonArchipelagoBuilder::ImportDragon()
 {
 	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/Dragon"));
@@ -2204,6 +2301,13 @@ bool FDragonArchipelagoBuilder::BuildLevel(const FDragonBuildOptions& Options, c
 bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 {
 	const double T0 = FPlatformTime::Seconds();
+	if (Options.bHuntOnly)
+	{
+		const int32 N = ImportHuntKit();
+		CopyHuntData();
+		Log(FString::Printf(TEXT("hunt-only: %d models imported in %.0f s"), N, FPlatformTime::Seconds() - T0));
+		return N > 0;
+	}
 	if (Options.bVillageOnly)
 	{
 		const int32 N = ImportVillage();
@@ -2239,7 +2343,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 		CreateMasterMaterials();
 	}
 	TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>> Meshes;
-	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); }
+	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); }
 	else
 	{
 		// Reuse what's already imported.

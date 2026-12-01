@@ -52,8 +52,10 @@ namespace DragonInputTest
 			{ TEXT("bFirePressed"), EA::Fire, ED::KeyboardMouse, { EKeys::One, EKeys::U, EKeys::LeftMouseButton } },
 			{ TEXT("bFire with climb on R2"), EA::Fire, ED::KeyboardMouse, { EKeys::One, EKeys::U, EKeys::LeftMouseButton } },
 			{ TEXT("bAim"), EA::Aim, ED::All, { EKeys::RightMouseButton, EKeys::Two } },
-			{ TEXT("bAlignDragon"), EA::FaceCamera, ED::All, { EKeys::G, EKeys::H, EKeys::Gamepad_DPad_Up } },
-			{ TEXT("bRecenter"), EA::Recentre, ED::All, { EKeys::V, EKeys::MiddleMouseButton, EKeys::Gamepad_DPad_Down, EKeys::Gamepad_RightThumbstick } },
+			// M2 gave the pad's D-pad up/down to Huff and the tail sweep (IMPL_M2 playtest notes: FaceCamera is
+			// keyboard-only by default, Recentre keeps RS-click), so those two lost their D-pad keys.
+			{ TEXT("bAlignDragon"), EA::FaceCamera, ED::All, { EKeys::G, EKeys::H } },
+			{ TEXT("bRecenter"), EA::Recentre, ED::All, { EKeys::V, EKeys::MiddleMouseButton, EKeys::Gamepad_RightThumbstick } },
 			{ TEXT("panel open: bFire"), EA::Fire, ED::Keyboard | ED::Pad, { EKeys::One, EKeys::U, EKeys::Gamepad_RightTrigger } },
 			{ TEXT("panel open: bFirePressed"), EA::Fire, ED::Keyboard, { EKeys::One, EKeys::U } },
 			{ TEXT("panel open: bAim"), EA::Aim, ED::Keyboard, { EKeys::Two } },

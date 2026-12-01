@@ -3,6 +3,7 @@
 #include "DragonFX.h"
 #include "DragonSfx.h"
 #include "DragonWorldSubsystem.h"
+#include "DragonHuntSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
@@ -99,9 +100,22 @@ void ADragonPlasma::Tick(float DeltaSeconds)
 	const FVector Start = At;
 	FCollisionQueryParams Q(SCENE_QUERY_STAT(Plasma), false, this);
 	if (AActor* O = GetOwner()) Q.AddIgnoredActor(O);
+	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this);
 	for (int32 i = 0; i < N; ++i)
 	{
 		const FVector Next = At + Step / N;
+		// The mercy fuse (ROADMAP C9; IMPL_M2 S1): a bolt that would pass within 3.5 m of a person
+		// bursts in the air short of him, at least 3 m clear of everyone. It also splits nets in flight.
+		FVector BurstCm;
+		bool bFizzle = false;
+		if (Hunt && Hunt->SparkStep(At, Next, BurstCm, &bFizzle))
+		{
+			if (ADragonFX* FX = ADragonFX::Get(this)) FX->PlasmaTrail(Start, BurstCm, Velocity);
+			bMercy = true;
+			if (bFizzle) Fizzle(BurstCm);
+			else Explode(BurstCm, FVector::UpVector, false);
+			return;
+		}
 		FHitResult Hit;
 		if (GetWorld()->LineTraceSingleByChannel(Hit, At, Next, ECC_Visibility, Q))
 		{
@@ -156,13 +170,24 @@ float ADragonPlasma::WaterAt(const FVector& Cm) const
 	return 0.f;
 }
 
+void ADragonPlasma::Fizzle(const FVector& AtCm)
+{
+	// S1 with nowhere clear to burst (a man within 3 m of where the bolt is): it gutters out in a puff,
+	// no blast, no knock-down, no fire. Heard (a hiss) but not felt.
+	bExploded = true;
+	SetActorLocation(AtCm);
+	SetLifeSpan(1.f);
+	if (ADragonFX* FX = ADragonFX::Get(this)) FX->PlasmaBlast(AtCm, FVector::UpVector, true, BlastRadiusM * M * 0.08f);
+	DragonSfx::PlasmaBlast(this, AtCm, true);
+}
+
 void ADragonPlasma::Explode(const FVector& AtCm, const FVector& Normal, bool bWater)
 {
 	bExploded = true;
 	SetActorLocation(AtCm);
 	SetLifeSpan(1.f);
 	// Spent in the air at the end of its range: a smaller burst with no fire, smoke or scorch.
-	const bool bAir = Travelled > RangeM * M;
+	const bool bAir = bMercy || Travelled > RangeM * M;
 	if (ADragonFX* FX = ADragonFX::Get(this))
 	{
 		if (bAir) FX->PlasmaBlast(AtCm, FVector::UpVector, true, BlastRadiusM * M * 0.35f);
@@ -183,5 +208,12 @@ void ADragonPlasma::Explode(const FVector& AtCm, const FVector& Normal, bool bWa
 				if (P->IsSimulatingPhysics()) P->AddRadialImpulse(AtCm, BlastRadiusM * M, 2.0e5f, RIF_Linear, true);
 			}
 		}
+	}
+	// The hunt: noise 2,500 m, knock-downs and staggers by the safety rules, structures, lights (M2).
+	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this))
+	{
+		const float Near = Hunt->NearestPersonM(AtCm / M);
+		if (Near < 3.f) Hunt->SafetyFailed(TEXT("S1 spark burst"), FString::Printf(TEXT("%.2f m from a person at %s"), Near, *(AtCm / M).ToString()));
+		Hunt->Blast(AtCm, BlastRadiusM, bAir, bWater);
 	}
 }

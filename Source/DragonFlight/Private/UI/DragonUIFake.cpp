@@ -6,6 +6,7 @@
 #include "DragonReport.h"
 #include "DragonSaveGame.h"
 #include "UI/DragonUIStyle.h"
+#include "UI/Hud/DragonHudHunt.h"
 #include "Engine/World.h"
 #include "HAL/IConsoleManager.h"
 #include "HAL/PlatformTime.h"
@@ -310,7 +311,7 @@ void FDragonUIFake::SetScene(EUiFakeScene Scene)
 bool FDragonUIFake::ParseScene(const FString& Name, EUiFakeScene& Out)
 {
 	const FString N = Name.TrimStartAndEnd().ToLower();
-	for (int32 I = 0; I <= (int32)EUiFakeScene::Everything; ++I)
+	for (int32 I = 0; I <= (int32)EUiFakeScene::Captive; ++I)   // the M2 hunt scenes follow Everything
 	{
 		if (N == SceneName((EUiFakeScene)I))
 		{
@@ -341,6 +342,11 @@ const TCHAR* FDragonUIFake::SceneName(EUiFakeScene Scene)
 	case EUiFakeScene::Hurt: return TEXT("hurt");
 	case EUiFakeScene::Arrival: return TEXT("arrival");
 	case EUiFakeScene::Everything: return TEXT("everything");
+	case EUiFakeScene::Near: return TEXT("near");
+	case EUiFakeScene::Hunted: return TEXT("hunted");
+	case EUiFakeScene::Snared: return TEXT("snared");
+	case EUiFakeScene::Pinned: return TEXT("pinned");
+	case EUiFakeScene::Captive: return TEXT("captive");
 	default: return TEXT("?");
 	}
 }
@@ -559,6 +565,9 @@ void FDragonUIFake::FillHud(FUiHudFrame& Frame, double RealTime)
 		Frame.Region.ArrivalSerial = Serial + 4;
 		Frame.Region.bArrivalFirstVisit = true;
 	}
+
+	// M2: the hunt scenes (near, hunted, snared, pinned, captive) on the scene's own (freezable) clock.
+	FDragonUIFakeHunt::Fill(SceneName(Scene), T, Frame);
 }
 
 // ------------------------------------------------------------------------------------------------

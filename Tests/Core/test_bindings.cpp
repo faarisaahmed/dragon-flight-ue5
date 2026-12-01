@@ -111,8 +111,11 @@ namespace
 			{ "bFirePressed", "Fire", Kbm, { "One", "U", "LeftMouseButton" } },
 			{ "bFire with climb on R2", "Fire", Kbm, { "One", "U", "LeftMouseButton" } },
 			{ "bAim", "Aim", All, { "RightMouseButton", "Two" } },
-			{ "bAlignDragon", "FaceCamera", All, { "G", "H", "Gamepad_DPad_Up" } },
-			{ "bRecenter", "Recentre", All, { "V", "MiddleMouseButton", "Gamepad_DPad_Down", "Gamepad_RightThumbstick" } },
+			// M2 playtest round 1: the pad's D-pad up/down went to Huff and the tail sweep (C32/C33 verbs had
+			// no pad button at all); Recentre keeps the right-stick click, FaceCamera is keyboard-only by
+			// default (rebindable; on a pad the right stick does its job).
+			{ "bAlignDragon", "FaceCamera", All, { "G", "H" } },
+			{ "bRecenter", "Recentre", All, { "V", "MiddleMouseButton", "Gamepad_RightThumbstick" } },
 			{ "panel open: bFire", "Fire", Kb | Pad, { "One", "U", "Gamepad_RightTrigger" } },
 			{ "panel open: bFirePressed", "Fire", Kb, { "One", "U" } },
 			{ "panel open: bAim", "Aim", Kb, { "Two" } },
@@ -198,6 +201,10 @@ TEST_CASE("bindings: parity with the old GatherInput and controller key lists")
 	}
 	// The pad never had a key for these, and the axes are the raw sticks and triggers.
 	CHECK(KeysFor(T, "Faster", Pad).empty());
+	// Every hunt verb has a pad default (C32/C33 parity).
+	CHECK_EQ_STR(Join(KeysFor(T, "Huff", Pad)).c_str(), "Gamepad_DPad_Up");
+	CHECK_EQ_STR(Join(KeysFor(T, "TailSweep", Pad)).c_str(), "Gamepad_DPad_Down");
+	CHECK_EQ_STR(Join(KeysFor(T, "Crouch", Pad)).c_str(), "Gamepad_LeftThumbstick");
 	CHECK(KeysFor(T, "Land", Pad).empty());
 	const char* AxisIds[] = { "MoveY", "TurnX", "LookX", "LookY", "TriggerR", "TriggerL" };
 	const char* AxisKeys[] = { "Gamepad_LeftY", "Gamepad_LeftX", "Gamepad_RightX", "Gamepad_RightY", "Gamepad_RightTriggerAxis", "Gamepad_LeftTriggerAxis" };

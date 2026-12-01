@@ -58,8 +58,6 @@ private:
 	bool Hover(float X, float Y, float W, float H) const { return Mouse.X >= X && Mouse.X <= X + W && Mouse.Y >= Y && Mouse.Y <= Y + H; }
 
 	// --- screens --------------------------------------------------------------------------------
-	void DrawFlight(ADragonPawn* P, ADragonPlayerController* PC, float Dt);
-	void DrawCompass(float Deg);
 	void DrawMenu(ADragonPlayerController* PC);
 	void DrawSettings(ADragonPlayerController* PC, float X, float Y, float W);
 	void DrawWeather(float X, float Y, float W);

@@ -27,6 +27,10 @@ struct FDragonWebRigInput
 	float AimPitch = 0.f;
 	/** Ground height in metres under a UE-axis point in metres (web groundAt(x, z) with x = UE X, z = UE Y). Unset = no gait.js, sine legs. */
 	TFunction<float(float, float)> GroundAtM;
+	/** M2: bind on each wing 0..1 (beats shrink, SYS_Hunters §6.2.7) and the captivity hood. */
+	float WingBindL = 0.f;
+	float WingBindR = 0.f;
+	bool bHooded = false;
 };
 
 /**

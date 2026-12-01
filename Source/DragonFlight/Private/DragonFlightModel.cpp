@@ -56,13 +56,22 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 	// 2. Align request — face where the camera looks.
 	if (In.bAlignRequest) AlignTarget = In.CamYaw + PI;
 
+	// M2: what holds him. Every restraint term below sits behind bR, so free flight executes the same
+	// instructions as before (the parity golden, Saved/FlightGolden.txt).
+	const FDragonRestraintInput& R = In.Restraint;
+	const bool bR = R.IsActive();
+	const float Lift = bR ? R.Lift() : 1.f;
+	const float Asym = bR ? R.Asym() : 0.f;
+
 	// 3-4. Speed ladder ----------------------------------------------------------
 	const float MoveInput = FMath::Clamp(In.Move, -1.f, 1.f);
 	const bool bSprinting = In.bSprint;
 	const float Top = bSprinting ? FMath::Max(PEDAL_MAX, CurrentForwardSpeed) : CurrentForwardSpeed;
 	const float PedalTarget = MoveInput > 0.f ? MoveInput * Top : MoveInput < 0.f ? MoveInput * REVERSE_SPEED : 0.f;
 
-	bBursting = In.bBurst;
+	// A bound or spent wing has no burst in it (the speed ladder is capped at 32 + 90 Lift under bR, so a
+	// burst would only spend Weariness and show a burst that goes nowhere).
+	bBursting = In.bBurst && !(bR && (R.bNoBurst || Lift < 1.f));
 	TurboGate.Update(Dt, bBursting ? 1 : 0);
 	bTurbo = bBursting && (TurboGate.bArmed || bSprinting);
 	const float SpeedTarget = bTurbo ? TURBO_SPEED : bBursting ? FMath::Max(BURST_SPEED, PedalTarget) : PedalTarget;
@@ -73,15 +82,25 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 		: PEDAL_BLEED;
 	if (Mode == EDragonFlightMode::Level && RecoverHold <= 0.f)
 	{
-		Airspeed += (SpeedTarget - Airspeed) * Damp(Rate, Dt);
+		if (bR)
+		{
+			// The ladder aims no higher than the bound wings carry (Airspeed -> min(Airspeed, 32 + 90 Lift)):
+			// with the target uncapped the pedal or a burst out-pulled the restraint's drag below and he flew
+			// a hand net at 130-265 m/s. Above the cap he bleeds down to it; below it he may pedal up to it.
+			const float CapTarget = FMath::Min(SpeedTarget, 32.f + 90.f * Lift);
+			const float RateR = CapTarget > Airspeed ? Rate : (Airspeed > PEDAL_MAX ? BURST_BLEED : PEDAL_BLEED);
+			Airspeed += (CapTarget - Airspeed) * Damp(RateR, Dt);
+		}
+		else Airspeed += (SpeedTarget - Airspeed) * Damp(Rate, Dt);
 	}
 	RecoverHold = FMath::Max(0.f, RecoverHold - Dt);
 
 	// 5. Knife edge / barrel roll ---------------------------------------------
 	int32 KnifeWant = In.KnifeWant;
 	RollGate.Update(Dt, KnifeWant);
-	if (RollGate.bFired) StartRoll(RollGate.Dir);
+	if (RollGate.bFired && !(bR && R.bNoRoll)) StartRoll(RollGate.Dir);
 	if (RollDir != 0) KnifeWant = 0;
+	if (bR && R.bNoKnife) KnifeWant = 0;
 	// Knife edge holds for as long as the key is held (no stamina to manage); only the barrel
 	// roll draws on the charge, so rolls can't be chained endlessly.
 	if (RollDir != 0) KnifeCharge = FMath::Max(0.f, KnifeCharge - Dt);
@@ -104,6 +123,7 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 		TurnInput *= SNARE_STEER;
 		AlignTarget.Reset();
 	}
+	if (bR) TurnInput *= 0.35f + 0.65f * Lift;   // a bound wing steers badly
 	if (TurnInput != 0.f) AlignTarget.Reset();
 	YawMaxNow = FMath::Min(YawRateMax, TurnG / FMath::Max(Airspeed, 1.f));
 	if (AlignTarget.IsSet())
@@ -123,6 +143,7 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 	}
 	YawRate = FMath::Clamp(YawRate, -YawMaxNow, YawMaxNow);
 	Heading += YawRate * Dt;
+	if (bR) Heading += Asym * 0.45f * Dt;   // he spirals toward the bound wing (+ = left)
 
 	// World edge: a current, not a wall. Chebyshev distance, only pulls when pointed outward.
 	{
@@ -151,7 +172,7 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 	const bool bWantUp = VerticalInput > AXIS_THRESHOLD;
 	const bool bWantDown = VerticalInput < -AXIS_THRESHOLD;
 	VertGate.Update(Dt, bWantUp ? 1 : bWantDown ? -1 : 0);
-	const bool bCommitted = Snared <= 0.f && VertGate.bArmed && VertGate.Held >= MANOEUVRE_HOLD;
+	const bool bCommitted = Snared <= 0.f && VertGate.bArmed && VertGate.Held >= MANOEUVRE_HOLD && !(bR && R.bNoManoeuvre);
 
 	ModeT += Dt;
 	if (Snared > 0.f && Mode != EDragonFlightMode::Level)
@@ -206,6 +227,16 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 	{
 		ClimbVel += (-SNARE_SINK - ClimbVel) * Damp(6.f, Dt);
 		Airspeed += (SNARE_SPEED - Airspeed) * Damp(SNARE_DRAG, Dt);
+	}
+	if (bR)
+	{
+		// Per-wing lift (SYS_Hunters §6.2): no climb past what the wings hold; under half lift a forced
+		// glide, never faster than 24 m/s (under SAFE_CLOSING 26: the ground he is dragged to never
+		// hurts him); and no more speed than the bound wings carry.
+		ClimbVel = FMath::Min(ClimbVel, CLIMB_RATE_CAP * FMath::Max(0.f, (Lift - 0.5f) * 2.f));
+		if (Lift < 0.5f) ClimbVel += (-24.f * (0.5f - Lift) / 0.5f - ClimbVel) * Damp(6.f, Dt);
+		const float SpeedCap = 32.f + 90.f * Lift;
+		if (Airspeed > SpeedCap) Airspeed += (SpeedCap - Airspeed) * Damp(SNARE_DRAG, Dt);
 	}
 
 	// 9. Translate -------------------------------------------------------------
@@ -263,7 +294,9 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 	const float KB = FMath::Abs(KnifeAmount);
 	const float Tremble = FMath::Sin(Time * 18.6f) * FMath::Sin(Time * 7.8f) * KNIFE_TREMBLE * KB;
 	const float TargetRoll = KnifeAmount * KNIFE_ANGLE + (1.f - KB) * Bank + Tremble;
-	if (RollDir == 0) CurrentRoll += (TargetRoll - CurrentRoll) * Damp(BANK_LAMBDA, Dt);
+	// (the free branch is the pre-M2 statement verbatim: no new expression can change its rounding)
+	if (RollDir == 0 && bR) CurrentRoll += ((TargetRoll + Asym * 0.5f) - CurrentRoll) * Damp(BANK_LAMBDA, Dt);
+	else if (RollDir == 0) CurrentRoll += (TargetRoll - CurrentRoll) * Damp(BANK_LAMBDA, Dt);
 
 	const float SlowT = 1.f - FMath::Clamp(ActiveSpeed / (SPEED_CRUISE * 2.f), 0.f, 1.f);
 	const float PitchLimit = bManoeuvring ? HALF_PI + 0.08f : PITCH_MAX;

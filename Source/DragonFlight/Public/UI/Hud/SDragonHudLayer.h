@@ -12,8 +12,9 @@ class UDragonUISubsystem;
  * The flight HUD (SYS_UI §5): one leaf widget at the bottom of SDragonUIRoot, hit-test invisible,
  * that ticks the context machine and the modules and paints them with FDragonPainter.
  *
- * Paint order (bottom to top): Bands, Markers, Reticle, Stamina, Compass, Region, Clock, Objective,
- * Instruments, Condition, Toasts, Banners, Prompts, Subtitles, Letterbox, SaveKnot, Notice.
+ * Paint order (bottom to top): Bands, HuntMarks, Markers, Reticle, ThreatRing, Stamina, Compass, Region,
+ * Clock, Objective, Instruments, Condition, BindCords, Exposure, Toasts, Banners, Struggle, Prompts,
+ * Subtitles, Letterbox, SaveKnot, Notice (M2 added the hunt's five; IMPL_M2 §10 U3).
  *
  * Visibility: drawn while flying, under the veil (only Letterbox/Subtitles), and while front-end
  * or hub screens are up it fades out (Hall screens hide it; the title hides it). The HUD mode
@@ -56,6 +57,14 @@ private:
 	// --- P4 private additions ---------------------------------------------------------------------
 	/** Per Modules entry: stays when the HUD is hidden (F6, the photo director's switch, a cutscene). */
 	TArray<bool> CinemaModule;
+	/** M2: what still draws while he is taken (marks, exposure, struggle, prompts, subtitles, letterbox). */
+	TArray<bool> CaptiveModule;
+	/** M2: drawn whatever the HUD mode, outside a scene (the threat ring and the struggle). */
+	TArray<bool> AlwaysModule;
+	/** M2: the general flight modules that step back (x0.4) while he is pinned (not the hunt's, not prompts). */
+	TArray<bool> PinDimModule;
+	TArray<bool> TopBandModule;     // compass, region, clock: gone while he is pinned or in the last struggle
+	float TopBandShown = 1.f;
 	/** (Round 1) The banners module (owned by Modules): its arrival alpha becomes FHudCtx::ArrivalCover. */
 	const class FHudBanners* BannersModule = nullptr;
 	FDragonFade GeneralShown;           // the general modules' quick hide (a cutscene, bShowHud off)

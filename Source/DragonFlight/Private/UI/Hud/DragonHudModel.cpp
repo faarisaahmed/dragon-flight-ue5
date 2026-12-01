@@ -28,6 +28,7 @@
 #include "UI/DragonUIStyle.h"
 #include "UI/DragonUISubsystem.h"
 #include "UI/DragonUITune.h"
+#include "UI/Hud/DragonHudHunt.h"
 
 namespace
 {
@@ -234,6 +235,8 @@ void FDragonHudModelBuilder::Build(UWorld* World, const FVector2D& ViewSize, dou
 	BuildObjective(World, Pawn, Out.Objective);
 	BuildMarkers(World, PC, Pawn, ViewSize, RealTime, Out.Markers);
 	BuildCondition(Pawn, RealDt, Out.Condition);
+	// M2: the hunt's marks, threats, exposure, bind and struggle (and Weariness/Strain into the condition).
+	FDragonHudHuntModel::Build(World, PC, ViewSize, RealTime, RealDt, Out.Hunt, Out.Condition);
 
 	// The tutorial pushes before the bus is read, so it is resolved with this frame's prompts.
 	BuildTutorial(World, PC, RealDt);

@@ -252,7 +252,10 @@ namespace
 			{ TEXT("calm"), EUiFakeScene::Calm }, { TEXT("objective"), EUiFakeScene::Objective }, { TEXT("prompt"), EUiFakeScene::Prompt },
 			{ TEXT("toasts"), EUiFakeScene::Toasts }, { TEXT("subs"), EUiFakeScene::Subtitles }, { TEXT("cutscene"), EUiFakeScene::Cutscene },
 			{ TEXT("aim"), EUiFakeScene::Aim }, { TEXT("ground"), EUiFakeScene::Ground }, { TEXT("hurt"), EUiFakeScene::Hurt },
-			{ TEXT("arrival"), EUiFakeScene::Arrival }, { TEXT("full"), EUiFakeScene::Everything } };
+			{ TEXT("arrival"), EUiFakeScene::Arrival }, { TEXT("full"), EUiFakeScene::Everything },
+			// M2: the hunt HUD (FDragonUIFakeHunt)
+			{ TEXT("near"), EUiFakeScene::Near }, { TEXT("hunted"), EUiFakeScene::Hunted }, { TEXT("snared"), EUiFakeScene::Snared },
+			{ TEXT("pinned"), EUiFakeScene::Pinned }, { TEXT("captive"), EUiFakeScene::Captive } };
 		for (const FHud& H : Huds)
 		{
 			FDragonUIShotSpec& S = Add(*FString::Printf(TEXT("ui_hud_%s"), H.Name), EDragonScreen::None);

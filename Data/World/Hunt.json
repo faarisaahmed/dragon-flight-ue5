@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "_note": "ROADMAP M2 / Docs/Design/IMPL_M2.md §3. Hand-tuned; validated by python3 Tools/HuntKit/validate_hunt.py (heights, slopes, the ford on the stream, spots inside the camp, ids). Positions are METRES on UE axes (x = web x, y = web z; north = -y); z is snapped to the ground at load unless given. Yaws are UE yaw in DEGREES (0 = east, 90 = south, -90 = north). The camp sits on the shelf the web game called Lundr's clearing (4190, 6953) - the flat ground is 4185..4285 x 6900..7030 at 92-104 m - centred a little east of the web point so it fits; ADragonScatter clears trees inside clearingInner.",
+  "camps": [
+    {
+      "id": "camp_lundr",
+      "island": "isle_lundr",
+      "lag": "raudlag",
+      "centre": [4230, 6962],
+      "radius": 34,
+      "clearingInner": 60,
+      "clearingOuter": 110,
+      "road": "road_lundr",
+      "netsStock": 6,
+      "spots": [
+        { "id": "fire",        "kind": "fire",  "x": 4228.7,   "y": 6962 },
+        { "id": "seat_e",      "kind": "seat",  "x": 4231.1, "y": 6962,   "yaw": 180 },
+        { "id": "seat_w",      "kind": "seat",  "x": 4226.3, "y": 6962,   "yaw": 0 },
+        { "id": "seat_n",      "kind": "seat",  "x": 4228.7,   "y": 6959.6, "yaw": 90 },
+        { "id": "seat_s",      "kind": "seat",  "x": 4228.7,   "y": 6964.4, "yaw": -90 },
+        { "id": "leanto_a1",   "kind": "bed",   "x": 4216.5,   "y": 6976.1,   "yaw": -45, "structure": "leanto_a" },
+        { "id": "leanto_a2",   "kind": "bed",   "x": 4218.5,   "y": 6978.1,   "yaw": -45, "structure": "leanto_a" },
+        { "id": "leanto_a3",   "kind": "bed",   "x": 4214.5,   "y": 6974.1,   "yaw": -45, "structure": "leanto_a" },
+        { "id": "leanto_a4",   "kind": "bed",   "x": 4212.5,   "y": 6977.1,   "yaw": -45, "structure": "leanto_a" },
+        { "id": "leanto_b1",   "kind": "bed",   "x": 4242.5,   "y": 6979.1,   "yaw": -135, "structure": "leanto_b" },
+        { "id": "leanto_b2",   "kind": "bed",   "x": 4240.5,   "y": 6981.1,   "yaw": -135, "structure": "leanto_b" },
+        { "id": "leanto_b3",   "kind": "bed",   "x": 4245.5,   "y": 6980.1,   "yaw": -135, "structure": "leanto_b" },
+        { "id": "leanto_b4",   "kind": "bed",   "x": 4243.5,   "y": 6983.1,   "yaw": -135, "structure": "leanto_b" },
+        { "id": "mend_1",      "kind": "work",  "x": 4239.2,   "y": 6951.1,   "yaw": 0,   "act": "work", "structure": "net_rack" },
+        { "id": "mend_2",      "kind": "work",  "x": 4239.2,   "y": 6957.1,   "yaw": 0,   "act": "work", "structure": "net_rack" },
+        { "id": "splice",      "kind": "work",  "x": 4222.1,   "y": 6946.2,   "yaw": 45,  "act": "tend" },
+        { "id": "net_pile",    "kind": "pile",  "x": 4247.2,   "y": 6968.6 },
+        { "id": "wood_pile",   "kind": "pile",  "x": 4223.4,   "y": 6985.8 },
+        { "id": "post_watch",  "kind": "post",  "x": 4219.4,   "y": 6933,   "yaw": -90 },
+        { "id": "post_horn",   "kind": "post",  "x": 4249.1,   "y": 6942.9,   "yaw": 80, "structure": "horn_post" },
+        { "id": "gate",        "kind": "gate",  "x": 4240.6,   "y": 6930.3 },
+        { "id": "ready_w",     "kind": "slot",  "x": 4208.9,   "y": 6944.2,   "yaw": -120 },
+        { "id": "ready_e",     "kind": "slot",  "x": 4257.7,   "y": 6959.4,   "yaw": -60 },
+        { "id": "way_n",       "kind": "way",   "x": 4234,   "y": 6944.2 },
+        { "id": "way_e",       "kind": "way",   "x": 4239.2,   "y": 6964.6 },
+        { "id": "way_w",       "kind": "way",   "x": 4218.1,   "y": 6964 },
+        { "id": "way_s",       "kind": "way",   "x": 4230,   "y": 6976.5 }
+      ],
+      "links": [
+        ["fire", "seat_n"], ["gate", "way_n"], ["post_watch", "way_n"], ["post_horn", "way_n"], ["splice", "way_n"],
+        ["way_n", "seat_n"], ["way_n", "way_e"], ["way_n", "way_w"], ["way_n", "ready_w"],
+        ["way_e", "seat_e"], ["way_e", "mend_1"], ["way_e", "mend_2"], ["way_e", "net_pile"], ["way_e", "ready_e"], ["way_e", "way_s"],
+        ["way_w", "seat_w"], ["way_w", "way_s"], ["way_w", "ready_w"],
+        ["way_s", "seat_s"], ["way_s", "wood_pile"],
+        ["way_s", "leanto_a1"], ["way_s", "leanto_a2"], ["way_s", "leanto_a3"], ["way_s", "leanto_a4"],
+        ["way_e", "leanto_b1"], ["way_e", "leanto_b2"], ["way_e", "leanto_b3"], ["way_e", "leanto_b4"]
+      ],
+      "structures": [
+        { "id": "leanto_a",  "kind": "leanto",    "mesh": "leanto",     "x": 4213.5, "y": 6981.1, "yaw": -45,  "radius": 4.0 },
+        { "id": "leanto_b",  "kind": "leanto",    "mesh": "leanto",     "x": 4244.5, "y": 6985.1, "yaw": -135, "radius": 4.0 },
+        { "id": "net_rack",  "kind": "netrack",   "mesh": "net_rack",   "x": 4243.2, "y": 6954.1, "yaw": 90,   "radius": 3.0 },
+        { "id": "brazier_gate", "kind": "brazier", "mesh": "brazier",   "x": 4236.6, "y": 6935.6, "yaw": 0,    "radius": 0.8, "lit": true },
+        { "id": "brazier_west", "kind": "brazier", "mesh": "brazier",   "x": 4214.2, "y": 6952.8, "yaw": 0,    "radius": 0.8, "lit": true },
+        { "id": "horn_post", "kind": "hornpost",  "mesh": "horn_post",  "x": 4251.1, "y": 6940.9, "yaw": -100, "radius": 0.6 },
+        { "id": "cage_cart", "kind": "cagecart",  "mesh": "cage_cart",  "x": 4258, "y": 6905, "yaw": -70,  "radius": 3.5 },
+        { "id": "drogues",   "kind": "prop",      "mesh": "drogue_rack","x": 4251.1, "y": 6966, "yaw": 90,   "radius": 1.5 },
+        { "id": "block",     "kind": "prop",      "mesh": "chop_block", "x": 4224.7, "y": 6983.1, "yaw": 20,   "radius": 0.6 },
+        { "id": "hearth",    "kind": "prop",      "mesh": "hearth",     "x": 4228.7, "y": 6962,   "yaw": 0,    "radius": 1.0 }
+      ],
+      "people": [
+        { "id": "lundr_leader",    "role": "lagleader",   "bed": "leanto_a1", "seed": 11 },
+        { "id": "lundr_thrower_1", "role": "netthrower",  "bed": "leanto_a2", "seed": 23 },
+        { "id": "lundr_thrower_2", "role": "netthrower",  "bed": "leanto_b1", "seed": 37 },
+        { "id": "lundr_netter_1",  "role": "thrownetter", "bed": "leanto_a3", "seed": 41 },
+        { "id": "lundr_netter_2",  "role": "thrownetter", "bed": "leanto_b2", "seed": 53 },
+        { "id": "lundr_horn",      "role": "hornman",     "bed": "leanto_b3", "post": "post_horn", "seed": 67 },
+        { "id": "lundr_watch",     "role": "watch",       "bed": "leanto_a4", "post": "post_watch", "torchAtNight": true, "seed": 71 },
+        { "id": "lundr_crew",      "role": "crew",        "bed": "leanto_b4", "owl": true, "seed": 83 }
+      ]
+    }
+  ],
+  "roads": [
+    {
+      "id": "road_lundr",
+      "_note": "From the camp gate north over the shelf and the moor to the stream (World.json river 117's flat upper reach), across the ford, and on to the bluff above the shore (the night route stops there). Length ~722 m; the ford is vertex 12 at ~609 m; he wakes 55 m short of it (about 40 s of riding).",
+      "points": [
+        [4240.6, 6930.3], [4262, 6880], [4285, 6845], [4298, 6800], [4302, 6740], [4300, 6680], [4296, 6620],
+        [4292, 6560], [4300, 6505], [4340, 6475], [4380, 6445], [4408, 6405], [4430, 6368], [4442, 6338],
+        [4450, 6300], [4442, 6262]
+      ],
+      "ford": 12,
+      "fordRadius": 12,
+      "fordDepth": 0.9,
+      "wakeBeforeFord": 175,
+      "speed": 1.3
+    }
+  ],
+  "tuning": {
+  }
+}

@@ -183,8 +183,35 @@ void ADragonScatter::BeginPlay()
 
 float ADragonScatter::ForestAt(double X, double Y)
 {
-	LoadMasks();
-	return SampleMask(X / 100.0, Y / 100.0).X;
+	if (MaskRes == 0) LoadMasks();   // once: decoding the PNGs costs ~100 ms
+	return SampleMask(X / 100.0, Y / 100.0).X * ClearingFactor(X / 100.0, Y / 100.0);
+}
+
+namespace
+{
+	/** The hunt's camp clearings (x, y, inner, outer; metres). Game-thread only, like tile building. */
+	TArray<FVector4f> GClearings;
+}
+
+void ADragonScatter::AddClearing(const FVector2D& CentreM, float InnerM, float OuterM)
+{
+	GClearings.Add(FVector4f((float)CentreM.X, (float)CentreM.Y, InnerM, FMath::Max(OuterM, InnerM + 1.f)));
+}
+
+void ADragonScatter::ClearClearings()
+{
+	GClearings.Reset();
+}
+
+float ADragonScatter::ClearingFactor(double XM, double YM)
+{
+	float F = 1.f;
+	for (const FVector4f& C : GClearings)
+	{
+		const float D = (float)FMath::Sqrt(FMath::Square(XM - C.X) + FMath::Square(YM - C.Y));
+		F = FMath::Min(F, Smooth(D, C.Z, C.W));
+	}
+	return F;
 }
 
 bool ADragonScatter::LoadMasks()
@@ -295,6 +322,10 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 		return Rand < Smooth(Cold, 0.45f, 0.9f) * Smooth(-H, 14.f, 40.f);
 	}
 	if (Water > 0.5f || Ice > 0.4f) return false;
+	// M2: the hunt's camp clearings keep trees, saplings, deadwood and shrubs out (rocks, grass and
+	// stones stay). With no clearings the factor is 1 and Rand > 1 never happens: unchanged.
+	if (L.Kind == EDragonScatterKind::Tree || L.Kind == EDragonScatterKind::Sapling || L.Kind == EDragonScatterKind::DeadWood || L.Kind == EDragonScatterKind::Shrub)
+		if (Rand > ClearingFactor(XM, YM)) return false;
 	// Lakes (from the final terrain; the baked water mask predates some of them): no trees, rocks or shrubs standing in the water.
 	if (WorldSub && WorldSub->IsInLake(XM * M, YM * M, H * M)) return false;
 	// Climate: the snow line falls toward the north (UDragonWorldSubsystem::SnowLineAt); the tree

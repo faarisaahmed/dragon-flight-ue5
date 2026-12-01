@@ -6,6 +6,7 @@
 #   Tools/mini.sh game TAG [args...]   sync is NOT done; run the game (-game, offscreen) with args, log -> Saved/mini/TAG.log
 #   Tools/mini.sh shot ONLY TAG [args] run -AutoShot -AutoShotOnly=ONLY -AutoShotTag=_TAG, fetch PNGs -> Saved/mini/shots/
 #   Tools/mini.sh test FILTER [TAG]    run automation tests (Automation RunTests FILTER), log -> Saved/mini/TAG.log
+#   Tools/mini.sh builder TAG [args]   run the BuildArchipelago commandlet (e.g. -HuntOnly), log -> Saved/mini/TAG.log
 #   Tools/mini.sh cmd '...'            run a shell command in the project dir on the mini
 #   Tools/mini.sh fetch REMOTE [LOCAL] copy a file from the project dir on the mini
 #   Game runs are killed after DF_MAXSEC seconds (default 900). Compare shots with Tools/imgdiff.py A B:
@@ -38,7 +39,7 @@ sync() {
   rsync -rlt --exclude .DS_Store --exclude __pycache__ Config Tools Docs Tests DragonFlight.uproject "$HOST:$RP/" 2>/dev/null
   # small runtime data (story, input, sites, hunt): never the big world/dragon downloads
   for d in Data/Story Data/Input Data/Sites Data/Hunt; do
-    [ -d "$d" ] && rsync -rlt --exclude .DS_Store "$d/" "$HOST:$RP/$d/"
+    [ -d "$d" ] && rsync -rlt --exclude .DS_Store --exclude Previews "$d/" "$HOST:$RP/$d/"
   done
   [ -f Data/World/World.json ] && rsync -t Data/World/World.json "$HOST:$RP/Data/World/"
   [ -f Data/World/Hunt.json ] && rsync -t Data/World/Hunt.json "$HOST:$RP/Data/World/"
@@ -70,6 +71,13 @@ case "${1:-}" in
         scp -q "$HOST:$RP/Saved/Screenshots/Auto/$f" "$OUT/shots/"; echo "shot: $OUT/shots/$(basename "$f")"; done
     fi
     echo "log: $OUT/$TAG.log"
+    ;;
+  builder)
+    TAG=$2; shift 2; MAXSEC=${DF_MAXSEC:-3600}
+    sync
+    lock "~/df_quiet.sh true; \"$UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor\" \"\$PWD/DragonFlight.uproject\" -run=BuildArchipelago -unattended -nosplash -stdout $* > ~/Projects/mini_$TAG.log 2>&1 & G=\$!; for s in \$(seq 1 $MAXSEC); do kill -0 \$G 2>/dev/null || break; sleep 1; done; if kill -0 \$G 2>/dev/null; then echo TIMEOUT; kill \$G; sleep 5; kill -9 \$G 2>/dev/null; fi; wait \$G; echo EXIT=\$?" | tail -2
+    scp -q "$HOST:Projects/mini_$TAG.log" "$OUT/$TAG.log"
+    grep -E "LogDragon|Error|Warning: .*Dragon|Commandlet" "$OUT/$TAG.log" | cut -c1-300 | tail -40; echo "log: $OUT/$TAG.log"
     ;;
   cmd) shift; $SSH "cd ~/$RP && $*" ;;
   fetch) scp -q "$HOST:$RP/$2" "${3:-$OUT/}" && echo "fetched ${3:-$OUT/}" ;;

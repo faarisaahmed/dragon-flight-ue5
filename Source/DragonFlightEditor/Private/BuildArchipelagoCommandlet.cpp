@@ -22,6 +22,7 @@ int32 UBuildArchipelagoCommandlet::Main(const FString& Params)
 	O.bDragonFulo = FParse::Param(*Params, TEXT("DragonFulo"));
 	O.bLandscapeNanite = FParse::Param(*Params, TEXT("LandscapeNanite"));
 	O.bVillageOnly = FParse::Param(*Params, TEXT("VillageOnly"));
+	O.bHuntOnly = FParse::Param(*Params, TEXT("HuntOnly"));
 	O.bMaterialsOnly = FParse::Param(*Params, TEXT("MaterialsOnly"));
 	return FDragonArchipelagoBuilder::Build(O) ? 0 : 1;
 }

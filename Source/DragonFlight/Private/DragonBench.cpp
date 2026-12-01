@@ -8,6 +8,7 @@
 #include "DragonSky.h"
 #include "DragonWorldSubsystem.h"
 #include "DragonFlight.h"
+#include "DragonHuntVerify.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Engine.h"
@@ -87,6 +88,8 @@ void ADragonPlayerController::TickBench(float Dt)
 		}
 		Legs.Add({ TEXT("home_dusk"), FVector(H.X - 800.0, H.Y, 0), 0.f, 60.f, 19.6f, 1, false, 35.f });
 		Legs.Add({ TEXT("home_rain"), FVector(H.X - 800.0, H.Y, 0), 0.f, 60.f, 14.f, 3, false, 35.f });
+		// M2: hover over the hunt camp with the lag and a bench crowd all roused (hunt GT <= 1.8 ms).
+		{ FVector HP; float HY = 0.f, HA = 0.f, HH = 13.f; if (DragonHuntBench::GetLeg(GetWorld(), HP, HY, HA, HH)) Legs.Add({ TEXT("hunt_camp"), HP, HY, HA, HH, 1, false, 0.f }); }
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("BenchOnly="), Only))
 		{
@@ -135,6 +138,7 @@ void ADragonPlayerController::TickBench(float Dt)
 		static float Turn = 0.12f; FParse::Value(FCommandLine::Get(), TEXT("BenchTurn="), Turn);
 		ADragonPawn::FDragonScript Sc; Sc.bOn = true; Sc.WalkFwd = L.bGround ? 1.f : 0.f; Sc.Turn = L.bGround ? 0.f : Turn; Sc.Move = L.bGround ? 0.f : 1.f;   // fly, don't hover
 		P->SetScript(Sc);
+		if (L.Name == TEXT("hunt_camp")) { Sc.Move = 0.f; Sc.Turn = 0.f; P->SetScript(Sc); DragonHuntBench::BeginLeg(GetWorld()); }
 		LegT = 0.0; FrameMs.Reset(); GameMs = RenderMs = GpuMs = 0; Samples = 0; WorstMs = WorstGame = WorstRender = WorstGpu = 0; Spikes.Reset(); NSpikes = 0; PrevDt = 0;
 		return;
 	}
@@ -166,6 +170,7 @@ void ADragonPlayerController::TickBench(float Dt)
 	}
 	PrevDt = Dt; PrevT = LegT;
 	++Samples;
+	if (L.Name == TEXT("hunt_camp")) DragonHuntBench::SampleFrame(GetWorld());
 	if (LegT < SETTLE + MEASURE) return;
 
 	TArray<float> Sorted = FrameMs; Sorted.Sort();
@@ -176,6 +181,7 @@ void ADragonPlayerController::TickBench(float Dt)
 		GameMs / Samples, RenderMs / Samples, GpuMs / Samples, WorstGame, WorstRender, WorstGpu);
 	Out += Spikes;
 	UE_LOG(LogDragon, Display, TEXT("Bench %s: %.1f fps, 1%% low %.1f"), *L.Name, 1000.0 / Avg, 1000.0 / Low);
+	if (L.Name == TEXT("hunt_camp")) Out += DragonHuntBench::EndLeg(GetWorld());
 	++LegIdx; LegT = -1.0;
 	if (LegIdx >= Legs.Num())
 	{

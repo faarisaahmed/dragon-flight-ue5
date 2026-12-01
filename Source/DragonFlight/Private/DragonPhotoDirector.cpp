@@ -26,6 +26,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
 #include "UnrealClient.h"
+#include "UnrealEngine.h"
 #include "RenderUtils.h"
 #include "Scalability.h"
 #if WITH_EDITOR
@@ -69,6 +70,10 @@ void ADragonPhotoDirector::BeginPlay()
 		*LexToString(GMaxRHIShaderPlatform), UseNanite(GMaxRHIShaderPlatform), DoesRuntimeSupportNanite(GMaxRHIShaderPlatform, true, true),
 		UseVirtualShadowMaps(GMaxRHIShaderPlatform, GMaxRHIFeatureLevel), DoesPlatformSupportLumenGI(GMaxRHIShaderPlatform));
 	IFileManager::Get().MakeDirectory(*OutDir, true);
+	// The engine's on-screen lines (Lumen's red "CachedLightingPreExposure" warning sat over the top of every
+	// hunt chase frame, playtest round 2) are not part of the picture: off for the whole run, as the UI gallery does.
+	if (GEngine) GEngine->bEnableOnScreenDebugMessagesDisplay = false;
+	GAreScreenMessagesEnabled = false;
 
 	int32 Quality = 3;
 	FParse::Value(FCommandLine::Get(), TEXT("AutoShotQuality="), Quality);
@@ -736,6 +741,38 @@ void ADragonPhotoDirector::PlanShots()
 			Shots.Add(U);
 		}
 	}
+	// M2: the hunt gallery, only when asked for (-AutoShotOnly=hunt_... or -HuntShots), so the ordinary
+	// gallery and 40-44 never change. Every hunt shot runs the dragon's own clock (Script.bOn, held
+	// still): DragonHuntShots::Hold times its staging on it.
+	bool bHuntShots = FParse::Param(FCommandLine::Get(), TEXT("HuntShots"));
+	{
+		FString Only;
+		if (FParse::Value(FCommandLine::Get(), TEXT("AutoShotOnly="), Only))
+		{
+			TArray<FString> Keep; Only.ParseIntoArray(Keep, TEXT("+"));
+			for (const FString& K : Keep) bHuntShots |= K.StartsWith(TEXT("hunt"));
+		}
+	}
+	if (bHuntShots)
+	{
+		DragonHuntShots::Plan(GetWorld(), HuntShots);
+		for (int32 i = 0; i < HuntShots.Num(); ++i)
+		{
+			const FDragonHuntShotSpec& Hp = HuntShots[i];
+			FShot Hs; Hs.Name = Hp.Name; Hs.Hours = Hp.Hours; Hs.Weather = Hp.Weather; Hs.bPanel = Hp.bPanel; Hs.HuntShot = i; Hs.SettleS = Hp.SettleS;
+			if (Hp.bChase)
+			{
+				Hs.bChase = true; Hs.bPose = true; Hs.PoseM = Hp.PoseM; Hs.PoseYaw = Hp.PoseYawDeg; Hs.bPoseGround = Hp.bPoseGround; Hs.PoseSpeed = Hp.PoseSpeed;
+			}
+			else
+			{
+				// Fixed: Stage poses the dragon itself (net_bloom, the parked shots); release must not re-pose him.
+				Hs.Location = Hp.CamM * 100.0; Hs.Rotation = Hp.CamRot; Hs.CamFov = Hp.CamFov; Hs.PoseSpeed = -1.f;
+			}
+			Hs.Script.bOn = true;
+			Shots.Add(Hs);
+		}
+	}
 }
 
 bool ADragonPhotoDirector::CapturesWithUI(const FShot& S) const
@@ -835,6 +872,12 @@ void ADragonPhotoDirector::Frame(const FShot& S)
 	const UDragonWorldSubsystem* W = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
 	UE_LOG(LogDragon, Display, TEXT("[Photo] %s cam z=%.0fm, heightmap z=%.1fm, traces:%s"), *S.Name, At.Z / 100.0,
 		W ? W->HeightAt(At.X, At.Y) / 100.0 : -1.0, *Under);
+	// M2: a hunt shot stages the camp (people, nets, the cart) once framed, then freezes it.
+	if (S.HuntShot >= 0 && HuntShots.IsValidIndex(S.HuntShot))
+	{
+		if (!S.bChase && Camera) Camera->GetCameraComponent()->SetFieldOfView(S.CamFov);
+		DragonHuntShots::Stage(GetWorld(), HuntShots[S.HuntShot]);
+	}
 }
 
 void ADragonPhotoDirector::PosePawn(const FShot& S)
@@ -916,6 +959,8 @@ void ADragonPhotoDirector::Tick(float DeltaSeconds)
 	if (bMech && S.Script.bOn)
 		if (const ADragonPawn* DP = Cast<ADragonPawn>(UGameplayStatics::GetPlayerPawn(this, 0))) Timer = DP->GetScriptTime();
 	const float Settle = S.SettleS > 0.f ? S.SettleS : S.bChase ? 4.f : SettleSeconds;
+	// M2: the hunt shot's timed staging runs on the dragon's clock once he is released.
+	if (S.HuntShot >= 0 && HuntShots.IsValidIndex(S.HuntShot) && bReleased) DragonHuntShots::Hold(GetWorld(), HuntShots[S.HuntShot], Timer);
 	// Side camera: rides beside the dragon, level, wherever it goes.
 	if (S.bSide && Camera)
 		if (const APawn* P = UGameplayStatics::GetPlayerPawn(this, 0))
@@ -986,6 +1031,7 @@ void ADragonPhotoDirector::Tick(float DeltaSeconds)
 	}
 	else if (bShotRequested && Timer >= Settle + 1.5f && (bUiCaptured || !CapturesWithUI(S)))
 	{
+		if (S.HuntShot >= 0) DragonHuntShots::Finish(GetWorld());
 		++Index;
 		Timer = 0.f;
 		bShotRequested = false;
