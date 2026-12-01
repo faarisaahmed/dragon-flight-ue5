@@ -110,6 +110,9 @@ def render_cue(cue, out_dir=None, keep_float=False, write=True, check_seam=True,
     P0 = PF.PRE
     meta = {'id': cue.id, 'bpm': cue.bpm, 'meter': cue.meter, 'bar_samples': B, 'category': cue.category,
             'act': cue.act, 'space': M.space_for(cue), 'tags': sorted(cue.tags)}
+    if getattr(cue, 'variant', None):
+        # {'of': base cue id, 'condition': director condition}: the director plays this cue instead
+        meta['variant'] = dict(cue.variant)
     if cue.loop:
         I0 = cue.intro_bars
         E = cue.ending_bars
@@ -154,23 +157,51 @@ def render_cue(cue, out_dir=None, keep_float=False, write=True, check_seam=True,
         segs['loop'] = loop
         meta.update(loop_samples=Ls, loop_bars=Lb, passes_rendered=N, warmup_bars=Wb, seam_residual_db=seam)
         if I0:
-            tn = [(tr, notes_in(tr, 0, ls_q + Lq)) for tr in cue.tracks]
+            # the intro file is followed by the loop file, so like the loop it must end with the
+            # head of the next pass: notes that start (by humanisation or latency compensation)
+            # just before loop bar 1 put their first milliseconds at the end of the intro file
+            tn = [(tr, notes_in(tr, 0, ls_q + Lq) + notes_in(tr, ls_q, ls_q + head_q, Lq)) for tr in cue.tracks]
             st = render_segment(cue, tn, I0 * B + Ls, None, reports)
             segs['intro'] = {s: a[P0: P0 + I0 * B + Ls].copy() for s, a in st.items()}
             meta['intro_samples'] = I0 * B + Ls
             meta['intro_bars'] = I0
         if E:
-            # only the last W bars of the body can sound into the ending
-            Wb_e = min(Wb, Lb)
-            sh = (Lb - Wb_e) * bar_qn
-            tn = []
-            for tr in cue.tracks:
-                body = notes_in(tr, ls_q + sh, ls_q + Lq, -ls_q - sh)
-                end = notes_in(tr, ls_q + Lq, ls_q + Lq + E * bar_qn, -ls_q - sh)
-                tn.append((tr, body + end))
-            st = render_segment(cue, tn, Wb_e * B + E * B, None, reports, qn_offset=ls_q + sh)
-            segs['end'] = {s: _trim_tail(a[P0 + Wb_e * B:]) for s, a in st.items()}
+            # one ending per allowed exit bar b: only the W bars of the body before b can sound
+            # into it, and the ending's own bars follow bar b directly
+            endings = []
+            for b in sorted(set(cue.ending_after or [Lb])):
+                if not 1 <= b <= Lb:
+                    raise ValueError(f'{cue.id}: ending_after bar {b} outside the loop body (1..{Lb})')
+                Wb_e = min(Wb, b)
+                sh = (b - Wb_e) * bar_qn
+                e_sh = Wb_e * bar_qn - Lq            # ending notes (cue time ls_q+Lq..) -> after bar b
+                tn = []
+                for tr in cue.tracks:
+                    body = notes_in(tr, ls_q + sh, ls_q + b * bar_qn, -ls_q - sh)
+                    end = notes_in(tr, ls_q + Lq, ls_q + Lq + E * bar_qn, -ls_q + e_sh)
+                    tn.append((tr, body + end))
+                wq = Wb_e * bar_qn
+
+                def qmap(q, wq=wq, sh=sh, e_sh=e_sh):
+                    # segment time -> score time (for curve-driven colour): body window, then the ending
+                    q = np.asarray(q, np.float64)
+                    return np.where(q < wq, q + ls_q + sh, q + ls_q - e_sh)
+                st = render_segment(cue, tn, Wb_e * B + E * B, None, reports, qn_offset=qmap)
+                name = 'end' if b == Lb else f'end_after{b}'
+                segs[name] = {s: _trim_tail(a[P0 + Wb_e * B:]) for s, a in st.items()}
+                endings.append({'segment': name, 'after_loop_bar': b, 'loop_offset_samples': b * B})
             meta['ending_bars'] = E
+            meta['endings'] = endings
+        if cue.sections:
+            meta['sections'] = [
+                {'name': k, 'start_bar': v[0], 'bars': v[1], 'successors': list(v[2]),
+                 'loop_offset_samples': (v[0] - I0 - 1) * B} for k, v in sorted(cue.sections.items(),
+                                                                                  key=lambda kv: kv[1][0])]
+            # a jump between sections (or into an ending) splices two different waveforms: the baked
+            # tails at the target belong to its own predecessor, and the last milliseconds before a bar
+            # line already carry the next bar's latency-compensated attacks.  The director cross-fades.
+            meta['section_change'] = {'at': 'bar line', 'xfade_ms': 40, 'curve': 'equal power',
+                                      'applies_to': ['section change', 'ending']}
     else:
         n = cue.bars * B
         tn = [(tr, list(tr.notes)) for tr in cue.tracks]
@@ -261,16 +292,26 @@ def write_outputs(cue, segs, out_dir, keep_float=False):
     pd = os.path.join(out_dir, 'png')
     for d in (dd, od, pd) + ((fd,) if keep_float else ()):
         os.makedirs(d, exist_ok=True)
+    default = cue.default_combo or tuple(sorted(next(iter(segs.values())).keys()))
     for seg, stems in segs.items():
-        mix = sum(stems.values())
+        # 'mix' is what the director plays by default (the default stem combination), not every stem
+        mix = sum(stems[s] for s in default if s in stems)
+        if isinstance(mix, int):
+            mix = sum(stems.values())
         items = list(stems.items()) + [('mix', mix)]
         for name, a in items:
             base = f'{cue.id}_{seg}_{name}'
             w16 = os.path.join(dd, base + '.wav')
             sf.write(w16, dsp.tpdf_dither_16(np.clip(a, -1, 1), _seed(cue.id, seg, name)), SR, subtype='PCM_16')
             og = os.path.join(od, base + '.ogg')
-            sf.write(og, np.clip(a, -1, 1), SR, format='OGG', subtype='VORBIS',
-                     compression_level=0.3 if name == 'mix' else 0.4)
+            # Written in blocks: libvorbis' _preextrapolate_helper allocas scratch for everything
+            # buffered so far, so one sf.write() of a segment longer than ~40 s overflows the 8 MB
+            # stack (SIGSEGV in ___chkstk_darwin).  Block writes keep the encoder's buffer small.
+            ac = np.clip(a, -1, 1)
+            with sf.SoundFile(og, 'w', SR, ac.shape[1], format='OGG', subtype='VORBIS',
+                              compression_level=0.3 if name == 'mix' else 0.4) as fh:
+                for i0 in range(0, len(ac), 65536):
+                    fh.write(ac[i0:i0 + 65536])
             if keep_float:
                 sf.write(os.path.join(fd, base + '.wav'), a, SR, subtype='FLOAT')
             files.setdefault(seg, {})[name] = {'wav16': os.path.relpath(w16, ROOT), 'ogg': os.path.relpath(og, ROOT),

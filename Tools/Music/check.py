@@ -248,7 +248,8 @@ def check_cue(cue, meta):
         for w in tr['warnings']:
             errors.append(w)
         for s in tr['stretch_warnings'][:3]:
-            warnings.append(f'{name}: {P.midi_to_name(s[1])} is {s[2]} semitones from the nearest sampled root')
+            warnings.append(f'{name}: {P.midi_to_name(s[1])} is {s[2]} semitones from the nearest sampled root'
+                            + (f' of {s[3]}' if len(s) > 3 else ''))
     e2, w2 = rule_checks(cue)
     errors += e2
     warnings += w2

@@ -151,9 +151,14 @@ def write_music_json(results):
             continue
         e = {k: m.get(k) for k in ('bpm', 'meter', 'bar_samples', 'category', 'act', 'loop_samples',
                                    'intro_samples', 'loop_bars', 'intro_bars', 'ending_bars', 'length_samples',
-                                   'default_combo', 'combos', 'stems', 'gain_db') if m.get(k) is not None}
+                                   'default_combo', 'combos', 'stems', 'gain_db', 'sections', 'endings',
+                                   'section_change', 'variant')
+             if m.get(k) is not None}
         e['files'] = {seg: {k: v['wav16'] for k, v in d.items() if k != 'png'} for seg, d in m.get('files', {}).items()}
         e['loudness'] = {'lufs_i': r.get('lufs_i'), 'true_peak': r.get('true_peak_combos')}
+        if 'no_promo' in m.get('tags', []):
+            # contains Sonatina (CC Sampling Plus) layers: never in trailers or promotional mixes (MUSIC.md 6.1)
+            e['no_promo'] = True
         out['cues'][cid] = e
     os.makedirs(os.path.dirname(MUSIC_JSON), exist_ok=True)
     with open(MUSIC_JSON, 'w') as fh:

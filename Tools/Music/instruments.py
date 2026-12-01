@@ -46,6 +46,7 @@ class Source:
     region_filter: Optional[object] = None
     tune_cents: float = 0.0
     level_mode: Optional[str] = 'anomaly'   # 'anomaly' | 'full' | None
+    octave_shift: Optional[int] = None      # known library-wide octave offset of the key map (None = measure)
 
 
 @dataclass
@@ -98,6 +99,38 @@ def _chorus_soft(pr):
     return pr.src.get('xfout_locc1') is not None
 
 
+_SLICE_SHAPE = {}
+
+
+def _iowa_clean(pr, max_db=6.0):
+    """Drop Iowa chromatic-scale slices whose level 0.08-0.8 s in differs from
+    the sustain (0.8-2.5 s) by more than max_db.  29 of the 137 violin arco
+    slices differ by > 4 dB (mis-cut: a loud head then a 10-18 dB drop, mostly
+    the mf E-string slices C6-G6, or a pp slice that starts 10-20 dB weak).
+    The level analysis measures the head, so those notes render 4-7 dB off
+    their neighbours.  The sampler falls back to the nearest velocity layer
+    for a dropped region (every key A3-A6 keeps at least one layer)."""
+    import numpy as np
+    import soundfile as sf
+    path = pr.sample if os.path.isabs(pr.sample) else os.path.join(os.path.dirname(pr.src_file), pr.sample) \
+        if getattr(pr, 'src_file', None) else pr.sample
+    d = _SLICE_SHAPE.get(path)
+    if d is None:
+        try:
+            x, sr = sf.read(path, always_2d=True, dtype='float32')
+        except (OSError, RuntimeError):
+            return True
+        m = x.mean(axis=1).astype(np.float64)
+
+        def lv(a, b):
+            seg = m[int(a * sr):int(b * sr)]
+            return 10 * np.log10(np.mean(seg ** 2) + 1e-20) if len(seg) > sr // 10 else None
+        h, t = lv(0.08, 0.8), lv(0.8, 2.5)
+        d = abs(h - t) if (h is not None and t is not None) else 0.0
+        _SLICE_SHAPE[path] = d
+    return d <= max_db
+
+
 STR_COPIES_SMALL = [(0.0, 0.0, 0.0, 0)]
 BASS_COPIES = [(0.0, 0.0, 0.0, 0), (-6.0, 14.0, -1.5, 1), (5.0, 23.0, -2.0, 2)]
 HORN4 = [(0.0, 0.0, 0.0, 0), (4.0, 12.0, -1.0, 1), (-5.0, 21.0, -1.5, 2), (7.0, 9.0, -2.0, 3)]
@@ -118,6 +151,9 @@ def roster():
     add(Instrument(
         'hardanger', 'Hardanger-style fiddle', 'folk', (n('A3'), n('A6')),
         {'sus': Art([Source(BI + 'Violin_arco.sfz')], legato=True, xfade=False, dyn_range_db=16, max_stretch=1),
+         # opt-in: the same map without the mis-cut slices (see _iowa_clean); level-even across keys
+         'sus_clean': Art([Source(BI + 'Violin_arco.sfz', region_filter=_iowa_clean)], legato=True, xfade=False,
+                          dyn_range_db=16, max_stretch=1),
          'sulG': Art([Source(BI + 'Violin_sulG.sfz')], legato=True, xfade=False, dyn_range_db=16, max_stretch=1,
                      range=(n('A3'), n('D6'))),
          'sulD': Art([Source(BI + 'Violin_sulD.sfz')], legato=True, xfade=False, dyn_range_db=16, max_stretch=1,
@@ -224,8 +260,14 @@ def roster():
              'trem': Art([Source(VS + trem + '.sfz')], dyn_range_db=20),
              'spic': Art([Source(VS + spic + '.sfz')], kind='short', xfade=False),
              'pizz': Art([Source(VS + pizz + '.sfz')], kind='short', xfade=False),
-             'harm': Art([Source(SSOS + sso_harm + '.sfz')], dyn_range_db=16),
-             'legno': Art([Source(SSOS + sso_legno + '.sfz')], kind='short', xfade=False, pitched=False)},
+             # SSO harmonics are keyed by the fingered note and sound two octaves up (every sample
+             # of all four sections measures 3.97-4.05 x its file name's pitch): shift the map +2 oct
+             'harm': Art([Source(SSOS + sso_harm + '.sfz', octave_shift=2)], dyn_range_db=16),
+             'legno': Art([Source(SSOS + sso_legno + '.sfz')], kind='short', xfade=False, pitched=False),
+             # col legno built on CC0 VSCO soft spiccato (forced short decay; score adds a high-pass),
+             # SSO col legno 9 dB under for the wood: SSO stays a buried layer (MUSIC.md 6.1)
+             'legno_v': Art([Source(VS + spic + '.sfz'), Source(SSOS + sso_legno + '.sfz', gain_db=-9)],
+                            kind='short', xfade=False, pitched=False, decay_t60=0.3)},
             stage=stage, hpf={'vln1': 150, 'vln2': 150, 'vla': 110, 'vc': 45}[name], sso=True,
             notes='VSCO 2 CE chamber section, SSO section layered 9 dB under for size; harmonics and col legno from SSO.'))
     add(Instrument(
@@ -253,6 +295,23 @@ def roster():
         'vla_solo', 'Solo viola (Ylva; non-vibrato)', 'strings', (n('C3'), n('E6')),
         {'sus': Art([Source(BI + 'Viola_arco.sfz')], legato=True, xfade=False, dyn_range_db=16, max_stretch=1)},
         stage='vla_solo', hpf=110, notes='Iowa MIS viola, non-vibrato, close and dry.', rules={'no_vibrato': True}))
+    # non-vibrato desks for halos and drones (MUSIC.md 1.3: divided strings in harmonics or sul tasto):
+    # the Iowa cellist without the mis-cut slices, three desks built from unison copies; the score
+    # darkens them further (track EQ) for sul tasto.  (The Iowa viola slices were tried and rejected:
+    # 15-25 dB head/sustain jumps and several near-silent slices.)
+    add(Instrument(
+        'vc_nv', 'Cellos, non-vibrato (3 desks)', 'strings', (n('C2'), n('A5')),
+        {'sus': Art([Source(BI + 'Cello_arco.sfz', region_filter=_iowa_clean)], legato=True, xfade=False,
+                    dyn_range_db=16, max_stretch=1)},
+        stage='vc', copies=DRONE3, hpf=45, rules={'no_vibrato': True},
+        notes='Iowa MIS cello arco non-vibrato (mis-cut slices dropped), tripled with detune/offsets.'))
+    add(Instrument(
+        'vln_nv', 'Violins, non-vibrato (3 desks)', 'strings', (n('G3'), n('C7')),
+        {'sus': Art([Source(BI + 'Violin_arco.sfz', region_filter=_iowa_clean)], legato=True, xfade=False,
+                    dyn_range_db=16, max_stretch=1)},
+        stage='vln2', copies=DRONE3, hpf=150, rules={'no_vibrato': True},
+        notes='Iowa MIS violin arco non-vibrato (mis-cut slices dropped), tripled with detune/offsets: '
+              'halos and sul tasto pads (MUSIC.md 1.3), not a section melody.'))
     add(Instrument(
         'vln_solo', 'Solo violin (vibrato)', 'strings', (n('G3'), n('C7')),
         {'sus': Art([Source(VS + 'SViolinVib.sfz')], legato=True, dyn_range_db=16),
@@ -286,6 +345,12 @@ def roster():
         {'sus': Art([Source(SSOB + 'Bass Trombone Solo Sustain (looped).sfz')], legato=True, dyn_range_db=22),
          'stac': Art([Source(SSOB + 'Bass Trombone Solo Staccato.sfz')], kind='short', xfade=False)},
         stage='tbn', hpf=40, sso=True))
+    add(Instrument(
+        'btbn_v', 'Bass trombone (VSCO trombone, low register)', 'brass', (n('A#1'), n('F4')),
+        {'sus': Art([Source(VS + 'TromboneSus.sfz')], legato=True, dyn_range_db=22),
+         'stac': Art([Source(VS + 'TromboneStac.sfz')], kind='short', xfade=False)},
+        stage='tbn', hpf=40,
+        notes='CC0 alternative to the SSO bass trombone: VSCO TromboneSus is sampled down to Bb1.'))
     add(Instrument(
         'tba', 'Tuba', 'brass', (n('D1'), n('F3')),
         {'sus': Art([Source(VS + 'TubaSus.sfz')], legato=True, dyn_range_db=22),
@@ -413,11 +478,12 @@ def is_pitched(inst, art):
 
 def load_source(src: Source, pitched=True):
     key = (src.sfz, tuple(sorted((src.cc or {}).items())), id(src.region_filter), src.tune_cents, src.level_mode,
-           pitched)
+           pitched, src.octave_shift)
     inst = _LOADED.get(key)
     if inst is None:
         inst = S.SFZInstrument(os.path.join(LIB, src.sfz), cc=src.cc, region_filter=src.region_filter,
-                               tune_cents=src.tune_cents, level_mode=src.level_mode, verify_pitch=pitched)
+                               tune_cents=src.tune_cents, level_mode=src.level_mode, verify_pitch=pitched,
+                               octave_shift=src.octave_shift)
         _LOADED[key] = inst
     return inst
 

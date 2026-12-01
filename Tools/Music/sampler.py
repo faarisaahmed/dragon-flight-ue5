@@ -346,8 +346,12 @@ class SFZInstrument:
     """One SFZ program (one articulation) with selection logic."""
 
     def __init__(self, path, cc=None, keyswitch=None, tune_cents=0.0, gain_db=0.0,
-                 region_filter=None, defines=None, transpose=0, level_mode='anomaly', verify_pitch=True):
+                 region_filter=None, defines=None, transpose=0, level_mode='anomaly', verify_pitch=True,
+                 octave_shift=None):
         self.path = path
+        # known library-wide octave offset (whole octaves, + = samples sound higher than their keys);
+        # None = decide from the measured consensus
+        self.force_octaves = octave_shift
         regs, ctl = sfzparse.parse(path, extra_defines=defines)
         self.control = ctl
         self.cc = dict(cc or {})
@@ -463,14 +467,27 @@ class SFZInstrument:
             r._dev = d + r.tune
             r._oct = r._dev
         devs = np.array([r._oct for r in self.regions if getattr(r, '_oct', None) is not None])
-        if len(devs) < 3:
+        forced = self.force_octaves
+        if len(devs) < 3 and forced is None:
             self.pitch_report = {'measured': int(len(devs)), 'applied': False}
             return
+        if len(devs) == 0:
+            devs = np.array([1200.0 * forced])
         med = float(np.median(devs))
         share = float(np.mean(np.abs(devs - med) < 80))
-        octs = int(round(med / 1200.0))
+        octs_measured = int(round(med / 1200.0))
+        octs = octs_measured
         global_fine = 0.0
-        if octs and share >= 0.6 and abs(med - 1200 * octs) < 80:
+        apply = bool(octs) and share >= 0.6 and abs(med - 1200 * octs) < 80
+        if forced is not None:
+            # a documented library convention (e.g. SSO string harmonics are keyed by the
+            # fingered note and sound two octaves up): applied whatever the vote says, because a
+            # few mis-measured regions can sink the consensus below its share threshold and leave
+            # the whole patch two octaves high (that happened to SSO 1st Violins Harmonics)
+            octs, apply = int(forced), bool(forced)
+        if not apply:
+            octs = 0
+        if apply:
             for r in self.regions:
                 r.lokey += 12 * octs
                 r.hikey += 12 * octs
@@ -550,6 +567,7 @@ class SFZInstrument:
         self.pitch_report_agreed = int(len(after))
         self.pitch_report = {'measured': int(len(devs)), 'median_dev_cents': round(float(np.median(devs)), 1),
                              'share_near_median': round(share, 2), 'octave_shift': octs,
+                             'octave_shift_measured': octs_measured, 'octave_shift_forced': forced,
                              'global_fine_cents': round(global_fine, 1), 'regions_moved': moved,
                              'regions_retuned_in_place': dropped, 'fine_tuned_regions': fine_n,
                              'p90_abs_dev_after': round(float(np.percentile(np.abs(after), 90)), 1) if len(after) else None}

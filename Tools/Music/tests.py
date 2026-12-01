@@ -9,6 +9,9 @@ Programmatic checks per note:
   * missing  : note window RMS below -60 dBFS (no sample / silent zone)
   * pitch    : YIN median f0 vs the written note (pitched sustains and plucks);
                |error| > 35 cents is an error (catches octave/key-centre bugs)
+  * octave   : partial energies: strongest partial at 2x/4x/8x the written f0
+               with no odd partials is an error even where the f0 estimators
+               disagree (near-sinusoidal tones such as string harmonics)
   * level    : note level more than 12 dB from the instrument's median
                (a mis-mapped or mis-levelled zone)
   * clicks   : isolated sample discontinuities (|second difference| above
@@ -74,6 +77,43 @@ def click_count(x, sr=SR):
         if not others:
             events += 1
     return events
+
+
+def octave_check(body, f0, sr=SR, start=0.1, length=0.6):
+    """Partial-energy test for whole-octave mapping errors that the f0
+    estimators cannot settle (they disagree on near-sinusoidal tones such as
+    string harmonics).  Energy in +-1.5 % bands at k*f0, k = 1..8.  A note
+    that really sounds 2x/4x/8x higher has its strongest partial there AND
+    nothing at the odd partials of the written f0; a real low tone with a weak
+    fundamental (contrabass G1, low horn) still has odd partials.  Calibrated
+    on the old SSO violin harmonics map (odd/strongest -16.8..-22.7 dB) against
+    low strings, harp, horns, tuba, bassoon, timpani (-7.8..+3.3 dB).
+    Returns (k_strongest, odd_db) or None; an error when k is 4 or 8 and
+    odd_db < -12, or k is 2 and odd_db < -20 (see OCTAVE_ODD_DB)."""
+    x = body.mean(axis=1) if body.ndim == 2 else body
+    x = x[int(start * sr):int((start + length) * sr)].astype(np.float64)
+    if len(x) < sr // 10:
+        return None
+    X = np.abs(np.fft.rfft(x * np.hanning(len(x)))) ** 2
+    f = np.fft.rfftfreq(len(x), 1 / sr)
+    E = []
+    for k in range(1, 9):
+        if k * f0 * 1.015 > sr / 2:
+            E.append(0.0)
+            continue
+        m = (f > k * f0 * 0.985) & (f < k * f0 * 1.015)
+        E.append(float(X[m].sum()))
+    E = np.array(E) + 1e-30
+    kmax = int(np.argmax(E)) + 1
+    return kmax, round(10 * math.log10(E[0::2].sum() / E[kmax - 1]), 1)
+
+
+# odd-partial floor (dB under the strongest partial) below which a note is an octave error.  x2 is
+# stricter: the lowest notes of violin/viola/cello pizzicato and tremolo really do radiate their
+# 2nd partial far above the fundamental (the body does not radiate below its air resonance) and
+# measure -12..-16.3 dB; those are reported as suspects, not errors.
+OCTAVE_ODD_DB = {2: -20.0, 4: -12.0, 8: -12.0}
+OCTAVE_WARN_DB = -12.0
 
 
 def test_art(inst_name, art_name, write=True):
@@ -147,7 +187,17 @@ def test_art(inst_name, art_name, write=True):
                 import sampler as S_
                 d = S_.agreed_cents(f_s if np.isfinite(f_s) else None, conf,
                                     f_y if (np.isfinite(f_y) and sd <= 40) else None, P.midi_to_hz(k))
-                if d is None:
+                # only where the two f0 estimators have not agreed on the written pitch (an agreed
+                # measurement outranks the partial test: low pizzicati have weak odd partials too)
+                oc = octave_check(body, P.midi_to_hz(k), start=st_) if (d is None or abs(d) > 35) else None
+                if oc and oc[0] in (2, 4, 8) and oc[1] < OCTAVE_ODD_DB[oc[0]]:
+                    # sounds 1-3 octaves above the written note, whatever the estimators say
+                    res.setdefault('octave_errors', []).append((P.midi_to_name(k), f'x{oc[0]}', oc[1]))
+                elif oc and oc[0] == 2 and oc[1] < OCTAVE_WARN_DB:
+                    res.setdefault('octave_suspects', []).append((P.midi_to_name(k), 'x2', oc[1]))
+                    if d is None:
+                        res.setdefault('pitch_unverified', []).append(P.midi_to_name(k))
+                elif d is None:
                     res.setdefault('pitch_unverified', []).append(P.midi_to_name(k))
                 elif abs(d) > 35:
                     res['pitch_errors'].append((P.midi_to_name(k), round(d)))
@@ -187,6 +237,12 @@ def test_art(inst_name, art_name, write=True):
         res['warnings'].append(f"pitch not verifiable (estimators disagree) on {len(res['pitch_unverified'])} notes")
     if res['pitch_errors']:
         res['errors'].append(f"pitch errors > 35 c: {res['pitch_errors'][:12]}")
+    if res.get('octave_suspects'):
+        res['warnings'].append(f"possible octave errors (2nd partial dominant, odd partials weak; low-register "
+                               f"body radiation can do this too): {res['octave_suspects'][:8]}")
+    if res.get('octave_errors'):
+        res['errors'].append(f"octave errors (strongest partial at 2x/4x/8x the written f0, no odd partials): "
+                             f"{res['octave_errors'][:12]}")
     if res['clipped']:
         res['warnings'].append(f"isolated note peaks >= -0.1 dBFS at mf after RMS calibration (float pipeline; the cue "
                                f"master gain sets the final level): {res['clipped'][:6]}")
@@ -210,7 +266,8 @@ def test_art(inst_name, art_name, write=True):
         res['source_fixes'].append({'sfz': src.sfz, 'pitch': si.pitch_report, 'level': si.level_report})
         pr = si.pitch_report or {}
         if pr.get('octave_shift'):
-            res['warnings'].append(f"{src.sfz}: key map moved by {pr['octave_shift']} octave(s) to match measured pitch")
+            how = 'library convention' if pr.get('octave_shift_forced') is not None else 'measured pitch'
+            res['warnings'].append(f"{src.sfz}: key map moved by {pr['octave_shift']} octave(s) ({how})")
         if pr.get('global_fine_cents'):
             res['warnings'].append(f"{src.sfz}: library tuned {-pr['global_fine_cents']:+.0f} c off; corrected")
         if pr.get('regions_moved') or pr.get('regions_retuned_in_place'):

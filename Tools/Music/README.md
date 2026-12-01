@@ -28,7 +28,7 @@ Tools/Music/render_all.sh --jobs 4 --keep-float  # parallel renders, also keep 3
 |---|---|
 | `Data/Downloads/MusicSamples/<library>/` | Downloaded libraries and IRs (gitignored). Pinned by `fetch_samples.py`; sizes in `MANIFEST.json` |
 | `Data/Downloads/MusicSamples/_built/` | Generated SFZ maps (VCSL, VSCO loose percussion), Iowa single-note slices, VocalSet vowel slices |
-| `Data/Downloads/MusicRenders/<cue>/deliver/` | 16-bit TPDF-dithered WAV per segment (`intro`, `loop`, `end`, or `full`) and per stem, plus `mix`. This is the v1 runtime format |
+| `Data/Downloads/MusicRenders/<cue>/deliver/` | 16-bit TPDF-dithered WAV per segment (`intro`, `loop`, `end`, `end_after<bar>`, or `full`) and per stem, plus `mix` (the **default** stem combination, i.e. what the director plays by default). This is the v1 runtime format |
 | `Data/Downloads/MusicRenders/<cue>/ogg/` | Ogg Vorbis (mix at q≈0.7, stems at q≈0.6). Frame counts are verified equal to the masters |
 | `Data/Downloads/MusicRenders/<cue>/png/` | Spectrogram per segment: log frequency, 0–2 kHz zoom, peak/RMS lane |
 | `Data/Downloads/MusicRenders/<cue>/midi/` | One SMF per track, for inspection |
@@ -62,12 +62,17 @@ D2 A2 e2- | e3 f ed | c2 BA G2 | A6 |''', bar=5, slur_all=True)
 - Time is in quarter notes (qn). `c.at(bar, beat)` gives the qn position of a bar and beat. Beats are in the metre's beat unit: dotted quarter in 6/8, half note in 3/2, quarter in 7/8.
 - `Cue(...)` rejects a tempo and metre whose bar is not a whole number of samples at 48 kHz.
 - A loop cue is `intro_bars` + loop body + `ending_bars`. Notes are placed in score time; the renderer cuts the segments.
+- `c.section(name, start_bar, nbars, successors)` exports sections to `music.json` (start bar, offset in the loop file, successors); give each at least two successors. `c.ending_after = [24, 48, ...]` (loop-body bars) renders one ending per exit bar (`end` after the last bar, `end_after<n>` otherwise), each with that bar's own context ringing into it. `music.json` also carries the splice rule (`section_change`: bar line, 40 ms equal-power crossfade, for section jumps and endings).
 - `lean=[0.38, 0.34, 0.28]` gives springar-style asymmetric beats inside a bar. Bar lines never move.
 
 **Notes and dynamics**
 - `note(pitch|[pitches], start, dur, dyn=…, art=…, slur=…, orn=(…), shape=…, accent=…, pitch_curve=[(qn, cents)…], dt=seconds)`. Also `seq([(pitch, dur)…], start)` and `abc(text, bar=…)`. ABC support: `K:` keys and modes, accidentals, octaves, lengths, ties, slurs, `(3` tuplets, `!>!` accents, `!fermata!`.
 - Dynamics: `track.dyn([(qn, 'p'|value), …])`, linear between points. The marks are pp 30, p 45, mp 60, mf 75, f 95, ff 115.
-- Long notes are shaped automatically: messa di voce when the curve is flat and the note lasts ≥ 1.5 s, plus slow drift. You can also set `shape='swell'|'fade'|'fp'|'flat'`.
+- Long notes are shaped automatically: messa di voce when the curve is flat and the note lasts ≥ 1.5 s, plus slow drift. You can also set `shape='swell'|'fade'|'fp'|'fp_hold'|'flat'` (`fp` dips and climbs back; `fp_hold` dips to −15 and stays there, so a note never ends on a peak).
+- By default these shapes move the dynamics curve only, so a `fade` is about −3 dB on a 16 dB instrument. A cue that sets `cue.shape_amp = True` also gets them as amplitude envelopes that do not scale with the instrument's dynamic range: `fade` 0 → −40 dB (`'fade:-18'` stops at −18 dB), `swell` −24 → 0 dB, `messa` ±4 dB (±2.5 dB for the automatic messa).
+- Track `params={'copy_detune_scale': 0.4}` narrows the detune between an instrument's unison copies (a ±6 c spread on a low pedal beats audibly).
+- Per-track corrective EQ: `params={'eq': [('hpf', 250), ('peak', 350, -2.5, 0.9)]}` (any `dsp.eq_chain` spec), applied after the instrument colour FX.
+- Cue `tags=('no_promo',)` marks a cue that contains buried SSO layers: `music.json` then carries `"no_promo": true` (never in trailer or promotional mixes, MUSIC.md §6.1).
 - Ornaments: `liten[:pitch]` (upper grace, 45 ms), `mordent[:pitch]`, `slide` (from −100 cents), `cry` (fall-off at the end), `glide` (portamento from the previous slurred note).
 
 **Legato and humanisation**
@@ -82,12 +87,21 @@ D2 A2 e2- | e3 f ed | c2 BA G2 | A6 |''', bar=5, slur_all=True)
   - Track `params={'motifs': ('gestr',)}` checks that a Gestr statement never ends on D.
   - `params={'grid_p123': True}` checks that Grið phrases 1–3 contain no third.
 - Fiddle sympathetic strings: `params={'sympathetic': ['D4','E4','A4','B4'], 'sympathetic_db': -13}`. Add `'F#4'` only in the Peace ending.
+- Level and colour per track: `params={'even': True}` (measured per-key trims onto a register line), `'key_gain': {midi: dB}` (explicit per-pitch corrections for cold or hot samples), `'eq': [...]` (`dsp.eq_chain` spec), `'breath_db'` / `'breath_band': (lo, hi)` for the synthetic flute breath.
+  - `'sympathetic_cap_db': -9` (opt-in) holds the halo at least 9 dB under the bowed note. The resonator bank's gain on an exact unison with an understring is ~30 dB above its gain between strings, so without the cap a held open D or A can be dominated by its own halo.
+
+**Evenness (opt-in, recommended for exposed lines)**
+- `params={'even': True}` trims every note onto a register line: each key of the articulation is rendered once per velocity layer, a straight line is fitted (half its tilt kept) and each key gets `line - level` dB (clipped to ±12). The values are cached in `Data/Downloads/MusicRenders/_cache/evenness.json`; delete an entry to re-measure.
+  - Measured note-to-note jumps it removes (rendered at dyn 70): low flute D4-A#4 about 17 dB under B4 and up; violins I / violas A5 5-8 dB under G#5; bowed psaltery 7 dB steps; choir tenors C4 4.5 dB hot.
+- `hardanger` articulation `sus_clean`: the Iowa violin map without its mis-cut chromatic-scale slices. 29 of 137 slices differ by more than 4 dB between their first 0.8 s and their sustain (mf E-string C6-G6 drop 10-18 dB after the head; several pp slices start 10-20 dB weak). Slices off by more than 6 dB are dropped and the sampler uses the nearest velocity layer; every key A3-A6 stays covered. Use it with `even`.
+
+**Spaces**: `Cue(space='title')` is the main-title acoustic: snowfield early reflections, the hall and a little of the Patrington church (no York Minster, whose long tail would blur 2.5 s bars).
 
 ## Instruments
 
 Defined in `instruments.py`, which follows MUSIC.md §6. `Tools/Music/render_all.sh --tests` renders and checks every articulation; read the verified ranges in `Data/Downloads/MusicRenders/tests/summary.json`. The roster names are:
 
-`hardanger` (sus, sulG/sulD/sulA/sulE, pizz) · `lyre` (pluck, damped) · `harp` (pluck, concert) · `lowflute` · `altoflute` · `recorder_t` · `framedrum` (keys 36–42) · `horsehair` (pluck, scrape, softscrape, nail) · `psaltery` (bow, spic, pluck) · `glasses` · `chimes` · `oceandrum` · `tagelharpa` · `vln1` `vln2` `vla` `vc` (sus, trem, spic, pizz, harm, legno) · `cb` · `vc_solo` · `vla_solo` · `vln_solo` · `hn` (a4; sus, stac, mute) · `hn1` · `tbn` · `btbn` · `tba` · `tpt` · `fl` `cl` `bcl` `ob` `bsn` · `timp` (hit, roll) · `bd` · `snare_rope` · `ratchet` · `tubular` · `glock` · `gong` · `suscym` · `kulning` · `choir_s` `choir_a` `choir_t` `choir_b` (ah, oh, oo) · `malevox` · `chorus_pad` (SSO, buried only).
+`hardanger` (sus, sus_clean, sulG/sulD/sulA/sulE, pizz; use `sus_clean` for held notes above C6: `sus` keeps 29 mis-cut Iowa slices that drop 10-15 dB after 0.75 s) · `lyre` (pluck, damped) · `harp` (pluck, concert) · `lowflute` · `altoflute` · `recorder_t` · `framedrum` (keys 36–42) · `horsehair` (pluck, scrape, softscrape, nail) · `psaltery` (bow, spic, pluck) · `glasses` · `chimes` · `oceandrum` · `tagelharpa` · `vln1` `vln2` `vla` `vc` (sus, sus_solo_layer, trem, spic, pizz, harm, legno, legno_v = VSCO spiccato + SSO col legno 9 dB under) · `cb` · `vc_nv` (non-vibrato cello desks) · `vc_solo` · `vla_solo` · `vln_solo` · `hn` (a4; sus, stac, mute) · `hn1` · `tbn` · `btbn` · `btbn_v` (VSCO, CC0) · `tba` · `tpt` · `fl` `cl` `bcl` `ob` `bsn` · `timp` (hit, roll) · `bd` · `snare_rope` · `ratchet` · `tubular` · `glock` · `gong` · `suscym` · `kulning` · `choir_s` `choir_a` `choir_t` `choir_b` (ah, oh, oo) · `malevox` · `chorus_pad` (SSO, buried only).
 
 ## How it works (files)
 
@@ -116,7 +130,7 @@ Every region of every SFZ is measured when it loads. Results are cached in `Data
 
 **Pitch.** Two independent estimators are used: subharmonic summation and YIN. A correction is applied only when both agree, as follows:
 - **Library-wide octave offsets** move the whole key map. Found and fixed this way:
-  - SSO string harmonics sound two octaves above their keys;
+  - SSO string harmonics are keyed by the fingered note and sound two octaves above their keys. This is now declared (`Source(..., octave_shift=2)`) rather than voted: the vote missed 1st Violins Harmonics (only 57 % of its regions agreed, threshold 60 %), so that patch sounded two octaves high until revision 2 of `mus_x_sea_day`. `tests.py` now fails a note whose strongest partial is at 4x/8x (or, with no odd partials at all, 2x) the written f0;
   - the Karoryfer bigcat cello is mapped one octave low;
   - VCSL names its psaltery, recorders, wine glasses, hand chimes and glockenspiel one octave low (fixed in `build_libs.py`).
 - **Single regions wrong by whole semitones** are moved to their true key, or retuned in place if that key is already covered. Example: VSCO cello-section tremolo `trem_B2_v2` sounds an octave below its mapped key.

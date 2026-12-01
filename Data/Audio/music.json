@@ -1,5 +1,871 @@
 {
- "cues": {},
+ "cues": {
+  "mus_hunt": {
+   "act": 1,
+   "bar_samples": 70000,
+   "bpm": 144,
+   "category": "hunt",
+   "combos": [
+    [
+     "L0"
+    ],
+    [
+     "L0",
+     "L1"
+    ],
+    [
+     "L0",
+     "L1",
+     "L3"
+    ],
+    [
+     "L0",
+     "L1",
+     "L2"
+    ],
+    [
+     "L0",
+     "L1",
+     "L2",
+     "L3",
+     "L4"
+    ],
+    [
+     "L0",
+     "L1",
+     "L3",
+     "L4"
+    ]
+   ],
+   "default_combo": [
+    "L0",
+    "L1",
+    "L2",
+    "L3",
+    "L4"
+   ],
+   "ending_bars": 4,
+   "endings": [
+    {
+     "after_loop_bar": 84,
+     "loop_offset_samples": 5880000,
+     "segment": "end"
+    }
+   ],
+   "files": {
+    "end": {
+     "L0": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_end_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_end_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_end_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_end_L3.wav",
+     "L4": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_end_L4.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_end_mix.wav"
+    },
+    "intro": {
+     "L0": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_intro_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_intro_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_intro_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_intro_L3.wav",
+     "L4": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_intro_L4.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_intro_mix.wav"
+    },
+    "loop": {
+     "L0": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_loop_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_loop_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_loop_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_loop_L3.wav",
+     "L4": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_loop_L4.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_hunt/deliver/mus_hunt_loop_mix.wav"
+    }
+   },
+   "gain_db": -5.215889098393324,
+   "intro_bars": 1,
+   "intro_samples": 5950000,
+   "loop_bars": 84,
+   "loop_samples": 5880000,
+   "loudness": {
+    "lufs_i": -17.05,
+    "true_peak": {
+     "L0+L1+L2+L3+L4@end": -10.24,
+     "L0+L1+L2+L3+L4@intro": -1.5,
+     "L0+L1+L2+L3+L4@loop": -1.5,
+     "L0+L1+L2@end": -10.94,
+     "L0+L1+L2@intro": -3.04,
+     "L0+L1+L2@loop": -3.04,
+     "L0+L1+L3+L4@end": -10.24,
+     "L0+L1+L3+L4@intro": -2.49,
+     "L0+L1+L3+L4@loop": -2.49,
+     "L0+L1+L3@end": -10.73,
+     "L0+L1+L3@intro": -2.8,
+     "L0+L1+L3@loop": -2.8,
+     "L0+L1@end": -10.94,
+     "L0+L1@intro": -3.76,
+     "L0+L1@loop": -3.76,
+     "L0@end": -15.09,
+     "L0@intro": -8.98,
+     "L0@loop": -8.98
+    }
+   },
+   "meter": "7/8",
+   "no_promo": true,
+   "section_change": {
+    "at": "bar line",
+    "curve": "equal power",
+    "xfade_ms": 40
+   },
+   "sections": [
+    {
+     "bars": 16,
+     "loop_offset_samples": 0,
+     "name": "A",
+     "start_bar": 2,
+     "successors": []
+    },
+    {
+     "bars": 8,
+     "loop_offset_samples": 1120000,
+     "name": "B",
+     "start_bar": 18,
+     "successors": []
+    },
+    {
+     "bars": 8,
+     "loop_offset_samples": 1680000,
+     "name": "C",
+     "start_bar": 26,
+     "successors": []
+    },
+    {
+     "bars": 16,
+     "loop_offset_samples": 2240000,
+     "name": "D",
+     "start_bar": 34,
+     "successors": []
+    },
+    {
+     "bars": 8,
+     "loop_offset_samples": 3360000,
+     "name": "E",
+     "start_bar": 50,
+     "successors": []
+    },
+    {
+     "bars": 16,
+     "loop_offset_samples": 3920000,
+     "name": "F",
+     "start_bar": 58,
+     "successors": []
+    },
+    {
+     "bars": 12,
+     "loop_offset_samples": 5040000,
+     "name": "G",
+     "start_bar": 74,
+     "successors": []
+    },
+    {
+     "bars": 4,
+     "loop_offset_samples": 5880000,
+     "name": "End",
+     "start_bar": 86,
+     "successors": []
+    }
+   ],
+   "stems": {
+    "L0": {
+     "condition": "",
+     "default": true,
+     "role": "bed: Tension (-6 dB), every stage"
+    },
+    "L1": {
+     "condition": "",
+     "default": true,
+     "role": "pulse: rope ostinato + hand frame drums (3-group, tipper); Shadow and up"
+    },
+    "L2": {
+     "condition": "",
+     "default": true,
+     "role": "chase: Gestr hunted, violas, frame-drum accents; Pin and Close (drops at Bind)"
+    },
+    "L3": {
+     "condition": "",
+     "default": true,
+     "role": "weight: trombones, bass trombone, tuba (the Drive); Herd, Close, Bind"
+    },
+    "L4": {
+     "condition": "",
+     "default": true,
+     "role": "rope: col legno, ratchet, scrapes, horns, timpani; Close (-6 dB), Bind (full)"
+    }
+   }
+  },
+  "mus_st_bound": {
+   "act": 1,
+   "bar_samples": 70000,
+   "bpm": 144,
+   "category": "stinger",
+   "combos": [
+    [
+     "L0",
+     "L1"
+    ]
+   ],
+   "default_combo": [
+    "L0",
+    "L1"
+   ],
+   "files": {
+    "full": {
+     "L0": "Data/Downloads/MusicRenders/mus_st_bound/deliver/mus_st_bound_full_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_st_bound/deliver/mus_st_bound_full_L1.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_st_bound/deliver/mus_st_bound_full_mix.wav"
+    }
+   },
+   "gain_db": -4.889391760487607,
+   "length_samples": 210000,
+   "loudness": {
+    "lufs_i": -20.45,
+    "true_peak": {
+     "L0+L1@full": -1.5
+    }
+   },
+   "meter": "7/8",
+   "no_promo": true,
+   "stems": {
+    "L0": {
+     "role": "L0"
+    },
+    "L1": {
+     "role": "L1"
+    }
+   }
+  },
+  "mus_st_escaped": {
+   "act": 1,
+   "bar_samples": 70000,
+   "bpm": 144,
+   "category": "stinger",
+   "combos": [
+    [
+     "L0",
+     "L1"
+    ]
+   ],
+   "default_combo": [
+    "L0",
+    "L1"
+   ],
+   "files": {
+    "full": {
+     "L0": "Data/Downloads/MusicRenders/mus_st_escaped/deliver/mus_st_escaped_full_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_st_escaped/deliver/mus_st_escaped_full_L1.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_st_escaped/deliver/mus_st_escaped_full_mix.wav"
+    }
+   },
+   "gain_db": -5.615610157089867,
+   "length_samples": 210000,
+   "loudness": {
+    "lufs_i": -18.0,
+    "true_peak": {
+     "L0+L1@full": -7.26
+    }
+   },
+   "meter": "7/8",
+   "no_promo": true,
+   "stems": {
+    "L0": {
+     "role": "L0"
+    },
+    "L1": {
+     "role": "L1"
+    }
+   }
+  },
+  "mus_st_netloosed": {
+   "act": 1,
+   "bar_samples": 70000,
+   "bpm": 144,
+   "category": "stinger",
+   "combos": [
+    [
+     "L0",
+     "L1"
+    ]
+   ],
+   "default_combo": [
+    "L0",
+    "L1"
+   ],
+   "files": {
+    "full": {
+     "L0": "Data/Downloads/MusicRenders/mus_st_netloosed/deliver/mus_st_netloosed_full_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_st_netloosed/deliver/mus_st_netloosed_full_L1.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_st_netloosed/deliver/mus_st_netloosed_full_mix.wav"
+    }
+   },
+   "gain_db": -0.4501900314970122,
+   "length_samples": 140000,
+   "loudness": {
+    "lufs_i": -18.0,
+    "true_peak": {
+     "L0+L1@full": -2.51
+    }
+   },
+   "meter": "7/8",
+   "no_promo": true,
+   "stems": {
+    "L0": {
+     "role": "L0"
+    },
+    "L1": {
+     "role": "L1"
+    }
+   }
+  },
+  "mus_st_spotted": {
+   "act": 1,
+   "bar_samples": 70000,
+   "bpm": 144,
+   "category": "stinger",
+   "combos": [
+    [
+     "L0",
+     "L1",
+     "L2"
+    ]
+   ],
+   "default_combo": [
+    "L0",
+    "L1",
+    "L2"
+   ],
+   "files": {
+    "full": {
+     "L0": "Data/Downloads/MusicRenders/mus_st_spotted/deliver/mus_st_spotted_full_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_st_spotted/deliver/mus_st_spotted_full_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_st_spotted/deliver/mus_st_spotted_full_L2.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_st_spotted/deliver/mus_st_spotted_full_mix.wav"
+    }
+   },
+   "gain_db": -5.063365609816511,
+   "length_samples": 140000,
+   "loudness": {
+    "lufs_i": -18.0,
+    "true_peak": {
+     "L0+L1+L2@full": -4.47
+    }
+   },
+   "meter": "7/8",
+   "no_promo": true,
+   "stems": {
+    "L0": {
+     "role": "L0"
+    },
+    "L1": {
+     "role": "L1"
+    },
+    "L2": {
+     "role": "L2"
+    }
+   }
+  },
+  "mus_title": {
+   "act": 1,
+   "bar_samples": 120000,
+   "bpm": 72,
+   "category": "wonder",
+   "combos": [
+    [
+     "L0"
+    ],
+    [
+     "L0",
+     "L1"
+    ],
+    [
+     "L0",
+     "L1",
+     "L2"
+    ],
+    [
+     "L0",
+     "L1",
+     "L2",
+     "L4"
+    ],
+    [
+     "L0",
+     "L1",
+     "L2",
+     "L3",
+     "L4"
+    ],
+    [
+     "L0",
+     "L1",
+     "L2",
+     "L3",
+     "L4",
+     "L5"
+    ]
+   ],
+   "default_combo": [
+    "L0",
+    "L1",
+    "L2",
+    "L4"
+   ],
+   "ending_bars": 2,
+   "endings": [
+    {
+     "after_loop_bar": 64,
+     "loop_offset_samples": 7680000,
+     "segment": "end"
+    }
+   ],
+   "files": {
+    "end": {
+     "L0": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_end_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_end_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_end_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_end_L3.wav",
+     "L4": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_end_L4.wav",
+     "L5": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_end_L5.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_end_mix.wav"
+    },
+    "intro": {
+     "L0": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_intro_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_intro_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_intro_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_intro_L3.wav",
+     "L4": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_intro_L4.wav",
+     "L5": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_intro_L5.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_intro_mix.wav"
+    },
+    "loop": {
+     "L0": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_loop_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_loop_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_loop_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_loop_L3.wav",
+     "L4": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_loop_L4.wav",
+     "L5": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_loop_L5.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_title/deliver/mus_title_loop_mix.wav"
+    }
+   },
+   "gain_db": -6.519954386354781,
+   "intro_bars": 2,
+   "intro_samples": 7920000,
+   "loop_bars": 64,
+   "loop_samples": 7680000,
+   "loudness": {
+    "lufs_i": -18.0,
+    "true_peak": {
+     "L0+L1+L2+L3+L4+L5@end": -14.83,
+     "L0+L1+L2+L3+L4+L5@intro": -2.49,
+     "L0+L1+L2+L3+L4+L5@loop": -2.53,
+     "L0+L1+L2+L3+L4@end": -14.83,
+     "L0+L1+L2+L3+L4@intro": -2.07,
+     "L0+L1+L2+L3+L4@loop": -2.11,
+     "L0+L1+L2+L4@end": -14.83,
+     "L0+L1+L2+L4@intro": -3.32,
+     "L0+L1+L2+L4@loop": -3.36,
+     "L0+L1+L2@end": -14.83,
+     "L0+L1+L2@intro": -3.32,
+     "L0+L1+L2@loop": -3.36,
+     "L0+L1@end": -15.21,
+     "L0+L1@intro": -5.07,
+     "L0+L1@loop": -5.07,
+     "L0@end": -17.47,
+     "L0@intro": -11.31,
+     "L0@loop": -11.31
+    }
+   },
+   "meter": "3/4",
+   "no_promo": true,
+   "stems": {
+    "L0": {
+     "condition": "",
+     "default": true,
+     "role": "sea drone: basses pedal, non-vibrato cellos drone, ocean drum (Saga select plays this alone)"
+    },
+    "L1": {
+     "condition": "",
+     "default": true,
+     "role": "harmony and motion: harp, non-vibrato cellos (sul tasto), wine glasses"
+    },
+    "L2": {
+     "condition": "",
+     "default": true,
+     "role": "melody: Hardanger-style fiddle, low flute, bowed psaltery"
+    },
+    "L3": {
+     "condition": "act>=3",
+     "default": true,
+     "role": "choir humming Grid phrase 1, line-out (Act III only)"
+    },
+    "L4": {
+     "condition": "",
+     "default": true,
+     "role": "far calls: herd-horns D and A (L1, L33), kulning"
+    },
+    "L5": {
+     "condition": "act>=3",
+     "default": true,
+     "role": "Act III strings and horns: non-vibrato violin halos, horns, violin harmonics"
+    }
+   }
+  },
+  "mus_title_act2": {
+   "act": 2,
+   "bar_samples": 120000,
+   "bpm": 72,
+   "category": "wonder",
+   "combos": [
+    [
+     "L0"
+    ],
+    [
+     "L0",
+     "L1"
+    ],
+    [
+     "L0",
+     "L1",
+     "L2"
+    ],
+    [
+     "L0",
+     "L1",
+     "L2",
+     "L4"
+    ]
+   ],
+   "default_combo": [
+    "L0",
+    "L1",
+    "L2",
+    "L4"
+   ],
+   "ending_bars": 2,
+   "endings": [
+    {
+     "after_loop_bar": 32,
+     "loop_offset_samples": 3840000,
+     "segment": "end"
+    }
+   ],
+   "files": {
+    "end": {
+     "L0": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_end_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_end_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_end_L2.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_end_mix.wav"
+    },
+    "intro": {
+     "L0": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_intro_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_intro_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_intro_L2.wav",
+     "L4": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_intro_L4.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_intro_mix.wav"
+    },
+    "loop": {
+     "L0": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_loop_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_loop_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_loop_L2.wav",
+     "L4": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_loop_L4.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_title_act2/deliver/mus_title_act2_loop_mix.wav"
+    }
+   },
+   "gain_db": 1.2250969748479363,
+   "intro_bars": 2,
+   "intro_samples": 4080000,
+   "loop_bars": 32,
+   "loop_samples": 3840000,
+   "loudness": {
+    "lufs_i": -18.0,
+    "true_peak": {
+     "L0+L1+L2+L4@end": -7.53,
+     "L0+L1+L2+L4@intro": -1.88,
+     "L0+L1+L2+L4@loop": -1.88,
+     "L0+L1+L2@end": -7.53,
+     "L0+L1+L2@intro": -1.88,
+     "L0+L1+L2@loop": -1.88,
+     "L0+L1@end": -11.32,
+     "L0+L1@intro": -6.81,
+     "L0+L1@loop": -6.81,
+     "L0@end": -11.94,
+     "L0@intro": -7.34,
+     "L0@loop": -7.34
+    }
+   },
+   "meter": "3/4",
+   "no_promo": true,
+   "stems": {
+    "L0": {
+     "condition": "",
+     "default": true,
+     "role": "sea drone: basses pedal, non-vibrato cellos drone, ocean drum"
+    },
+    "L1": {
+     "condition": "",
+     "default": true,
+     "role": "low strings and sparse harp (Phrygian colours)"
+    },
+    "L2": {
+     "condition": "",
+     "default": true,
+     "role": "melody: Gestr hooded in the cellos, low flute breath"
+    },
+    "L4": {
+     "condition": "",
+     "default": true,
+     "role": "far herd-horns D and A"
+    }
+   },
+   "variant": {
+    "condition": "latest_act==2 and not new_saga_title",
+    "of": "mus_title"
+   }
+  },
+  "mus_x_sea_day": {
+   "act": 1,
+   "bar_samples": 80000,
+   "bpm": 72,
+   "category": "explore",
+   "combos": [
+    [
+     "L0"
+    ],
+    [
+     "L0",
+     "L1"
+    ],
+    [
+     "L0",
+     "L2"
+    ],
+    [
+     "L0",
+     "L1",
+     "L2"
+    ],
+    [
+     "L0",
+     "L1",
+     "L3"
+    ],
+    [
+     "L0",
+     "L2",
+     "L3"
+    ],
+    [
+     "L0",
+     "L1",
+     "L2",
+     "L3"
+    ]
+   ],
+   "default_combo": [
+    "L0",
+    "L1",
+    "L2"
+   ],
+   "ending_bars": 4,
+   "endings": [
+    {
+     "after_loop_bar": 24,
+     "loop_offset_samples": 1920000,
+     "segment": "end_after24"
+    },
+    {
+     "after_loop_bar": 48,
+     "loop_offset_samples": 3840000,
+     "segment": "end_after48"
+    },
+    {
+     "after_loop_bar": 72,
+     "loop_offset_samples": 5760000,
+     "segment": "end_after72"
+    },
+    {
+     "after_loop_bar": 96,
+     "loop_offset_samples": 7680000,
+     "segment": "end"
+    }
+   ],
+   "files": {
+    "end": {
+     "L0": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_L3.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_mix.wav"
+    },
+    "end_after24": {
+     "L0": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after24_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after24_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after24_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after24_L3.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after24_mix.wav"
+    },
+    "end_after48": {
+     "L0": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after48_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after48_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after48_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after48_L3.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after48_mix.wav"
+    },
+    "end_after72": {
+     "L0": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after72_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after72_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after72_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after72_L3.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_end_after72_mix.wav"
+    },
+    "intro": {
+     "L0": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_intro_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_intro_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_intro_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_intro_L3.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_intro_mix.wav"
+    },
+    "loop": {
+     "L0": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_loop_L0.wav",
+     "L1": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_loop_L1.wav",
+     "L2": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_loop_L2.wav",
+     "L3": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_loop_L3.wav",
+     "mix": "Data/Downloads/MusicRenders/mus_x_sea_day/deliver/mus_x_sea_day_loop_mix.wav"
+    }
+   },
+   "gain_db": -1.2597419194713417,
+   "intro_bars": 4,
+   "intro_samples": 8000000,
+   "loop_bars": 96,
+   "loop_samples": 7680000,
+   "loudness": {
+    "lufs_i": -20.0,
+    "true_peak": {
+     "L0+L1+L2+L3@end": -12.65,
+     "L0+L1+L2+L3@end_after24": -12.69,
+     "L0+L1+L2+L3@end_after48": -12.62,
+     "L0+L1+L2+L3@end_after72": -12.67,
+     "L0+L1+L2+L3@intro": -3.29,
+     "L0+L1+L2+L3@loop": -3.41,
+     "L0+L1+L2@end": -14.94,
+     "L0+L1+L2@end_after24": -15.01,
+     "L0+L1+L2@end_after48": -14.92,
+     "L0+L1+L2@end_after72": -15.02,
+     "L0+L1+L2@intro": -3.29,
+     "L0+L1+L2@loop": -3.42,
+     "L0+L1+L3@end": -12.75,
+     "L0+L1+L3@end_after24": -12.71,
+     "L0+L1+L3@end_after48": -12.8,
+     "L0+L1+L3@end_after72": -12.75,
+     "L0+L1+L3@intro": -4.21,
+     "L0+L1+L3@loop": -4.21,
+     "L0+L1@end": -14.94,
+     "L0+L1@end_after24": -15.05,
+     "L0+L1@end_after48": -14.92,
+     "L0+L1@end_after72": -15.02,
+     "L0+L1@intro": -6.51,
+     "L0+L1@loop": -6.51,
+     "L0+L2+L3@end": -12.44,
+     "L0+L2+L3@end_after24": -12.44,
+     "L0+L2+L3@end_after48": -12.44,
+     "L0+L2+L3@end_after72": -12.45,
+     "L0+L2+L3@intro": -2.84,
+     "L0+L2+L3@loop": -2.95,
+     "L0+L2@end": -14.78,
+     "L0+L2@end_after24": -14.77,
+     "L0+L2@end_after48": -14.78,
+     "L0+L2@end_after72": -14.78,
+     "L0+L2@intro": -2.84,
+     "L0+L2@loop": -2.96,
+     "L0@end": -15.11,
+     "L0@end_after24": -15.12,
+     "L0@end_after48": -15.11,
+     "L0@end_after72": -15.1,
+     "L0@intro": -9.11,
+     "L0@loop": -9.11
+    }
+   },
+   "meter": "6/8",
+   "section_change": {
+    "applies_to": [
+     "section change",
+     "ending"
+    ],
+    "at": "bar line",
+    "curve": "equal power",
+    "xfade_ms": 40
+   },
+   "sections": [
+    {
+     "bars": 24,
+     "loop_offset_samples": 0,
+     "name": "A slack water",
+     "start_bar": 5,
+     "successors": [
+      "B long swell",
+      "C wings"
+     ]
+    },
+    {
+     "bars": 24,
+     "loop_offset_samples": 1920000,
+     "name": "B long swell",
+     "start_bar": 29,
+     "successors": [
+      "C wings",
+      "D wake"
+     ]
+    },
+    {
+     "bars": 24,
+     "loop_offset_samples": 3840000,
+     "name": "C wings",
+     "start_bar": 53,
+     "successors": [
+      "D wake",
+      "A slack water"
+     ]
+    },
+    {
+     "bars": 24,
+     "loop_offset_samples": 5760000,
+     "name": "D wake",
+     "start_bar": 77,
+     "successors": [
+      "A slack water",
+      "B long swell"
+     ]
+    }
+   ],
+   "stems": {
+    "L0": {
+     "condition": "visit start; always on while the cue plays (MUSIC.md 4.7: Sea figure, Vc/Cb, ocean drum)",
+     "default": true,
+     "role": "drone: basses + non-vibrato cellos on the root, Sea figure (cellos), ocean drum"
+    },
+    "L1": {
+     "condition": "powered flight; fades over 1 beat in a silent glide, back at the next bar with wingbeats",
+     "default": true,
+     "role": "motion: Herring figure (clarsach harp) and its hemiola (concert harp)"
+    },
+    "L2": {
+     "condition": "added 8 bars into the visit; muted when Overcast",
+     "default": true,
+     "role": "melody: Gestr wings and lament falls (low flute, Hardanger fiddle)"
+    },
+    "L3": {
+     "condition": "Clear/Fair daylight (colour only; never tied to speed: flat out only ducks)",
+     "default": false,
+     "role": "colour: violin harmonics, sul-tasto cello halo, horn pair, light frame drum"
+    }
+   }
+  }
+ },
  "sample_rate": 48000,
  "version": 1
 }

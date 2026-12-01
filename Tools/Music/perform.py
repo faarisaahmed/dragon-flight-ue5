@@ -46,7 +46,8 @@ def _rng(*parts):
 # ------------------------------------------------------------ calibration
 def calib_key(inst_name, art_name):
     art = I.get(inst_name).arts[art_name]
-    srcs = ';'.join(f'{s.sfz}:{s.gain_db}:{s.keys}' for s in art.sources)
+    srcs = ';'.join(f'{s.sfz}:{s.gain_db}:{s.keys}' + (f':oct{s.octave_shift}' if s.octave_shift is not None else '')
+                    for s in art.sources)
     return f'{inst_name}/{art_name}/{srcs}/{art.kind}/{art.decay_t60}'
 
 
@@ -108,6 +109,82 @@ def get_calibration(inst_name, art_name):
     return g
 
 
+# ------------------------------------------------------------ evenness (opt-in per track)
+EVEN_PATH = os.path.join(S.CACHE_DIR, 'evenness.json')
+EVEN_TILT_KEEP = 0.5       # keep half of the measured register tilt
+_even = None
+
+
+def _layers_of(inst_name, art_name):
+    """Velocity layers (lo, hi) of the articulation's first source, over its range."""
+    inst = I.get(inst_name)
+    art = inst.arts[art_name]
+    si = I.load_source(art.sources[0], I.is_pitched(inst, art))
+    lo, hi = art.range or inst.range
+    return sorted({lh for k in range(lo, hi + 1) for lh in si.velocity_layers(k)})
+
+
+def key_trims(inst_name, art_name):
+    """Per-key gain trims (dB) that put every rendered note of an articulation
+    on a register line (half the measured tilt kept; the note-to-note jumps of
+    mis-cut or badly matched samples removed).  Measured once per velocity
+    layer by rendering each key of the written range at the layer's centre
+    velocity (RMS of the loudest 0.4 s in 2 s), cached in evenness.json.
+    Returns [(lovel, hivel, {key: trim_db}), ...]; trims clipped to +-12 dB."""
+    global _even
+    if _even is None:
+        try:
+            with open(EVEN_PATH) as fh:
+                _even = json.load(fh)
+        except (OSError, ValueError):
+            _even = {}
+    k = calib_key(inst_name, art_name)
+    if k in _even:
+        return [(lo, hi, {int(q): v for q, v in t.items()}) for lo, hi, t in _even[k]]
+    inst = I.get(inst_name)
+    rlo, rhi = inst.arts[art_name].range or inst.range
+    out = []
+    for vlo, vhi in _layers_of(inst_name, art_name):
+        d = 0.5 * (vlo + vhi)
+        keys, lv = [], []
+        for p in range(rlo, rhi + 1):
+            try:
+                y = render_single(inst_name, art_name, p, dyn=d, dur=2.0, calibrated=False)
+            except KeyError:
+                continue
+            e = (y[: 2 * SR].astype(np.float64) ** 2).mean(axis=1)
+            w = int(0.4 * SR)
+            r = float(np.sqrt(dsp.moving_average(e, w, 'valid').max())) if len(e) > w else float(np.sqrt(e.mean()))
+            keys.append(p)
+            lv.append(20 * math.log10(r + 1e-12))
+        t = {}
+        if len(keys) >= 3:
+            slope, icpt = np.polyfit(keys, lv, 1)
+            mid = 0.5 * (keys[0] + keys[-1])
+            target = icpt + slope * mid + EVEN_TILT_KEEP * slope * (np.array(keys) - mid)
+            t = {int(p): float(np.clip(f - v, -12, 12)) for p, f, v in zip(keys, target, lv)}
+        out.append((int(vlo), int(vhi), {p: round(v, 2) for p, v in t.items()}))   # same values as the cache
+    _even[k] = [(lo, hi, {str(p): v for p, v in t.items()}) for lo, hi, t in out]
+    try:
+        with open(EVEN_PATH) as fh:
+            for kk, vv in json.load(fh).items():
+                _even.setdefault(kk, vv)
+    except (OSError, ValueError):
+        pass
+    tmp = EVEN_PATH + f'.{os.getpid()}.tmp'
+    with open(tmp, 'w') as fh:
+        json.dump(_even, fh, indent=1, sort_keys=True)
+    os.replace(tmp, EVEN_PATH)
+    return out
+
+
+def key_trim(inst_name, art_name, key, vel):
+    for lo, hi, t in key_trims(inst_name, art_name):
+        if lo <= vel <= hi:
+            return t.get(int(key), 0.0)
+    return 0.0
+
+
 # ------------------------------------------------------------ dynamics
 class DynCurve:
     def __init__(self, points, default=75.0):
@@ -159,6 +236,9 @@ def note_dyn_curve(cue, track, nt, curve, dur_s, extra_s, rng, qn0=None):
     elif shape == 'fp':
         drop = np.where(t_s < 0.15, 25 * t_s / 0.15, 25 * (1 - np.clip((t_s - 0.15) / max(dur_s - 0.15, 0.1), 0, 1)))
         d = d + 10 - drop
+    elif shape == 'fp_hold':
+        # fp that stays piano: +10 attack, down to -15 in 150 ms, then held (no crescendo back up)
+        d = d + 10 - 25 * np.clip(t_s / 0.15, 0, 1)
     if dur_s >= 1.5 and not track.quantized:
         f = 0.15 + 0.15 * rng.random()
         ph = rng.random() * 2 * np.pi
@@ -166,6 +246,57 @@ def note_dyn_curve(cue, track, nt, curve, dur_s, extra_s, rng, qn0=None):
     if nt.accent:
         d = d + nt.accent * np.exp(-t_s / 0.2)
     return np.clip(d, 1, 127)
+
+
+def note_shape_env_db(cue, track, nt, dur_s, extra_s, rng, base_flat=None):
+    """Amplitude envelope (dB, control rate) for the note shapes, applied on top of the
+    dynamics curve and independent of the articulation's dyn_range_db.  Through CC alone a
+    'fade' is about -3 dB on a 16 dB instrument (dyn_range_db * 25/127), which is not a
+    fade.  Opt-in per cue (`cue.shape_amp = True`) so older cues render unchanged.
+      fade   0 -> -40 dB (cosine in dB over the written length, held through the release);
+             'fade:-18' fades to -18 dB instead; 'ramp:-6:-14' goes from -6 to -14 dB
+      swell  -24 -> 0 dB
+      messa  -4 -> +4 -> -4 dB (explicit), +-2.5 dB for the automatic messa on long flat notes
+    Returns None when the note has no amplitude shape."""
+    if not getattr(cue, 'shape_amp', False):
+        return None
+    shape = nt.shape
+    auto = False
+    if shape is None:
+        if dur_s >= 1.5 and (base_flat if base_flat is not None else True) and not (
+                nt.dyn is not None and track.dyn_points == []):
+            shape, auto = 'messa', True
+        else:
+            return None
+    depth = 40.0
+    ramp = None
+    if shape.startswith('fade:'):            # 'fade:-18': a partial fade, to -18 dB at the written end
+        depth, shape = abs(float(shape.split(':', 1)[1])), 'fade'
+    elif shape.startswith('ramp:'):          # 'ramp:-6:-14': from -6 to -14 dB (one bow of a re-bowed fade)
+        a_, b_ = (float(v) for v in shape.split(':')[1:3])
+        ramp, shape = (a_, b_), 'ramp'
+    if shape not in ('fade', 'swell', 'messa', 'ramp'):
+        return None
+    m = int(math.ceil((dur_s + extra_s) * SR / HOP)) + 2
+    t_s = np.arange(m) * HOP / SR
+    u = np.clip(t_s / max(dur_s, 1e-3), 0, 1)
+    if shape == 'ramp':
+        return ramp[0] + (ramp[1] - ramp[0]) * 0.5 * (1 - np.cos(np.pi * u))
+    if shape == 'fade':
+        return -depth * 0.5 * (1 - np.cos(np.pi * u))
+    if shape == 'swell':
+        return -24.0 * 0.5 * (1 + np.cos(np.pi * u))
+    amt = 2.5 if auto else 4.0
+    pk = 0.5 + 0.1 * rng.random()
+    bump = np.where(u < pk, np.sin(0.5 * np.pi * u / pk) ** 2, np.cos(0.5 * np.pi * (u - pk) / (1 - pk)) ** 2)
+    return -amt + 2 * amt * bump
+
+
+def _apply_env_db(y, env_db):
+    g = np.repeat(10 ** (env_db / 20.0), HOP).astype(np.float32)
+    if len(g) < len(y):
+        g = np.concatenate([g, np.full(len(y) - len(g), g[-1], np.float32)])
+    return y * g[:len(y), None]
 
 
 # ------------------------------------------------------------ render helpers
@@ -269,7 +400,9 @@ def plan_legato(track, notes, cue, art, inst):
         if not connected:
             continue
         iv = abs(nb.pitch - na.pitch)
-        xf = min(0.14, 0.07 + 0.006 * iv)
+        # never longer than 30 % of the outgoing note: a 70-140 ms fade on a 104 ms sixteenth means
+        # every note fades in for longer than it lasts and two or three always overlap
+        xf = min(0.14, 0.07 + 0.006 * iv, 0.3 * cue.qn_to_s(na.dur))
         plan[b]['legato_in'] = True
         plan[b]['xfade'] = xf
         # outgoing note overlaps into the next by the crossfade time
@@ -294,6 +427,12 @@ def render_track(cue, track, notes, total_samples, pass_len_qn=None, report=None
         a = nt.art or track.art
         by_art.setdefault(a, []).append((idx, nt))
     poly_events = []
+    # stroke parity for thin percussion sets: a per-track hit counter in score order (each distinct
+    # score onset is one hit), looked up by the note's score position so loop passes are identical
+    hit_index = {}
+    if 'rr_augment' in inst.fx:
+        for i_, q in enumerate(sorted({round(x.start * 960) for x in track.notes})):
+            hit_index[q] = i_
     for art_name, lst in by_art.items():
         if art_name not in inst.arts:
             raise KeyError(f'{track.inst} has no articulation {art_name!r}')
@@ -304,13 +443,17 @@ def render_track(cue, track, notes, total_samples, pass_len_qn=None, report=None
         # coverage info
         roots = set()
         klo, khi = 127, 0
+        src_roots = []      # (lo, hi, roots) per audible source (>= -12 dB): stretch is checked per source
         for s in art.sources:
             si = I.load_source(s, I.is_pitched(inst, art))
             a_, b_ = si.key_range()
             if s.keys:
                 a_, b_ = max(a_, s.keys[0]), min(b_, s.keys[1])
             klo, khi = min(klo, a_), max(khi, b_)
-            roots |= set(r for r in si.roots() if (not s.keys or s.keys[0] <= r <= s.keys[1]))
+            rs = set(r for r in si.roots() if (not s.keys or s.keys[0] <= r <= s.keys[1]))
+            roots |= rs
+            if s.gain_db >= -12.0 and rs:
+                src_roots.append((a_, b_, sorted(rs), s.sfz.split('/')[-1]))
         roots = sorted(roots)
         # humanisation walk (per track, seeded by track name; value looked up by
         # position in the loop so every pass is identical)
@@ -322,9 +465,16 @@ def render_track(cue, track, notes, total_samples, pass_len_qn=None, report=None
             if not (klo <= p <= khi):
                 report.warnings.append(f'{track.name}: pitch {p} outside sampled range {klo}-{khi}; skipped')
                 continue
-            dist = min(abs(p - r) for r in roots) if roots else 99
-            if dist > art.max_stretch:
-                report.stretch_warnings.append((track.name, p, dist))
+            if src_roots and I.is_pitched(inst, art):
+                for a_, b_, rs, sname in src_roots:
+                    if a_ <= p <= b_:
+                        dist = min(abs(p - r) for r in rs)
+                        if dist > art.max_stretch:
+                            report.stretch_warnings.append((track.name, p, dist, sname))
+            else:
+                dist = min(abs(p - r) for r in roots) if roots else 99
+                if dist > art.max_stretch:
+                    report.stretch_warnings.append((track.name, p, dist))
             # every random choice is seeded by the note's *score* position, so
             # loop passes (copies of the same score notes) render identically
             loop_pos = nt.origin if nt.origin is not None else nt.start
@@ -347,6 +497,10 @@ def render_track(cue, track, notes, total_samples, pass_len_qn=None, report=None
             rel = art.release
             extra = (rel if rel is not None else 1.0) + 0.2
             dyn = note_dyn_curve(cue, track, nt, curve, dur_s, extra, rng, loop_pos)
+            # amplitude shape (opt-in per cue): its own seeded rng so the dynamics draws are unchanged
+            env_db = note_shape_env_db(cue, track, nt, dur_s, extra, _rng(cue.id, track.name, round(loop_pos * 960),
+                                                                            p, 'shape'),
+                                       base_flat=curve.flat_over(loop_pos, loop_pos + nt.dur))
             vel = float(dyn[0]) + (0 if track.quantized else rng.normal(0, track.vel_jitter))
             vel = int(np.clip(round(vel + nt.accent * 0.5), 1, 127))
             pc = _pitch_curve_array(cue, nt, dur_s, extra, slide_from=pl['slide_from'])
@@ -377,9 +531,20 @@ def render_track(cue, track, notes, total_samples, pass_len_qn=None, report=None
                 voice_kw['dur'] = dur_s
             for ci, (cdet, cdel, cgain, crr) in enumerate(inst.copies):
                 player_det = 0.0 if ci == 0 else (_rng(cue.id, track.name, 'player', ci).normal(0, 2.0))
+                # opt-in: narrower spread between the unison copies (a +-6 c spread on a low pedal
+                # beats at about 0.5 Hz, heard as a pulse)
+                cscale = float(track.params.get('copy_detune_scale', 1.0))
                 kw = dict(voice_kw)
-                kw['cents'] = round((det + cdet + player_det) * 2.0) / 2.0
+                if cscale == 1.0:
+                    kw['cents'] = round((det + cdet + player_det) * 2.0) / 2.0
+                else:
+                    kw['cents'] = round((det + (cdet + player_det) * cscale) * 2.0) / 2.0
                 kw['gain_db'] = calib + art.gain_db + inst.level_db + track.gain_db + cgain
+                if track.params.get('even'):
+                    kw['gain_db'] += key_trim(track.inst, art_name, p, vel)
+                if track.params.get('key_gain'):
+                    # explicit per-pitch level corrections from the score (measured cold/hot samples)
+                    kw['gain_db'] += float(track.params['key_gain'].get(p, 0.0))
                 kw['rr'] = int(_seed(cue.id, track.name, round(loop_pos * 960), p, 'rr') % 64) + crr
                 pdt = 0.0 if (ci == 0 or track.quantized) else rng.normal(0, 3.0) / 1000.0
                 # grace notes first (each a short legato chain into the main note)
@@ -397,8 +562,13 @@ def render_track(cue, track, notes, total_samples, pass_len_qn=None, report=None
                 if art.decay_t60:
                     tt = np.arange(len(y)) / SR
                     y = y * np.exp(-6.91 * tt / art.decay_t60)[:, None].astype(np.float32)
+                if env_db is not None:
+                    y = _apply_env_db(y, env_db)
                 if 'rr_augment' in inst.fx:
-                    y = _rr_augment(y, rng, j)
+                    # stroke parity from the track's hit counter at the note's score position, not
+                    # its index in the render: a loop pass with an odd note count would otherwise swap
+                    # every stroke on the next pass and the loop would never reach a steady state
+                    y = _rr_augment(y, rng, hit_index.get(round(loop_pos * 960), int(round(loop_pos * 4))) % 2)
                 comp = lat if (art.latency_comp and not kw['legato_in']) else 0.0
                 pos = PRE + int(round((t_s + cdel / 1000.0 + pdt - comp) * SR))
                 _mix_into(buf, y, pos)
@@ -484,7 +654,7 @@ def track_fx(cue, track, inst, buf, curve, qn_offset=0.0, wrap_qn=None, phase_qn
         qn = np.maximum((np.arange(0, n, HOP) - PRE) / SR * float(cue.bpm_q) / 60.0, 0)
         if wrap_qn:
             qn = np.mod(qn + phase_qn, wrap_qn)
-        d = curve(qn + qn_offset)
+        d = curve(qn_offset(qn) if callable(qn_offset) else qn + qn_offset)
         b = np.clip(0.35 + 0.65 * (d - 20) / 95.0, 0.35, 1.0)
         bb = np.repeat(b, HOP)[:n, None].astype(np.float32)
         lp = dsp.apply(buf, dsp.lpf(2800, 0.6))
@@ -494,14 +664,16 @@ def track_fx(cue, track, inst, buf, curve, qn_offset=0.0, wrap_qn=None, phase_qn
     if 'sympathetic' in fx:
         strings = track.params.get('sympathetic', ['D4', 'E4', 'A4', 'B4'])
         hz = [440.0 * 2 ** ((I.n(s) - 69) / 12.0) if isinstance(s, str) else float(s) for s in strings]
-        wet = dsp.sympathetic(buf, hz, wet_db=track.params.get('sympathetic_db', -13.0))
+        wet = dsp.sympathetic(buf, hz, wet_db=track.params.get('sympathetic_db', -13.0),
+                              cap_db=track.params.get('sympathetic_cap_db'))   # opt-in unison cap (dsp.py)
         buf = buf + wet
     if 'lyre_body' in fx:
         buf = dsp.eq_chain(buf, [('peak', 260, 3.0, 1.2), ('hshelf', 6500, -5.0)])
     if 'breath' in fx:
         env = dsp.env_follow(buf, attack=0.02, release=0.12)
         noise = _noise(n, _seed(cue.id, track.name, 'breath'), cue, wrap_qn, phase_qn)
-        noise = dsp.eq_chain(noise, [('hpf', 1200), ('lpf', 7000), ('peak', 2500, 3, 0.8)])
+        blo, bhi = track.params.get('breath_band', (1200, 7000))
+        noise = dsp.eq_chain(noise, [('hpf', blo), ('lpf', bhi), ('peak', 2500, 3, 0.8)])
         nr = np.sqrt(np.mean(noise ** 2) + 1e-20)
         lvl = 10 ** (track.params.get('breath_db', -24.0) / 20)
         buf = buf + noise / nr * env[:, None] * lvl
@@ -519,4 +691,7 @@ def track_fx(cue, track, inst, buf, curve, qn_offset=0.0, wrap_qn=None, phase_qn
         # VocalSet is close-miked in a booth: tame booth hiss/breath summed over many singers
         buf = dsp.eq_chain(buf, [('peak', 250, -1.5, 0.8), ('peak', 3200, 1.0, 1.0), ('hshelf', 7000, -4.0),
                                  ('lpf', 13000, 0.6)])
+    if track.params.get('eq'):
+        # per-track corrective EQ from the score (dsp.eq_chain spec), e.g. a low-mid dip
+        buf = dsp.eq_chain(buf, track.params['eq'])
     return buf.astype(np.float32)

@@ -125,10 +125,19 @@ def resonator_bank(x, freqs, t60s, gains, sr=SR):
     return signal.oaconvolve(np.asarray(x, np.float64), h)[: len(x)].astype(np.float32)
 
 
-def sympathetic(x, strings_hz, wet_db=-13.0, harmonics=10, t60=(2.6, 1.4), seed=0, sr=SR):
+def sympathetic(x, strings_hz, wet_db=-13.0, harmonics=10, t60=(2.6, 1.4), seed=0, sr=SR, cap_db=None,
+                cap_release=1.2):
     """Hardanger-style sympathetic-string halo: each understring rings at its
     harmonics when the played signal excites them.  Returns the wet signal
-    (stereo, decorrelated L/R by slightly different T60 and +-0.7 cent)."""
+    (stereo, decorrelated L/R by slightly different T60 and +-0.7 cent).
+
+    cap_db (opt-in): the bank's gain on an exact unison with an understring
+    (a held open D or A) is ~30 dB above its gain between strings, so with the
+    global normalisation alone the halo of a held unison can exceed the bowed
+    note itself (measured: +17 dB at 293.7 Hz on a held D4).  With cap_db the
+    wet envelope is held at least -cap_db below the dry envelope (dry follower
+    release `cap_release` s, so the halo still rings after the note), then
+    re-normalised to wet_db; two passes, then a final cap."""
     mono = x.mean(axis=1) if x.ndim == 2 else x
     outs = []
     for ch, (det, tscale) in enumerate(((-0.7, 1.0), (0.7, 0.92))):
@@ -144,7 +153,22 @@ def sympathetic(x, strings_hz, wet_db=-13.0, harmonics=10, t60=(2.6, 1.4), seed=
     # normalise relative to the dry RMS, then set wet level
     rd = np.sqrt(np.mean(mono.astype(np.float64) ** 2) + 1e-20)
     rw = np.sqrt(np.mean(y.astype(np.float64) ** 2) + 1e-20)
-    return (y * (rd / rw) * 10 ** (wet_db / 20)).astype(np.float32)
+    y = y * (rd / rw) * 10 ** (wet_db / 20)
+    if cap_db is not None:
+        ed = env_follow(np.asarray(mono, np.float32), sr, attack=0.01, release=cap_release).astype(np.float64)
+        lim = ed * 10 ** (cap_db / 20)
+
+        def cap(v):
+            ew = env_follow(v.astype(np.float32), sr, attack=0.005, release=0.05).astype(np.float64)
+            g = np.minimum(1.0, lim / (ew + 1e-9))
+            g = moving_average(g, int(0.02 * sr))          # no zipper noise
+            return v * g[:, None]
+        for _ in range(2):
+            y = cap(y)
+            rw = np.sqrt(np.mean(y.astype(np.float64) ** 2) + 1e-20)
+            y = y * (rd / rw) * 10 ** (wet_db / 20)
+        y = cap(y)
+    return y.astype(np.float32)
 
 
 # ------------------------------------------------------------ noise

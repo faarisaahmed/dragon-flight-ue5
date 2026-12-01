@@ -18,6 +18,8 @@ Pitches: MIDI ints or names ('D4', 'F#3', 'Bb2').  Durations in qn.
 """
 import math
 import re
+
+import numpy as np
 from dataclasses import dataclass, field
 from fractions import Fraction
 from typing import Dict, List, Optional, Sequence, Tuple, Union
@@ -187,6 +189,10 @@ class Cue:
         self.combos: Optional[List[Tuple[str, ...]]] = None
         self.default_combo: Optional[Tuple[str, ...]] = None
         self.sections: Dict[str, Tuple[int, int, List[str]]] = {}
+        # loop-body bars (1-based, bar n = after the n-th loop bar) after which the ending may be
+        # queued; one ending file is rendered per entry ('end' for the last bar, 'end_after<n>'
+        # otherwise), each with that bar's own context ringing into it.  None = last bar only.
+        self.ending_after: Optional[List[int]] = None
         self.sync_offset_qn = 0.0
         self.quantise = 'beat'
 
@@ -446,14 +452,31 @@ def export_midi(cue: Cue, path_prefix, ppq=480):
         mid.tracks.append(meta)
         mt = mido.MidiTrack()
         evs = []
+        pts = sorted(tr.dyn_points)
+
+        def curve(q):
+            if not pts:
+                return 75.0
+            return float(np.interp(q, [p[0] for p in pts], [p[1] for p in pts]))
         for nt in tr.notes:
             on = int(round(cue.warp(nt.start) * ppq))
             off = int(round(cue.warp(nt.start + nt.dur) * ppq))
-            v = int(max(1, min(127, nt.dyn if nt.dyn is not None else 80)))
+            # velocity = the dynamic the renderer plays at the onset (note override or the
+            # track curve) plus half the accent, as in perform.render_track
+            base = nt.dyn if nt.dyn is not None else curve(nt.start)
+            v = int(max(1, min(127, round(base + 0.5 * nt.accent))))
             evs.append((on, 1, mido.Message('note_on', note=max(0, min(127, nt.pitch)), velocity=v)))
             evs.append((max(on + 1, off), 0, mido.Message('note_off', note=max(0, min(127, nt.pitch)), velocity=0)))
-        for t, v in tr.dyn_points:
-            evs.append((int(round(t * ppq)), 0, mido.Message('control_change', control=1, value=int(max(0, min(127, v))))))
+        # CC1: the dynamics curve sampled every eighth note (sent when it changes)
+        if pts:
+            last_v = None
+            q = pts[0][0]
+            while q <= pts[-1][0] + 1e-9:
+                v = int(max(0, min(127, round(curve(q)))))
+                if v != last_v:
+                    evs.append((int(round(q * ppq)), 0, mido.Message('control_change', control=1, value=v)))
+                    last_v = v
+                q += 0.5
         evs.sort(key=lambda e: (e[0], e[1]))
         last = 0
         for t, _, msg in evs:
