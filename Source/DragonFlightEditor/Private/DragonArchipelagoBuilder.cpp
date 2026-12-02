@@ -114,6 +114,7 @@ static void CopyRuntimeData()
 	}
 	CopyHuntData();
 	FDragonArchipelagoBuilder::CopyPeopleData();   // IMPL_People2 (WorldData was just wiped)
+	FDragonArchipelagoBuilder::CopyAnimalData();   // M4b
 	// Story data: Data/Story -> Content/StoryData, staged NonUFS like WorldData. The game prefers
 	// Data/Story itself when it exists (editor and -game runs); a package has only this copy.
 	{
@@ -2280,6 +2281,75 @@ int32 FDragonArchipelagoBuilder::ImportHuntKit()
 	return Count;
 }
 
+int32 FDragonArchipelagoBuilder::ImportAnimalKit()
+{
+	// M4b (IMPL_M4 §11): the flocks' birds and fish (Tools/Wildlife/build_wildlife_kit.py) and the lairs' modelled pieces
+	// (Tools/LairKit/build_lair_kit.py: the bracken bed, the creel, the Hoard's keepsakes). All small, instanced or
+	// carried: no Nanite, no collision; every slot onto M_VillageSurface with its glTF factors as the tint (the village's
+	// shading path), so the instanced flocks need no Interchange material at all.
+	IAssetTools& AssetTools = FModuleManager::LoadModuleChecked<FAssetToolsModule>(TEXT("AssetTools")).Get();
+	IAssetRegistry& Registry = FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+	int32 Count = 0;
+	struct FKitDir { const TCHAR* Src; const TCHAR* Dest; };
+	for (const FKitDir& K : { FKitDir{ TEXT("Data/Wildlife"), TEXT("/Game/World/Wildlife/") }, FKitDir{ TEXT("Data/LairKit"), TEXT("/Game/World/Lair/") } })
+	{
+		const FString Src = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / K.Src);
+		TArray<FString> Files;
+		IFileManager::Get().FindFiles(Files, *(Src / TEXT("*.glb")), true, false);
+		if (Files.Num() == 0) { Log(FString::Printf(TEXT("no %s/*.glb (run the kit's Blender script)"), K.Src)); continue; }
+		for (const FString& F : Files)
+		{
+			const FString Base = FPaths::GetBaseFilename(F);
+			const FString Dest = FString(K.Dest) + Base;
+			if (UEditorAssetLibrary::DoesDirectoryExist(Dest)) UEditorAssetLibrary::DeleteDirectory(Dest);
+			UAutomatedAssetImportData* Data = NewObject<UAutomatedAssetImportData>();
+			Data->Filenames.Add(Src / F);
+			Data->DestinationPath = Dest;
+			Data->bReplaceExisting = true;
+			AssetTools.ImportAssetsAutomated(Data);
+			Registry.ScanPathsSynchronous({ Dest }, true);
+			TArray<FAssetData> Found;
+			Registry.GetAssetsByPath(FName(*Dest), Found, true);
+			TArray<UStaticMesh*> Meshes;
+			for (const FAssetData& A : Found) if (UStaticMesh* M = Cast<UStaticMesh>(A.GetAsset())) Meshes.Add(M);
+			int32 Slots = 0;
+			for (UStaticMesh* Mesh : Meshes)
+			{
+				FMeshNaniteSettings NS = Mesh->GetNaniteSettings();
+				NS.bEnabled = false;
+				Mesh->SetNaniteSettings(NS);
+				if (UBodySetup* BS = Mesh->GetBodySetup())
+				{
+					BS->RemoveSimpleCollision();
+					BS->CollisionTraceFlag = CTF_UseSimpleAsComplex;   // nothing to hit
+				}
+				Slots += ReparentVillageMesh(Mesh, Dest / TEXT("MaterialsV"));
+				Mesh->Build(false);
+				Mesh->PostEditChange();
+				UEditorAssetLibrary::SaveLoadedAsset(Mesh, false);
+			}
+			if (Meshes.Num() == 1 && Meshes[0]->GetName() != Base)
+				UEditorAssetLibrary::RenameAsset(Meshes[0]->GetPathName(), Dest / Base);
+			UEditorAssetLibrary::SaveDirectory(Dest, false, true);
+			Log(FString::Printf(TEXT("animal kit %s: %d mesh(es), %d slot(s) on M_VillageSurface"), *Base, Meshes.Num(), Slots));
+			Count += Meshes.Num() > 0;
+		}
+	}
+	return Count;
+}
+
+void FDragonArchipelagoBuilder::CopyAnimalData()
+{
+	IFileManager& FM = IFileManager::Get();
+	const FString Dst = FPaths::ConvertRelativePathToFull(FPaths::ProjectContentDir() / TEXT("WorldData"));
+	FM.MakeDirectory(*Dst, true);
+	for (const TCHAR* Rel : { TEXT("Data/Wildlife/Species.json"), TEXT("Data/World/LairKit.json") })
+	{
+		const FString From = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / Rel);
+		if (FM.FileExists(*From)) FM.Copy(*(Dst / FPaths::GetCleanFilename(From)), *From);
+	}
+}
+
 bool FDragonArchipelagoBuilder::ImportDragon()
 {
 	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/Dragon"));
@@ -2675,6 +2745,13 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 		Log(FString::Printf(TEXT("hunt-only: %d models imported in %.0f s"), N, FPlatformTime::Seconds() - T0));
 		return N > 0;
 	}
+	if (Options.bAnimalKitOnly)
+	{
+		const int32 N = ImportAnimalKit();
+		CopyAnimalData();
+		Log(FString::Printf(TEXT("animal-kit-only: %d models imported in %.0f s"), N, FPlatformTime::Seconds() - T0));
+		return N > 0;
+	}
 	if (Options.bPeopleOnly)
 	{
 		const int32 N = ImportPeople();
@@ -2717,7 +2794,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 		CreateMasterMaterials();
 	}
 	TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>> Meshes;
-	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); ImportPeople(); ImportUiArt(); }
+	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); ImportAnimalKit(); ImportPeople(); ImportUiArt(); }
 	else
 	{
 		// Reuse what's already imported.

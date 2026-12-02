@@ -1,0 +1,2138 @@
+{
+ "version": 1,
+ "tool": "Tools/LairKit/build_lair_kit.py",
+ "note": "Per shelter variant: scanned pieces (UE asset path + Blender 4x4 matrix, row-major, metres; the game applies S*M*S, S=diag(1,-1,1), x100), the bed (x, y, z, yaw deg), the Hoard shelf sockets (8 points), size (m), plinth (ring radius for rocks under the floor edge). Frame: opens toward +X, floor top z=0 at the place.",
+ "variants": {
+  "cleft": {
+   "note": "Mávastakkr: a horseshoe of rock open to the east, an overhang lip over the bed",
+   "pieces": [
+    {
+     "mesh": "/Game/World/Models/rocks/coast_rocks_03/coast_rocks_03_2k_ue/StaticMeshes/coast_rocks_03_2k_ue",
+     "m": [
+      0.90047,
+      0.0,
+      0.0,
+      -2.0,
+      0.0,
+      0.74205,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      -1.7,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.0,
+      -0.96154,
+      0.0,
+      -11.0,
+      1.66667,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.19048,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.72278,
+      -0.55152,
+      0.0,
+      -8.5,
+      0.5061,
+      0.78765,
+      0.0,
+      8.0,
+      0.0,
+      0.0,
+      1.09524,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      -0.72278,
+      -0.55152,
+      0.0,
+      -8.5,
+      0.5061,
+      -0.78765,
+      0.0,
+      -8.0,
+      0.0,
+      0.0,
+      1.04762,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      1.17199,
+      0.0838,
+      0.0,
+      -1.5,
+      -0.10254,
+      0.95788,
+      0.0,
+      10.5,
+      0.0,
+      0.0,
+      0.95238,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      -1.17199,
+      0.0838,
+      0.0,
+      -1.5,
+      -0.10254,
+      -0.95788,
+      0.0,
+      -10.5,
+      0.0,
+      0.0,
+      0.90476,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.0,
+      -0.0,
+      0.61905,
+      -11.5,
+      1.47059,
+      0.0,
+      -0.0,
+      0.0,
+      0.0,
+      0.76923,
+      0.0,
+      6.8,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/coastal_cliff_02/coastal_cliff_02_2k_ue/StaticMeshes/coastal_cliff_02_2k_ue",
+     "m": [
+      0.0,
+      -0.7,
+      0.0,
+      -15.5,
+      0.63415,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.2,
+      -3.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/coastal_cliff_02/coastal_cliff_02_2k_ue/StaticMeshes/coastal_cliff_02_2k_ue",
+     "m": [
+      0.4878,
+      0.0,
+      0.0,
+      -4.0,
+      0.0,
+      0.7,
+      0.0,
+      14.5,
+      0.0,
+      0.0,
+      1.0,
+      -3.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/coastal_cliff_02/coastal_cliff_02_2k_ue/StaticMeshes/coastal_cliff_02_2k_ue",
+     "m": [
+      -0.4878,
+      -0.0,
+      0.0,
+      -4.0,
+      0.0,
+      -0.7,
+      0.0,
+      -14.5,
+      0.0,
+      0.0,
+      0.95,
+      -3.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock04",
+     "m": [
+      0.4377,
+      0.5618,
+      -0.05012,
+      -8.91481,
+      -0.56395,
+      0.43699,
+      -0.02678,
+      7.07098,
+      0.0096,
+      0.056,
+      0.71168,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_02/rock_moss_set_02_2k_ue/StaticMeshes/rock_moss_set_02_rock13",
+     "m": [
+      -0.21409,
+      -0.61385,
+      0.07479,
+      -9.48095,
+      0.61395,
+      -0.22047,
+      -0.05204,
+      6.70781,
+      0.07401,
+      0.05314,
+      0.64803,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock06",
+     "m": [
+      -0.06889,
+      0.9872,
+      0.02954,
+      4.80672,
+      -0.98756,
+      -0.06924,
+      0.01096,
+      -8.27095,
+      0.013,
+      -0.0287,
+      0.98954,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_02/rock_moss_set_02_2k_ue/StaticMeshes/rock_moss_set_02_rock11",
+     "m": [
+      0.03116,
+      -0.61226,
+      -0.07841,
+      1.09,
+      0.61495,
+      0.03758,
+      -0.04909,
+      -8.43188,
+      0.0534,
+      -0.07554,
+      0.61109,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock04",
+     "m": [
+      -0.16462,
+      -0.57866,
+      -0.03704,
+      2.95776,
+      0.57811,
+      -0.16082,
+      -0.05695,
+      -8.2817,
+      0.04479,
+      -0.05108,
+      0.59892,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock01",
+     "m": [
+      0.54496,
+      0.86661,
+      -0.04456,
+      4.24398,
+      -0.85616,
+      0.5284,
+      -0.19434,
+      7.96759,
+      -0.14139,
+      0.14059,
+      1.0051,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_02/rock_moss_set_02_2k_ue/StaticMeshes/rock_moss_set_02_rock09",
+     "m": [
+      0.51754,
+      -0.41458,
+      -0.04555,
+      6.04794,
+      0.41691,
+      0.5122,
+      0.07507,
+      8.53092,
+      -0.01172,
+      -0.08702,
+      0.65886,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      1.03356,
+      1.47435,
+      0.0,
+      -1.00268,
+      -1.47435,
+      1.03356,
+      0.0,
+      -0.65212,
+      0.0,
+      0.0,
+      1.80054,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_d",
+     "m": [
+      -1.77922,
+      -1.76889,
+      0.0,
+      0.00448,
+      1.76889,
+      -1.77922,
+      0.0,
+      0.40845,
+      0.0,
+      0.0,
+      2.5089,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      0.3688,
+      2.03665,
+      0.0,
+      -1.28123,
+      -2.03665,
+      0.3688,
+      0.0,
+      1.28382,
+      0.0,
+      0.0,
+      2.06978,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_d",
+     "m": [
+      0.09686,
+      1.91554,
+      0.0,
+      -2.339,
+      -1.91554,
+      0.09686,
+      0.0,
+      1.67818,
+      0.0,
+      0.0,
+      1.91799,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      -2.23156,
+      -0.4997,
+      0.0,
+      -3.78413,
+      0.4997,
+      -2.23156,
+      0.0,
+      1.98144,
+      0.0,
+      0.0,
+      2.28682,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      2.55854,
+      0.23729,
+      0.0,
+      -5.37845,
+      -0.23729,
+      2.55854,
+      0.0,
+      2.29017,
+      0.0,
+      0.0,
+      2.56952,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_d",
+     "m": [
+      -1.76847,
+      -0.96132,
+      0.0,
+      -6.56305,
+      0.96132,
+      -1.76847,
+      0.0,
+      2.41403,
+      0.0,
+      0.0,
+      2.01287,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_c",
+     "m": [
+      1.81947,
+      0.02397,
+      0.0,
+      -8.19418,
+      -0.02397,
+      1.81947,
+      0.0,
+      2.656,
+      0.0,
+      0.0,
+      1.81963,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      1.87863,
+      -0.50896,
+      0.0,
+      -9.52758,
+      0.50896,
+      1.87863,
+      0.0,
+      2.07186,
+      0.0,
+      0.0,
+      1.94636,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_c",
+     "m": [
+      1.05668,
+      1.91384,
+      0.0,
+      -9.38371,
+      -1.91384,
+      1.05668,
+      0.0,
+      0.58358,
+      0.0,
+      0.0,
+      2.18617,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      2.15839,
+      -0.211,
+      0.0,
+      -10.04676,
+      0.211,
+      2.15839,
+      0.0,
+      0.03864,
+      0.0,
+      0.0,
+      2.16868,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_d",
+     "m": [
+      0.95759,
+      1.68229,
+      0.0,
+      -10.06983,
+      -1.68229,
+      0.95759,
+      0.0,
+      -1.12233,
+      0.0,
+      0.0,
+      1.93574,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_c",
+     "m": [
+      2.19628,
+      1.42451,
+      0.0,
+      -10.53739,
+      -1.42451,
+      2.19628,
+      0.0,
+      -2.01856,
+      0.0,
+      0.0,
+      2.6178,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      -0.84407,
+      2.01886,
+      0.0,
+      -9.33537,
+      -2.01886,
+      -0.84407,
+      0.0,
+      -2.58168,
+      0.0,
+      0.0,
+      2.18821,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      1.46103,
+      -1.11633,
+      0.0,
+      -8.16826,
+      1.11633,
+      1.46103,
+      0.0,
+      -3.20535,
+      0.0,
+      0.0,
+      1.8387,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_d",
+     "m": [
+      -0.11505,
+      -2.62119,
+      0.0,
+      -6.74135,
+      2.62119,
+      -0.11505,
+      0.0,
+      -3.83359,
+      0.0,
+      0.0,
+      2.62372,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      2.50716,
+      1.19451,
+      0.0,
+      -5.69688,
+      -1.19451,
+      2.50716,
+      0.0,
+      -3.9952,
+      0.0,
+      0.0,
+      2.77718,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      -0.51286,
+      -2.66852,
+      0.0,
+      -4.65879,
+      2.66852,
+      -0.51286,
+      0.0,
+      -4.1408,
+      0.0,
+      0.0,
+      2.71736,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_c",
+     "m": [
+      -1.73985,
+      -1.08239,
+      0.0,
+      -3.52201,
+      1.08239,
+      -1.73985,
+      0.0,
+      -3.40927,
+      0.0,
+      0.0,
+      2.04906,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      1.62219,
+      -1.06109,
+      0.0,
+      -2.30519,
+      1.06109,
+      1.62219,
+      0.0,
+      -3.19123,
+      0.0,
+      0.0,
+      1.93841,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      -2.30074,
+      1.45757,
+      0.0,
+      -1.17736,
+      -1.45757,
+      -2.30074,
+      0.0,
+      -2.3344,
+      0.0,
+      0.0,
+      2.72359,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_c",
+     "m": [
+      1.77166,
+      0.42215,
+      0.0,
+      -0.65239,
+      -0.42215,
+      1.77166,
+      0.0,
+      -1.46177,
+      0.0,
+      0.0,
+      1.82126,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock03",
+     "m": [
+      1.12583,
+      -0.65,
+      0.0,
+      -8.6,
+      0.65,
+      1.12583,
+      0.0,
+      5.6,
+      0.0,
+      0.0,
+      1.3,
+      -0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ],
+   "bed": [
+    -5.5,
+    -0.8,
+    0.0,
+    0.0
+   ],
+   "shelf": [
+    [
+     -8.934,
+     5.013,
+     0.636
+    ],
+    [
+     -8.57,
+     5.223,
+     0.456
+    ],
+    [
+     -8.207,
+     5.433,
+     0.38
+    ],
+    [
+     -7.843,
+     5.643,
+     0.333
+    ],
+    [
+     -9.254,
+     5.568,
+     0.513
+    ],
+    [
+     -8.89,
+     5.778,
+     0.535
+    ],
+    [
+     -8.527,
+     5.988,
+     0.509
+    ],
+    [
+     -8.163,
+     6.198,
+     0.495
+    ]
+   ],
+   "size": 24.0,
+   "plinth": 11.0
+  },
+  "needle": {
+   "note": "Snælda: a narrow ledge, a back wall and a windward wall, open on two sides",
+   "pieces": [
+    {
+     "mesh": "/Game/World/Models/rocks/coast_rocks_03/coast_rocks_03_2k_ue/StaticMeshes/coast_rocks_03_2k_ue",
+     "m": [
+      0.7109,
+      0.0,
+      0.0,
+      -1.5,
+      0.0,
+      0.53004,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      -1.7,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.0,
+      -0.96154,
+      0.0,
+      -7.5,
+      1.37255,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.98039,
+      0.0,
+      0.0,
+      -2.5,
+      0.0,
+      0.96154,
+      0.0,
+      6.5,
+      0.0,
+      0.0,
+      0.85714,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.34662,
+      -0.67991,
+      0.0,
+      -6.0,
+      0.34662,
+      0.67991,
+      0.0,
+      5.5,
+      0.0,
+      0.0,
+      0.95238,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/coastal_cliff_02/coastal_cliff_02_2k_ue/StaticMeshes/coastal_cliff_02_2k_ue",
+     "m": [
+      0.0,
+      -0.7,
+      0.0,
+      -11.0,
+      0.4878,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.05,
+      -3.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock03",
+     "m": [
+      -0.66595,
+      0.12777,
+      0.0109,
+      4.06973,
+      -0.12742,
+      -0.66581,
+      0.01983,
+      -6.3329,
+      0.01444,
+      0.01742,
+      0.6778,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_02/rock_moss_set_02_2k_ue/StaticMeshes/rock_moss_set_02_rock08",
+     "m": [
+      0.9293,
+      -0.72998,
+      0.12924,
+      1.56953,
+      0.72929,
+      0.9374,
+      0.05072,
+      -6.47185,
+      -0.13306,
+      0.03963,
+      1.18063,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock04",
+     "m": [
+      0.99989,
+      -0.38028,
+      -0.01457,
+      2.18499,
+      0.37822,
+      0.99755,
+      -0.08027,
+      -5.47473,
+      0.04212,
+      0.06987,
+      1.06675,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      1.33113,
+      0.24756,
+      0.0,
+      1.32019,
+      -0.24756,
+      1.33113,
+      0.0,
+      0.12329,
+      0.0,
+      0.0,
+      1.35395,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_c",
+     "m": [
+      -0.7036,
+      1.11693,
+      0.0,
+      -0.52068,
+      -1.11693,
+      -0.7036,
+      0.0,
+      1.55773,
+      0.0,
+      0.0,
+      1.32007,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_d",
+     "m": [
+      -1.19031,
+      0.7618,
+      0.0,
+      -1.83264,
+      -0.7618,
+      -1.19031,
+      0.0,
+      2.07582,
+      0.0,
+      0.0,
+      1.41322,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      -1.5365,
+      0.32915,
+      0.0,
+      -5.02218,
+      -0.32915,
+      -1.5365,
+      0.0,
+      1.57759,
+      0.0,
+      0.0,
+      1.57136,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      0.91774,
+      -0.65456,
+      0.0,
+      -6.93509,
+      0.65456,
+      0.91774,
+      0.0,
+      0.65989,
+      0.0,
+      0.0,
+      1.12725,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_c",
+     "m": [
+      1.33964,
+      -1.09479,
+      0.0,
+      -7.29846,
+      1.09479,
+      1.33964,
+      0.0,
+      -0.78632,
+      0.0,
+      0.0,
+      1.73009,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_d",
+     "m": [
+      -1.22068,
+      0.38811,
+      0.0,
+      -6.18077,
+      -0.38811,
+      -1.22068,
+      0.0,
+      -2.73414,
+      0.0,
+      0.0,
+      1.28089,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_d",
+     "m": [
+      0.11138,
+      -1.47764,
+      0.0,
+      -4.24033,
+      1.47764,
+      0.11138,
+      0.0,
+      -3.32181,
+      0.0,
+      0.0,
+      1.48184,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_d",
+     "m": [
+      0.88549,
+      -1.547,
+      0.0,
+      -0.33313,
+      1.547,
+      0.88549,
+      0.0,
+      -2.69302,
+      0.0,
+      0.0,
+      1.7825,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      0.6568,
+      -1.07286,
+      0.0,
+      0.3871,
+      1.07286,
+      0.6568,
+      0.0,
+      -2.00357,
+      0.0,
+      0.0,
+      1.25794,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock03",
+     "m": [
+      1.17462,
+      0.42753,
+      0.0,
+      -6.2,
+      -0.42753,
+      1.17462,
+      0.0,
+      -4.0,
+      0.0,
+      0.0,
+      1.25,
+      -0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ],
+   "bed": [
+    -3.0,
+    -0.5,
+    0.0,
+    0.0
+   ],
+   "shelf": [
+    [
+     -6.866,
+     -4.12,
+     0.593
+    ],
+    [
+     -6.471,
+     -4.263,
+     0.423
+    ],
+    [
+     -6.076,
+     -4.407,
+     0.343
+    ],
+    [
+     -5.682,
+     -4.551,
+     0.299
+    ],
+    [
+     -6.647,
+     -3.518,
+     0.476
+    ],
+    [
+     -6.252,
+     -3.662,
+     0.501
+    ],
+    [
+     -5.858,
+     -3.806,
+     0.468
+    ],
+    [
+     -5.463,
+     -3.949,
+     0.457
+    ]
+   ],
+   "size": 16.0,
+   "plinth": 8.5
+  },
+  "anvil": {
+   "note": "Steðji: a shelf under a deep overhang, buttressed at both ends",
+   "pieces": [
+    {
+     "mesh": "/Game/World/Models/rocks/coast_rocks_03/coast_rocks_03_2k_ue/StaticMeshes/coast_rocks_03_2k_ue",
+     "m": [
+      0.80569,
+      0.0,
+      0.0,
+      -2.0,
+      0.0,
+      0.70671,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      -1.7,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.0,
+      -0.96154,
+      0.0,
+      -9.0,
+      1.76471,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.04762,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.98039,
+      0.0,
+      0.0,
+      -4.0,
+      0.0,
+      0.96154,
+      0.0,
+      9.0,
+      0.0,
+      0.0,
+      1.0,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      -0.98039,
+      -0.0,
+      0.0,
+      -4.0,
+      0.0,
+      -0.96154,
+      0.0,
+      -9.0,
+      0.0,
+      0.0,
+      1.0,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.0,
+      -0.0,
+      0.85714,
+      -9.5,
+      1.66667,
+      0.0,
+      -0.0,
+      0.0,
+      0.0,
+      0.86538,
+      0.0,
+      7.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/coastal_cliff_02/coastal_cliff_02_2k_ue/StaticMeshes/coastal_cliff_02_2k_ue",
+     "m": [
+      0.0,
+      -0.7,
+      0.0,
+      -13.5,
+      0.58537,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.3,
+      -3.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock06",
+     "m": [
+      -0.41155,
+      0.46273,
+      -0.04983,
+      4.32327,
+      -0.46343,
+      -0.41356,
+      -0.01291,
+      6.09439,
+      -0.04278,
+      0.02862,
+      0.61913,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_02/rock_moss_set_02_2k_ue/StaticMeshes/rock_moss_set_02_rock09",
+     "m": [
+      0.326,
+      1.09763,
+      -0.15276,
+      3.81323,
+      -1.10812,
+      0.32486,
+      -0.03057,
+      4.04756,
+      0.01392,
+      0.15517,
+      1.14461,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock06",
+     "m": [
+      0.80206,
+      -0.25103,
+      0.11204,
+      3.76969,
+      0.25789,
+      0.80677,
+      -0.03855,
+      -4.97843,
+      -0.09519,
+      0.07054,
+      0.83954,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_d",
+     "m": [
+      0.69392,
+      1.32289,
+      0.0,
+      0.46322,
+      -1.32289,
+      0.69392,
+      0.0,
+      0.54066,
+      0.0,
+      0.0,
+      1.49384,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      0.53841,
+      1.43596,
+      0.0,
+      -1.0834,
+      -1.43596,
+      0.53841,
+      0.0,
+      1.90947,
+      0.0,
+      0.0,
+      1.53358,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      -0.96936,
+      1.44155,
+      0.0,
+      -3.11409,
+      -1.44155,
+      -0.96936,
+      0.0,
+      2.29145,
+      0.0,
+      0.0,
+      1.73716,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      -0.65799,
+      -1.31368,
+      0.0,
+      -4.59853,
+      1.31368,
+      -0.65799,
+      0.0,
+      2.88659,
+      0.0,
+      0.0,
+      1.46925,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      0.99709,
+      0.75813,
+      0.0,
+      -7.19681,
+      -0.75813,
+      0.99709,
+      0.0,
+      1.71662,
+      0.0,
+      0.0,
+      1.25257,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_c",
+     "m": [
+      -0.91823,
+      0.91737,
+      0.0,
+      -9.02219,
+      -0.91737,
+      -0.91823,
+      0.0,
+      0.87647,
+      0.0,
+      0.0,
+      1.29797,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      -0.15873,
+      -1.5361,
+      0.0,
+      -8.82785,
+      1.5361,
+      -0.15873,
+      0.0,
+      -0.62641,
+      0.0,
+      0.0,
+      1.54428,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      -0.13316,
+      -1.26038,
+      0.0,
+      -7.60879,
+      1.26038,
+      -0.13316,
+      0.0,
+      -1.52837,
+      0.0,
+      0.0,
+      1.2674,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_c",
+     "m": [
+      1.76881,
+      -0.33112,
+      0.0,
+      -5.98966,
+      0.33112,
+      1.76881,
+      0.0,
+      -2.32631,
+      0.0,
+      0.0,
+      1.79953,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_b",
+     "m": [
+      0.53658,
+      1.18627,
+      0.0,
+      -4.41921,
+      -1.18627,
+      0.53658,
+      0.0,
+      -2.53077,
+      0.0,
+      0.0,
+      1.30198,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_c",
+     "m": [
+      0.77232,
+      -0.88998,
+      0.0,
+      -2.4519,
+      0.88998,
+      0.77232,
+      0.0,
+      -2.19876,
+      0.0,
+      0.0,
+      1.17837,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/ground/fern_02/fern_02_2k_ue/StaticMeshes/fern_02_a",
+     "m": [
+      -0.71668,
+      -0.89634,
+      0.0,
+      -0.42771,
+      0.89634,
+      -0.71668,
+      0.0,
+      -1.31129,
+      0.0,
+      0.0,
+      1.14763,
+      -0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock03",
+     "m": [
+      1.23101,
+      -0.21706,
+      0.0,
+      -7.4,
+      0.21706,
+      1.23101,
+      0.0,
+      -6.4,
+      0.0,
+      0.0,
+      1.25,
+      -0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ],
+   "bed": [
+    -4.5,
+    0.0,
+    0.0,
+    0.0
+   ],
+   "shelf": [
+    [
+     -7.917,
+     -6.837,
+     0.593
+    ],
+    [
+     -7.503,
+     -6.764,
+     0.423
+    ],
+    [
+     -7.089,
+     -6.691,
+     0.343
+    ],
+    [
+     -6.676,
+     -6.618,
+     0.299
+    ],
+    [
+     -8.028,
+     -6.206,
+     0.476
+    ],
+    [
+     -7.614,
+     -6.133,
+     0.501
+    ],
+    [
+     -7.201,
+     -6.06,
+     0.468
+    ],
+    [
+     -6.787,
+     -5.987,
+     0.457
+    ]
+   ],
+   "size": 20.0,
+   "plinth": 10.0
+  },
+  "coffer": {
+   "note": "Kistan: the winter shelter, a deep low overhang, a ledge at the side for the picture stone",
+   "pieces": [
+    {
+     "mesh": "/Game/World/Models/rocks/coast_rocks_03/coast_rocks_03_2k_ue/StaticMeshes/coast_rocks_03_2k_ue",
+     "m": [
+      0.85308,
+      0.0,
+      0.0,
+      -2.0,
+      0.0,
+      0.70671,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      -1.7,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.0,
+      -0.96154,
+      0.0,
+      -10.0,
+      1.76471,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.90476,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      1.06205,
+      -0.16697,
+      0.0,
+      -4.5,
+      0.18727,
+      0.94693,
+      0.0,
+      9.0,
+      0.0,
+      0.0,
+      0.85714,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      -1.06205,
+      -0.16697,
+      0.0,
+      -4.5,
+      0.18727,
+      -0.94693,
+      0.0,
+      -9.0,
+      0.0,
+      0.0,
+      0.85714,
+      -2.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue",
+     "m": [
+      0.0,
+      -0.0,
+      1.14286,
+      -10.5,
+      1.86275,
+      0.0,
+      -0.0,
+      0.0,
+      0.0,
+      0.96154,
+      0.0,
+      6.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/cliffs/coastal_cliff_02/coastal_cliff_02_2k_ue/StaticMeshes/coastal_cliff_02_2k_ue",
+     "m": [
+      0.0,
+      -0.7,
+      0.0,
+      -14.0,
+      0.63415,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.5,
+      -3.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock04",
+     "m": [
+      0.61233,
+      0.46144,
+      -0.07171,
+      -8.40266,
+      -0.46633,
+      0.61046,
+      -0.05383,
+      -4.81776,
+      0.02459,
+      0.08622,
+      0.76484,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_02/rock_moss_set_02_2k_ue/StaticMeshes/rock_moss_set_02_rock09",
+     "m": [
+      -0.58025,
+      0.93642,
+      -0.06566,
+      -8.27949,
+      -0.93472,
+      -0.58348,
+      -0.06112,
+      -5.4441,
+      -0.08657,
+      0.02348,
+      1.09993,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock04",
+     "m": [
+      -0.04782,
+      -1.00418,
+      0.13785,
+      -6.92287,
+      1.0123,
+      -0.0543,
+      -0.04438,
+      -4.832,
+      0.0513,
+      0.13543,
+      1.00434,
+      -0.4,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    },
+    {
+     "mesh": "/Game/World/Models/rocks/rock_moss_set_01/rock_moss_set_01_2k_ue/StaticMeshes/rock_moss_set_01_rock03",
+     "m": [
+      0.95756,
+      -0.80348,
+      0.0,
+      -8.0,
+      0.80348,
+      0.95756,
+      0.0,
+      6.2,
+      0.0,
+      0.0,
+      1.25,
+      -0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ]
+    }
+   ],
+   "bed": [
+    -5.5,
+    1.0,
+    0.0,
+    0.0
+   ],
+   "shelf": [
+    [
+     -8.229,
+     5.564,
+     0.593
+    ],
+    [
+     -7.907,
+     5.834,
+     0.423
+    ],
+    [
+     -7.586,
+     6.104,
+     0.343
+    ],
+    [
+     -7.264,
+     6.373,
+     0.299
+    ],
+    [
+     -8.641,
+     6.054,
+     0.476
+    ],
+    [
+     -8.319,
+     6.324,
+     0.501
+    ],
+    [
+     -7.997,
+     6.594,
+     0.468
+    ],
+    [
+     -7.675,
+     6.864,
+     0.457
+    ]
+   ],
+   "size": 22.0,
+   "plinth": 10.5
+  }
+ }
+}

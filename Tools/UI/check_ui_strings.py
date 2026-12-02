@@ -53,6 +53,8 @@ OWNERS = {
                   "ui.chart.picker.", "ui.chart.peak", "ui.chart.bearing", "ui.chart.heat_seen", "ui.chart.when.", "ui.chart.readout",
                   "ui.chart.open_sea", "ui.chart.kind.", "ui.chart.ink_reveal", "ui.chart.mor_note.", "ui.hud.tracking", "ui.set.minimap.desc_m3"],
     "look.csv": ["ui.dragon.fin.basalt", "ui.dragon.fin.tideworn", "ui.dragon.fin.storm", "ui.dragon.fin.desc_m3"],
+    # M4b (IMPL_M4 §11): perch-and-listen, barks, the lairs and the Hoard's items
+    "animal.csv": ["ui.listen.", "ui.bark.", "ui.lair.", "ui.hoard."],
 }
 
 # STORY_BIBLE §11.1 and §13: franchise and weapon words never reach the player

@@ -17,6 +17,7 @@ namespace DragonCore
 			// Wind (per second, Natural drains; regen is not halved).
 			constexpr double WindBurst = 9.0, WindTurbo = 24.0, WindHover = 3.5, WindZoom = 6.0, WindRoll = 12.0;
 			constexpr double WindCruise = 8.0, WindGlide = 14.0, WindSoar = 22.0, WindStand = 25.0, WindSwim = 10.0;
+			constexpr double WindClimb = 4.0;               // M4b: the scramble (SYS_OpenWorld §7.1)
 			constexpr double WindFadeAt = 8.0;              // below this the burst's reach shrinks with what is left
 
 			// Wet (0..1).
@@ -172,6 +173,12 @@ namespace DragonCore
 			if (Wet01 > S.Wet) S.Wet = Clamp01(Wet01);
 		}
 
+		void Model::Shed(double ToWet01)
+		{
+			const double W = Clamp01(ToWet01);
+			if (W < S.Wet) S.Wet = W;
+		}
+
 		void Model::OnRollStarted()
 		{
 			S.Wind = Clamp(S.Wind - WindRoll * DrainScale(), 0.0, 100.0);
@@ -251,6 +258,8 @@ namespace DragonCore
 				else if (F.bBurst) Use += WindBurst;
 				if (F.bHover) Use += WindHover;
 				if (F.bZoom) Use += WindZoom;
+				if (F.bClimbing) Use += WindClimb;
+				if (F.LoadWindPerS > 0.0) Use += F.LoadWindPerS;
 				Use *= Drain * (1.0 + 0.25 * S.Wet);
 				double Gain = 0.0;
 				if (Use <= 0.0)

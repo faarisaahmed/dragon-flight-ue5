@@ -41,6 +41,13 @@
 #include "DragonNeedsComponent.h"
 #include "DragonForageSubsystem.h"
 #include "Core/DragonNeedsCore.h"
+#include "DragonPlaces.h"
+#include "DragonGrabComponent.h"
+#include "DragonFlock.h"
+#include "DragonWorldStateSubsystem.h"
+#include "DragonSky.h"
+#include "Core/DragonPerchCore.h"
+#include "DragonCoreBridge.h"
 
 using F = FDragonFlightModel;
 
@@ -126,6 +133,9 @@ ADragonPawn::ADragonPawn()
 	Restraint = CreateDefaultSubobject<UDragonRestraintComponent>(TEXT("Restraint"));
 	// M4: Fed, Wind, Wet wings, Weariness and the lift he soars on (-NoNeeds: none of it).
 	Needs = CreateDefaultSubobject<UDragonNeedsComponent>(TEXT("Needs"));
+	// M4b: places near him (perch, listen) and what he carries.
+	Places = CreateDefaultSubobject<UDragonPlacesComponent>(TEXT("Places"));
+	Grab = CreateDefaultSubobject<UDragonGrabComponent>(TEXT("Grab"));
 	HoodMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Hood"));
 	HoodMesh->SetupAttachment(Feet);
 	HoodMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -363,7 +373,7 @@ ADragonPawn::FFrameInput ADragonPawn::GatherInput(float Dt)
 		if (Script.AimYaw > -90.f) { CamYaw = (bGrounded ? WalkYaw : Flight.Heading) + PI + Script.AimYaw; In.LookYaw = 0.f; }
 		In.bFirePressed = In.bFire = Script.FireAt >= 0.f && ScriptTime >= Script.FireAt && ScriptTime - Dt < Script.FireAt;
 		if (Script.bFireHeld) In.bFire = true;
-		In.bInteract = Script.bInteract; In.bCrouch = false; In.bHuff = false; In.bTail = false;
+		In.bInteract = Script.bInteract; In.bCrouch = Script.bCrouch; In.bHuff = false; In.bTail = false;
 	}
 	return In;
 }
@@ -395,6 +405,7 @@ void ADragonPawn::Tick(float DeltaSeconds)
 	Prompt.Reset();
 	PromptPriority = (uint8)EDragonPromptPriority::Movement;
 	SinceShot += Dt;
+	bInteractHeldNow = In.bInteract;
 	// M2: what holds him decides what the wings and legs may do this frame. With nothing on him the
 	// flight input stays default and flight is bit-identical (DragonRestraintInput.h).
 	if (Restraint) Restraint->TickRestraint(Dt, MakeRestraintFrame(In));
@@ -403,14 +414,15 @@ void ADragonPawn::Tick(float DeltaSeconds)
 	// M4: one dispatch on what his body is doing (the same order as the old if-chain: spent, caged, on his
 	// feet or in the water, flying). Climb, Perch and Carry are M4b's and ride the ground and flight ticks.
 	Locomotion = ResolveLocomotion();
-	switch (Locomotion)
+	if (PerchArcT >= 0.f) TickPerchArc(Dt);   // M4b: the perch assist's guided flare (not the flight model)
+	else switch (Locomotion)
 	{
-	case EDragonLocomotion::Resting: TickCollapse(Dt); break;
+	case EDragonLocomotion::Resting: if (bSleeping) TickSleep(Dt, In); else TickCollapse(Dt); break;
 	case EDragonLocomotion::Captured: TickCaptive(Dt, In); break;
+	case EDragonLocomotion::Climb: TickClimb(Dt, In); break;
 	case EDragonLocomotion::Approach:
 	case EDragonLocomotion::Ground:
 	case EDragonLocomotion::Swim:
-	case EDragonLocomotion::Climb:
 	case EDragonLocomotion::Perch: TickGround(Dt, In); break;
 	case EDragonLocomotion::Fly:
 	case EDragonLocomotion::Plunge:
@@ -418,12 +430,17 @@ void ADragonPawn::Tick(float DeltaSeconds)
 	}
 	Locomotion = ResolveLocomotion();
 	if (!bGrounded) bPerched = false;
+	SinceLandS += Dt;
+	TickShake(Dt);
 
 	TickCondition(Dt);
 	UpdateDownwash(Dt);
 	TickVerbs(Dt, In);
 	TickFire(Dt, In);
 	TickNeedsFrame(Dt, In);
+	// M4b: places near him (4 Hz), the perch-and-listen beat, and what he carries.
+	if (Places) Places->TickPlaces(Dt);
+	if (Grab) Grab->TickGrab(Dt, In.bInteract);
 	PushPrompt();
 	ApplyTransform();
 
@@ -474,7 +491,12 @@ void ADragonPawn::Tick(float DeltaSeconds)
 			HoodMesh->SetWorldScale3D(FVector(DragonScale));
 		}
 	}
-	MeshPivot->SetRelativeLocation(FVector(0, 0, (-BODY_CENTRE + Heave) * M));
+	{
+		// M4b: the stalk's crouch and sleep bring the body down (the legs' gait keeps the feet on the ground).
+		const float Want = bSleeping ? 0.55f : (bCrouching && bGrounded && !bSwimming) ? 0.35f : 0.f;
+		BodyLowerM += (Want - BodyLowerM) * F::Damp(3.f, Dt);
+	}
+	MeshPivot->SetRelativeLocation(FVector(0, 0, (-BODY_CENTRE + Heave - BodyLowerM * DragonScale) * M));
 
 	TickCamera(Dt, In);
 	{
@@ -973,6 +995,22 @@ void ADragonPawn::CheckLanding(float Dt, const FFrameInput& In)
 	const bool bCanLand = bSlow && ((bOverLand && AglLand < LAND_AGL && !bTooSteep) || (!bOverLand && AglSea < 14.f));
 	const bool bSinking = Flight.ClimbVel < -3.f && bOverLand;
 
+	// M4b: the perch assist: within 25 m of a perch top and slower than 30 m/s, holding Land flies him onto it.
+	if (const DragonCore::Places::Place* Perch = Places ? Places->GetAssistPerch() : nullptr)
+	{
+		Prompt = TEXT("Hold R to perch");
+		if (In.bLand)
+		{
+			LandHold += Dt;
+			if (LandHold > LAND_HOLD)
+			{
+				LandHold = 0.f;
+				BeginPerch(FVector(Perch->PosM.X, Perch->PosM.Y, Perch->PosM.Z), F::HeadingToYaw(Flight.Heading), FName(*FString(Perch->Id.c_str())));
+			}
+			return;
+		}
+	}
+
 	if (bCanLand && (In.bLand || bSinking))
 	{
 		LandHold += In.bLand ? Dt : 0.6f * Dt;
@@ -1021,6 +1059,16 @@ void ADragonPawn::BeginApproach()
 void ADragonPawn::TouchDown(float Vz)
 {
 	bApproach = false;
+	SinceLandS = 0.f;
+	LandSinkMS = FMath::Max(0.f, -Vz);
+	// M4b: landing on a perch's top (a roof ridge, a stack's crown) is perching there, however he came down.
+	if (const DragonCore::Places::Place* Top = Places ? Places->GetProbe().Perch : nullptr)
+		if (FVector::Dist2D(PosM, FVector(Top->PosM.X, Top->PosM.Y, 0.0)) <= Top->RadiusM + 1.5 && FMath::Abs(PosM.Z - Top->PosM.Z) < 2.5)
+		{
+			bPerched = true;
+			PerchIdNow = FName(*FString(Top->Id.c_str()));
+			UE_LOG(LogDragon, Display, TEXT("[Places] landed on the perch %s (sink %.1f m/s)"), *PerchIdNow.ToString(), LandSinkMS);
+		}
 	const float Hard = FMath::Clamp((-Vz - 1.f) / 9.f, 0.f, 1.f);
 	if (WebRig && WebRig->IsBound()) WebRig->BeginFold();
 	DragonSfx::Thud(this, PosM * M, 0.25f + 0.85f * Hard);
@@ -1057,8 +1105,12 @@ void ADragonPawn::TakeOff(bool bLeap)
 	const FVector Fw = F::Forward(WalkYaw);
 	const float Ahead = FMath::Max(0.f, (float)FVector::DotProduct(FVector(GroundVel.X, GroundVel.Y, 0.f), Fw));
 	const bool bFromWater = bSwimming;
+	if (!bFromWater) LayDragMarks();   // M4b: wet wings dragged on the sand as he lifts off
 	bGrounded = false;
 	bPerched = false;
+	bClimbing = false;
+	bSleeping = false;
+	SprawlPeak = 0.f;
 	bApproach = false;
 	bFlaring = false;
 	bSwimming = false;
@@ -1367,6 +1419,7 @@ void ADragonPawn::TickGround(float Dt, const FFrameInput& In)
 		// The ground itself as a wall: a rise ahead too tall to step (a crag, a cut bank).
 		const FVector Hv(GroundVel.X, GroundVel.Y, 0.f);
 		const FVector Dir = Hv.GetSafeNormal();
+		bool bWalled = false;
 		if (!Dir.IsNearlyZero() && LegContacts > 0)
 		{
 			const float Here = FMath::Max(Legs[0].GroundZ, Legs[1].GroundZ);
@@ -1378,10 +1431,38 @@ void ADragonPawn::TickGround(float Dt, const FFrameInput& In)
 				PosM.X = Start.X; PosM.Y = Start.Y;
 			}
 		}
+		// M4b: rock between 37 and 58 degrees he can scramble up (SYS_OpenWorld §7.1), if he keeps walking into it. Probed
+		// along what he is asked to do (the wall test above stops his velocity, so it cannot be the guide).
+		const FVector WishDir = FVector(Wish.X, Wish.Y, 0.f).GetSafeNormal();
+		if (!WishDir.IsNearlyZero() && LegContacts > 0 && Mag * GearM >= (float)DragonCore::Climb::EnterMinWishMS
+			&& !bCrouching && !bApproach && !bInWater && !(Needs && Needs->IsWindSpent()) && !(Restraint && Restraint->IsBound()))
+		{
+			// The rise ahead of his forefeet: the ground 2.9 m and 5 m out along the wish (the legs' own heights would read a
+			// step, not the slope, and the wall test stops him at ~0.85 measured from them).
+			const float Near = SolidAtM(PosM.X + WishDir.X * 2.9f * S, PosM.Y + WishDir.Y * 2.9f * S);
+			const float Far = SolidAtM(PosM.X + WishDir.X * 5.f * S, PosM.Y + WishDir.Y * 5.f * S);
+			const float Slope = (Far - Near) / (2.1f * S);
+			if (DragonCore::Climb::IsClimbable(Slope) && Near > PosM.Z + 0.6f * S && FVector(GroundVel.X, GroundVel.Y, 0.f).Size() < 2.5f)
+			{
+				bWalled = true;
+				ClimbHoldT += Dt;
+				if (ClimbHoldT >= (float)DragonCore::Climb::EnterHoldS) BeginClimb(WishDir);
+			}
+		}
+		if (!bWalled) ClimbHoldT = 0.f;
 	}
 
 	// In and out of the water.
 	bSwimming = Submerged > 0.25f && LegLoad < 0.6f;
+	// M4b: out of the water onto his feet, wet: he shakes the spray off like a seal (STORY_BIBLE §3.3).
+	if (bPrevSwimming && !bSwimming && LegLoad > 0.5f && Needs && Needs->GetWet01() > (float)DragonCore::Shake::AutoAboveWet) ShakeSpray();
+	bPrevSwimming = bSwimming;
+	// M4b: walking off the perch's top ends the perch.
+	if (bPerched && Places && !Places->IsOnPerchTop(PosM))
+	{
+		UE_LOG(LogDragon, Display, TEXT("[Places] off the perch %s"), *PerchIdNow.ToString());
+		bPerched = false;
+	}
 	if (bSwimming) Wet01 = 1.f;
 	// M4: swimming soaks the wings; wading wets them as deep as he stands in it.
 	if (bSwimming) FrameSoak = 1.f;
@@ -1983,7 +2064,7 @@ void ADragonPawn::ApplyTransform()
 		// Web +roll = LEFT wing down; UE +roll = right wing down.
 		RollDeg = -FMath::RadiansToDegrees(Flight.CurrentRoll);
 	}
-	Attitude->SetRelativeRotation(FRotator(PitchDeg, 0.f, RollDeg));
+	Attitude->SetRelativeRotation(FRotator(PitchDeg, 0.f, RollDeg + ShakeRollDeg));
 }
 
 float ADragonPawn::GetShotRecharge01() const
@@ -1999,10 +2080,12 @@ EDragonLocomotion ADragonPawn::ResolveLocomotion() const
 {
 	if (CollapseLeft > 0.f) return EDragonLocomotion::Resting;
 	if (Captive.IsValid()) return EDragonLocomotion::Captured;
+	if (bSleeping) return EDragonLocomotion::Resting;
 	if (bGrounded)
 	{
 		if (bApproach) return EDragonLocomotion::Approach;
 		if (bSwimming) return EDragonLocomotion::Swim;
+		if (bClimbing) return EDragonLocomotion::Climb;
 		if (bPerched) return EDragonLocomotion::Perch;
 		return EDragonLocomotion::Ground;
 	}
@@ -2077,7 +2160,9 @@ void ADragonPawn::TickNeedsFrame(float Dt, const FFrameInput& In)
 		bSprawled = false;
 		UE_LOG(LogDragon, Display, TEXT("[Needs] sprawl ends (wet %.2f)"), Needs->GetWet01());
 	}
-	SprawlBlend += ((bSprawled ? 1.f : 0.f) - SprawlBlend) * F::Damp(1.6f, Dt);
+	// Asleep at a lair he settles with his wings out on the bracken (STORY_BIBLE §3.6: "Settled: wings sprawled out").
+	SprawlBlend += (((bSprawled || bSleeping) ? 1.f : 0.f) - SprawlBlend) * F::Damp(1.6f, Dt);
+	if (bGrounded) SprawlPeak = FMath::Max(SprawlPeak, SprawlBlend);
 	if (!bSprawled && SprawlBlend < 0.002f) SprawlBlend = 0.f;
 	if (bSprawled && Prompt.IsEmpty()) Prompt = TEXT("Drying his wings");
 
@@ -2097,11 +2182,15 @@ void ADragonPawn::TickNeedsFrame(float Dt, const FFrameInput& In)
 	NF.Soak01 = FrameSoak;
 	NF.bSprawled = bSprawled;
 	NF.GroundZM = bGrounded ? (float)PosM.Z : (float)(PosM.Z - Agl);
+	NF.bClimbing = L == EDragonLocomotion::Climb;
 	Needs->TickNeeds(Dt, NF);
 }
 
 FString ADragonPawn::GetModeName() const
 {
+	if (bSleeping) return TEXT("Asleep");
+	if (bClimbing) return TEXT("Climbing");
+	if (bGrounded && bPerched) return TEXT("Perched");
 	if (bGrounded) return bApproach ? TEXT("Landing") : bSwimming ? TEXT("Swimming") : FMath::Abs(WalkSpeed) > 9.f ? TEXT("Galloping") : FMath::Abs(WalkSpeed) > 0.4f ? TEXT("Walking") : TEXT("Standing");
 	switch (Flight.Mode)
 	{
@@ -2125,4 +2214,235 @@ void ADragonPawn::PushPrompt()
 	if (Prompt.IsEmpty()) return;
 	if (UDragonPromptBus* Bus = UDragonPromptBus::Get(this))
 		Bus->PushText(TEXT("pawn"), FText::FromString(Prompt), (EDragonPromptPriority)PromptPriority);
+}
+
+// ===========================================================================
+// M4b: the animal on the ground, perched and asleep (Docs/Design/IMPL_M4.md §11)
+// ===========================================================================
+
+DragonCore::Approach::Stimulus ADragonPawn::MakeStimulus(const FVector& FromM) const
+{
+	DragonCore::Approach::Stimulus S;
+	const FVector To = FromM - PosM;
+	S.DistM = To.Size();
+	const FVector V = GetVelocityM();
+	S.ClosingMS = S.DistM > 1e-3 ? FVector::DotProduct(V, To / S.DistM) : 0.0;
+	S.bAirborne = !bGrounded || bApproach || PerchArcT >= 0.f;
+	S.bSwimming = bSwimming;
+	S.SpeedMS = (bGrounded && !bApproach) ? FMath::Abs(WalkSpeed) : (PerchArcT >= 0.f ? 6.0 : Flight.ActiveSpeed);
+	S.bCrouched = bCrouching || bSleeping;
+	S.bBurst = !bGrounded && Flight.bBursting;
+	S.bTurbo = !bGrounded && Flight.bTurbo;
+	S.bHoverLow = !bGrounded && PerchArcT < 0.f && Flight.ActiveSpeed < 8.f && Agl < 25.f;
+	S.SinceSparkS = SinceShot;
+	S.SinceLandS = SinceLandS;
+	S.LandSinkMS = LandSinkMS;
+	return S;
+}
+
+void ADragonPawn::BeginPerch(const FVector& TopM, float YawDeg, FName PerchId)
+{
+	PerchFrom = PosM;
+	PerchTo = TopM;
+	PerchYawDeg = YawDeg;
+	PerchFromHeading = bGrounded ? WalkYaw : Flight.Heading;
+	PerchArcT = 0.f;
+	PerchIdNow = PerchId;
+	bPerched = false;
+	UE_LOG(LogDragon, Display, TEXT("[Places] perch assist onto %s from %.0f m at %.0f m/s"), *PerchId.ToString(), FVector::Dist(PosM, TopM),
+		bGrounded ? FMath::Abs(WalkSpeed) : Flight.ActiveSpeed);
+}
+
+void ADragonPawn::TickPerchArc(float Dt)
+{
+	PerchArcT += Dt;
+	const double T = FMath::Clamp(PerchArcT / (float)DragonCore::Perch::ArcS, 0.f, 1.f);
+	const DragonCore::Vec3 P = DragonCore::Perch::ArcPoint(DragonBridge::ToVec3(PerchFrom), DragonBridge::ToVec3(PerchTo), T);
+	PosM = FVector(P.X, P.Y, P.Z);
+	Flight.Airspeed = Flight.ActiveSpeed = FMath::Max(0.f, Flight.ActiveSpeed - 20.f * Dt);
+	Flight.SetHeading(FMath::Lerp(PerchFromHeading, PerchFromHeading + F::AngleDelta(PerchFromHeading, F::YawToHeading(PerchYawDeg)), (float)T));
+	Agl = FMath::Max(0.f, (float)(PosM.Z - PerchTo.Z));
+	Prompt = TEXT("Perching");
+	if (T < 1.0) return;
+	// Set down on the top: his feet on whatever is there (a roof's ridge, a stack's crown), wings folding.
+	PerchArcT = -1.f;
+	const float Solid = SolidAtM(PerchTo.X, PerchTo.Y);
+	PosM = FVector(PerchTo.X, PerchTo.Y, FMath::Abs(Solid - PerchTo.Z) < 3.f ? Solid : PerchTo.Z);
+	PrevPosM = PosM;
+	bGrounded = true; bApproach = false; bFlaring = false; bSwimming = false;
+	WalkYaw = F::YawToHeading(PerchYawDeg);
+	GroundVel = FVector::ZeroVector;
+	WalkSpeed = 0.f;
+	GroundPitch = GroundRoll = GroundPitchVel = GroundRollVel = 0.f;
+	for (FLeg& L : Legs) { L.bContact = false; L.Comp = 0.f; }
+	if (WebRig && WebRig->IsBound()) WebRig->BeginFold();
+	SinceLandS = 0.f;
+	LandSinkMS = 1.f;
+	bPerched = true;
+	DragonSfx::Thud(this, PosM * M, 0.2f);
+	UE_LOG(LogDragon, Display, TEXT("[Places] perched on %s at (%.0f, %.0f, %.1f)"), *PerchIdNow.ToString(), PosM.X, PosM.Y, PosM.Z);
+}
+
+void ADragonPawn::BeginClimb(const FVector& UpDir)
+{
+	bClimbing = true;
+	bClimbSliding = false;
+	ClimbHoldT = 0.f;
+	WalkYaw = FMath::Atan2(UpDir.X, UpDir.Y);
+	ClimbLogT = 0.f;
+	ClimbStartM = PosM;
+	bPerched = false;
+	bSprawled = false;
+	UE_LOG(LogDragon, Display, TEXT("[Climb] scramble up from (%.0f, %.0f, %.1f) heading %.0f"), PosM.X, PosM.Y, PosM.Z, F::HeadingToYaw(FMath::Atan2(UpDir.X, UpDir.Y)));
+}
+
+void ADragonPawn::EndClimb(const TCHAR* Why)
+{
+	bClimbing = false;
+	bClimbSliding = false;
+	ClimbHoldT = 0.f;
+	GroundVel = FVector::ZeroVector;
+	UE_LOG(LogDragon, Display, TEXT("[Climb] %s at (%.0f, %.0f, %.1f), %.1f m above where he started"), Why, PosM.X, PosM.Y, PosM.Z, PosM.Z - ClimbStartM.Z);
+}
+
+void ADragonPawn::TickClimb(float Dt, const FFrameInput& In)
+{
+	// The scramble (SYS_OpenWorld §7.1): kinematic along the slope, feet on the rock; 2 m/s up, 3 across.
+	if (In.bUpPressed || In.bPadUpTakeoff)
+	{
+		EndClimb(TEXT("leaps off"));
+		TakeOff(true);
+		return;
+	}
+	const UDragonWorldSubsystem* WS = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
+	auto H = [this, WS](float X, float Y) { return WS ? (float)(WS->HeightAt(X * M, Y * M) / M) : SolidAtM(X, Y); };
+	// The fall line under his forefeet (2.5 m ahead of the root): the rock he is on, not the ledge his hind feet left.
+	const FVector Q = PosM + F::Forward(WalkYaw) * (2.5f * DragonScale);
+	const float Gx = (H(Q.X + 1.5f, Q.Y) - H(Q.X - 1.5f, Q.Y)) / 3.f;
+	const float Gy = (H(Q.X, Q.Y + 1.5f) - H(Q.X, Q.Y - 1.5f)) / 3.f;
+	const float Slope = FMath::Sqrt(Gx * Gx + Gy * Gy);
+	if (Slope < (float)DragonCore::Climb::ExitBelow) { EndClimb(TEXT("over the top")); return; }
+	const FVector Up = FVector(Gx, Gy, 0.f) / FMath::Max(Slope, 1e-3f);
+	const FVector Across(-Up.Y, Up.X, 0.f);
+	const float CamFwd = CamYaw + PI;
+	const FVector Wish = F::Forward(CamFwd) * FMath::Clamp(In.WalkFwd, -1.f, 1.f) + F::Forward(CamFwd - HALF_PI) * FMath::Clamp(In.WalkSide, -1.f, 1.f);
+	if (Needs && Needs->IsWindSpent() && !bClimbSliding)
+	{
+		bClimbSliding = true;
+		UE_LOG(LogDragon, Display, TEXT("[Climb] the wind is spent: he slides back"));
+	}
+	FVector Move;
+	if (bClimbSliding)
+	{
+		const FVector Back(ClimbStartM.X - PosM.X, ClimbStartM.Y - PosM.Y, 0.f);
+		if (Back.Size() < 0.6f) { EndClimb(TEXT("slid back down")); return; }
+		Move = Back.GetSafeNormal() * (float)DragonCore::Climb::SlideMS;
+	}
+	else Move = Up * (FVector::DotProduct(Wish, Up) * (float)DragonCore::Climb::UpMS) + Across * (FVector::DotProduct(Wish, Across) * (float)DragonCore::Climb::AcrossMS);
+	const float Z0 = PosM.Z;
+	PosM.X += Move.X * Dt;
+	PosM.Y += Move.Y * Dt;
+	PosM.Z = SolidAtM(PosM.X, PosM.Y);
+	GroundVel = FVector(Move.X, Move.Y, (PosM.Z - Z0) / FMath::Max(Dt, 1e-3f));
+	WalkYaw = FMath::Atan2(Up.X, Up.Y);   // he faces up the rock, whichever way he moves
+	WalkSpeed = FVector(Move.X, Move.Y, 0.f).Size();
+	GroundPitch = FMath::Min(FMath::Atan(Slope), FMath::DegreesToRadians(58.f));
+	GroundRoll = 0.f;
+	Agl = 0.f;
+	Prompt = bClimbSliding ? TEXT("Sliding back — out of wind") : TEXT("Climbing — Space to leap off");
+	ClimbLogT -= Dt;
+	if (ClimbLogT <= 0.f && (Script.bOn || bTelemetry))
+	{
+		ClimbLogT = 1.f;
+		UE_LOG(LogDragon, Display, TEXT("[Climb] z=%.1f slope=%.2f speed=%.1f wind=%.0f"), PosM.Z, Slope, WalkSpeed, Needs ? Needs->GetWind01() * 100.f : 100.f);
+	}
+}
+
+bool ADragonPawn::ShakeSpray(bool bForce)
+{
+	if (ShakeCooldown > 0.f || bSwimming || (!bGrounded && !bForce)) return false;
+	const float W = Needs && Needs->IsEnabled() ? Needs->GetWet01() : Wet01;
+	if (W < 0.05f && !bForce) return false;
+	const float After = (float)DragonCore::Shake::After(W);
+	if (Needs) Needs->Shed(After);
+	Wet01 = FMath::Min(Wet01, After);
+	ShakeLeft = (float)DragonCore::Shake::ShakeS;
+	ShakeCooldown = (float)DragonCore::Shake::CooldownS;
+	bSprawled = false;
+	DragonSfx::Splash(this, (PosM + FVector(0, 0, 1.5f * DragonScale)) * M, 0.12f);
+	UE_LOG(LogDragon, Display, TEXT("[Verb] shake: spray from head to tail, wet %.2f -> %.2f"), W, After);
+	return true;
+}
+
+void ADragonPawn::TickShake(float Dt)
+{
+	ShakeCooldown = FMath::Max(0.f, ShakeCooldown - Dt);
+	if (ShakeLeft <= 0.f) { ShakeRollDeg = 0.f; return; }
+	ShakeLeft = FMath::Max(0.f, ShakeLeft - Dt);
+	const float Dur = (float)DragonCore::Shake::ShakeS;
+	const float T = Dur - ShakeLeft;
+	const float Env = FMath::Sin(PI * FMath::Clamp(T / Dur, 0.f, 1.f));
+	ShakeRollDeg = 13.f * Env * FMath::Sin(2.f * PI * 6.5f * T);
+	// The spray travels from the head to the tail (a seal's shake), flung out to both sides.
+	const float S = DragonScale;
+	const float H = bGrounded ? WalkYaw : Flight.Heading;
+	const FVector Fw = F::Forward(H), Ri = -F::Left(H);
+	const float Along = FMath::Lerp(3.5f, -4.f, T / Dur) * S;
+	for (const float Side : { -1.f, 1.f })
+	{
+		const FVector At = PosM + Fw * Along + Ri * (Side * 1.2f * S) + FVector(0, 0, 1.8f * S);
+		const FVector Vel = Ri * (Side * (3.f + 3.f * Env)) + FVector(0, 0, 1.5f);
+		WaterSpray(At, Vel, 2, 0.5f + 0.4f * Env);
+	}
+}
+
+void ADragonPawn::BeginSleep(float HoldS)
+{
+	if (!bGrounded || bSwimming || bApproach) return;
+	bSleeping = true;
+	SleepLeft = HoldS;
+	GroundVel = FVector::ZeroVector;
+	WalkSpeed = 0.f;
+	bClimbing = false;
+	UE_LOG(LogDragon, Display, TEXT("[Lair] he settles to sleep at (%.0f, %.0f, %.1f)"), PosM.X, PosM.Y, PosM.Z);
+}
+
+void ADragonPawn::EndSleep()
+{
+	if (!bSleeping) return;
+	bSleeping = false;
+	UE_LOG(LogDragon, Display, TEXT("[Lair] he wakes"));
+}
+
+void ADragonPawn::TickSleep(float Dt, const FFrameInput& In)
+{
+	Prompt = TEXT("Asleep");
+	GroundVel = FVector::ZeroVector;
+	WalkSpeed = 0.f;
+	Agl = 0.f;
+	const bool bMove = FMath::Abs(In.WalkFwd) > 0.1f || FMath::Abs(In.WalkSide) > 0.1f || In.bUpPressed || In.bPadUpTakeoff;
+	if (SleepLeft >= 0.f)
+	{
+		SleepLeft -= Dt;
+		if (SleepLeft <= 0.f) { EndSleep(); return; }
+	}
+	if (bMove && !Script.bOn) EndSleep();
+}
+
+void ADragonPawn::LayDragMarks()
+{
+	// STORY_BIBLE Ch I beat 3: lifting off wet from the sand after a sprawl, his wingtips drag two long marks.
+	if (!Needs || !Needs->IsEnabled() || bSwimming) return;
+	const float W = Needs->GetWet01();
+	if (W < (float)DragonCore::Evidence::MinWet || SprawlPeak < 0.3f || Needs->GetSand01() <= 0.f) return;
+	DragonCore::Evidence::DragMark Mk;
+	Mk.PosM = DragonBridge::ToVec3(PosM);
+	Mk.YawDeg = F::HeadingToYaw(WalkYaw);
+	Mk.SpanM = DragonCore::Evidence::SpanFromSprawl(15.1 * DragonScale, SprawlPeak);
+	Mk.Wet01 = W;
+	if (const UDragonWorldStateSubsystem* WSt = UDragonWorldStateSubsystem::Get(this)) Mk.Day = WSt->GetDay();
+	if (const ADragonSky* Sky = ADragonSky::Get(this)) Mk.Hours = Sky->Hours;
+	DragMarks.Add(Mk);
+	UE_LOG(LogDragon, Display, TEXT("[Evidence] wing-drag marks on the sand at (%.0f, %.0f): span %.1f m tip to tip, wet %.2f, day %lld %.1fh (%d kept for the Tithe)"),
+		PosM.X, PosM.Y, Mk.SpanM, W, (long long)Mk.Day, Mk.Hours, (int32)DragMarks.All().size());
 }

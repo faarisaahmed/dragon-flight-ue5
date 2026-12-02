@@ -72,6 +72,9 @@ namespace DragonCore
 			double CairnHeat01 = 0.0;    // by a lit cairn's fire
 			double VentHeat01 = 0.0;     // by or low over a vent
 			bool bSprawled = false;      // wings spread out to dry
+			// M4b
+			bool bClimbing = false;      // scrambling up a slope: Wind -4/s (DragonGroundCore.h Climb::WindPerS)
+			double LoadWindPerS = 0.0;   // carrying a heavy load in flight (Carry::Limits::WindPerS)
 		};
 
 		/** What the flight model, the rig and the camera read. A neutral Mods changes nothing anywhere. */
@@ -120,6 +123,8 @@ namespace DragonCore
 			double Eat(double FedValue);
 			/** In the water: wet to at least this. */
 			void Soak(double Wet01);
+			/** M4b: a shake sheds spray: Wet drops to at most this (DragonGroundCore.h Shake::After). */
+			void Shed(double ToWet01);
 			/** A barrel roll started: -12 Wind once (Gentle -6). */
 			void OnRollStarted();
 			/** He slept Hours (a collapse's 2 h; M4b's lair rest): each hour asleep pays off 3 awake, chill goes. */

@@ -5,6 +5,8 @@
 #include "InputCoreTypes.h"
 #include "DragonFlightModel.h"
 #include "DragonRestraintComponent.h"
+#include "Core/DragonApproachCore.h"
+#include "Core/DragonGroundCore.h"
 #include "DragonPawn.generated.h"
 
 class UCameraComponent;
@@ -18,12 +20,15 @@ class USkeletalMesh;
 class ADragonCageCart;
 class UStaticMeshComponent;
 class UDragonNeedsComponent;
+class UDragonPlacesComponent;
+class UDragonGrabComponent;
 
 /**
  * What his body is doing (ROADMAP M4 "locomotion enum"; Docs/Design/IMPL_M4.md §6). ADragonPawn::Tick dispatches on
  * it: Resting -> TickCollapse, Captured -> TickCaptive, Approach/Ground/Swim/Climb/Perch -> TickGround (the body on
- * its legs), Fly/Plunge/Carry -> TickFlight. Climb, Perch and Carry are M4b's: today Perch and Carry are flags set
- * by SetPerched / SetCarrying that ride the ground and flight ticks unchanged, and nothing enters Climb yet.
+ * its legs), Fly/Plunge/Carry -> TickFlight. M4b (IMPL_M4 §11): Climb -> TickClimb (the scramble), Perch rides
+ * TickGround (set by the perch assist's arc), Carry rides TickFlight with the load's limits in the needs' flight input,
+ * and Resting also covers sleeping at a lair (TickSleep).
  */
 UENUM(BlueprintType)
 enum class EDragonLocomotion : uint8
@@ -33,10 +38,10 @@ enum class EDragonLocomotion : uint8
 	Ground,     // on his feet
 	Swim,       // floating in the sea or a lake
 	Plunge,     // the moment under the surface after a dive (PlungeT), still the flight model
-	Climb,      // M4b: scrambling up a steep face
-	Perch,      // M4b: on a perch point (a ground stance today)
-	Resting,    // lying down spent (Collapse); M4b: asleep at a lair
-	Carry,      // M4b: flying with something in his feet (the creel; the flight model today)
+	Climb,      // M4b: scrambling up a steep face (TickClimb)
+	Perch,      // M4b: on a perch point (a ground stance: TickGround)
+	Resting,    // lying down spent (Collapse), or asleep at a lair (M4b: TickSleep)
+	Carry,      // M4b: flying with something in his feet (the creel; the flight model with the load's limits)
 	Captured    // in the cage (Captive)
 };
 
@@ -87,6 +92,10 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonRestraintComponent> Restraint;
 	/** M4: Fed, Wind, Wet wings and Weariness (C5, C6), and the lift he soars on. */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonNeedsComponent> Needs;
+	/** M4b: perch points, viewpoints, stones and cairns near him at 4 Hz; the perch assist; perch-and-listen. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonPlacesComponent> Places;
+	/** M4b: grab and carry (the creel prototype, passenger comfort). */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonGrabComponent> Grab;
 	/** M2: the captivity hood, shown while hooded, set on his head each frame. */
 	UPROPERTY(VisibleAnywhere, Category = "Dragon") TObjectPtr<UStaticMeshComponent> HoodMesh;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UCameraComponent> Camera;
@@ -139,11 +148,35 @@ public:
 	UDragonNeedsComponent* GetNeeds() const { return Needs; }
 	EDragonLocomotion GetLocomotion() const { return Locomotion; }
 	static const TCHAR* LocomotionName(EDragonLocomotion L);
-	/** M4b stubs: perched on a perch point (only while grounded) / carrying in his feet. Flags only today. */
+	/** Perched on a perch point (only while grounded; cleared on take-off or walking off the top). */
 	void SetPerched(bool bOn) { bPerched = bOn && bGrounded && !bSwimming; }
 	bool IsPerched() const { return bPerched; }
+	/** Carrying in his feet (UDragonGrabComponent sets it). */
 	void SetCarrying(bool bOn) { bCarrying = bOn; }
 	bool IsCarrying() const { return bCarrying; }
+
+	// --- M4b: the ground verbs, perch, sleep (IMPL_M4 §11) ---------------------------------
+	UDragonPlacesComponent* GetPlaces() const { return Places; }
+	UDragonGrabComponent* GetGrab() const { return Grab; }
+	/** How loud his approach is to a watcher at FromM (metres): the skittish rule's input (DragonApproachCore.h). */
+	DragonCore::Approach::Stimulus MakeStimulus(const FVector& FromM) const;
+	/** The perch assist: a guided 1.2 s flare onto TopM (metres), facing YawDeg, then perched. */
+	void BeginPerch(const FVector& TopM, float YawDeg, FName PerchId);
+	bool IsPerchArc() const { return PerchArcT >= 0.f; }
+	FName GetPerchId() const { return bPerched ? PerchIdNow : NAME_None; }
+	bool IsClimbing() const { return bClimbing; }
+	/** A seal's shake from head to tail: sheds a third of the wet (the needs), throws spray. False on cooldown or dry. */
+	bool ShakeSpray(bool bForce = false);
+	bool IsShaking() const { return ShakeLeft > 0.f; }
+	/** Asleep (a lair rest): he settles on his feet, wings out, body low; any move wakes him. HoldS < 0: until woken. */
+	void BeginSleep(float HoldS);
+	void EndSleep();
+	bool IsSleeping() const { return bSleeping; }
+	float GetSinceLandS() const { return SinceLandS; }
+	/** Interact (R) held this frame (or by the script): the lair's rest, the creel. */
+	bool IsInteractHeld() const { return bInteractHeldNow; }
+	/** The wet wing-drag marks he has left (the Tíund's evidence; M6 reads it). */
+	const DragonCore::Evidence::Log& GetDragMarks() const { return DragMarks; }
 	/** Wings spread out to dry (wet, still on his feet): 0..1 as they open. */
 	float GetSprawl01() const { return SprawlBlend; }
 	bool IsSprawled() const { return bSprawled; }
@@ -200,6 +233,7 @@ public:
 		float FireAt = -1.f;        // press fire at this script time (s)
 		bool bInteract = false;     // M2: hold Interact (bite, the cart's pin)
 		bool bFireHeld = false;     // M2: hold Fire (the ground burn: with AimPitch below -0.35)
+		bool bCrouch = false;       // M4b: hold Crouch (the stalk)
 	};
 	void SetScript(const FDragonScript& In) { Script = In; ScriptTime = 0.f; }
 	/** M4 shots: change the running script without restarting its clock. */
@@ -261,6 +295,31 @@ private:
 	void TickNeedsFrame(float Dt, const FFrameInput& In);
 	/** M4: a plunge into the sea over a shoal is a catch ("[Forage] catch=herring fed=+6"). */
 	void PlungeCatch(const FVector& VelM);
+	// M4b
+	void TickPerchArc(float Dt);
+	void TickClimb(float Dt, const FFrameInput& In);
+	void BeginClimb(const FVector& UpDir);
+	void EndClimb(const TCHAR* Why);
+	void TickSleep(float Dt, const FFrameInput& In);
+	void TickShake(float Dt);
+	void LayDragMarks();
+	float PerchArcT = -1.f;
+	FVector PerchFrom = FVector::ZeroVector, PerchTo = FVector::ZeroVector;
+	float PerchYawDeg = 0.f, PerchFromHeading = 0.f;
+	FName PerchIdNow;
+	bool bClimbing = false;
+	float ClimbHoldT = 0.f, ClimbLogT = 0.f;
+	FVector ClimbStartM = FVector::ZeroVector;
+	bool bClimbSliding = false;
+	float ShakeLeft = 0.f, ShakeCooldown = 0.f, ShakeRollDeg = 0.f;
+	bool bSleeping = false;
+	float SleepLeft = 0.f;
+	bool bInteractHeldNow = false;
+	float SinceLandS = 99.f, LandSinkMS = 0.f;
+	float BodyLowerM = 0.f;
+	bool bPrevSwimming = false;
+	float SprawlPeak = 0.f;     // the widest the wings were spread since he last stood up (the drag marks' span)
+	DragonCore::Evidence::Log DragMarks;
 	EDragonLocomotion Locomotion = EDragonLocomotion::Fly;
 	bool bPerched = false;
 	bool bCarrying = false;

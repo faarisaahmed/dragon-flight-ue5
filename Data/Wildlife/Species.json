@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "_note": "M4b wildlife tuning (Docs/Design/IMPL_M4.md §11.1; DragonCore::Flock::LoadSpecies). Lengths and spans are the real birds' (Northern gannet 0.95/1.8 m, black-legged kittiwake 0.40/1.0 m, Atlantic herring ~0.3 m). alertM/fleeM are the skittish rule's reaches at loudness 1 (DragonApproachCore.h); settleS how long a scattered group stays off. Meshes: Data/Wildlife/<id>_body.glb (+ _wing_l / _wing_r for birds) from Tools/Wildlife/build_wildlife_kit.py.",
+  "species": [
+    { "id": "gannet", "kind": "bird", "lengthM": 0.95, "spanM": 1.8, "cruiseMS": 13, "maxMS": 26, "flapHz": 2.6, "flapDeg": 28, "glideShare": 0.6,
+      "turnPerS": 1.4, "alertM": 120, "fleeM": 45, "settleS": 30, "count": 36, "wheelLowM": 12, "wheelHighM": 34, "diveEveryS": 12, "sitS": 9, "shoulderM": [0.06, 0.08, 0.035] },
+    { "id": "kittiwake", "kind": "bird", "lengthM": 0.4, "spanM": 1.0, "cruiseMS": 9, "maxMS": 16, "flapHz": 3.4, "flapDeg": 36, "glideShare": 0.35,
+      "turnPerS": 2.0, "alertM": 170, "fleeM": 95, "settleS": 35, "waveMS": 40, "count": 170, "wheelRadiusM": 70, "wheelLowM": 8, "wheelHighM": 60, "shoulderM": [0.03, 0.045, 0.03] },
+    { "id": "herring", "kind": "fish", "lengthM": 0.3, "cruiseMS": 1.8, "maxMS": 4.0, "flapHz": 1.1, "count": 260 }
+  ],
+  "groups": {
+    "_note": "rafts: gannets over every herring shoal of UDragonForageSubsystem (Síldargrunn more); schools: herring at each shoal; colonies: kittiwakes on the best sea cliffs of these islands (DragonCore::Flock::FindSeaCliffs), one colony per site.",
+    "raft": { "species": "gannet", "count": 30, "countSildargrunn": 140 },
+    "school": { "species": "herring", "count": 180, "countSildargrunn": 320 },
+    "colonies": [
+      { "isle": "isle_fuglabjarg", "sites": 2, "species": "kittiwake", "count": 180, "halfWidthM": 70 },
+      { "isle": "isle_mavastakkr", "sites": 1, "species": "kittiwake", "count": 200, "halfWidthM": 45 },
+      { "isle": "isle_skarfasker", "sites": 1, "species": "kittiwake", "count": 110, "halfWidthM": 55 },
+      { "isle": "isle_hellisey", "sites": 1, "species": "kittiwake", "count": 110, "halfWidthM": 55 }
+    ],
+    "simRadiusM": 2600,
+    "showRadiusM": 3200
+  }
+}

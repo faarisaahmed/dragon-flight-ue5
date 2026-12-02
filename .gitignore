@@ -68,3 +68,9 @@ Data/People/MocapReview/
 Data/People/smoke/
 Staging/People/sim/*_log.json
 Staging/Terrain/proto/cache/
+
+# M4b kits (regenerate with Tools/Wildlife/build_wildlife_kit.py and Tools/LairKit/build_lair_kit.py); Species.json,
+# kit_stats.json and Data/World/LairKit.json stay tracked
+Data/Wildlife/*.glb
+Data/Wildlife/Previews/
+Data/LairKit/

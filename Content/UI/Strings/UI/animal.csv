@@ -1,0 +1,95 @@
+id,text,notes
+# M4b (Docs/Design/IMPL_M4.md §11): perch-and-listen lines, ambient barks, the lairs and the Hoard. Pool sizes are DragonCore::Perch's (Tests/Core checks every key exists).
+ui.listen.harbour.1,"A fisherman, low: “Two years the herring passed us by. Two years. My father never saw three.”","Varðvík roofs, STORY_BIBLE Ch II beat 3 (the second failed herring year)"
+ui.listen.harbour.2,"Another, sharper: “Then row further out, and stop blaming the sea for your nets.”",harbour pool
+ui.listen.harbour.3,"A mother, to a child: “A summer-guest, my grandmother said. He stays a season, and you leave a fish on the cairn.”","Ch II beat 3: a mother telling a child about summer-guests"
+ui.listen.harbour.4,"The child: “Does he eat people?” The mother: “Quiet now. He eats herring, same as you.”",harbour pool
+ui.listen.harbour.5,"A boy: “I'll row round Mjóstakkr before the tide turns. You won't.”","Ch II beat 3: two boys daring each other"
+ui.listen.harbour.6,"The other boy: “Not with that thing out there. Tóki saw it on the Shoal.”",harbour pool
+ui.listen.hall.1,"An elder: “The King's hide-tax is due at summer's end. With what, Sǫlvi? Two empty years.”","Fjallskáli's ridge, Ch II beat 5"
+ui.listen.hall.2,"Sǫlvi: “The stranger from the Kaupangr boat says he'll pay it. All of it.”",hall pool
+ui.listen.hall.3,"An elder: “For what? Nobody pays a village's tax for nothing.”",hall pool
+ui.listen.hall.4,"Sǫlvi, slowly: “For watch. Austrvarða lit, the horns sounded for his people, whenever we see the beast.”",hall pool: the hood-man's bargain
+ui.listen.hall.5,"A long silence. Then Sǫlvi again: “I haven't said yes.”","hall pool: Sǫlvi does not say no"
+ui.listen.croft.1,"A woman at a byre door: “The ewes won't settle. Something big went over at first light.”",crofts and farmsteads
+ui.listen.croft.2,"A man, splitting peat: “Leave it be. If it wanted sheep it would've had them.”",croft pool
+ui.listen.croft.3,"A girl: “Gran says they used to come every summer. Before the cairns went cold.”",croft pool
+ui.listen.croft.4,"The woman: “Your gran says a lot of things. Get the hens in.”",croft pool
+ui.listen.croft.5,"An old man, to no one: “Herring year, guest year. That's what we said.”",croft pool
+ui.listen.fowler.1,"A fowler, coiling rope: “The kittiwakes went up off the north face all at once. Not a falcon. Bigger.”",Skarfasker
+ui.listen.fowler.2,"Another: “Tóki swears he saw it dive the Shoal like a gannet. A gannet the size of a boat.”",fowler pool
+ui.listen.fowler.3,"Tóki's mother: “The merchant wants his note by autumn. Dragon or no dragon.”",fowler pool (STORY_BIBLE §7.6)
+ui.listen.fowler.4,"A fowler: “Eggs are thin this year. The birds know something.”",fowler pool
+ui.listen.market.1,"A trader: “Hides are dear and herring dearer. Somebody's buying up every net in Kaupangr.”",market pool
+ui.listen.market.2,"Another: “Hood-stamped cloaks. Paying in silver. Asking about the islands nobody sails to.”",market pool
+ui.listen.market.3,"A woman weighing wool: “My cousin on Hagey says it sleeps on a stack. She's never been right yet.”",market pool
+ui.listen.market.4,"The trader: “Right or not, she'll be paid for saying it.”",market pool
+ui.listen.gaelic.1,"An old woman, in Gaelic, then again for the children: “The guest comes with the herring. Feed it and it guards the boats.”",Gaelic south-west
+ui.listen.gaelic.2,"A man: “The Northmen will want it skinned for their King. Keep the dogs in.”",gaelic pool
+ui.listen.gaelic.3,"A child, singing under her breath: a fishing song with a wing in it.",gaelic pool
+ui.listen.gaelic.4,"The old woman: “Don't you point at it. You never point at a guest.”",gaelic pool
+ui.listen.tithe.1,"A hood-man: “Measure the prints, not the stories. Kolbeinn wants numbers.”",Tíund camps and works
+ui.listen.tithe.2,"Another: “The cord's knotted at his span. Whoever drags the sand at Kerlingin gets a silver.”",tithe pool: the wing-drag marks
+ui.listen.tithe.3,"A crewman: “Nets dry by dusk. The horn means him, two blasts means the sea.”",tithe pool
+ui.listen.tithe.4,"A hood-man, quietly: “Don't look up. If it's on the ridge, it hears every word.”",tithe pool
+ui.listen.hush,"Inside, the talk stops. Someone bars the door.",a loud arrival on a listen roof (the islanders' watcher bolted)
+ui.bark.calm.1,A dog barks twice and gives up.,ambient bark near a settlement when he is unseen
+ui.bark.calm.2,"Somewhere a door, and a woman's voice: “Supper!”",calm bark
+ui.bark.calm.3,A hammer rings on a boat's ribs.,calm bark
+ui.bark.calm.4,"Two men argue over a net, then laugh.",calm bark
+ui.bark.calm.5,A cow lows in a byre.,calm bark
+ui.bark.calm.6,"A child's voice: “Again! Again!”",calm bark
+ui.bark.calm.7,Gulls scold over the drying racks.,calm bark
+ui.bark.calm.8,Someone is singing badly behind a turf wall.,calm bark
+ui.bark.alarm.1,"“Get the children in! In, now!”",alarm bark: the islanders bolted
+ui.bark.alarm.2,Doors slam along the shore. A bar drops into its brackets.,alarm bark
+ui.bark.alarm.3,"A man's voice, cracking: “It's here! It's on the roofs!”",alarm bark
+ui.bark.alarm.4,Every dog in the village is barking now.,alarm bark
+ui.bark.alarm.5,"“Sound the horn! Someone sound the horn!”",alarm bark
+ui.bark.alarm.6,A pail clatters over and somebody runs.,alarm bark
+ui.lair.lair_mavastakkr,The cleft on Mávastakkr,lair name (the default lair)
+ui.lair.lair_snaelda,The ledge on Snælda,lair name
+ui.lair.lair_stedji,The shelf on Steðji,lair name
+ui.lair.shelter_kistan,The overhang on Kistan,the Prologue's winter shelter (not a lair)
+ui.lair.slept,"He sleeps until {when}.",toast after a lair rest; {when} = dawn / dusk
+ui.lair.dawn,dawn,lair rest wake time
+ui.lair.dusk,dusk,lair rest wake time
+ui.lair.claimed,This place is his now.,first rest at a story lair
+ui.hoard.hoard_tarpot_lid.name,The lid of Mór's tar-pot,Hoard item (Ch II)
+ui.hoard.hoard_tarpot_lid.m1,"Firelight on the fell, and an old woman who did not run.",memory line 1
+ui.hoard.hoard_tarpot_lid.m2,"She left herring on the warm stones and spoke into the dark, twice, in two tongues.",memory line 2
+ui.hoard.hoard_tarpot_lid.m3,"When she went down the hill this stayed behind. It still smells of pine-tar.",memory line 3
+ui.hoard.hoard_footprint_cast.name,A clay cast of his own footprint,Hoard item (Ch III)
+ui.hoard.hoard_footprint_cast.m1,"A man in a hooded cloak, kneeling on the shingle with a lantern.",memory line 1
+ui.hoard.hoard_footprint_cast.m2,He pressed clay into the print as if it were something precious.,memory line 2
+ui.hoard.hoard_footprint_cast.m3,"Now it is his, and they will have to measure him some other way.",memory line 3
+ui.hoard.hoard_egg_basket.name,Tóki's gull-egg basket,Hoard item
+ui.hoard.hoard_egg_basket.m1,A basket below the lair at first light. Fish and eggs.,memory line 1
+ui.hoard.hoard_egg_basket.m2,"The færing standing off, the young man waving and pretending he wasn't.",memory line 2
+ui.hoard.hoard_egg_basket.m3,The basket came back empty every time. He kept the last one.,memory line 3
+ui.hoard.hoard_tholepin.name,A carved tholepin,Hoard item
+ui.hoard.hoard_tholepin.m1,"A boat in fog, its crew rowing in circles.",memory line 1
+ui.hoard.hoard_tholepin.m2,He towed it home by its stem and they stopped shouting halfway.,memory line 2
+ui.hoard.hoard_tholepin.m3,"The pin has a little wing carved on it. It was not there yesterday.",memory line 3
+ui.hoard.hoard_net_sinker.name,A soapstone net-sinker,Hoard item (Ch VI)
+ui.hoard.hoard_net_sinker.m1,"The bandolier tore loose in the surf under Fuglabjarg.",memory line 1
+ui.hoard.hoard_net_sinker.m2,"One stone washed onto a ledge, cut with a hunter's mark.",memory line 2
+ui.hoard.hoard_net_sinker.m3,It is heavier than it looks. Most of what they carry is.,memory line 3
+ui.hoard.hoard_falcon_bell.name,A falcon bell,Hoard item (Ch VIII)
+ui.hoard.hoard_falcon_bell.m1,"It fell from a girl's sleeve when the envoy's men dragged her off.",memory line 1
+ui.hoard.hoard_falcon_bell.m2,He found it in the yard mud on his way out.,memory line 2
+ui.hoard.hoard_falcon_bell.m3,He does not like the sound it makes. He keeps it anyway.,memory line 3
+ui.hoard.hoard_ring_pin.name,A Gaelic ring-pin,Hoard item (Gormlaith)
+ui.hoard.hoard_ring_pin.m1,"A sound in a storm, and a woman in a creel who would not stop singing.",memory line 1
+ui.hoard.hoard_ring_pin.m2,"She pinned her cloak with it, then took it off and set it on the rock.",memory line 2
+ui.hoard.hoard_ring_pin.m3,For the boatman. That is what she called him.,memory line 3
+ui.hoard.hoard_stone_rubbing.name,A picture-stone rubbing,Hoard item
+ui.hoard.hoard_stone_rubbing.m1,"Charcoal on a scrap of sailcloth: a ring of barred wings.",memory line 1
+ui.hoard.hoard_stone_rubbing.m2,The same bars he sees on his own leading edge.,memory line 2
+ui.hoard.hoard_stone_rubbing.m3,Someone wanted him to have it.,memory line 3
+ui.hoard.hoard_wolf_tuft.name,A wolf-grey tuft,Hoard item (Gauti)
+ui.hoard.hoard_wolf_tuft.m1,"Torn from a cloak in the steam on Brennisteinsey.",memory line 1
+ui.hoard.hoard_wolf_tuft.m2,The dogs lost his scent in the vents and the man cursed them all the way down.,memory line 2
+ui.hoard.hoard_wolf_tuft.m3,It smells of three hounds and one stubborn man.,memory line 3
+ui.hoard.socket,On the shelf,Hoard page: an item on the lair shelf
+ui.hoard.floor,Beside the shelf,Hoard page: an item past the shelf's eight sockets

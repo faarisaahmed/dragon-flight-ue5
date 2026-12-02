@@ -4,6 +4,7 @@
 #   Tools/mini.sh sync                 rsync Source, Config, Tools, Docs, small Data and Content/UI to the mini
 #   Tools/mini.sh assets               rsync the big generated kit (Data/Village/*.glb) and T_Gestr_* textures (M3)
 #   Tools/mini.sh people-assets        rsync the skeletal people (LOD FBX, textures, clips; ~280 MB)
+#   Tools/mini.sh animal-assets        rsync the M4b wildlife and lair kits (Data/Wildlife, Data/LairKit *.glb; ~0.1 MB), then builder X -AnimalKitOnly
 #   Tools/mini.sh build                sync + compile DragonFlightEditor (prints errors/warnings from our code)
 #   Tools/mini.sh game TAG [args...]   sync is NOT done; run the game (-game, offscreen) with args, log -> Saved/mini/TAG.log
 #   Tools/mini.sh shot ONLY TAG [args] run -AutoShot -AutoShotOnly=ONLY -AutoShotTag=_TAG, fetch PNGs -> Saved/mini/shots/
@@ -46,9 +47,11 @@ sync() {
   [ -f Data/World/World.json ] && rsync -t Data/World/World.json "$HOST:$RP/Data/World/"
   [ -f Data/World/Hunt.json ] && rsync -t Data/World/Hunt.json "$HOST:$RP/Data/World/"
   # M3: settlements, places (and Tier 2 patches if baked); the dragon's look
-  for f in Settlements.json Places.json TerrainPatches.json GroundNoise_1024.png CampWear_camp_lundr.png CampWear_camp_lundr.json; do [ -f Data/World/$f ] && rsync -t Data/World/$f "$HOST:$RP/Data/World/"; done
+  for f in Settlements.json Places.json TerrainPatches.json GroundNoise_1024.png CampWear_camp_lundr.png CampWear_camp_lundr.json LairKit.json; do [ -f Data/World/$f ] && rsync -t Data/World/$f "$HOST:$RP/Data/World/"; done
   [ -f Data/People/people_runtime.json ] && { $SSH "mkdir -p $RP/Data/People"; rsync -t Data/People/people_runtime.json "$HOST:$RP/Data/People/"; }
   [ -f Data/Dragon/look.json ] && { $SSH "mkdir -p $RP/Data/Dragon"; rsync -t Data/Dragon/look.json "$HOST:$RP/Data/Dragon/"; }
+  # M4b: the wildlife tuning (the kits' .glb go with animal-assets)
+  [ -f Data/Wildlife/Species.json ] && { $SSH "mkdir -p $RP/Data/Wildlife"; rsync -t Data/Wildlife/Species.json "$HOST:$RP/Data/Wildlife/"; }
   # Content/UI source images/fonts/json (never uassets: the builder makes those on the mini)
   rsync -rlt --exclude .DS_Store --exclude '*.uasset' Content/UI/ "$HOST:$RP/Content/UI/"
 }
@@ -72,6 +75,13 @@ case "${1:-}" in
     rsync -rt --exclude .DS_Store Data/People/Anims/ "$HOST:$RP/Data/People/Anims/"
     rsync -rt --exclude .DS_Store Data/People/textures/ "$HOST:$RP/Data/People/textures/"
     echo "people assets synced" ;;
+  animal-assets)
+    # M4b (IMPL_M4 §11): the flocks' birds and fish and the lairs' modelled pieces; then builder X -AnimalKitOnly
+    cd "$ROOT"
+    $SSH "mkdir -p $RP/Data/Wildlife $RP/Data/LairKit"
+    rsync -t Data/Wildlife/*.glb Data/Wildlife/Species.json "$HOST:$RP/Data/Wildlife/"
+    rsync -t Data/LairKit/*.glb "$HOST:$RP/Data/LairKit/"
+    echo "animal assets synced" ;;
   build)
     sync
     lock "\"$UE/Engine/Build/BatchFiles/Mac/Build.sh\" DragonFlightEditor Mac Development -Project=\"\$PWD/DragonFlight.uproject\" > ~/Projects/build.log 2>&1; echo EXIT=\$?" | tail -1
@@ -104,5 +114,5 @@ case "${1:-}" in
     ;;
   cmd) shift; $SSH "cd ~/$RP && $*" ;;
   fetch) scp -q "$HOST:$RP/$2" "${3:-$OUT/}" && echo "fetched ${3:-$OUT/}" ;;
-  *) sed -n 2,13p "$0" ;;
+  *) sed -n 2,14p "$0" ;;
 esac

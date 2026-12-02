@@ -1,4 +1,5 @@
 #include "DragonNeedsComponent.h"
+#include "Core/DragonGroundCore.h"
 #include "DragonFlight.h"
 #include "DragonCoreBridge.h"
 #include "DragonHearths.h"
@@ -191,7 +192,11 @@ void UDragonNeedsComponent::TickNeeds(float Dt, const FNeedsPawnFrame& In)
 	F.bCaptive = In.bCaptive;
 	F.Soak01 = In.Soak01;
 	F.bSprawled = In.bSprawled;
+	F.bClimbing = In.bClimbing;
+	const DragonCore::Carry::Limits Load = DragonCore::Carry::LimitsFor(CarryKg);
+	F.LoadWindPerS = In.bAirborne ? Load.WindPerS : 0.0;
 	SampleWorld(In, F);
+	LastSand01 = (float)F.SandWarm01;
 	Model.Tick(F);
 
 	// Next frame's flight input: default whenever nothing would change (the pre-M4 instructions run).
@@ -203,6 +208,12 @@ void UDragonNeedsComponent::TickNeeds(float Dt, const FNeedsPawnFrame& In)
 		FlightInput.BurstCap01 = (float)M.BurstCap01;
 		FlightInput.TurboCap01 = (float)M.TurboCap01;
 		FlightInput.ClimbScale01 = (float)M.ClimbScale01;
+	}
+	// M4b: a load in his feet (the creel): no burst, no turbo, a lower climb (SYS_OpenWorld §4.5).
+	if (CarryKg > 0.f)
+	{
+		if (Load.bNoBurst) { FlightInput.BurstCap01 = 0.f; FlightInput.TurboCap01 = 0.f; }
+		FlightInput.ClimbScale01 *= (float)FMath::Max(Load.ClimbScale, 0.0);
 	}
 
 	// C6: the worse of the two Wearinesses shows (the hunt's exertion lives in the restraint component).
@@ -240,6 +251,16 @@ float UDragonNeedsComponent::Eat(float FedValue)
 void UDragonNeedsComponent::Soak(float Wet01)
 {
 	if (bEnabled) Model.Soak(Wet01);
+}
+
+void UDragonNeedsComponent::Shed(float ToWet01)
+{
+	if (bEnabled) Model.Shed(ToWet01);
+}
+
+void UDragonNeedsComponent::SetCarryLoad(float MassKg)
+{
+	CarryKg = FMath::Max(0.f, MassKg);
 }
 
 void UDragonNeedsComponent::OnRollStarted()

@@ -28,6 +28,8 @@ struct DRAGONFLIGHT_API FNeedsPawnFrame
 	float Soak01 = 0.f;                     // the most water touched him this frame (TickWaterFlight, swimming, a plunge)
 	bool bSprawled = false;                 // wings out to dry (the pawn decides)
 	float GroundZM = 0.f;                   // the ground under him (the shore test)
+	// M4b
+	bool bClimbing = false;                 // the scramble (Wind -4/s)
 };
 
 /**
@@ -69,6 +71,17 @@ public:
 	float Eat(float FedValue);
 	/** In the water: wet to at least Wet01. */
 	void Soak(float Wet01);
+	/** M4b: a shake sheds spray: Wet down to at most ToWet01. */
+	void Shed(float ToWet01);
+	/**
+	 * M4b: what he carries in his feet (UDragonGrabComponent): kg, 0 = nothing. The flight input then caps the burst and
+	 * the climb (DragonGroundCore.h Carry::LimitsFor; ClimbScale01 and BurstCap01/TurboCap01, the existing terms behind
+	 * the needs' parity flag) and heavy loads drain Wind. With nothing carried the input is exactly as before.
+	 */
+	void SetCarryLoad(float MassKg);
+	float GetCarryLoad() const { return CarryKg; }
+	/** The warm shore under him last frame (0 off it): the wing-drag marks' "sand" test. */
+	float GetSand01() const { return LastSand01; }
 	void OnRollStarted();
 	/** He slept Hours (a collapse's 2 h; M4b's lair rest). */
 	void OnSlept(float Hours);
@@ -115,4 +128,6 @@ private:
 	float Vignette01 = 0.f;
 	float WindMS = 0.f;
 	bool bTelemetry = false;
+	float CarryKg = 0.f;
+	float LastSand01 = 0.f;
 };

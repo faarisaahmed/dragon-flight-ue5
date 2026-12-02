@@ -8,6 +8,10 @@
 #include "Core/DragonPlacesCore.h"
 #include "DragonVents.h"
 #include "DragonSurfSpray.h"
+#include "DragonFlock.h"
+#include "DragonLair.h"
+#include "DragonGrabComponent.h"
+#include "Core/DragonLairCore.h"
 #include "EngineUtils.h"
 #include "Misc/CommandLine.h"
 #include "HAL/PlatformTime.h"
@@ -165,6 +169,31 @@ void ADragonGameMode::StartPlay()
 	{
 		GetWorld()->SpawnActor<ADragonHearths>();
 	}
+	// M4b: the flocks (gannet rafts and herring on the shoals, kittiwake colonies; -NoFlocks: none), the lairs
+	// (-NoLairs: none) and the creel prototype on Varðvík's shingle (IMPL_M4 §11).
+	if (!ADragonFlocks::IsDisabled() && !TActorIterator<ADragonFlocks>(GetWorld())) GetWorld()->SpawnActor<ADragonFlocks>();
+	if (!ADragonLair::IsDisabled() && !TActorIterator<ADragonLair>(GetWorld()))
+		for (const DragonCore::Lair::LairDef& D : DragonCore::Lair::All())
+			if (ADragonLair* L = GetWorld()->SpawnActorDeferred<ADragonLair>(ADragonLair::StaticClass(), FTransform::Identity))
+			{
+				L->SetLairId(FName(ANSI_TO_TCHAR(D.Id)));
+				L->FinishSpawning(FTransform::Identity);
+			}
+	if (!FParse::Param(FCommandLine::Get(), TEXT("NoCreel")) && !FParse::Param(FCommandLine::Get(), TEXT("HuntSelfTest")))
+		if (const UDragonPlacesSubsystem* Places = UDragonPlacesSubsystem::Get(this); Places && Places->IsLoaded())
+			if (const DragonCore::Places::Place* Naust = Places->GetIndex().FindPlace("place_naust_torg"))
+				if (const UDragonWorldSubsystem* WS = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr)
+				{
+					// On the shingle beside Naust-torg, a little inland of the boat place (the first dry, level ground).
+					FVector At(Naust->PosM.X - 18.0, Naust->PosM.Y + 6.0, 0.0);
+					At.Z = WS->HeightAt(At.X * 100.0, At.Y * 100.0) / 100.0;
+					if (At.Z > 0.5)
+						if (ADragonCreel* C = GetWorld()->SpawnActor<ADragonCreel>())
+						{
+							C->PlaceOnGround(At, 90.f);
+							UE_LOG(LogDragon, Display, TEXT("[Carry] the creel prototype stands at (%.0f, %.0f, %.1f) by Naust-torg"), At.X, At.Y, At.Z);
+						}
+				}
 	// The hunt (M2): the Lundr camp's structures and people from Data/World/Hunt.json (-NoHunt: none).
 	if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this)) Hunt->SpawnStaticSites();
 	if (UDragonHuntVerify::IsRequested())

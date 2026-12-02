@@ -3,6 +3,7 @@
 #include "DragonCoreBridge.h"
 #include "DragonHearths.h"
 #include "DragonNeedsShots.h"
+#include "DragonAnimalShots.h"
 #include "DragonPawn.h"
 #include "DragonPlacesSubsystem.h"
 #include "DragonWorldStateSubsystem.h"
@@ -158,6 +159,7 @@ bool DragonWorldShots::IsRequested()
 {
 	if (FParse::Param(FCommandLine::Get(), TEXT("WorldShots"))) return true;
 	if (DragonNeedsShots::IsRequested()) return true;   // M4: the needs shots ride this gallery
+	if (DragonAnimalShots::IsRequested()) return true;  // M4b: the animal shots too
 	FString Only;
 	if (!FParse::Value(FCommandLine::Get(), TEXT("AutoShotOnly="), Only)) return false;
 	// The director keeps the shots whose names start with one of the '+'-separated keys, so a key that
@@ -288,6 +290,7 @@ void DragonWorldShots::Plan(UWorld* World, TArray<FDragonWorldShotSpec>& Out)
 	}
 	// M4: fish_plunge, lift_ridge, dry_sprawl (the director keeps only the names -AutoShotOnly asks for).
 	if (DragonNeedsShots::IsRequested()) DragonNeedsShots::Plan(World, Out);
+	if (DragonAnimalShots::IsRequested()) DragonAnimalShots::Plan(World, Out);
 	for (const FDragonWorldShotSpec& S : Out)
 		UE_LOG(LogDragon, Display, TEXT("[WorldShots] plan %s %.1fh cam=(%.0f, %.0f, %.0f) m%s"), *S.Name, S.Hours, S.CamM.X, S.CamM.Y, S.CamM.Z,
 			S.bDragonClose ? TEXT(" portrait") : S.bChase ? TEXT(" side") : TEXT(""));
@@ -354,17 +357,20 @@ void DragonWorldShots::Stage(UWorld* World, const FDragonWorldShotSpec& Spec)
 	// Smoke already risen, the lamps as the hour has them, the beacons as the flags have them.
 	if (ADragonHearths* Hearths = ADragonHearths::Get(World)) Hearths->Prewarm();
 	DragonNeedsShots::Stage(World, Spec);   // M4: the needs shots set his meters (a no-op for the others)
+	DragonAnimalShots::Stage(World, Spec);  // M4b
 	UE_LOG(LogDragon, Display, TEXT("[WorldShots] stage %s%s"), *Spec.Name, Spec.Flags.Num() ? *FString::Printf(TEXT(" flags=%d"), Spec.Flags.Num()) : TEXT(""));
 }
 
 void DragonWorldShots::Hold(UWorld* World, const FDragonWorldShotSpec& Spec, float SinceS)
 {
 	DragonNeedsShots::Hold(World, Spec, SinceS);
+	DragonAnimalShots::Hold(World, Spec, SinceS);
 }
 
 void DragonWorldShots::Finish(UWorld* World, const FDragonWorldShotSpec& Spec)
 {
 	DragonNeedsShots::Finish(World, Spec);
+	DragonAnimalShots::Finish(World, Spec);
 	if (World) World->GetTimerManager().ClearTimer(GWorldShot.AimTimer);
 	if (UDragonWorldStateSubsystem* WS = World ? UDragonWorldStateSubsystem::Get(World) : nullptr)
 		for (const TPair<FName, int32>& Saved : GWorldShot.SavedFlags) WS->SetFlag(Saved.Key, Saved.Value);

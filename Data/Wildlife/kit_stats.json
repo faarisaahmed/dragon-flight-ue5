@@ -1,0 +1,104 @@
+{
+ "meshes": {
+  "gannet_body": {
+   "dims": [
+    0.893,
+    0.19,
+    0.195
+   ],
+   "slots": [
+    "white",
+    "buff",
+    "black",
+    "bill"
+   ],
+   "tris": 264
+  },
+  "gannet_wing_l": {
+   "dims": [
+    0.28,
+    0.82,
+    0.03
+   ],
+   "slots": [
+    "white",
+    "black"
+   ],
+   "tris": 52
+  },
+  "gannet_wing_r": {
+   "dims": [
+    0.28,
+    0.82,
+    0.03
+   ],
+   "slots": [
+    "white",
+    "black"
+   ],
+   "tris": 52
+  },
+  "herring_body": {
+   "dims": [
+    0.306,
+    0.02,
+    0.066
+   ],
+   "slots": [
+    "back",
+    "silver"
+   ],
+   "tris": 165
+  },
+  "kittiwake_body": {
+   "dims": [
+    0.376,
+    0.108,
+    0.13
+   ],
+   "slots": [
+    "white",
+    "grey",
+    "yellow"
+   ],
+   "tris": 240
+  },
+  "kittiwake_wing_l": {
+   "dims": [
+    0.145,
+    0.44,
+    0.018
+   ],
+   "slots": [
+    "grey",
+    "black"
+   ],
+   "tris": 44
+  },
+  "kittiwake_wing_r": {
+   "dims": [
+    0.145,
+    0.44,
+    0.018
+   ],
+   "slots": [
+    "grey",
+    "black"
+   ],
+   "tris": 44
+  }
+ },
+ "shoulders": {
+  "gannet": [
+   0.06,
+   0.08,
+   0.035
+  ],
+  "kittiwake": [
+   0.03,
+   0.045,
+   0.03
+  ]
+ },
+ "tool": "build_wildlife_kit.py"
+}

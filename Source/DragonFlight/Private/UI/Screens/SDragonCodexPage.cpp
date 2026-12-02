@@ -14,6 +14,11 @@
 #include "Widgets/Layout/SSpacer.h"
 #include "Widgets/DeclarativeSyntaxSupport.h"
 #include "Rendering/DrawElements.h"
+#include "Widgets/Layout/SScrollBox.h"
+#include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "DragonHoard.h"
 
 // SDragonCodexPage is declared in SDragonChartPage.h beside the chart page (both are Codex-register tabs).
 
@@ -114,8 +119,38 @@ void SDragonCodexPage::OnShown(FName Page)
 	// Epigraphs are two lines in the CSV, joined by a literal "\n" (a CSV field stays on one line).
 	const FText Epigraph = FText::FromString(CodexStr(Tab, TEXT("epigraph")).ToString().Replace(TEXT("\\n"), TEXT("\n")));
 	const FText Empty = CodexStr(Tab, TEXT("empty"));
-	// Entries arrive with the codex systems (SYS_UI P5); until then every leaf is honestly empty.
-	const FText Count = FDragonStrings::Get(TEXT("ui.codex.count.none"));
+	// Entries arrive with the codex systems (SYS_UI P5); until then every leaf is honestly empty. M4b: the Hoard's
+	// leaf lists the keepsakes on his shelf, each with its three-line memory (STORY_BIBLE §3.6 item 4).
+	TArray<DragonHoard::FItem> Items;
+	if (Tab == EDragonHubTab::Hoard)
+		if (UWorld* World = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWorld() : nullptr) DragonHoard::GetHeld(World, Items);
+	FText Count = FDragonStrings::Get(TEXT("ui.codex.count.none"));
+	if (Items.Num() == 1) Count = FDragonStrings::Get(TEXT("ui.codex.count.one"));
+	else if (Items.Num() > 1)
+	{
+		FFormatNamedArguments Args;
+		Args.Add(TEXT("n"), FText::AsNumber(Items.Num()));
+		Count = FDragonStrings::Format(TEXT("ui.codex.count.n"), Args);
+	}
+	TSharedRef<SVerticalBox> List = SNew(SVerticalBox);
+	const float Mg = FDragonUIStyle::Space(EDragonSpace::M);
+	for (int32 i = 0; i < Items.Num(); ++i)
+	{
+		const DragonHoard::FItem& I = Items[i];
+		List->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, i ? Mg * 1.25f : 0.f, 0.f, 0.f)
+		[
+			SNew(SDragonText).Text(I.Name).Type(EDragonType::H3).Color(EDragonColor::WoadInk).Justify(ETextJustify::Center)
+		];
+		for (int32 L = 0; L < 3; ++L)
+			if (!I.Lines[L].IsEmpty())
+				List->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, Mg * 0.25f, 0.f, 0.f)
+				[
+					SNew(SBox).MaxDesiredWidth(760.f)
+					[
+						SNew(SDragonText).Text(I.Lines[L]).Type(EDragonType::ProseItalic).Color(EDragonColor::Ink).Justify(ETextJustify::Center).AutoWrap(true)
+					]
+				];
+	}
 	const FName IconName(*FString::Printf(TEXT("codex.%s"), CodexId(Tab)));
 	const float M = FDragonUIStyle::Space(EDragonSpace::M);
 
@@ -183,8 +218,9 @@ void SDragonCodexPage::OnShown(FName Page)
 				]
 				+ SVerticalBox::Slot()
 				.FillHeight(1.f)
+				.Padding(0.f, Items.Num() ? M : 0.f, 0.f, Items.Num() ? M : 0.f)
 				[
-					SNew(SSpacer)
+					Items.Num() == 0 ? StaticCastSharedRef<SWidget>(SNew(SSpacer)) : StaticCastSharedRef<SWidget>(SNew(SScrollBox) + SScrollBox::Slot()[ List ])
 				]
 				+ SVerticalBox::Slot()
 				.AutoHeight()
@@ -205,6 +241,7 @@ void SDragonCodexPage::OnShown(FName Page)
 				[
 					SNew(SBox)
 					.MaxDesiredWidth(600.f)
+					.Visibility(Items.Num() ? EVisibility::Collapsed : EVisibility::Visible)
 					[
 						SNew(SDragonText)
 						.Text(Empty)

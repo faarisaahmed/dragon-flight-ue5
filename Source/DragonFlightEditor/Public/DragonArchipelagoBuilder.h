@@ -31,6 +31,8 @@ struct FDragonBuildOptions
 	bool bHuntOnly = false;
 	/** IMPL_People2: only (re)import the skeletal people (Data/People -> /Game/People). */
 	bool bPeopleOnly = false;
+	/** M4b: only (re)import the wildlife and lair kits (Data/Wildlife, Data/LairKit -> /Game/World/Wildlife, /Game/World/Lair) and copy their data. */
+	bool bAnimalKitOnly = false;
 	/** Only rebuild the materials (landscape, water, effects...) and copy the runtime data. */
 	bool bMaterialsOnly = false;
 	/** M3: only import the UI art (Content/UI maps -> /Game/UI, DXT1 + mips) and copy the runtime data. */
@@ -70,6 +72,10 @@ public:
 	static int32 ImportVillage(bool bMissingOnly = false);
 	/** The hunt kit: Data/Hunt/<name>.glb -> /Game/World/Hunt/<name>/ (structures Nanite + collision; person parts and props neither). */
 	static int32 ImportHuntKit();
+	/** M4b (IMPL_M4 §11): Data/Wildlife (*.glb) -> /Game/World/Wildlife/<n>/<n>, Data/LairKit (*.glb) -> /Game/World/Lair/<n>/<n>, slots on M_VillageSurface. */
+	static int32 ImportAnimalKit();
+	/** M4b: Species.json and LairKit.json into Content/WorldData (beside World.json). */
+	static void CopyAnimalData();
 	/** IMPL_People2: the skeletal people (DragonPeopleImport.cpp). */
 	static int32 ImportPeople();
 	/** Data/People/people_runtime.json -> Content/WorldData/People (CopyRuntimeData calls it too). */
