@@ -84,8 +84,14 @@ public:
 	float ForestAt(double X, double Y);
 
 	/** A clearing (m): no trees inside InnerM, the mask's own cover back by OuterM (M2 hunt camps). Call before tiles build; cleared with ClearClearings. */
-	static void AddClearing(const FVector2D& CentreM, float InnerM, float OuterM);
+	static void AddClearing(const FVector2D& CentreM, float InnerM, float OuterM, bool bFelledRing = false);
 	static void ClearClearings();
+	/** (FIX_Terrain F10) Undergrowth gate: a felled ring's trodden core only (45-65% of Inner); other clearings exactly as ClearingFactor. */
+	static float UndergrowthFactor(double XM, double YM);
+	/** 0 inside a felled ring's trodden core, 1 elsewhere (settlement clearings don't count). */
+	static float CampCoreFactor(double XM, double YM);
+	/** 1 in a felled ring (out of the trodden core, inside where the wood stands again), 0 everywhere else. */
+	static float FelledRingFactor(double XM, double YM);
 	/** (M3 round 2) No boulders within RadiusM of a building (metres): pale boulders sat among the houses. Before tiles build. */
 	static void AddRockClear(const FVector2D& CentreM, float RadiusM);
 	static bool InRockClear(double XM, double YM);

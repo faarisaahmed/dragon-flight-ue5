@@ -46,6 +46,19 @@ namespace
 		return FMath::Lerp(FMath::Lerp(Hv(X0, Y0), Hv(X0 + 1, Y0), TX), FMath::Lerp(Hv(X0, Y0 + 1), Hv(X0 + 1, Y0 + 1), TX), TY);
 	}
 
+	/** (FIX_Terrain F10) Clump() on a lattice turned 31 degrees, its domain warped by a second lattice and an
+	 *  octave at 0.43x mixed in: ragged stands lying at no angle, where plain value noise on an axis-aligned
+	 *  grid drew squares, plus signs and bars that read from the air. Same range, ~the same cover. */
+	float ClumpOrganic(double XM, double YM, double CellM, uint32 Seed)
+	{
+		const double C = 0.8577, S = 0.5141;
+		const double XR = C * XM - S * YM, YR = S * XM + C * YM;
+		const double WX = (Clump(XR, YR, CellM * 0.9, Seed + 101) - 0.5) * CellM * 0.8;
+		const double WY = (Clump(XR + 517.0, YR - 233.0, CellM * 0.9, Seed + 202) - 0.5) * CellM * 0.8;
+		const float N = Clump(XR + WX, YR + WY, CellM, Seed) * 0.7f + Clump(YR - WY, -XR + WX, CellM * 0.43, Seed + 7) * 0.3f;
+		return FMath::Clamp((N - 0.5f) * 1.35f + 0.5f, 0.f, 1.f);
+	}
+
 	/** Small deterministic hash -> [0,1). Same tile, same trees, every visit. */
 	struct FTileRand
 	{
@@ -192,6 +205,7 @@ namespace
 {
 	/** The hunt's camp clearings (x, y, inner, outer; metres). Game-thread only, like tile building. */
 	TArray<FVector4f> GClearings;
+	TArray<bool> GClearingFelled;      // (FIX_Terrain F10) parallel to GClearings: a hunt camp's felled ring
 	/** (M3 round 2) Buildings' boulder-free rings on a 100 m hash: (x, y, r) metres. */
 	TMap<FIntPoint, TArray<FVector3f>> GRockClears;
 	constexpr double RockClearCell = 100.0;
@@ -215,14 +229,16 @@ bool ADragonScatter::InRockClear(double XM, double YM)
 	return false;
 }
 
-void ADragonScatter::AddClearing(const FVector2D& CentreM, float InnerM, float OuterM)
+void ADragonScatter::AddClearing(const FVector2D& CentreM, float InnerM, float OuterM, bool bFelledRing)
 {
 	GClearings.Add(FVector4f((float)CentreM.X, (float)CentreM.Y, InnerM, FMath::Max(OuterM, InnerM + 1.f)));
+	GClearingFelled.Add(bFelledRing);
 }
 
 void ADragonScatter::ClearClearings()
 {
 	GClearings.Reset();
+	GClearingFelled.Reset();
 	GRockClears.Reset();
 }
 
@@ -234,6 +250,44 @@ float ADragonScatter::ClearingFactor(double XM, double YM)
 		const float D = (float)FMath::Sqrt(FMath::Square(XM - C.X) + FMath::Square(YM - C.Y));
 		F = FMath::Min(F, Smooth(D, C.Z, C.W));
 	}
+	return F;
+}
+
+float ADragonScatter::UndergrowthFactor(double XM, double YM)
+{
+	float F = 1.f;
+	for (int32 i = 0; i < GClearings.Num(); ++i)
+	{
+		const FVector4f& C = GClearings[i];
+		const float D = (float)FMath::Sqrt(FMath::Square(XM - C.X) + FMath::Square(YM - C.Y));
+		F = FMath::Min(F, GClearingFelled[i] ? Smooth(D, C.Z * 0.45f, C.Z * 0.65f) : Smooth(D, C.Z, C.W));
+	}
+	return F;
+}
+
+float ADragonScatter::CampCoreFactor(double XM, double YM)
+{
+	float F = 1.f;
+	for (int32 i = 0; i < GClearings.Num(); ++i)
+		if (GClearingFelled[i])
+		{
+			const FVector4f& C = GClearings[i];
+			F = FMath::Min(F, Smooth((float)FMath::Sqrt(FMath::Square(XM - C.X) + FMath::Square(YM - C.Y)), C.Z * 0.45f, C.Z * 0.65f));
+		}
+	return F;
+}
+
+float ADragonScatter::FelledRingFactor(double XM, double YM)
+{
+	// per felled clearing: cleared of trees (1 - its own clearing ramp) AND out of its trodden core
+	float F = 0.f;
+	for (int32 i = 0; i < GClearings.Num(); ++i)
+		if (GClearingFelled[i])
+		{
+			const FVector4f& C = GClearings[i];
+			const float D = (float)FMath::Sqrt(FMath::Square(XM - C.X) + FMath::Square(YM - C.Y));
+			F = FMath::Max(F, (1.f - Smooth(D, C.Z, C.W)) * Smooth(D, C.Z * 0.45f, C.Z * 0.65f));
+		}
 	return F;
 }
 
@@ -345,10 +399,13 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 		return Rand < Smooth(Cold, 0.45f, 0.9f) * Smooth(-H, 14.f, 40.f);
 	}
 	if (Water > 0.5f || Ice > 0.4f) return false;
-	// M2: the hunt's camp clearings keep trees, saplings, deadwood and shrubs out (rocks, grass and
-	// stones stay). With no clearings the factor is 1 and Rand > 1 never happens: unchanged.
-	if (L.Kind == EDragonScatterKind::Tree || L.Kind == EDragonScatterKind::Sapling || L.Kind == EDragonScatterKind::DeadWood || L.Kind == EDragonScatterKind::Shrub)
-		if (Rand > ClearingFactor(XM, YM)) return false;
+	// M2: the hunt's camp clearings keep trees and saplings out. With no clearings the factors are 1 and
+	// Rand > 1 never happens: unchanged. (FIX_Terrain F10) a hunt clearing is felled ground, not a bald disc:
+	// no trees in any of it (the hunt's sightlines), but shrubs and logs only out of the trodden core, and the
+	// ground cover thins in the core. Settlement clearings keep the old behaviour (Undergrowth = Clearing there).
+	if ((L.Kind == EDragonScatterKind::Tree || L.Kind == EDragonScatterKind::Sapling) && Rand > ClearingFactor(XM, YM)) return false;
+	if ((L.Kind == EDragonScatterKind::DeadWood || L.Kind == EDragonScatterKind::Shrub) && Rand > UndergrowthFactor(XM, YM)) return false;
+	if ((L.Kind == EDragonScatterKind::Ground || L.Kind == EDragonScatterKind::Stone) && Rand > FMath::Lerp(0.35f, 1.f, CampCoreFactor(XM, YM))) return false;
 	if (L.Kind == EDragonScatterKind::Rock && InRockClear(XM, YM)) return false;
 	// Lakes (from the final terrain; the baked water mask predates some of them): no trees, rocks or shrubs standing in the water.
 	if (WorldSub && WorldSub->IsInLake(XM * M, YM * M, H * M)) return false;
@@ -371,7 +428,7 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 			// lone trees on the lower slopes, as in the films' islands.
 			const double E = 18.0;
 			const float Lap = (GroundM(XM + E, YM) + GroundM(XM - E, YM) + GroundM(XM, YM + E) + GroundM(XM, YM - E) - 4.f * H) / (float)(E * E);
-			const float Grove = Smooth(Clump(XM, YM, 140.0, 5), 0.64f, 0.74f);   // tight stands with clear edges
+			const float Grove = Smooth(ClumpOrganic(XM, YM, 140.0, 5), 0.64f, 0.74f);   // tight stands with clear edges
 			// (lone trees are rare: a tree on open turf is a landmark, not a sprinkle)
 			P = FMath::Max(P, Veg * (1.f - Volc) * (1.f - 0.97f * Moor) * (0.004f + 0.75f * Grove * (0.35f + Smooth(Lap, 0.0f, 0.01f))));
 		}
@@ -388,6 +445,9 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 	case EDragonScatterKind::DeadWood:
 		if (H < 3.f) return false;
 		P = Forest * 0.5f * (1.f - Smooth(Slope, 0.5f, 0.85f)) * (1.f - Smooth(H, TreeLine * 0.8f, TreeLine)) * (1.f - Cold);
+		// (FIX_Terrain F10) the felled ring: stumps of what was cut and logs not yet hauled, where a wood would
+		// stand - between the trodden core and the standing trees. Hunt clearings only (0 in settlement rings).
+		P = FMath::Max(P, 0.6f * Forest * FelledRingFactor(XM, YM));
 		break;
 	case EDragonScatterKind::Rock:
 		if (H < -1.f) return false;
@@ -427,12 +487,12 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 		break;
 	case EDragonScatterKind::Stone:
 		if (H < 1.f) return false;
-		P = (0.12f + 0.6f * Smooth(Clump(XM, YM, 40.0, 19), 0.4f, 0.85f) + 0.4f * Smooth(Slope, 0.25f, 0.6f)) * (1.f - Smooth(Slope, 0.8f, 0.95f)) * (1.f - Pad * 0.5f);
+		P = (0.12f + 0.6f * Smooth(ClumpOrganic(XM, YM, 40.0, 19), 0.4f, 0.85f) + 0.4f * Smooth(Slope, 0.25f, 0.6f)) * (1.f - Smooth(Slope, 0.8f, 0.95f)) * (1.f - Pad * 0.5f);
 		break;
 	case EDragonScatterKind::Shrub:
 		if (H < 2.f) return false;
 		// Clumped: dense in patches, open turf between. Heather on the moors, few in the cold.
-		P = Veg * (0.08f + 0.6f * Smooth(Clump(XM, YM, 60.0, 29), 0.45f, 0.82f)) * (1.f + 0.6f * Moor) * (1.f - Smooth(Slope, 0.55f, 0.8f))
+		P = Veg * (0.08f + 0.6f * Smooth(ClumpOrganic(XM, YM, 60.0, 29), 0.45f, 0.82f)) * (1.f + 0.6f * Moor) * (1.f - Smooth(Slope, 0.55f, 0.8f))
 			* (1.f - Pad) * (1.f - Snowy) * (1.f - 0.7f * Volc) * (1.f - 0.7f * Cold) * (1.f - 0.5f * Forest);
 		break;
 	case EDragonScatterKind::Ground:

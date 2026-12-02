@@ -1,0 +1,8 @@
+{
+ "camp": "camp_lundr",
+ "x0": 4150.0,
+ "y0": 6882.0,
+ "size": 160.0,
+ "px": 512,
+ "note": "T_CampWear: R trampled, G path/bare earth, B hearth ash; linear; material CampRect = (x0, y0, 1/size, 1) metres"
+}

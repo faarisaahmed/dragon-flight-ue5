@@ -8,8 +8,10 @@
 // Inputs (see the builder): P (abs world pos, cm), Nv (vertex normal, world), Wet (MPC_Weather, 0..1),
 // Cam (camera pos, cm), WS (world size, m), SnowLine (m), and texture objects
 // <Layer>D / <Layer>N / <Layer>A for Cliff Scree Grass Heath Forest Sand
-// Shingle Snow Mud, plus FarRockD FarGrassD FarSnowD, MaskA, MaskB, MaskC (biomes), FlowMask.
-// Outputs: return = base colour; NormalWS, Rough, AmbOcc; GrassW, HerbW (grass-map weights).
+// Shingle Snow Mud, plus FarRockD FarGrassD FarSnowD, MaskA, MaskB, MaskC (biomes), FlowMask,
+// (FIX) GNoise (T_GroundNoise, linear, wrap), CampWear (T_CampWear, linear, clamp) and CampRect
+// (x0, y0, 1/size, on; metres).
+// Outputs: return = base colour; NormalWS, Rough, AmbOcc; GrassW, HerbW, (FIX F8) TrampW (grass-map weights).
 static const TCHAR* GLandscapeHLSL = TEXT(R"HLSL(
 float3 pm = P * 0.01;
 float3 N = normalize(Nv);
@@ -19,6 +21,8 @@ float3 N = normalize(Nv);
 // mips - sand, shingle and scree showed as blocky checkerboards of a few big texels.
 float3 GX = ddx(pm), GY = ddy(pm);
 #define SG(T, uv, gx, gy) Texture2DSampleGrad(T, T##Sampler, uv, gx, gy)
+#define RT(v, c, s) float2((c) * (v).x - (s) * (v).y, (s) * (v).x + (c) * (v).y)
+#define LW float3(0.299, 0.587, 0.114)
 float2 muv = pm.xy / WS + 0.5;
 float4 mk = Texture2DSample(MaskA, MaskASampler, muv);
 float3 mk2 = Texture2DSample(MaskB, MaskBSampler, muv).rgb;
@@ -28,17 +32,23 @@ float dist = length(P - Cam) * 0.01;
 float h = pm.z;
 float slope = saturate((1.0 - N.z) * 2.6);
 
-// Large-scale breakup from the aerial scans, so no boundary is a contour line.
-float nz  = Texture2DSample(FarGrassD, FarGrassDSampler, pm.xy / 900.0).g * 2.2 - 0.9;
-float nz2 = Texture2DSample(FarRockD,  FarRockDSampler,  pm.xy / 230.0).r * 2.0 - 1.0;
-// (M3 round 2) two macro-variation octaves (~37 m and ~211 m, rotated off the world axes so they never line
-// up with the tiles), a fine noise that perturbs every layer threshold (no hard-edged caps, no halos), and
-// the blend between each layer's two differently-rotated samples (the tiles' diagonal stripes break up)
+// (FIX F4) Noise. T_GroundNoise is tileable and LINEAR, every channel mean 0.5 / std 0.16
+// (Tools/WorldBake/make_ground_noise.py): R smooth macro fbm, G mid fbm, B clump band, A warped fbm.
+// Four fetches at rotated, non-commensurate scales, in uniform control flow (automatic mips).
+// The old nz / nz2 were read from the aerial scans through their sRGB samplers, so they came back
+// LINEAR (FarGrass.g mean 0.124, FarRock.r 0.136) and their remaps, written for gamma values, pinned
+// them at nz = -0.63 +- 0.09 and nz2 = -0.73 +- 0.18. Every threshold below was tuned against those
+// means, so they are KEPT, and the noise now gives them the spread their comments describe.
+#define GN(uv) Texture2DSample(GNoise, GNoiseSampler, uv)
+float4 s900 = GN(pm.xy / 900.0);
+float4 s230 = GN(RT(pm.xy, 0.8, 0.6) / 230.0 + 0.37);
+float4 s97  = GN(RT(pm.xy, 0.34, -0.94) / 97.0 + 0.5);
+float4 s21  = GN(RT(pm.xy, 0.2, 0.98) / 21.0 + 0.21);
+float nz  = -0.63 + (s900.r - 0.5) * 1.2;
+float nz2 = -0.73 + (s230.g - 0.5) * 1.5;
+// (M3 round 2) a fine noise that perturbs every layer threshold (no hard-edged caps, no halos)
 float2 rq = float2(0.866 * pm.x - 0.5 * pm.y, 0.5 * pm.x + 0.866 * pm.y);
-float mac37  = Texture2DSample(FarGrassD, FarGrassDSampler, rq / 37.0 + 0.21).g;
-float mac211 = Texture2DSample(FarRockD,  FarRockDSampler,  rq.yx / 211.0 + 0.63).r;
 float hn = Texture2DSample(FarRockD, FarRockDSampler, pm.yx / 6.1 + 0.11).r * 0.6 + Texture2DSample(FarGrassD, FarGrassDSampler, rq / 17.3).g * 0.4;
-float mixN = saturate((Texture2DSample(FarRockD, FarRockDSampler, rq / 29.0 + 0.47).r - 0.5) * 3.0 + 0.5);
 
 // Climate (same as UDragonWorldSubsystem::ColdAt): the northern isles lie in the drift ice of a
 // cold current, so the snow line falls from SnowLine to ~40 m toward the northern edge (-y).
@@ -46,6 +56,15 @@ float wob = 1800.0 * sin(pm.x / 5200.0 + 0.7) + 900.0 * sin(pm.x / 2100.0 + 2.1)
 float cold = saturate((-pm.y - 9000.0 + wob) / 9000.0); cold = cold * cold * (3.0 - 2.0 * cold);
 float snowL = lerp(SnowLine, 40.0, cold);
 float alpine = min(300.0, snowL * 0.7);
+
+// (FIX F8) The hunt camp's worn ground (T_CampWear from Hunt.json): R trampled, G trodden path and
+// bare earth, B hearth ash. Outside its square the branch is skipped and cw is 0.
+float4 cw = 0;
+{
+	float2 cuv = (pm.xy - CampRect.xy) * CampRect.z;
+	[branch] if (CampRect.w > 0.5 && all(cuv > 0.0) && all(cuv < 1.0))
+		cw = Texture2DSampleLevel(CampWear, CampWearSampler, cuv, 0);
+}
 
 // ---- Weights ---------------------------------------------------------------
 // Turf holds on slopes up to ~40 deg (as on the Faroes); bare rock beyond ~48.
@@ -72,21 +91,40 @@ float beach   = (1.0 - smoothstep(2.5, 7.5, h + nz * 2.5)) * (1.0 - smoothstep(0
 float wSand   = beach * saturate(0.55 + nz2 * 1.2);
 float wShingle= beach * (1.0 - saturate(0.55 + nz2 * 1.2));
 float land    = saturate(1.0 - wCliff - wScree - beach);
-float wForest = land * smoothstep(0.05, 0.55, mk.r);
-float wGrass  = land * mk.g * (1.0 - wForest);
-float wHeath  = land * saturate(1.0 - mk.g) * (1.0 - wForest);
+// (FIX F2) The floor of a wood only where ADragonScatter::Accept grows one: its forest is
+// max(mask, woodland * 0.8) * (1 - volcanic) * (1 - 0.95 moorland). The moors round the Lundr camp carry
+// forest-mask texels but no wood, and were painted as a bald plain of autumn leaf litter.
+// (FIX F3) Every mask edge is broken by noise BEFORE its threshold: thresholding the bilinear 11 m mask
+// texels drew 45-degree staircases and ruler-straight boundaries that read as a grid from the air.
+float edge = (s900.a - 0.5) * 0.55 + (s97.b - 0.5) * 0.25 + (s230.g - 0.5) * 0.2;
+float forestT = max(mk.r, bio.r * 0.8) * (1.0 - bio.g) * (1.0 - 0.95 * bio.b);
+float wForest = land * smoothstep(0.15, 0.50, forestT + edge);
+float veg     = saturate(mk.g + edge * 0.9);
+float wGrass  = land * smoothstep(0.25, 0.75, veg) * (1.0 - wForest);
+float wHeath  = land * (1.0 - smoothstep(0.25, 0.75, veg)) * (1.0 - wForest);
 // (round the villages only the worn ground goes to mud - paths and yards in the noise - the rest is turf)
 float wMud    = saturate(mk.a * 0.9 + mk2.b * 0.35 * smoothstep(0.75, 0.95, mk2.b + nz2 * 0.35)) * (1.0 - wCliff) * (1.0 - beach);
 // Island characters. Woodland: the conifer woods spread over the sheltered slopes.
-wForest = max(wForest, land * bio.r * 0.85 * (1.0 - smoothstep(0.45, 0.75, slope)) * smoothstep(6.0, 30.0, h) * (1.0 - smoothstep(alpine * 0.8, alpine, h)));
-// Moorland: heather and blanket bog take over from grass; peat in the flat wet hollows.
-wHeath = lerp(wHeath, wHeath + wGrass * 0.8, bio.b); wGrass *= 1.0 - bio.b * 0.8;
-// (round 2) above ~120 m the turf gives way to a brown-purple heath (no golf-course green on the fells)
+wForest = max(wForest, land * bio.r * 0.85 * (1.0 - 0.95 * bio.b) * (1.0 - smoothstep(0.45, 0.75, slope)) * smoothstep(6.0, 30.0, h) * (1.0 - smoothstep(alpine * 0.8, alpine, h)));
+// (FIX F3) Moorland: heather on the drier knolls and ridges, grass and rush in the wet flushes - a mosaic
+// from tussock size to ~100 m with ragged edges, not one flat carpet.
+{
+	// (integration round 1: the 21 m octave at 0.45 and a narrow threshold printed a camouflage pattern of 5-10 m
+	// hard-edged blots) mostly the 230 m and 97 m octaves, the fine one only ragging the edges, a wide soft band
+	float mosaic = s230.r * 0.6 + s97.a * 0.4 + (s21.b - 0.5) * 0.12 - (flow - 0.15) * 0.4 + smoothstep(0.1, 0.4, slope) * 0.08;
+	float hf = smoothstep(0.22, 0.78, mosaic);
+	float soft = wGrass + wHeath;
+	wHeath = lerp(wHeath, soft * hf, bio.b);
+	wGrass = lerp(wGrass, soft * (1.0 - hf), bio.b);
+}
+// (M3 round 2) above ~120 m the turf gives way to a brown-purple heath (no golf-course green on the fells)
 {
 	float hi = smoothstep(105.0, 150.0, h + nz * 25.0 + (hn - 0.5) * 20.0) * (1.0 - cold * 0.7);
 	wHeath += wGrass * hi * 0.75; wGrass *= 1.0 - hi * 0.75;
 }
 wMud = max(wMud, bio.b * land * smoothstep(0.55, 0.9, flow + nz * 0.3) * (1.0 - smoothstep(0.08, 0.2, slope)) * 0.7);
+// (FIX F8) trodden paths and the bare ground round the hearth are earth
+wMud = max(wMud, saturate(cw.g * 1.1 + cw.b) * (1.0 - wCliff));
 // Volcanic: young lava fields (rough black rock) instead of much of the turf, no woods.
 wForest *= 1.0 - bio.g;
 float sn = saturate(wSnow);
@@ -101,41 +139,91 @@ float wSum = wCliff + wScree + wSnow + wSand + wShingle + wForest + wGrass + wHe
 
 // ---- Sampling ----------------------------------------------------------------
 float fd = smoothstep(25.0, 220.0, dist);   // near tile -> 4.3x tile with distance
-float3 C = 0; float3 Nw = 0; float R = 0; float AO = 0;
+// (FIX F1) and, between, by a macro noise, so a mid-range hillside shows both scales in patches
+float gFar = saturate(fd + (s230.r - 0.5) * 0.7);
+float3 C = 0; float3 Nw = 0; float R = 0; float AO = 0; float kS = 0;
 #define UNPACK(n2) float3(n2, sqrt(saturate(1.0 - dot(n2, n2))))
+
+// (FIX F1) Hex tiling (Mikkelsen 2022, "Practical Real-Time Hex-Tiling", JCGT 11(2)). One world-space
+// hex lattice for the near scale (2.2 m cells) and one for the far scale (9.5 m), shared by every top
+// layer. Each lattice vertex turns and shifts the texture at random; a pixel blends its three vertices
+// with luminance-aware weights, so the scan keeps its contrast and no tile ever repeats.
+#define HEXGRID(XY, CELL, V1, V2, V3, W) { \
+	float2 st_ = (XY) * (3.4641016 / (CELL)); \
+	float2 sk_ = float2(st_.x - 0.57735027 * st_.y, 1.15470054 * st_.y); \
+	float2 b_ = floor(sk_); float2 f_ = sk_ - b_; float z_ = 1.0 - f_.x - f_.y; \
+	float s_ = step(0.0, -z_), s2_ = 2.0 * s_ - 1.0; \
+	W = float3(-z_ * s2_, s_ - f_.y * s2_, s_ - f_.x * s2_); \
+	V1 = b_ + float2(s_, s_); V2 = b_ + float2(s_, 1.0 - s_); V3 = b_ + float2(1.0 - s_, s_); }
+// A vertex's rotation (cos, sin) and offset, from an integer hash (sin-hashes lose precision at
+// tens of thousands of cells).
+#define HEXVTX(V, CS, OF) { \
+	uint2 h_ = asuint(int2(V)) * 1664525u + 1013904223u; \
+	h_.x += h_.y * 1664525u; h_.y += h_.x * 1664525u; h_ ^= h_ >> 16u; \
+	h_.x += h_.y * 1664525u; h_.y += h_.x * 1664525u; h_ ^= h_ >> 16u; \
+	float2 r_ = float2(h_ & 0xFFFFu) * (1.0 / 65535.0); float a_ = (r_.x * 2.0 - 1.0) * 3.14159265; \
+	CS = float2(cos(a_), sin(a_)); OF = r_.yx * float2(7.31, 3.17); }
+float2 hn1, hn2, hn3, hf1, hf2, hf3; float3 hnW, hfW;
+HEXGRID(pm.xy, 2.2, hn1, hn2, hn3, hnW)
+HEXGRID(pm.xy, 9.5, hf1, hf2, hf3, hfW)
+float2 cn1, cn2, cn3, on1, on2, on3, cf1, cf2, cf3, of1, of2, of3;
+HEXVTX(hn1, cn1, on1) HEXVTX(hn2, cn2, on2) HEXVTX(hn3, cn3, on3)
+HEXVTX(hf1 + 7919.0, cf1, of1) HEXVTX(hf2 + 7919.0, cf2, of2) HEXVTX(hf3 + 7919.0, cf3, of3)
+float3 hnP = pow(saturate(hnW), 7.0), hfP = pow(saturate(hfW), 7.0);   // Mikkelsen's exponent
+// Three albedo taps, luminance-aware weights (Mikkelsen's contrast 0.6) -> OUTC, OUTW.
+#define HEX3D(T, S, C1, C2, C3, O1, O2, O3, P3, OUTC, OUTW) { \
+	float2 q_ = pm.xy / (S), gx_ = GX.xy / (S), gy_ = GY.xy / (S); \
+	float3 a1_ = SG(T, RT(q_, C1.x, C1.y) + O1, RT(gx_, C1.x, C1.y), RT(gy_, C1.x, C1.y)).rgb; \
+	float3 a2_ = SG(T, RT(q_, C2.x, C2.y) + O2, RT(gx_, C2.x, C2.y), RT(gy_, C2.x, C2.y)).rgb; \
+	float3 a3_ = SG(T, RT(q_, C3.x, C3.y) + O3, RT(gx_, C3.x, C3.y), RT(gy_, C3.x, C3.y)).rgb; \
+	float3 d_ = float3(dot(a1_, LW), dot(a2_, LW), dot(a3_, LW)); \
+	d_ = lerp(1.0, d_ / max((d_.x + d_.y + d_.z) * (1.0 / 3.0), 1e-4), 0.6); \
+	OUTW = d_ * (P3); OUTW /= max(OUTW.x + OUTW.y + OUTW.z, 1e-6); \
+	OUTC = a1_ * OUTW.x + a2_ * OUTW.y + a3_ * OUTW.z; }
+// Three normal taps with the same weights, each turned back into world axes.
+#define HEX3N(T, S, C1, C2, C3, O1, O2, O3, HW, OUTN) { \
+	float2 q_ = pm.xy / (S), gx_ = GX.xy / (S), gy_ = GY.xy / (S); \
+	float2 n1_ = SG(T, RT(q_, C1.x, C1.y) + O1, RT(gx_, C1.x, C1.y), RT(gy_, C1.x, C1.y)).xy * 2.0 - 1.0; \
+	float2 n2_ = SG(T, RT(q_, C2.x, C2.y) + O2, RT(gx_, C2.x, C2.y), RT(gy_, C2.x, C2.y)).xy * 2.0 - 1.0; \
+	float2 n3_ = SG(T, RT(q_, C3.x, C3.y) + O3, RT(gx_, C3.x, C3.y), RT(gy_, C3.x, C3.y)).xy * 2.0 - 1.0; \
+	OUTN = RT(n1_, C1.x, -C1.y) * (HW).x + RT(n2_, C2.x, -C2.y) * (HW).y + RT(n3_, C3.x, -C3.y) * (HW).z; }
+// One tap at the strongest vertex (ARM, and the far scale's normal): the cheap path.
+#define HEX1(T, S, C1, C2, C3, O1, O2, O3, HW, OUT4, CSOUT) { \
+	bool b1_ = (HW).x >= max((HW).y, (HW).z), b2_ = (HW).y >= (HW).z; \
+	float2 ch_ = b1_ ? C1 : (b2_ ? C2 : C3); float2 oh_ = b1_ ? O1 : (b2_ ? O2 : O3); \
+	OUT4 = SG(T, RT(pm.xy / (S), ch_.x, ch_.y) + oh_, RT(GX.xy / (S), ch_.x, ch_.y), RT(GY.xy / (S), ch_.x, ch_.y)); CSOUT = ch_; }
+
 // Top-projected layer, whiteout-blended onto the surface normal.
-// (round 2) each layer is sampled twice near the camera, the second copy rotated by the layer's own non-45
-// degree angle and rescaled, and the two blended by a world noise: the tiles' repeats (which lined up into
-// 45 degree stripes across the slopes) no longer register; the far copy turns by another angle.
-#define ROT(v, c_, s_) float2(c_ * (v).x - s_ * (v).y, s_ * (v).x + c_ * (v).y)
-#define TOPLAYER(L, S, W, TINT, RMUL, NS) TOPLAYER_A(L, S, W, TINT, RMUL, NS, 0.0)
-// (fix round 2: 9 fetches per layer whatever the distance) each copy is fetched only where it counts: the near
-// pair inside 220 m (fd < 1), each of the two only where the world noise gives it weight (mixN), the far copy
-// beyond 25 m (fd > 0). Same result as lerping all three (the skipped terms carry weight 0); the gradients
-// are the uniform-flow GX/GY, so the nested branches stay well-defined.
-#define TOPLAYER_A(L, S, W, TINT, RMUL, NS, ANG) [branch] if (W > 0.002) { \
-	float ca_ = cos(0.52 + (ANG)), sa_ = sin(0.52 + (ANG)), cb_ = cos(1.21 + (ANG)), sb_ = sin(1.21 + (ANG)); \
-	float2 u1 = pm.xy / (S); float2 u1r = ROT(u1, ca_, sa_) * 0.91 + 0.37; float2 u2 = ROT(pm.xy / ((S) * 4.3), cb_, sb_); \
-	float2 g1x = GX.xy / (S), g1y = GY.xy / (S), g1rx = ROT(g1x, ca_, sa_) * 0.91, g1ry = ROT(g1y, ca_, sa_) * 0.91; \
-	float2 g2x = ROT(g1x, cb_, sb_) / 4.3, g2y = ROT(g1y, cb_, sb_) / 4.3; \
-	float3 cn = 0; float2 nn_ = 0; float3 an_ = 0; \
-	[branch] if (fd < 1.0) { \
-		[branch] if (mixN < 1.0) { float m_ = 1.0 - mixN; cn += SG(L##D, u1, g1x, g1y).rgb * m_; nn_ += (SG(L##N, u1, g1x, g1y).xy * 2.0 - 1.0) * m_; an_ += SG(L##A, u1, g1x, g1y).rgb * m_; } \
-		[branch] if (mixN > 0.0) { cn += SG(L##D, u1r, g1rx, g1ry).rgb * mixN; nn_ += ROT(SG(L##N, u1r, g1rx, g1ry).xy * 2.0 - 1.0, ca_, -sa_) * mixN; an_ += SG(L##A, u1r, g1rx, g1ry).rgb * mixN; } \
-	} \
-	float3 cf_ = 0; float2 nf_ = 0; float3 af_ = 0; \
-	[branch] if (fd > 0.0) { cf_ = SG(L##D, u2, g2x, g2y).rgb; nf_ = ROT(SG(L##N, u2, g2x, g2y).xy * 2.0 - 1.0, cb_, -sb_); af_ = SG(L##A, u2, g2x, g2y).rgb; } \
-	float3 c = lerp(cn, cf_, fd); \
-	float2 n2 = lerp(nn_, nf_, fd) * (NS); \
-	float3 a = lerp(an_, af_, fd); \
+// (FIX F6) GAIN calibrates a scan's albedo: the heath and bog scans are ~5x darker than the turf scan and
+// their tints multiplied that in (moorland heath albedo ~0.008, coal). Raised on the moors only for now
+// (elsewhere the dark heath was chosen on purpose, against cliff-top halos); tune on the mini. (FIX F7) IML = 1 / the scan's mean linear
+// luminance: a layer's weight leans on its own detail brightness (tufts, stones), so where two
+// layers meet the edge follows the texture, not a smooth smear. k is renormalised by kS after the cliff.
+#define TOPLAYER(L, S, W, TINT, RMUL, NS, GAIN, IML) [branch] if (W > 0.002) { \
+	float3 c = 0, a = 0; float2 n2 = 0; \
+	[branch] if (gFar < 0.995) { \
+		float3 cN_, wN_, aN_; float2 nN_; float4 t4_; float2 cs_; \
+		HEX3D(L##D, S, cn1, cn2, cn3, on1, on2, on3, hnP, cN_, wN_) \
+		HEX3N(L##N, S, cn1, cn2, cn3, on1, on2, on3, wN_, nN_) \
+		HEX1(L##A, S, cn1, cn2, cn3, on1, on2, on3, wN_, t4_, cs_) aN_ = t4_.rgb; \
+		c = cN_ * (1.0 - gFar); n2 = nN_ * (1.0 - gFar); a = aN_ * (1.0 - gFar); } \
+	[branch] if (gFar > 0.005) { \
+		float3 cF_, wF_; float4 t4_; float2 cs_; \
+		HEX3D(L##D, (S) * 4.3, cf1, cf2, cf3, of1, of2, of3, hfP, cF_, wF_) \
+		HEX1(L##N, (S) * 4.3, cf1, cf2, cf3, of1, of2, of3, wF_, t4_, cs_) \
+		float2 nF_ = RT(t4_.xy * 2.0 - 1.0, cs_.x, -cs_.y); \
+		HEX1(L##A, (S) * 4.3, cf1, cf2, cf3, of1, of2, of3, wF_, t4_, cs_) \
+		c += cF_ * gFar; n2 += nF_ * gFar; a += t4_.rgb * gFar; } \
+	n2 *= (NS); \
 	float3 tn = UNPACK(n2); \
 	float3 wn = normalize(float3(tn.xy + N.xy, abs(tn.z) * N.z)); \
-	float k = W / wSum; C += c * (TINT) * k; Nw += wn * k; R += saturate(a.g * (RMUL)) * k; AO += a.r * k; }
+	float k = (W) * exp2((dot(c, LW) * (IML) - 1.0) * 1.5); kS += k; \
+	C += c * (TINT) * (GAIN) * k; Nw += wn * k; R += saturate(a.g * (RMUL)) * k; AO += a.r * k; }
 
 // (the scan is a yellow-brown gravel: kept for its detail, coloured as grey stone - brightened
 // as it was, it ringed every turf patch and outcrop with a yellow halo)
 #define DESAT(k) lerp(float3(1, 1, 1), dot(c, float3(0.3, 0.59, 0.11)) / max(c, 0.02), k)
-TOPLAYER_A(Scree,   6.0, wScree,   DESAT(0.9) * lerp(float3(0.50, 0.51, 0.52), float3(0.22, 0.21, 0.21) * (0.85 + 0.3 * nz2), bio.g), 1.0, 1.0, 0.31)
+TOPLAYER(Scree,   6.0, wScree,   DESAT(0.9) * lerp(float3(0.50, 0.51, 0.52), float3(0.22, 0.21, 0.21) * (0.85 + 0.3 * nz2), bio.g), 1.0, 1.0, 1.0, 13.7)
 // Summer turf on these islands is a deep, wet green, broken by patches of heather and
 // bracken (browner) and greener flushes along the gullies; tundra browns in the cold north.
 float patchy = saturate(0.5 + nz * 0.9);
@@ -145,29 +233,32 @@ turf = lerp(turf, float3(0.21, 0.21, 0.11), smoothstep(0.55, 0.9, nz2 * 0.55 + n
 // on the steep ledges and cliff tops the turf is wet, short and dark, not sunlit lawn
 turf *= lerp(float3(1.0, 1.0, 1.0), float3(0.62, 0.72, 0.62), smoothstep(0.30, 0.62, slope));
 // (volcanic isles: the woolly fringe-moss of Iceland's lava fields, yellow-green)
-float rush = 0.78 + 0.34 * Texture2DSample(FarGrassD, FarGrassDSampler, pm.xy / 37.0 + 0.53).g;   // rushes and tussocks: darker patches
+// (FIX F4) rushes and tussocks from the linear noise (was FarGrassD.g at 37 m: linear, so ~0.82 everywhere)
+float rush = 0.78 + 0.34 * s97.r;
 // The scans are dry and golden (grass) or orange (bracken): DESAT keeps their detail and lets
 // the tint set the colour, so the turf is the wet green of a northern island.
-// (round 2) the green desaturated ~25 % toward olive (it read as a golf course)
+// (M3 round 2) the green desaturated ~25 % toward olive (it read as a golf course)
 turf = lerp(turf, dot(turf, float3(0.3, 0.59, 0.11)) * float3(1.18, 1.06, 0.55), 0.25);
-TOPLAYER_A(Grass,   3.0, wGrass,   DESAT(0.85) * rush * lerp(lerp(turf, float3(0.36, 0.42, 0.32), cold), float3(0.22, 0.25, 0.19), bio.g) * (0.88 + 0.16 * nz), 1.0, 1.0, 0.0)
+TOPLAYER(Grass,   3.0, wGrass,   DESAT(0.85) * rush * lerp(lerp(turf, float3(0.36, 0.42, 0.32), cold), float3(0.22, 0.25, 0.19), bio.g) * (0.88 + 0.16 * nz), 1.0, 1.0, 1.0, 4.03)
 // (moorland: heather, purple-brown, in drifts)
 // (the heath scan is orange bracken: its colour is mostly replaced by the tint, keeping its detail)
 // (summer heath on a wet northern island reads green from a distance: grass and bilberry with
 // browner drifts of heather, not straw)
 // (darker than it was: the old tint over the bright litter scan ringed every patch of turf on
 // the cliffs with a yellow-olive halo)
-// (round 2) on the fells (above ~120 m) the heath is brown-purple, ling and crowberry, not green
+// (M3 round 2) on the fells (above ~120 m) the heath is brown-purple, ling and crowberry, not green
 float fell = smoothstep(105.0, 160.0, h + nz * 25.0) * (1.0 - cold * 0.7);
-TOPLAYER_A(Heath,   4.0, wHeath,   DESAT(0.9) * lerp(lerp(lerp(lerp(float3(0.12, 0.22, 0.07), float3(0.18, 0.15, 0.10), smoothstep(0.45, 0.75, nz2 + nz * 0.3)), lerp(float3(0.16, 0.12, 0.10), float3(0.15, 0.10, 0.12), smoothstep(0.4, 0.7, nz2 + 0.5)), fell), float3(0.24, 0.28, 0.21), cold), lerp(float3(0.14, 0.22, 0.09), float3(0.19, 0.13, 0.14), smoothstep(0.5, 0.85, nz * 0.7 + nz2 * 0.5 + 0.3)), bio.b) * (0.85 + 0.15 * nz2), 1.0, 1.0, 1.07)
-TOPLAYER_A(Forest,  4.0, wForest,  DESAT(0.6) * float3(0.15, 0.19, 0.11), 1.0, 1.0, 0.71)   // needle litter and moss in the shade of the pines
-TOPLAYER(Sand,    5.0, wSand,    lerp(float3(0.42, 0.42, 0.44), float3(0.10, 0.10, 0.11), bio.g), 1.0, 1.0)   // black sand on the volcanic isles
-TOPLAYER(Shingle, 4.0, wShingle, float3(0.62, 0.63, 0.65), 1.0, 1.0)
+// (FIX F3) on the moors: bilberry green or ling, a dark olive-brown, in drifts a few metres across
+TOPLAYER(Heath,   4.0, wHeath,   DESAT(0.9) * lerp(lerp(lerp(lerp(float3(0.12, 0.22, 0.07), float3(0.18, 0.15, 0.10), smoothstep(0.45, 0.75, nz2 + nz * 0.3)), lerp(float3(0.16, 0.12, 0.10), float3(0.15, 0.10, 0.12), smoothstep(0.4, 0.7, nz2 + 0.5)), fell), float3(0.24, 0.28, 0.21), cold), lerp(float3(0.14, 0.17, 0.08), float3(0.14, 0.12, 0.08), smoothstep(0.3, 0.7, s97.b * 0.7 + (s230.g - 0.5) * 0.15 + 0.15)), bio.b) * (0.85 + 0.15 * nz2), 1.0, 1.0, lerp(1.0, 2.2, bio.b), 18.2)
+TOPLAYER(Forest,  4.0, wForest,  DESAT(0.6) * float3(0.15, 0.19, 0.11), 1.0, 1.0, 0.9, 3.73)   // needle litter and moss in the shade of the pines
+TOPLAYER(Sand,    5.0, wSand,    lerp(float3(0.42, 0.42, 0.44), float3(0.10, 0.10, 0.11), bio.g), 1.0, 1.0, 1.0, 5.52)   // black sand on the volcanic isles
+TOPLAYER(Shingle, 4.0, wShingle, float3(0.62, 0.63, 0.65), 1.0, 1.0, 1.0, 16.4)
 // (the scan is trampled snow: its footprints repeated every few metres over the ice caps, so
 // its contrast and relief are pressed flat - wind-packed snow reads smooth from the air)
-TOPLAYER(Snow,    9.0, wSnow,    (lerp(float3(0.78, 0.78, 0.8), c, 0.3) / max(c, 0.02)) * float3(1.22, 1.24, 1.28), 0.75, 0.3)
+TOPLAYER(Snow,    9.0, wSnow,    (lerp(float3(0.78, 0.78, 0.8), c, 0.3) / max(c, 0.02)) * float3(1.22, 1.24, 1.28), 0.75, 0.3, 1.0, 2.63)
 // (on the moors the "mud" is blanket bog: sphagnum and cotton-grass, a dark wet green, not khaki)
-TOPLAYER_A(Mud,     3.0, wMud,     lerp(DESAT(0.75) * float3(0.24, 0.29, 0.14), DESAT(0.8) * lerp(float3(0.15, 0.25, 0.09), float3(0.22, 0.20, 0.12), smoothstep(0.5, 0.8, nz2 + 0.3)), bio.b), 0.55, 1.0, 0.93)
+// (FIX F8) on the camp's paths it is trodden peaty earth, brown and drier
+TOPLAYER(Mud,     3.0, wMud,     lerp(lerp(DESAT(0.75) * float3(0.24, 0.29, 0.14), DESAT(0.8) * lerp(float3(0.15, 0.25, 0.09), float3(0.22, 0.20, 0.12), smoothstep(0.5, 0.8, nz2 + 0.3)), bio.b), DESAT(0.6) * float3(0.54, 0.39, 0.27), saturate(cw.g * 1.5)), 0.55, 1.0, lerp(1.0, 2.4, bio.b), 15.2)
 
 // Cliffs: triplanar, so a vertical face is not a smear of stretched pixels. On top of
 // the scanned rock, the structure that makes a sea cliff read from a kilometre out:
@@ -242,12 +333,27 @@ TOPLAYER_A(Mud,     3.0, wMud,     lerp(DESAT(0.75) * float3(0.24, 0.29, 0.14), 
 	// Shelves catch light and hold a little moss.
 	wn = normalize(wn) + float3(0, 0, ledge * 0.85);
 	c = lerp(c, c * float3(0.75, 0.95, 0.55) + float3(0.01, 0.02, 0.0), ledge * 0.55 * saturate(h / 20.0) * (1.0 - iceM));
-	float k = wCliff / wSum;
+	float k = wCliff; kS += k;
 	C += c * k; Nw += normalize(wn) * k; R += saturate(a.g + joint * 0.1) * k; AO += a.r * (1.0 - joint * 0.35) * k;
 }
+// (FIX F7) the layers were accumulated with height-leaning weights: renormalise
+{ float ik = 1.0 / max(kS, 1e-4); C *= ik; R *= ik; AO *= ik; }
 
-// (round 2) the two macro-variation octaves over everything near
-C *= (0.86 + 0.28 * mac37) * (0.88 + 0.24 * mac211);
+// (FIX F5) Macro variation: three rotated, non-commensurate octaves (~900, ~230, ~97 m tiles) move
+// the soft ground's brightness by about +-15% and its hue toward straw or toward wet green - what makes
+// a hillside read as ground from 125 m instead of as a carpet, and hides any tiling that is left.
+float softK = (wGrass + wHeath + wForest) / wSum;
+{
+	float mv = (s900.g - 0.5) * 0.9 + (s230.a - 0.5) * 0.7 + (s97.g - 0.5) * 0.5;
+	C *= 1.0 + mv * 0.6 * softK;
+	C = lerp(C, C * float3(1.12, 1.04, 0.84), saturate(mv * 2.0) * softK * 0.6);
+	C = lerp(C, C * float3(0.90, 1.03, 0.90), saturate(-mv * 2.0) * softK * 0.5);
+}
+// (FIX F8) The camp: flattened, bleached stems where people mill about; ash and charcoal in the hearth.
+C = lerp(C, C * float3(1.55, 1.35, 0.72), cw.r * 0.8 * (1.0 - cw.g) * softK);
+C = lerp(C, float3(0.035, 0.032, 0.03), cw.b * 0.85);
+R = lerp(R, 0.95, cw.b * 0.8);
+
 
 // ---- Far field: aerial scans take over the albedo with distance ------------
 float ff = smoothstep(900.0, 3500.0, dist) * 0.65;
@@ -304,5 +410,30 @@ float soft = saturate(1.0 - (wCliff + wScree + wSand + wShingle + wSnow) / wSum)
 float lavaG = bio.g * saturate(1.35 + nz * 0.4 + nz2 * 0.25 - flow * 0.7);
 GrassW = saturate(soft * (0.75 + 0.25 * saturate(mk.g * 1.5)) * 1.2 - wForest / wSum * 0.4 + wet * 0.2) * (1.0 - sn) * above * (1.0 - 0.92 * lavaG) * (1.0 - 0.6 * bio.b);
 HerbW  = saturate((wForest * 0.9 + wHeath * 0.35 + wGrass * 0.12) / wSum + wet * 0.25) * (1.0 - sn) * above * (1.0 - 0.8 * lavaG);
+// (FIX F9) Turf grows in tussocks and thins in patches; herbs come in drifts, not evenly sprinkled.
+// On the moors the grass follows the mosaic: dense in the grassy flushes, sparse in the heather.
+GrassW *= lerp(0.55, 1.15, smoothstep(0.3, 0.7, s21.a)) * lerp(1.0, 0.4 + 1.2 * wGrass / wSum, bio.b);
+HerbW  *= smoothstep(0.42, 0.68, s97.b) * 1.8;
+// (FIX F8) none on the paths and the hearth; thinned where people mill about, where short, flattened
+// tufts take over (LGT_Trampled)
+GrassW *= (1.0 - saturate(cw.g * 1.3 + cw.b)) * (1.0 - 0.7 * cw.r);
+HerbW  *= (1.0 - saturate(cw.g * 1.3 + cw.b)) * (1.0 - 0.85 * cw.r);
+TrampW = saturate(cw.r * (1.0 - saturate(cw.g * 1.3 + cw.b)) * above);
+// (FIX) the macros are function-scope text in the generated material shader: undefine every one, so none
+// can leak into code the engine appends after this Custom node (no collisions found in 5.8's
+// MaterialTemplate.ush / Common.ush / BasePass shaders, but cheap to be safe)
+#undef SG
+#undef RT
+#undef LW
+#undef GN
+#undef SHARP
+#undef UNPACK
+#undef HEXGRID
+#undef HEXVTX
+#undef HEX3D
+#undef HEX3N
+#undef HEX1
+#undef TOPLAYER
+#undef DESAT
 return C;
 )HLSL");

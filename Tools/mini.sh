@@ -45,7 +45,7 @@ sync() {
   [ -f Data/World/World.json ] && rsync -t Data/World/World.json "$HOST:$RP/Data/World/"
   [ -f Data/World/Hunt.json ] && rsync -t Data/World/Hunt.json "$HOST:$RP/Data/World/"
   # M3: settlements, places (and Tier 2 patches if baked); the dragon's look
-  for f in Settlements.json Places.json TerrainPatches.json; do [ -f Data/World/$f ] && rsync -t Data/World/$f "$HOST:$RP/Data/World/"; done
+  for f in Settlements.json Places.json TerrainPatches.json GroundNoise_1024.png CampWear_camp_lundr.png CampWear_camp_lundr.json; do [ -f Data/World/$f ] && rsync -t Data/World/$f "$HOST:$RP/Data/World/"; done
   [ -f Data/Dragon/look.json ] && { $SSH "mkdir -p $RP/Data/Dragon"; rsync -t Data/Dragon/look.json "$HOST:$RP/Data/Dragon/"; }
   # Content/UI source images/fonts/json (never uassets: the builder makes those on the mini)
   rsync -rlt --exclude .DS_Store --exclude '*.uasset' Content/UI/ "$HOST:$RP/Content/UI/"

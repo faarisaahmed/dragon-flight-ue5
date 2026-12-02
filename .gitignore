@@ -55,3 +55,16 @@ Data/World/SettlementsPreview/
 Data/World/MapPreview/
 Data/Dragon/Previews/gestr_*
 Content/DragonData/
+
+# People and terrain pipeline outputs (regenerate with Tools/People/* and Staging/Terrain/*)
+Data/People/*.glb
+Data/People/*.fbx
+Data/People/*.blend
+Data/People/*.npz
+Data/People/textures/
+Data/People/Anims/
+Data/People/Previews/
+Data/People/MocapReview/
+Data/People/smoke/
+Staging/People/sim/*_log.json
+Staging/Terrain/proto/cache/

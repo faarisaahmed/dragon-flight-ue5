@@ -435,6 +435,30 @@ UTexture2D* FDragonArchipelagoBuilder::ImportTexture(const FString& File, const 
 	return Tex;
 }
 
+// (FIX_Terrain F4/F8) the ground shader's noise (tileable, linear, uncompressed, mipped) and the hunt camp's
+// worn ground (linear, uncompressed, no mips; sampled at level 0 inside its square only). Also run by
+// -MaterialsOnly, since M_Archipelago binds both: a missing one fails the material (the grey grid).
+static void ImportGroundNoiseAndWear()
+{
+	for (const TCHAR* Pair : { TEXT("GroundNoise_1024.png|T_GroundNoise"), TEXT("CampWear_camp_lundr.png|T_CampWear") })
+	{
+		FString File, Name; FString(Pair).Split(TEXT("|"), &File, &Name);
+		if (UTexture2D* T = FDragonArchipelagoBuilder::ImportTexture(BakeDir() / File, TEXT("/Game/World/Data"), Name, false, true))
+		{
+			const bool bNoise = Name == TEXT("T_GroundNoise");
+			if (T->CompressionSettings != TC_VectorDisplacementmap || T->SRGB)
+			{
+				T->CompressionSettings = TC_VectorDisplacementmap; T->SRGB = false;   // block compression bands smooth noise
+				T->MipGenSettings = bNoise ? TMGS_SimpleAverage : TMGS_NoMipmaps;
+				T->AddressX = T->AddressY = bNoise ? TA_Wrap : TA_Clamp;
+				T->PostEditChange();
+				UEditorAssetLibrary::SaveLoadedAsset(T, false);
+			}
+		}
+		else Log(FString::Printf(TEXT("! failed to import %s"), *File));
+	}
+}
+
 void FDragonArchipelagoBuilder::ImportGroundTextures()
 {
 	const FString Src = DownloadsDir() / TEXT("Textures");
@@ -507,6 +531,7 @@ void FDragonArchipelagoBuilder::ImportGroundTextures()
 			UEditorAssetLibrary::SaveLoadedAsset(T, false);
 		}
 	}
+	ImportGroundNoiseAndWear();
 	Log(TEXT("ground textures imported"));
 }
 
@@ -529,6 +554,7 @@ UMaterial* FDragonArchipelagoBuilder::CreateLandscapeMaterial()
 	auto AddIn = [&](const TCHAR* Name) { FCustomInput I; I.InputName = Name; Cu->Inputs.Add(I); };
 	AddIn(TEXT("P")); AddIn(TEXT("Nv")); AddIn(TEXT("Cam")); AddIn(TEXT("WS")); AddIn(TEXT("SnowLine")); AddIn(TEXT("Wet"));
 	AddIn(TEXT("MaskA")); AddIn(TEXT("MaskB")); AddIn(TEXT("MaskC")); AddIn(TEXT("FlowMask"));
+	AddIn(TEXT("GNoise")); AddIn(TEXT("CampWear")); AddIn(TEXT("CampRect"));     // FIX_Terrain F4/F8
 	for (const TCHAR* L : GroundLayers) { AddIn(*FString::Printf(TEXT("%sD"), L)); AddIn(*FString::Printf(TEXT("%sN"), L)); AddIn(*FString::Printf(TEXT("%sA"), L)); }
 	for (const TCHAR* L : FarLayers) AddIn(*FString::Printf(TEXT("%sD"), L));
 	{ FCustomOutput O; O.OutputName = TEXT("NormalWS"); O.OutputType = CMOT_Float3; Cu->AdditionalOutputs.Add(O); }
@@ -536,6 +562,7 @@ UMaterial* FDragonArchipelagoBuilder::CreateLandscapeMaterial()
 	{ FCustomOutput O; O.OutputName = TEXT("AmbOcc"); O.OutputType = CMOT_Float1; Cu->AdditionalOutputs.Add(O); }
 	{ FCustomOutput O; O.OutputName = TEXT("GrassW"); O.OutputType = CMOT_Float1; Cu->AdditionalOutputs.Add(O); }
 	{ FCustomOutput O; O.OutputName = TEXT("HerbW"); O.OutputType = CMOT_Float1; Cu->AdditionalOutputs.Add(O); }
+	{ FCustomOutput O; O.OutputName = TEXT("TrampW"); O.OutputType = CMOT_Float1; Cu->AdditionalOutputs.Add(O); }   // FIX_Terrain F8 (output 6)
 	// VERIFY(5.5): RebuildOutputs() must be ENGINE_API-exported (class is MinimalAPI) or this fails to link;
 	// alternative: Cu->PostEditChangeProperty(FPropertyChangedEvent(<AdditionalOutputs FProperty>)).
 	Cu->RebuildOutputs();
@@ -575,6 +602,19 @@ UMaterial* FDragonArchipelagoBuilder::CreateLandscapeMaterial()
 	Connect(TEXT("MaskB"), TEXT("/Game/World/Data/T_Masks2.T_Masks2"), SAMPLERTYPE_LinearColor);
 	Connect(TEXT("MaskC"), TEXT("/Game/World/Data/T_Masks3.T_Masks3"), SAMPLERTYPE_LinearColor);
 	Connect(TEXT("FlowMask"), TEXT("/Game/World/Data/T_Flow.T_Flow"), SAMPLERTYPE_LinearGrayscale);
+	Connect(TEXT("GNoise"), TEXT("/Game/World/Data/T_GroundNoise.T_GroundNoise"), SAMPLERTYPE_LinearColor);
+	Connect(TEXT("CampWear"), TEXT("/Game/World/Data/T_CampWear.T_CampWear"), SAMPLERTYPE_LinearColor);
+	{
+		// (FIX_Terrain F8) the camp's square in metres: (x0, y0, 1/size, on); off (w = 0) when the bake is missing
+		FLinearColor Rect(0.f, 0.f, 1.f, 0.f);
+		FString Js; TSharedPtr<FJsonObject> O;
+		if (FFileHelper::LoadFileToString(Js, *(BakeDir() / TEXT("CampWear_camp_lundr.json")))
+			&& FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Js), O) && O.IsValid())
+			Rect = FLinearColor(O->GetNumberField(TEXT("x0")), O->GetNumberField(TEXT("y0")), 1.0 / O->GetNumberField(TEXT("size")), 1.f);
+		UMaterialExpressionVectorParameter* CR = Expr<UMaterialExpressionVectorParameter>(M, -1000, Y); Y += 90;
+		CR->ParameterName = TEXT("CampRect"); CR->DefaultValue = Rect;
+		UMaterialEditingLibrary::ConnectMaterialExpressions(CR, TEXT("RGBA"), Cu, TEXT("CampRect"));
+	}
 	for (const TCHAR* L : GroundLayers)
 	{
 		const FString K(L);
@@ -655,10 +695,14 @@ UMaterial* FDragonArchipelagoBuilder::CreateLandscapeMaterial()
 		ULandscapeGrassType* Herbs = MakeGrass(TEXT("LGT_Herbs"),
 			Pick(Gr, { TEXT("fern_02"), TEXT("dandelion_01"), TEXT("shrub_02"), TEXT("shrub_03"), TEXT("grass_medium_01_tiny") }),
 			50.f, 6000, 9000, FVector2f(0.6f, 1.2f));
+		// (FIX_Terrain F8) short, flattened tufts where the camp's people mill about
+		ULandscapeGrassType* Tramp = MakeGrass(TEXT("LGT_Trampled"),
+			Pick(Gr, { TEXT("grass_medium_01_tiny"), TEXT("grass_medium_01_mid") }),
+			700.f, 4000, 6000, FVector2f(0.35f, 0.6f));
 		UMaterialExpressionLandscapeGrassOutput* GO = Expr<UMaterialExpressionLandscapeGrassOutput>(M, 200, 400);
 		GO->GrassTypes.Reset();
-		int32 Out = 4; // custom node outputs: 0 colour, 1 NormalWS, 2 Rough, 3 AmbOcc, 4 GrassW, 5 HerbW
-		for (ULandscapeGrassType* G : { Meadow, Herbs })
+		int32 Out = 4; // custom node outputs: 0 colour, 1 NormalWS, 2 Rough, 3 AmbOcc, 4 GrassW, 5 HerbW, 6 TrampW
+		for (ULandscapeGrassType* G : { Meadow, Herbs, Tramp })
 		{
 			const int32 Idx = Out++;
 			if (!G) continue;
@@ -2638,6 +2682,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 	}
 	if (Options.bMaterialsOnly)
 	{
+		ImportGroundNoiseAndWear();   // FIX_Terrain: kept assets are skipped, so this is cheap after the first run
 		CreateLandscapeMaterial();
 		CreateMasterMaterials();
 		UEditorLoadingAndSavingUtils::SaveDirtyPackages(true, true);

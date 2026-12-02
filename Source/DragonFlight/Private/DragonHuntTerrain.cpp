@@ -251,7 +251,7 @@ void FHuntTerrain::AddClearing(const FVector& CentreM, float InnerM, float Outer
 	C.Out = FMath::Max(OuterM, InnerM + 1.f);
 	Clearings.Add(C);
 	// The scatter plants by the same clearing (integrator edit S), so trees and perception agree.
-	ADragonScatter::AddClearing(C.C, C.In, C.Out);
+	ADragonScatter::AddClearing(C.C, C.In, C.Out, /*bFelledRing*/ true);
 }
 
 float FHuntTerrain::ClearingFactor(double X, double Y) const
