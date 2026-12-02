@@ -61,6 +61,7 @@ void UDragonHuntSubsystem::TickMinds(float Dt)
 		FHuntPersonRt& T = Rt[i];
 		// The horn's length is counted here (SoundHorn sets it); the pose holds while it lasts.
 		if (P.HornT > 0.f) P.HornT = FMath::Max(0.f, P.HornT - Dt);
+		if (T.Script != EHuntScript::None) continue;   // people_* shots: no thinking (IMPL_People2 §8.1)
 
 		if (P.bInside)
 		{

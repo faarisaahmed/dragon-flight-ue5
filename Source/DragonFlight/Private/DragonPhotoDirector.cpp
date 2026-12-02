@@ -744,13 +744,13 @@ void ADragonPhotoDirector::PlanShots()
 	// M2: the hunt gallery, only when asked for (-AutoShotOnly=hunt_... or -HuntShots), so the ordinary
 	// gallery and 40-44 never change. Every hunt shot runs the dragon's own clock (Script.bOn, held
 	// still): DragonHuntShots::Hold times its staging on it.
-	bool bHuntShots = FParse::Param(FCommandLine::Get(), TEXT("HuntShots"));
+	bool bHuntShots = FParse::Param(FCommandLine::Get(), TEXT("HuntShots")) || FParse::Param(FCommandLine::Get(), TEXT("PeopleShots"));
 	{
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("AutoShotOnly="), Only))
 		{
 			TArray<FString> Keep; Only.ParseIntoArray(Keep, TEXT("+"));
-			for (const FString& K : Keep) bHuntShots |= K.StartsWith(TEXT("hunt"));
+			for (const FString& K : Keep) bHuntShots |= K.StartsWith(TEXT("hunt")) || K.StartsWith(TEXT("people"));
 		}
 	}
 	if (bHuntShots)

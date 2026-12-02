@@ -2,9 +2,12 @@
 #include "DragonFlight.h"
 #include "DragonHuntSubsystem.h"
 #include "DragonPawn.h"
+#include "DragonPersonSkeletal.h"
+#include "RHI.h"
 #include "DragonRestraintComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
 
 // The Bench "hunt_camp" leg (ROADMAP M2: hunt GT <= 1.8 ms; IMPL_M2 §8.6, integrator edit J). The bench
 // hovers him 40 m over the camp at 13:00; BeginLeg rouses the lag and adds 32 bench-crowd records so the
@@ -24,6 +27,8 @@ namespace
 	{
 		bool bActive = false;
 		TArray<float> GtMs;               // reserved once: no allocation per frame for a normal leg length
+		TArray<float> PeopleMs;           // IMPL_People2: the skeletal people's game-thread ms per frame
+		TArray<float> GpuMs;              // the GPU frame (measured, not a gate)
 		FVector HoverM = FVector::ZeroVector;
 		float HoverYawDeg = 0.f;
 		int32 Refused = 0;                // nets that reached him and were taken straight off again
@@ -55,6 +60,9 @@ void DragonHuntBench::BeginLeg(UWorld* World)
 	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World);
 	GBench.bActive = false;
 	GBench.GtMs.Reset(4096);
+	GBench.PeopleMs.Reset(4096);
+	GBench.GpuMs.Reset(4096);
+	FDragonSkeletalBody::ConsumeFrameMs();   // discard what accumulated before the leg
 	GBench.Refused = GBench.Repins = 0;
 	if (!Hunt || Hunt->GetWorldDef().Camps.Num() == 0) return;
 	ADragonPawn* Pawn = Bench_Pawn(World);
@@ -78,6 +86,8 @@ void DragonHuntBench::SampleFrame(UWorld* World)
 	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World);
 	if (!Hunt) return;
 	GBench.GtMs.Add((float)Hunt->GetTelemetry().GameThreadMs);
+	GBench.PeopleMs.Add((float)FDragonSkeletalBody::ConsumeFrameMs());
+	GBench.GpuMs.Add((float)FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()));
 
 	// The leg measures the hunt with nets flying at a dragon who keeps hovering. The restraint component has
 	// no "refuse hits" switch, so a net that lands is taken off at once, and if its snare has started to
@@ -118,6 +128,11 @@ FString DragonHuntBench::EndLeg(UWorld* World)
 		// The acceptance is the average (IMPL_M2 §8.6); p99 and max are there to see spikes.
 		Line = FString::Printf(TEXT("%-22s huntGT avg=%.3f p99=%.3f max=%.3f budget=%.2f %s   frames=%d people=%d nets-refused=%d repins=%d\n"),
 			TEXT("hunt_camp"), Avg, P99, Max, BenchBudgetMs, Avg <= BenchBudgetMs ? TEXT("PASS") : TEXT("FAIL"), S.Num(), People, GBench.Refused, GBench.Repins);
+		double PSum = 0.0; for (const float V : GBench.PeopleMs) PSum += V;
+		const double PAvg = GBench.PeopleMs.Num() ? PSum / GBench.PeopleMs.Num() : 0.0;
+		Line += FString::Printf(TEXT("%-22s peopleGT avg=%.3f budget=1.00 %s\n"), TEXT("hunt_camp"), PAvg, PAvg <= 1.0 ? TEXT("PASS") : TEXT("FAIL"));
+		double GSum = 0.0; for (const float V : GBench.GpuMs) GSum += V;
+		Line += FString::Printf(TEXT("%-22s gpu avg=%.2f ms\n"), TEXT("hunt_camp"), GBench.GpuMs.Num() ? GSum / GBench.GpuMs.Num() : 0.0);
 	}
 	UE_LOG(LogDragon, Display, TEXT("[HuntBench] %s"), *Line.TrimEnd());
 
@@ -127,5 +142,7 @@ FString DragonHuntBench::EndLeg(UWorld* World)
 		if (UDragonRestraintComponent* Rc = Pawn->GetRestraint()) Rc->ClearAll();
 	GBench.bActive = false;
 	GBench.GtMs.Reset();
+	GBench.PeopleMs.Reset();
+	GBench.GpuMs.Reset();
 	return Line;
 }

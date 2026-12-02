@@ -67,6 +67,22 @@ void UDragonHuntSubsystem::TickMovement(float Dt)
 	for (int32 i = 0; i < People.Num(); ++i)
 	{
 		FHuntPersonRt& T = Rt[i];
+		if (T.Script != EHuntScript::None)
+		{
+			// people_* shots: held as staged, or walked straight at a fixed speed (IMPL_People2 §8.1)
+			FHuntPerson& P = People[i];
+			if (T.Script == EHuntScript::Walk && T.ScriptSpeed > 0.f)
+			{
+				const FVector At = T.ScriptFromM + T.ScriptDirM * (T.ScriptSpeed * (Clock - T.ScriptT0));
+				P.PosM = FVector(At.X, At.Y, Terrain.HeightAt(At.X, At.Y));
+				P.VelM = T.ScriptDirM * T.ScriptSpeed;
+				P.Speed = T.ScriptSpeed;
+				P.bMoving = true;
+				P.YawRad = P.HeadYawRad = FMath::Atan2((float)T.ScriptDirM.Y, (float)T.ScriptDirM.X);
+				P.Act = T.ScriptSpeed > 2.5f ? EHuntAct::Run : EHuntAct::Walk;
+			}
+			continue;
+		}
 		T.MoveAcc += Dt;
 		if (T.MoveAcc < HuntMove_Interval(People[i].Tier)) continue;
 		// Far tiers step at 2 Hz with the time they are owed: they keep walking off-screen, no teleports.

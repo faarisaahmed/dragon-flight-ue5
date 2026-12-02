@@ -29,6 +29,8 @@ struct FDragonBuildOptions
 	bool bVillageOnly = false;
 	/** Only (re)import the hunt kit (Data/Hunt). */
 	bool bHuntOnly = false;
+	/** IMPL_People2: only (re)import the skeletal people (Data/People -> /Game/People). */
+	bool bPeopleOnly = false;
 	/** Only rebuild the materials (landscape, water, effects...) and copy the runtime data. */
 	bool bMaterialsOnly = false;
 	/** M3: only import the UI art (Content/UI maps -> /Game/UI, DXT1 + mips) and copy the runtime data. */
@@ -68,6 +70,10 @@ public:
 	static int32 ImportVillage(bool bMissingOnly = false);
 	/** The hunt kit: Data/Hunt/<name>.glb -> /Game/World/Hunt/<name>/ (structures Nanite + collision; person parts and props neither). */
 	static int32 ImportHuntKit();
+	/** IMPL_People2: the skeletal people (DragonPeopleImport.cpp). */
+	static int32 ImportPeople();
+	/** Data/People/people_runtime.json -> Content/WorldData/People (CopyRuntimeData calls it too). */
+	static void CopyPeopleData();
 	/** M3: Content/UI/{Map_4096,Map_Ink_4096,Map_Charcoal_2048,Map_Blank_1024,ChartIcons} -> /Game/UI/T_* (fresh each run). */
 	static int32 ImportUiArt();
 	static bool BuildLevel(const FDragonBuildOptions& Options, const TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>>& Meshes);

@@ -117,3 +117,8 @@ ui.fake.ch.0.blurb,"He wakes under the overhang, frost on his hide, and hears tw
 ui.fake.ch.1.blurb,"The herring come in, and the gannets show him where.","sample, not shipped"
 ui.fake.ch.2.blurb,A cairn burns on Varðey's headland for the first time in a hundred years.,"sample, not shipped"
 ui.fake.ch.3.blurb,Someone has been measuring him.,"sample, not shipped"
+ui.credits.heading.people,People and motion,credits section: human bodies and motion capture
+ui.credits.line.makehuman,Human bodies made with MakeHuman and MPFB (assets released under CC0),body assets
+ui.credits.line.cmu,"Motion capture data obtained from mocap.cs.cmu.edu, the Carnegie Mellon University Graphics Lab Motion Capture Database; the database was created with funding from NSF EIA-0196217",required CMU acknowledgement
+ui.credits.line.style100,"Motion capture adapted (retargeted and edited) from the 100STYLE Dataset by Ian Mason, Sebastian Starke and Taku Komura (ianxmason.github.io/100style), licensed CC BY 4.0 (creativecommons.org/licenses/by/4.0/)",CC BY attribution
+ui.credits.line.accad,"Motion capture adapted (retargeted and edited) from the Open Motion Project by ACCAD / The Ohio State University (accad.osu.edu), licensed CC BY 3.0 (creativecommons.org/licenses/by/3.0/)",CC BY attribution

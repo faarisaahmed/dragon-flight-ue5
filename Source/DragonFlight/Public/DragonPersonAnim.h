@@ -92,6 +92,12 @@ struct DRAGONFLIGHT_API FPersonAnimInput
 	float Phase = 0.f;              // personal (web man.phase)
 	double Time = 0.0;              // hunt clock
 	FVector LookDirLocal = FVector::ForwardVector;   // toward the dragon / POI in the body frame (head and point aim)
+	// IMPL_People2: what the skeletal body needs beyond the procedural pose
+	FVector VelM = FVector::ZeroVector;   // the record's velocity (world, m/s)
+	uint32 Seed = 0;                      // the record's seed (idle start times, stagger and fidget choice)
+	uint8 Duty = 0;                       // EHuntDuty (a throw-netter on Approach creeps and pre-rolls his cast)
+	float DragonDistM = 1e6f;             // to the dragon (the cast's lead-in within 18 m)
+	float KnockTotal = 0.f;               // the knock's whole length (the knock-down schedule)
 };
 
 /** Smoothed per person (web: walk, sit, lean, koT). */

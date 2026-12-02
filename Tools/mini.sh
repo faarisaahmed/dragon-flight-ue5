@@ -3,6 +3,7 @@
 #
 #   Tools/mini.sh sync                 rsync Source, Config, Tools, Docs, small Data and Content/UI to the mini
 #   Tools/mini.sh assets               rsync the big generated kit (Data/Village/*.glb) and T_Gestr_* textures (M3)
+#   Tools/mini.sh people-assets        rsync the skeletal people (LOD FBX, textures, clips; ~280 MB)
 #   Tools/mini.sh build                sync + compile DragonFlightEditor (prints errors/warnings from our code)
 #   Tools/mini.sh game TAG [args...]   sync is NOT done; run the game (-game, offscreen) with args, log -> Saved/mini/TAG.log
 #   Tools/mini.sh shot ONLY TAG [args] run -AutoShot -AutoShotOnly=ONLY -AutoShotTag=_TAG, fetch PNGs -> Saved/mini/shots/
@@ -46,6 +47,7 @@ sync() {
   [ -f Data/World/Hunt.json ] && rsync -t Data/World/Hunt.json "$HOST:$RP/Data/World/"
   # M3: settlements, places (and Tier 2 patches if baked); the dragon's look
   for f in Settlements.json Places.json TerrainPatches.json GroundNoise_1024.png CampWear_camp_lundr.png CampWear_camp_lundr.json; do [ -f Data/World/$f ] && rsync -t Data/World/$f "$HOST:$RP/Data/World/"; done
+  [ -f Data/People/people_runtime.json ] && { $SSH "mkdir -p $RP/Data/People"; rsync -t Data/People/people_runtime.json "$HOST:$RP/Data/People/"; }
   [ -f Data/Dragon/look.json ] && { $SSH "mkdir -p $RP/Data/Dragon"; rsync -t Data/Dragon/look.json "$HOST:$RP/Data/Dragon/"; }
   # Content/UI source images/fonts/json (never uassets: the builder makes those on the mini)
   rsync -rlt --exclude .DS_Store --exclude '*.uasset' Content/UI/ "$HOST:$RP/Content/UI/"
@@ -62,6 +64,14 @@ case "${1:-}" in
     # M3 round 1: the two-natural-fin mesh (Tools/DragonModel/gestr_fin.py); re-import with builder -DragonFulo -ReimportFulo
     rsync -t Data/Dragon/Fulo/SK_DragonFulo.glb "$HOST:$RP/Data/Dragon/Fulo/"
     echo "assets synced" ;;
+  people-assets)
+    # the skeletal people (IMPL_People2 §4.1): LOD FBX, textures, clips, the runtime table (~280 MB)
+    cd "$ROOT"
+    $SSH "mkdir -p $RP/Data/People/Anims $RP/Data/People/textures"
+    rsync -t Data/People/*_LOD?.fbx Data/People/people_runtime.json Data/People/cast_built.json Data/People/rig_spec.json "$HOST:$RP/Data/People/"
+    rsync -rt --exclude .DS_Store Data/People/Anims/ "$HOST:$RP/Data/People/Anims/"
+    rsync -rt --exclude .DS_Store Data/People/textures/ "$HOST:$RP/Data/People/textures/"
+    echo "people assets synced" ;;
   build)
     sync
     lock "\"$UE/Engine/Build/BatchFiles/Mac/Build.sh\" DragonFlightEditor Mac Development -Project=\"\$PWD/DragonFlight.uproject\" > ~/Projects/build.log 2>&1; echo EXIT=\$?" | tail -1

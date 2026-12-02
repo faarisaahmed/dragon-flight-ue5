@@ -10,6 +10,7 @@
 #include "DragonLightSubsystem.h"
 #include "DragonPawn.h"
 #include "DragonPerson.h"
+#include "DragonPeopleLibrary.h"
 #include "DragonRegistry.h"
 #include "DragonRestraintComponent.h"
 #include "DragonScatter.h"
@@ -713,6 +714,8 @@ void UDragonHuntSubsystem::PreloadKitMeshes()
 	for (const FName N : Names)
 		if (UStaticMesh* Mesh = FDragonPersonKits::LoadKitMesh(N)) { KitMeshes.AddUnique(Mesh); ++Found; }
 	UE_LOG(LogDragon, Log, TEXT("[Hunt] kit meshes preloaded: %d of %d (%.0f ms)"), Found, Names.Num(), (FPlatformTime::Seconds() - T0) * 1000.0);
+	// IMPL_People2: the skeletal people's table, bodies and clips (blocking, once; rigid bodies when absent)
+	FDragonPeopleLibrary::Get().Load();
 }
 
 void UDragonHuntSubsystem::BindActor(int32 Person)
@@ -1316,7 +1319,7 @@ void UDragonHuntSubsystem::ResetCamp()
 	Projectiles.Reset();
 	AlarmLeft = 0.f;
 	HornQueue.Reset();
-	for (FHuntPersonRt& T : Rt) T.HornFreeAt = 0.0;
+	for (FHuntPersonRt& T : Rt) { T.HornFreeAt = 0.0; T.Script = EHuntScript::None; }
 
 	// The bench crowd and any other extra records go (the camp's roster is Hunt.json's).
 	int32 Keep = 0;
@@ -1401,6 +1404,7 @@ void UDragonHuntSubsystem::StagePerson(int32 Person, const FVector& PosM, float 
 	T.NumSteps = 0;
 	T.ShoveT = -1.f;
 	T.WakeIn = -1.f;
+	T.Script = EHuntScript::None;
 	P.Path.Reset();
 	P.bInside = false;
 	P.bMoving = false;
@@ -1449,6 +1453,17 @@ void UDragonHuntSubsystem::StagePerson(int32 Person, const FVector& PosM, float 
 		T.LastTier = 0;
 		A->UpdateFromRecord(P, 0.f, Clock, PawnRef.IsValid() ? DragonBridge::ToFVector(Sample.PosM) : P.PosM + FVector(10.0, 0.0, 0.0));
 	}
+}
+
+void UDragonHuntSubsystem::StageScript(int32 Person, EHuntScript Mode, const FVector& DirM, float SpeedMS)
+{
+	if (!People.IsValidIndex(Person)) return;
+	FHuntPersonRt& T = Rt[Person];
+	T.Script = Mode;
+	T.ScriptFromM = People[Person].PosM;
+	T.ScriptDirM = DirM.GetSafeNormal2D();
+	T.ScriptSpeed = SpeedMS;
+	T.ScriptT0 = Clock;
 }
 
 void UDragonHuntSubsystem::ForceAlert(FName CampId)

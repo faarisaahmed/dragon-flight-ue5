@@ -1,0 +1,1540 @@
+{
+ "tiund_lagleader": {
+  "id": "tiund_lagleader",
+  "name": "Lag-leader of the Raudlag",
+  "faction": "tiund",
+  "role": "lagleader",
+  "height_m": 1.8,
+  "measured_height_m": 1.803,
+  "tris": {
+   "LOD0": 39806,
+   "LOD1": 11999,
+   "LOD2": 3999
+  },
+  "bones": 53,
+  "bone_names": [
+   "Root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r",
+   "neck_01",
+   "head",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "materials": [
+   "tiund_lagleader_skin",
+   "tiund_lagleader_eyes",
+   "tiund_lagleader_lashes",
+   "tiund_lagleader_brows",
+   "tiund_lagleader_beard",
+   "tiund_lagleader_outfit",
+   "tiund_lagleader_outfit_masked"
+  ],
+  "files": [
+   "Data/People/tiund_lagleader_LOD0.fbx",
+   "Data/People/tiund_lagleader_LOD0.glb",
+   "Data/People/tiund_lagleader_LOD1.fbx",
+   "Data/People/tiund_lagleader_LOD1.glb",
+   "Data/People/tiund_lagleader_LOD2.fbx",
+   "Data/People/tiund_lagleader_LOD2.glb"
+  ],
+  "sheet": "/Users/faaris/WORKSPACE/games/dragon-flight-ue5/Data/People/Previews/tiund_lagleader_sheet.png",
+  "bind_max_deg_before": 4.24,
+  "bind_max_deg": 0.0,
+  "skin_shading": {
+   "ue_shading_model": "SubsurfaceProfile",
+   "subsurface_profile": {
+    "SurfaceAlbedo": [
+     0.86,
+     0.56,
+     0.45
+    ],
+    "MeanFreePathColor": [
+     1.0,
+     0.36,
+     0.16
+    ],
+    "MeanFreePathDistance_cm": 0.9,
+    "WorldUnitScale": 0.1,
+    "Roughness0": 0.6,
+    "Roughness1": 0.85,
+    "LobeMix": 0.85
+   },
+   "specular": 0.4,
+   "notes": "albedo is already weathered (outdoor x0.86, darker working hands); do not brighten in the material"
+  },
+  "albedo_qa": {
+   "wadmal:wadmal_dark": [
+    0.149,
+    0.164
+   ],
+   "quilted:wadmal_brown": [
+    0.239,
+    0.288
+   ],
+   "wadmal:rgb": [
+    0.227,
+    0.273
+   ],
+   "mail:iron": [
+    0.257,
+    0.264
+   ],
+   "sash:sash_red": [
+    0.235,
+    0.605
+   ],
+   "wrap:wadmal_grey": [
+    0.307,
+    0.324
+   ],
+   "leather:leather_dark": [
+    0.123,
+    0.158
+   ],
+   "seal:seal": [
+    0.206,
+    0.233
+   ],
+   "walrus:walrus": [
+    0.139,
+    0.164
+   ],
+   "rope:cord_tarred": [
+    0.186,
+    0.219
+   ],
+   "leather:leather": [
+    0.151,
+    0.193
+   ],
+   "iron:iron": [
+    0.302,
+    0.311
+   ],
+   "wood:rgb": [
+    0.247,
+    0.339
+   ],
+   "mailcurtain:iron": [
+    0.278,
+    0.286
+   ],
+   "wadmal:raudlag": [
+    0.124,
+    0.273
+   ]
+  },
+  "lod_import": "UE: import <id>_LOD0.fbx as the skeletal mesh on SK_People_Ref's skeleton, then <id>_LOD1.fbx / _LOD2.fbx as LOD 1 / 2 (SkeletalMeshEditorSubsystem.import_lod); same bones, same material slots",
+  "seconds": 135.5
+ },
+ "tiund_netthrower": {
+  "id": "tiund_netthrower",
+  "name": "Net-thrower",
+  "faction": "tiund",
+  "role": "netthrower",
+  "height_m": 1.86,
+  "measured_height_m": 1.858,
+  "tris": {
+   "LOD0": 39244,
+   "LOD1": 12000,
+   "LOD2": 3994
+  },
+  "bones": 53,
+  "bone_names": [
+   "Root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r",
+   "neck_01",
+   "head",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "materials": [
+   "tiund_netthrower_skin",
+   "tiund_netthrower_eyes",
+   "tiund_netthrower_lashes",
+   "tiund_netthrower_brows",
+   "tiund_netthrower_beard",
+   "tiund_netthrower_outfit",
+   "tiund_netthrower_outfit_masked"
+  ],
+  "files": [
+   "Data/People/tiund_netthrower_LOD0.fbx",
+   "Data/People/tiund_netthrower_LOD0.glb",
+   "Data/People/tiund_netthrower_LOD1.fbx",
+   "Data/People/tiund_netthrower_LOD1.glb",
+   "Data/People/tiund_netthrower_LOD2.fbx",
+   "Data/People/tiund_netthrower_LOD2.glb"
+  ],
+  "sheet": "/Users/faaris/WORKSPACE/games/dragon-flight-ue5/Data/People/Previews/tiund_netthrower_sheet.png",
+  "bind_max_deg_before": 2.05,
+  "bind_max_deg": 0.0,
+  "skin_shading": {
+   "ue_shading_model": "SubsurfaceProfile",
+   "subsurface_profile": {
+    "SurfaceAlbedo": [
+     0.86,
+     0.56,
+     0.45
+    ],
+    "MeanFreePathColor": [
+     1.0,
+     0.36,
+     0.16
+    ],
+    "MeanFreePathDistance_cm": 0.9,
+    "WorldUnitScale": 0.1,
+    "Roughness0": 0.6,
+    "Roughness1": 0.85,
+    "LobeMix": 0.85
+   },
+   "specular": 0.4,
+   "notes": "albedo is already weathered (outdoor x0.86, darker working hands); do not brighten in the material"
+  },
+  "albedo_qa": {
+   "wadmal:wadmal_dark": [
+    0.147,
+    0.163
+   ],
+   "quilted:wadmal_light": [
+    0.547,
+    0.575
+   ],
+   "wadmal:rgb": [
+    0.511,
+    0.537
+   ],
+   "walrus:walrus": [
+    0.153,
+    0.181
+   ],
+   "wrap:wadmal_moorit": [
+    0.173,
+    0.224
+   ],
+   "leather:leather_dark": [
+    0.113,
+    0.139
+   ],
+   "seal:seal": [
+    0.215,
+    0.241
+   ],
+   "rope:cord_tarred": [
+    0.183,
+    0.215
+   ],
+   "sash:sash_ochre": [
+    0.539,
+    0.711
+   ],
+   "leather:leather": [
+    0.141,
+    0.181
+   ],
+   "iron:iron": [
+    0.316,
+    0.326
+   ],
+   "rope:walrus": [
+    0.161,
+    0.192
+   ],
+   "stone:soapstone": [
+    0.296,
+    0.306
+   ],
+   "rope:cord": [
+    0.442,
+    0.476
+   ],
+   "seal:seal_pale": [
+    0.654,
+    0.707
+   ],
+   "seal:rgb": [
+    0.474,
+    0.511
+   ],
+   "rope:linen": [
+    0.437,
+    0.462
+   ],
+   "wadmal:raudlag": [
+    0.143,
+    0.323
+   ]
+  },
+  "lod_import": "UE: import <id>_LOD0.fbx as the skeletal mesh on SK_People_Ref's skeleton, then <id>_LOD1.fbx / _LOD2.fbx as LOD 1 / 2 (SkeletalMeshEditorSubsystem.import_lod); same bones, same material slots",
+  "seconds": 107.6
+ },
+ "tiund_thrownetter": {
+  "id": "tiund_thrownetter",
+  "name": "Throw-netter",
+  "faction": "tiund",
+  "role": "thrownetter",
+  "height_m": 1.7,
+  "measured_height_m": 1.703,
+  "tris": {
+   "LOD0": 39335,
+   "LOD1": 12000,
+   "LOD2": 3997
+  },
+  "bones": 53,
+  "bone_names": [
+   "Root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r",
+   "neck_01",
+   "head",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "materials": [
+   "tiund_thrownetter_skin",
+   "tiund_thrownetter_eyes",
+   "tiund_thrownetter_lashes",
+   "tiund_thrownetter_brows",
+   "tiund_thrownetter_beard",
+   "tiund_thrownetter_outfit",
+   "tiund_thrownetter_outfit_masked"
+  ],
+  "files": [
+   "Data/People/tiund_thrownetter_LOD0.fbx",
+   "Data/People/tiund_thrownetter_LOD0.glb",
+   "Data/People/tiund_thrownetter_LOD1.fbx",
+   "Data/People/tiund_thrownetter_LOD1.glb",
+   "Data/People/tiund_thrownetter_LOD2.fbx",
+   "Data/People/tiund_thrownetter_LOD2.glb"
+  ],
+  "sheet": "/Users/faaris/WORKSPACE/games/dragon-flight-ue5/Data/People/Previews/tiund_thrownetter_sheet.png",
+  "bind_max_deg_before": 2.23,
+  "bind_max_deg": 0.0,
+  "skin_shading": {
+   "ue_shading_model": "SubsurfaceProfile",
+   "subsurface_profile": {
+    "SurfaceAlbedo": [
+     0.86,
+     0.56,
+     0.45
+    ],
+    "MeanFreePathColor": [
+     1.0,
+     0.36,
+     0.16
+    ],
+    "MeanFreePathDistance_cm": 0.9,
+    "WorldUnitScale": 0.1,
+    "Roughness0": 0.6,
+    "Roughness1": 0.85,
+    "LobeMix": 0.85
+   },
+   "specular": 0.4,
+   "notes": "albedo is already weathered (outdoor x0.86, darker working hands); do not brighten in the material"
+  },
+  "albedo_qa": {
+   "wadmal:wadmal_grey": [
+    0.325,
+    0.34
+   ],
+   "quilted:wadmal_moorit": [
+    0.191,
+    0.247
+   ],
+   "wadmal:rgb": [
+    0.176,
+    0.228
+   ],
+   "walrus:walrus": [
+    0.152,
+    0.181
+   ],
+   "wrap:wadmal_grey": [
+    0.306,
+    0.323
+   ],
+   "leather:leather_dark": [
+    0.127,
+    0.16
+   ],
+   "leather:leather": [
+    0.155,
+    0.204
+   ],
+   "rope:cord_tarred": [
+    0.185,
+    0.218
+   ],
+   "sash:sash_linen": [
+    0.709,
+    0.735
+   ],
+   "iron:iron": [
+    0.308,
+    0.317
+   ],
+   "rope:walrus": [
+    0.164,
+    0.195
+   ],
+   "wood:rgb": [
+    0.237,
+    0.325
+   ],
+   "mailcurtain:iron": [
+    0.289,
+    0.297
+   ],
+   "wadmal:raudlag": [
+    0.126,
+    0.283
+   ]
+  },
+  "lod_import": "UE: import <id>_LOD0.fbx as the skeletal mesh on SK_People_Ref's skeleton, then <id>_LOD1.fbx / _LOD2.fbx as LOD 1 / 2 (SkeletalMeshEditorSubsystem.import_lod); same bones, same material slots",
+  "seconds": 119.8
+ },
+ "tiund_hornman": {
+  "id": "tiund_hornman",
+  "name": "Horn-man",
+  "faction": "tiund",
+  "role": "hornman",
+  "height_m": 1.75,
+  "measured_height_m": 1.75,
+  "tris": {
+   "LOD0": 39960,
+   "LOD1": 11999,
+   "LOD2": 4000
+  },
+  "bones": 53,
+  "bone_names": [
+   "Root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r",
+   "neck_01",
+   "head",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "materials": [
+   "tiund_hornman_skin",
+   "tiund_hornman_eyes",
+   "tiund_hornman_lashes",
+   "tiund_hornman_brows",
+   "tiund_hornman_beard",
+   "tiund_hornman_outfit",
+   "tiund_hornman_outfit_masked"
+  ],
+  "files": [
+   "Data/People/tiund_hornman_LOD0.fbx",
+   "Data/People/tiund_hornman_LOD0.glb",
+   "Data/People/tiund_hornman_LOD1.fbx",
+   "Data/People/tiund_hornman_LOD1.glb",
+   "Data/People/tiund_hornman_LOD2.fbx",
+   "Data/People/tiund_hornman_LOD2.glb"
+  ],
+  "sheet": "/Users/faaris/WORKSPACE/games/dragon-flight-ue5/Data/People/Previews/tiund_hornman_sheet.png",
+  "bind_max_deg_before": 7.87,
+  "bind_max_deg": 0.0,
+  "skin_shading": {
+   "ue_shading_model": "SubsurfaceProfile",
+   "subsurface_profile": {
+    "SurfaceAlbedo": [
+     0.86,
+     0.56,
+     0.45
+    ],
+    "MeanFreePathColor": [
+     1.0,
+     0.36,
+     0.16
+    ],
+    "MeanFreePathDistance_cm": 0.9,
+    "WorldUnitScale": 0.1,
+    "Roughness0": 0.6,
+    "Roughness1": 0.85,
+    "LobeMix": 0.85
+   },
+   "specular": 0.4,
+   "notes": "albedo is already weathered (outdoor x0.86, darker working hands); do not brighten in the material"
+  },
+  "albedo_qa": {
+   "wadmal:wadmal_dark": [
+    0.153,
+    0.168
+   ],
+   "quilted:wadmal_light": [
+    0.56,
+    0.589
+   ],
+   "wadmal:rgb": [
+    0.517,
+    0.544
+   ],
+   "walrus:walrus": [
+    0.161,
+    0.191
+   ],
+   "wrap:wadmal_grey": [
+    0.303,
+    0.319
+   ],
+   "leather:leather_dark": [
+    0.125,
+    0.16
+   ],
+   "seal:seal": [
+    0.21,
+    0.237
+   ],
+   "sash:sash_woad": [
+    0.406,
+    0.608
+   ],
+   "leather:leather": [
+    0.147,
+    0.19
+   ],
+   "iron:iron": [
+    0.374,
+    0.385
+   ],
+   "horn:horn_old": [
+    0.352,
+    0.447
+   ],
+   "rope:cord_tarred": [
+    0.183,
+    0.217
+   ],
+   "wood:rgb": [
+    0.254,
+    0.347
+   ],
+   "seal:seal_pale": [
+    0.657,
+    0.71
+   ],
+   "seal:rgb": [
+    0.496,
+    0.535
+   ],
+   "rope:linen": [
+    0.425,
+    0.449
+   ],
+   "wadmal:raudlag": [
+    0.165,
+    0.431
+   ]
+  },
+  "lod_import": "UE: import <id>_LOD0.fbx as the skeletal mesh on SK_People_Ref's skeleton, then <id>_LOD1.fbx / _LOD2.fbx as LOD 1 / 2 (SkeletalMeshEditorSubsystem.import_lod); same bones, same material slots",
+  "seconds": 143.5
+ },
+ "tiund_smokeman": {
+  "id": "tiund_smokeman",
+  "name": "Smoke-man",
+  "faction": "tiund",
+  "role": "crew",
+  "height_m": 1.78,
+  "measured_height_m": 1.781,
+  "tris": {
+   "LOD0": 39488,
+   "LOD1": 12000,
+   "LOD2": 3998
+  },
+  "bones": 53,
+  "bone_names": [
+   "Root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r",
+   "neck_01",
+   "head",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "materials": [
+   "tiund_smokeman_skin",
+   "tiund_smokeman_eyes",
+   "tiund_smokeman_lashes",
+   "tiund_smokeman_brows",
+   "tiund_smokeman_outfit",
+   "tiund_smokeman_outfit_masked"
+  ],
+  "files": [
+   "Data/People/tiund_smokeman_LOD0.fbx",
+   "Data/People/tiund_smokeman_LOD0.glb",
+   "Data/People/tiund_smokeman_LOD1.fbx",
+   "Data/People/tiund_smokeman_LOD1.glb",
+   "Data/People/tiund_smokeman_LOD2.fbx",
+   "Data/People/tiund_smokeman_LOD2.glb"
+  ],
+  "sheet": "/Users/faaris/WORKSPACE/games/dragon-flight-ue5/Data/People/Previews/tiund_smokeman_sheet.png",
+  "bind_max_deg_before": 0.56,
+  "bind_max_deg": 0.0,
+  "skin_shading": {
+   "ue_shading_model": "SubsurfaceProfile",
+   "subsurface_profile": {
+    "SurfaceAlbedo": [
+     0.86,
+     0.56,
+     0.45
+    ],
+    "MeanFreePathColor": [
+     1.0,
+     0.36,
+     0.16
+    ],
+    "MeanFreePathDistance_cm": 0.9,
+    "WorldUnitScale": 0.1,
+    "Roughness0": 0.6,
+    "Roughness1": 0.85,
+    "LobeMix": 0.85
+   },
+   "specular": 0.4,
+   "notes": "albedo is already weathered (outdoor x0.86, darker working hands); do not brighten in the material"
+  },
+  "albedo_qa": {
+   "wadmal:wadmal_dark": [
+    0.15,
+    0.166
+   ],
+   "quilted:wadmal_dark": [
+    0.16,
+    0.175
+   ],
+   "wadmal:rgb": [
+    0.145,
+    0.159
+   ],
+   "walrus:walrus": [
+    0.165,
+    0.196
+   ],
+   "wrap:wadmal_moorit": [
+    0.174,
+    0.224
+   ],
+   "leather:leather_dark": [
+    0.126,
+    0.16
+   ],
+   "rope:cord_tarred": [
+    0.186,
+    0.219
+   ],
+   "leather:leather": [
+    0.139,
+    0.18
+   ],
+   "iron:iron": [
+    0.293,
+    0.302
+   ],
+   "wood:rgb": [
+    0.252,
+    0.344
+   ],
+   "mailcurtain:iron": [
+    0.287,
+    0.295
+   ],
+   "felt:felt": [
+    0.274,
+    0.282
+   ],
+   "horn:horn": [
+    0.509,
+    0.601
+   ],
+   "wadmal:raudlag": [
+    0.127,
+    0.284
+   ]
+  },
+  "lod_import": "UE: import <id>_LOD0.fbx as the skeletal mesh on SK_People_Ref's skeleton, then <id>_LOD1.fbx / _LOD2.fbx as LOD 1 / 2 (SkeletalMeshEditorSubsystem.import_lod); same bones, same material slots",
+  "seconds": 103.3
+ },
+ "tiund_watch": {
+  "id": "tiund_watch",
+  "name": "Watch (young hood-man)",
+  "faction": "tiund",
+  "role": "watch",
+  "height_m": 1.62,
+  "measured_height_m": 1.622,
+  "tris": {
+   "LOD0": 37412,
+   "LOD1": 11999,
+   "LOD2": 4000
+  },
+  "bones": 53,
+  "bone_names": [
+   "Root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r",
+   "neck_01",
+   "head",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "materials": [
+   "tiund_watch_skin",
+   "tiund_watch_eyes",
+   "tiund_watch_lashes",
+   "tiund_watch_brows",
+   "tiund_watch_outfit",
+   "tiund_watch_outfit_masked"
+  ],
+  "files": [
+   "Data/People/tiund_watch_LOD0.fbx",
+   "Data/People/tiund_watch_LOD0.glb",
+   "Data/People/tiund_watch_LOD1.fbx",
+   "Data/People/tiund_watch_LOD1.glb",
+   "Data/People/tiund_watch_LOD2.fbx",
+   "Data/People/tiund_watch_LOD2.glb"
+  ],
+  "sheet": "/Users/faaris/WORKSPACE/games/dragon-flight-ue5/Data/People/Previews/tiund_watch_sheet.png",
+  "bind_max_deg_before": 7.07,
+  "bind_max_deg": 0.0,
+  "skin_shading": {
+   "ue_shading_model": "SubsurfaceProfile",
+   "subsurface_profile": {
+    "SurfaceAlbedo": [
+     0.86,
+     0.56,
+     0.45
+    ],
+    "MeanFreePathColor": [
+     1.0,
+     0.36,
+     0.16
+    ],
+    "MeanFreePathDistance_cm": 0.9,
+    "WorldUnitScale": 0.1,
+    "Roughness0": 0.6,
+    "Roughness1": 0.85,
+    "LobeMix": 0.85
+   },
+   "specular": 0.4,
+   "notes": "albedo is already weathered (outdoor x0.86, darker working hands); do not brighten in the material"
+  },
+  "albedo_qa": {
+   "wadmal:wadmal_grey": [
+    0.325,
+    0.34
+   ],
+   "quilted:wadmal_light": [
+    0.561,
+    0.589
+   ],
+   "wadmal:rgb": [
+    0.51,
+    0.536
+   ],
+   "walrus:walrus": [
+    0.171,
+    0.202
+   ],
+   "wrap:wadmal_dark": [
+    0.149,
+    0.167
+   ],
+   "leather:leather_dark": [
+    0.124,
+    0.157
+   ],
+   "leather:leather": [
+    0.154,
+    0.203
+   ],
+   "iron:iron": [
+    0.395,
+    0.405
+   ],
+   "wood:rgb": [
+    0.247,
+    0.338
+   ],
+   "seal:seal_pale": [
+    0.658,
+    0.71
+   ],
+   "seal:rgb": [
+    0.497,
+    0.535
+   ],
+   "rope:linen": [
+    0.436,
+    0.46
+   ],
+   "wadmal:raudlag": [
+    0.183,
+    0.432
+   ]
+  },
+  "lod_import": "UE: import <id>_LOD0.fbx as the skeletal mesh on SK_People_Ref's skeleton, then <id>_LOD1.fbx / _LOD2.fbx as LOD 1 / 2 (SkeletalMeshEditorSubsystem.import_lod); same bones, same material slots",
+  "seconds": 136.0
+ },
+ "islander_woman": {
+  "id": "islander_woman",
+  "name": "Vardvik fisher-girl",
+  "faction": "islander",
+  "role": "villager",
+  "height_m": 1.64,
+  "measured_height_m": 1.638,
+  "tris": {
+   "LOD0": 39789,
+   "LOD1": 12000,
+   "LOD2": 4000
+  },
+  "bones": 53,
+  "bone_names": [
+   "Root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r",
+   "neck_01",
+   "head",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "materials": [
+   "islander_woman_skin",
+   "islander_woman_eyes",
+   "islander_woman_lashes",
+   "islander_woman_brows",
+   "islander_woman_hair",
+   "islander_woman_outfit"
+  ],
+  "files": [
+   "Data/People/islander_woman_LOD0.fbx",
+   "Data/People/islander_woman_LOD0.glb",
+   "Data/People/islander_woman_LOD1.fbx",
+   "Data/People/islander_woman_LOD1.glb",
+   "Data/People/islander_woman_LOD2.fbx",
+   "Data/People/islander_woman_LOD2.glb"
+  ],
+  "sheet": "/Users/faaris/WORKSPACE/games/dragon-flight-ue5/Data/People/Previews/islander_woman_sheet.png",
+  "bind_max_deg_before": 76.54,
+  "bind_max_deg": 0.0,
+  "skin_shading": {
+   "ue_shading_model": "SubsurfaceProfile",
+   "subsurface_profile": {
+    "SurfaceAlbedo": [
+     0.86,
+     0.56,
+     0.45
+    ],
+    "MeanFreePathColor": [
+     1.0,
+     0.36,
+     0.16
+    ],
+    "MeanFreePathDistance_cm": 0.9,
+    "WorldUnitScale": 0.1,
+    "Roughness0": 0.6,
+    "Roughness1": 0.85,
+    "LobeMix": 0.85
+   },
+   "specular": 0.4,
+   "notes": "albedo is already weathered (outdoor x0.86, darker working hands); do not brighten in the material"
+  },
+  "albedo_qa": {
+   "wadmal:wadmal_dark": [
+    0.147,
+    0.162
+   ],
+   "wadmal:woad": [
+    0.251,
+    0.365
+   ],
+   "wadmal:rgb": [
+    0.225,
+    0.33
+   ],
+   "wadmal:wadmal_grey": [
+    0.354,
+    0.37
+   ],
+   "leather:leather": [
+    0.155,
+    0.203
+   ],
+   "leather:leather_dark": [
+    0.123,
+    0.154
+   ],
+   "iron:iron": [
+    0.36,
+    0.37
+   ],
+   "rope:linen": [
+    0.527,
+    0.555
+   ],
+   "stone:soapstone": [
+    0.285,
+    0.294
+   ],
+   "horn:horn": [
+    0.515,
+    0.609
+   ],
+   "wood:rgb": [
+    0.268,
+    0.367
+   ],
+   "linen:crotal": [
+    0.304,
+    0.425
+   ]
+  },
+  "lod_import": "UE: import <id>_LOD0.fbx as the skeletal mesh on SK_People_Ref's skeleton, then <id>_LOD1.fbx / _LOD2.fbx as LOD 1 / 2 (SkeletalMeshEditorSubsystem.import_lod); same bones, same material slots",
+  "seconds": 135.8
+ },
+ "islander_oldman": {
+  "id": "islander_oldman",
+  "name": "Old crofter",
+  "faction": "islander",
+  "role": "villager",
+  "height_m": 1.68,
+  "measured_height_m": 1.682,
+  "tris": {
+   "LOD0": 39600,
+   "LOD1": 12000,
+   "LOD2": 4000
+  },
+  "bones": 53,
+  "bone_names": [
+   "Root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r",
+   "neck_01",
+   "head",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "materials": [
+   "islander_oldman_skin",
+   "islander_oldman_eyes",
+   "islander_oldman_lashes",
+   "islander_oldman_brows",
+   "islander_oldman_hair",
+   "islander_oldman_beard",
+   "islander_oldman_outfit"
+  ],
+  "files": [
+   "Data/People/islander_oldman_LOD0.fbx",
+   "Data/People/islander_oldman_LOD0.glb",
+   "Data/People/islander_oldman_LOD1.fbx",
+   "Data/People/islander_oldman_LOD1.glb",
+   "Data/People/islander_oldman_LOD2.fbx",
+   "Data/People/islander_oldman_LOD2.glb"
+  ],
+  "sheet": "/Users/faaris/WORKSPACE/games/dragon-flight-ue5/Data/People/Previews/islander_oldman_sheet.png",
+  "bind_max_deg_before": 23.06,
+  "bind_max_deg": 0.0,
+  "skin_shading": {
+   "ue_shading_model": "SubsurfaceProfile",
+   "subsurface_profile": {
+    "SurfaceAlbedo": [
+     0.86,
+     0.56,
+     0.45
+    ],
+    "MeanFreePathColor": [
+     1.0,
+     0.36,
+     0.16
+    ],
+    "MeanFreePathDistance_cm": 0.9,
+    "WorldUnitScale": 0.1,
+    "Roughness0": 0.6,
+    "Roughness1": 0.85,
+    "LobeMix": 0.85
+   },
+   "specular": 0.4,
+   "notes": "albedo is already weathered (outdoor x0.86, darker working hands); do not brighten in the material"
+  },
+  "albedo_qa": {
+   "wadmal:wadmal_dark": [
+    0.149,
+    0.164
+   ],
+   "wadmal:wadmal_brown": [
+    0.238,
+    0.287
+   ],
+   "wadmal:rgb": [
+    0.224,
+    0.271
+   ],
+   "wrap:wadmal_grey": [
+    0.306,
+    0.323
+   ],
+   "leather:leather_dark": [
+    0.126,
+    0.157
+   ],
+   "seal:seal": [
+    0.21,
+    0.237
+   ],
+   "leather:leather": [
+    0.145,
+    0.186
+   ],
+   "iron:iron": [
+    0.356,
+    0.366
+   ],
+   "wood:rgb": [
+    0.255,
+    0.35
+   ],
+   "horn:horn": [
+    0.528,
+    0.623
+   ],
+   "fleece:fleece": [
+    0.335,
+    0.366
+   ],
+   "knit:madder": [
+    0.156,
+    0.286
+   ]
+  },
+  "lod_import": "UE: import <id>_LOD0.fbx as the skeletal mesh on SK_People_Ref's skeleton, then <id>_LOD1.fbx / _LOD2.fbx as LOD 1 / 2 (SkeletalMeshEditorSubsystem.import_lod); same bones, same material slots",
+  "seconds": 164.4
+ },
+ "islander_gaelwoman": {
+  "id": "islander_gaelwoman",
+  "name": "Inis Chaorainn woman",
+  "faction": "islander",
+  "role": "villager",
+  "height_m": 1.66,
+  "measured_height_m": 1.661,
+  "tris": {
+   "LOD0": 39920,
+   "LOD1": 11999,
+   "LOD2": 3999
+  },
+  "bones": 53,
+  "bone_names": [
+   "Root",
+   "pelvis",
+   "spine_01",
+   "spine_02",
+   "spine_03",
+   "clavicle_l",
+   "upperarm_l",
+   "lowerarm_l",
+   "hand_l",
+   "index_01_l",
+   "index_02_l",
+   "index_03_l",
+   "middle_01_l",
+   "middle_02_l",
+   "middle_03_l",
+   "pinky_01_l",
+   "pinky_02_l",
+   "pinky_03_l",
+   "ring_01_l",
+   "ring_02_l",
+   "ring_03_l",
+   "thumb_01_l",
+   "thumb_02_l",
+   "thumb_03_l",
+   "clavicle_r",
+   "upperarm_r",
+   "lowerarm_r",
+   "hand_r",
+   "index_01_r",
+   "index_02_r",
+   "index_03_r",
+   "middle_01_r",
+   "middle_02_r",
+   "middle_03_r",
+   "pinky_01_r",
+   "pinky_02_r",
+   "pinky_03_r",
+   "ring_01_r",
+   "ring_02_r",
+   "ring_03_r",
+   "thumb_01_r",
+   "thumb_02_r",
+   "thumb_03_r",
+   "neck_01",
+   "head",
+   "thigh_l",
+   "calf_l",
+   "foot_l",
+   "ball_l",
+   "thigh_r",
+   "calf_r",
+   "foot_r",
+   "ball_r"
+  ],
+  "materials": [
+   "islander_gaelwoman_skin",
+   "islander_gaelwoman_eyes",
+   "islander_gaelwoman_lashes",
+   "islander_gaelwoman_brows",
+   "islander_gaelwoman_outfit"
+  ],
+  "files": [
+   "Data/People/islander_gaelwoman_LOD0.fbx",
+   "Data/People/islander_gaelwoman_LOD0.glb",
+   "Data/People/islander_gaelwoman_LOD1.fbx",
+   "Data/People/islander_gaelwoman_LOD1.glb",
+   "Data/People/islander_gaelwoman_LOD2.fbx",
+   "Data/People/islander_gaelwoman_LOD2.glb"
+  ],
+  "sheet": "/Users/faaris/WORKSPACE/games/dragon-flight-ue5/Data/People/Previews/islander_gaelwoman_sheet.png",
+  "bind_max_deg_before": 75.81,
+  "bind_max_deg": 0.0,
+  "skin_shading": {
+   "ue_shading_model": "SubsurfaceProfile",
+   "subsurface_profile": {
+    "SurfaceAlbedo": [
+     0.86,
+     0.56,
+     0.45
+    ],
+    "MeanFreePathColor": [
+     1.0,
+     0.36,
+     0.16
+    ],
+    "MeanFreePathDistance_cm": 0.9,
+    "WorldUnitScale": 0.1,
+    "Roughness0": 0.6,
+    "Roughness1": 0.85,
+    "LobeMix": 0.85
+   },
+   "specular": 0.4,
+   "notes": "albedo is already weathered (outdoor x0.86, darker working hands); do not brighten in the material"
+  },
+  "albedo_qa": {
+   "wadmal:wadmal_dark": [
+    0.15,
+    0.165
+   ],
+   "wadmal:madder": [
+    0.217,
+    0.403
+   ],
+   "wadmal:rgb": [
+    0.201,
+    0.38
+   ],
+   "leather:leather_dark": [
+    0.13,
+    0.163
+   ],
+   "leather:leather": [
+    0.137,
+    0.178
+   ],
+   "iron:iron": [
+    0.365,
+    0.375
+   ],
+   "rope:linen": [
+    0.529,
+    0.558
+   ],
+   "stone:soapstone": [
+    0.291,
+    0.301
+   ],
+   "wood:rgb": [
+    0.248,
+    0.34
+   ],
+   "wadmal:crotal": [
+    0.257,
+    0.363
+   ],
+   "metal:bronze": [
+    0.471,
+    0.574
+   ],
+   "linen:linen_head": [
+    0.546,
+    0.578
+   ]
+  },
+  "lod_import": "UE: import <id>_LOD0.fbx as the skeletal mesh on SK_People_Ref's skeleton, then <id>_LOD1.fbx / _LOD2.fbx as LOD 1 / 2 (SkeletalMeshEditorSubsystem.import_lod); same bones, same material slots",
+  "seconds": 136.7
+ }
+}

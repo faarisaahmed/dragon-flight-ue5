@@ -12,6 +12,8 @@ public class DragonFlight : ModuleRules
 			"Landscape", "Water", "Niagara", "UMG", "Slate", "SlateCore",
 			"Json", "JsonUtilities", "RenderCore", "RHI", "PhysicsCore",
 			"DeveloperSettings", "ImageWrapper", "ProceduralMeshComponent", "HTTP",
+			// IMPL_People2: two-bone IK for the skeletal people (TwoBoneIK.h)
+			"AnimationCore",
 			// M1C interface: the boot veil (MoviePlayer) and the Mac pointer bridge (ApplicationCore cursor).
 			"MoviePlayer", "ApplicationCore"
 		});

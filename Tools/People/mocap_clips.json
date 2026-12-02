@@ -1,0 +1,1496 @@
+{
+ "cmu": [
+  {
+   "id": "140_06",
+   "use": "alert_ready",
+   "desc": "Idle",
+   "subject": "Getting Up From Ground",
+   "fps": 120,
+   "review": "reviewed: not a relaxed idle; a knees-bent, forward-leaning ready stance (good for an alerted hunter)"
+  },
+  {
+   "id": "140_07",
+   "use": "alert_ready",
+   "desc": "Idle",
+   "subject": "Getting Up From Ground",
+   "fps": 120,
+   "review": "same session as 140_06: ready stance"
+  },
+  {
+   "id": "141_20",
+   "use": "idle",
+   "desc": "Waiting",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "139_02",
+   "use": "idle",
+   "desc": "Shifting Weight",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "77_02",
+   "use": "idle",
+   "desc": "standing",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "77_03",
+   "use": "idle",
+   "desc": "ready stance",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "137_28",
+   "use": "idle",
+   "desc": "Normal Wait",
+   "subject": "Stylized Motions",
+   "fps": 120
+  },
+  {
+   "id": "137_32",
+   "use": "idle",
+   "desc": "Old Man Wait",
+   "subject": "Stylized Motions",
+   "fps": 120
+  },
+  {
+   "id": "137_41",
+   "use": "idle",
+   "desc": "Strong Man Wait",
+   "subject": "Stylized Motions",
+   "fps": 120
+  },
+  {
+   "id": "40_10",
+   "use": "idle",
+   "desc": "wait for bus",
+   "subject": "navigate from corner to corner, interact with stepstool",
+   "fps": 120
+  },
+  {
+   "id": "82_08",
+   "use": "idle",
+   "desc": "stand still; casual walk forward",
+   "subject": "jumping; pushing; emotional walks",
+   "fps": 120
+  },
+  {
+   "id": "18_08",
+   "use": "talk",
+   "desc": "conversation - explain with hand gestures (2 subjects - subject A)",
+   "subject": "human interaction and communication (2 subjects - subject A",
+   "fps": 120
+  },
+  {
+   "id": "138_11",
+   "use": "talk",
+   "desc": "Story",
+   "subject": "Marching, Walking and Talking",
+   "fps": 120
+  },
+  {
+   "id": "138_12",
+   "use": "talk",
+   "desc": "Story",
+   "subject": "Marching, Walking and Talking",
+   "fps": 120
+  },
+  {
+   "id": "07_01",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "walk",
+   "fps": 120,
+   "review": "reviewed: clean normal walk, heel strike, opposite arm swing, ~1.36 m/s"
+  },
+  {
+   "id": "08_01",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "walk",
+   "fps": 120
+  },
+  {
+   "id": "35_01",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "walk, run",
+   "fps": 120
+  },
+  {
+   "id": "16_15",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "run, jump, walk",
+   "fps": 120
+  },
+  {
+   "id": "69_01",
+   "use": "walk",
+   "desc": "walk forward",
+   "subject": "walking",
+   "fps": 120
+  },
+  {
+   "id": "82_11",
+   "use": "walk",
+   "desc": "normal walk forward",
+   "subject": "jumping; pushing; emotional walks",
+   "fps": 120
+  },
+  {
+   "id": "143_32",
+   "use": "walk",
+   "desc": "Walk",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "141_19",
+   "use": "walk",
+   "desc": "Walk",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "07_04",
+   "use": "walk_slow",
+   "desc": "slow walk",
+   "subject": "walk",
+   "fps": 120
+  },
+  {
+   "id": "08_04",
+   "use": "walk_slow",
+   "desc": "slow walk",
+   "subject": "walk",
+   "fps": 120
+  },
+  {
+   "id": "16_33",
+   "use": "walk_slow",
+   "desc": "slow walk, stop",
+   "subject": "run, jump, walk",
+   "fps": 120
+  },
+  {
+   "id": "104_35",
+   "use": "walk_slow",
+   "desc": "SlowWalk",
+   "subject": "motion",
+   "fps": 120
+  },
+  {
+   "id": "132_45",
+   "use": "walk_slow",
+   "desc": "Walk Slow",
+   "subject": "Varying Weird Walks",
+   "fps": 120
+  },
+  {
+   "id": "77_25",
+   "use": "walk_careful",
+   "desc": "careful walk and search",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "77_26",
+   "use": "walk_careful",
+   "desc": "careful walk and search",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "77_28",
+   "use": "walk_careful",
+   "desc": "careful walk",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "91_18",
+   "use": "walk_careful",
+   "desc": "CarefulWalk LookingAround",
+   "subject": "walks and turns",
+   "fps": 120
+  },
+  {
+   "id": "82_10",
+   "use": "walk_tired",
+   "desc": "sad walk forward",
+   "subject": "jumping; pushing; emotional walks",
+   "fps": 120
+  },
+  {
+   "id": "137_33",
+   "use": "walk_tired",
+   "desc": "Old Man Walk",
+   "subject": "Stylized Motions",
+   "fps": 120
+  },
+  {
+   "id": "142_05",
+   "use": "walk_tired",
+   "desc": "Depressed",
+   "subject": "Stylized Walks",
+   "fps": 120
+  },
+  {
+   "id": "70_03",
+   "use": "carry",
+   "desc": "carry 19.5lb suitcase",
+   "subject": "suitcase",
+   "fps": 120
+  },
+  {
+   "id": "70_05",
+   "use": "carry",
+   "desc": "carry 19.5lb suitcase",
+   "subject": "suitcase",
+   "fps": 120
+  },
+  {
+   "id": "143_10",
+   "use": "carry",
+   "desc": "Walk And Pick up Tool Box",
+   "subject": "General Subject Capture",
+   "fps": 120,
+   "review": "reviewed: walk, bend and pick up a toolbox, carry it"
+  },
+  {
+   "id": "143_11",
+   "use": "carry",
+   "desc": "Walk And Pick up Box",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "143_13",
+   "use": "carry",
+   "desc": "Walk and Pick up Laundry Basket",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "79_25",
+   "use": "carry",
+   "desc": "moving heavy box",
+   "subject": "actor everyday activities",
+   "fps": 60
+  },
+  {
+   "id": "69_69",
+   "use": "carry",
+   "desc": "walk forward and pick up object, carry back object",
+   "subject": "walking",
+   "fps": 120
+  },
+  {
+   "id": "35_17",
+   "use": "run",
+   "desc": "run/jog",
+   "subject": "walk, run",
+   "fps": 120
+  },
+  {
+   "id": "35_22",
+   "use": "run",
+   "desc": "run/jog",
+   "subject": "walk, run",
+   "fps": 120
+  },
+  {
+   "id": "16_35",
+   "use": "run",
+   "desc": "run/jog",
+   "subject": "run, jump, walk",
+   "fps": 120
+  },
+  {
+   "id": "16_08",
+   "use": "run",
+   "desc": "run/jog, sudden stop",
+   "subject": "run, jump, walk",
+   "fps": 120
+  },
+  {
+   "id": "143_01",
+   "use": "run",
+   "desc": "Run",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "143_02",
+   "use": "run",
+   "desc": "Run to Stop",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "143_03",
+   "use": "run",
+   "desc": "Start to Run",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "127_04",
+   "use": "run",
+   "desc": "Walk to Run",
+   "subject": "Action Adventure Obstacles, running, jumping, ducking, rolling",
+   "fps": 120
+  },
+  {
+   "id": "127_05",
+   "use": "run",
+   "desc": "Run to Quick Stop",
+   "subject": "Action Adventure Obstacles, running, jumping, ducking, rolling",
+   "fps": 120
+  },
+  {
+   "id": "69_13",
+   "use": "turn_in_place",
+   "desc": "walk, turn in place (repeated)",
+   "subject": "walking",
+   "fps": 120
+  },
+  {
+   "id": "69_16",
+   "use": "turn_in_place",
+   "desc": "turn in place",
+   "subject": "walking",
+   "fps": 120,
+   "review": "reviewed: turn in place with natural pivot steps"
+  },
+  {
+   "id": "69_17",
+   "use": "turn_in_place",
+   "desc": "turn in place",
+   "subject": "walking",
+   "fps": 120
+  },
+  {
+   "id": "69_18",
+   "use": "turn_in_place",
+   "desc": "turn in place (opposite direction)",
+   "subject": "walking",
+   "fps": 120
+  },
+  {
+   "id": "69_19",
+   "use": "turn_in_place",
+   "desc": "turn in place (opposite direction)",
+   "subject": "walking",
+   "fps": 120
+  },
+  {
+   "id": "16_17",
+   "use": "walk_turn",
+   "desc": "walk, 90-degree left turn",
+   "subject": "run, jump, walk",
+   "fps": 120
+  },
+  {
+   "id": "16_19",
+   "use": "walk_turn",
+   "desc": "walk, 90-degree right turn",
+   "subject": "run, jump, walk",
+   "fps": 120
+  },
+  {
+   "id": "69_20",
+   "use": "walk_turn",
+   "desc": "walk forward 90 degree right turn",
+   "subject": "walking",
+   "fps": 120
+  },
+  {
+   "id": "69_24",
+   "use": "walk_turn",
+   "desc": "walk forward 90 degree left turn",
+   "subject": "walking",
+   "fps": 120
+  },
+  {
+   "id": "69_28",
+   "use": "walk_turn",
+   "desc": "walk forward 90 degree smooth right turn",
+   "subject": "walking",
+   "fps": 120
+  },
+  {
+   "id": "69_31",
+   "use": "walk_turn",
+   "desc": "walk forward 90 degree smooth left turn",
+   "subject": "walking",
+   "fps": 120
+  },
+  {
+   "id": "77_14",
+   "use": "creep",
+   "desc": "careful creeping",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "77_15",
+   "use": "creep",
+   "desc": "careful creeping",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "77_29",
+   "use": "creep",
+   "desc": "creeping walk",
+   "subject": "careful actions",
+   "fps": 60,
+   "review": "reviewed: knees-bent creeping walk with pauses"
+  },
+  {
+   "id": "77_30",
+   "use": "creep",
+   "desc": "creeping walk",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "77_34",
+   "use": "creep",
+   "desc": "creep and pause, repeat",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "139_29",
+   "use": "creep",
+   "desc": "Sneaking",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "139_31",
+   "use": "creep",
+   "desc": "Sneaking",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "143_41",
+   "use": "creep",
+   "desc": "Sneak",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "142_22",
+   "use": "creep",
+   "desc": "Sneaky",
+   "subject": "Stylized Walks",
+   "fps": 120
+  },
+  {
+   "id": "77_01",
+   "use": "alert_look",
+   "desc": "looking around",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "77_04",
+   "use": "alert_look",
+   "desc": "Looking around",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "77_05",
+   "use": "alert_look",
+   "desc": "look around with flashlight",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "139_01",
+   "use": "alert_look",
+   "desc": "Looking Around",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "139_03",
+   "use": "alert_look",
+   "desc": "Looking Around",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "139_26",
+   "use": "alert_look",
+   "desc": "Looking Around",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "77_06",
+   "use": "alert_look",
+   "desc": "searching ground",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "139_06",
+   "use": "alert_look",
+   "desc": "Poking Around On The Ground",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "141_11",
+   "use": "throw",
+   "desc": "Throw and Catch",
+   "subject": "General Subject Capture",
+   "fps": 120,
+   "review": "reviewed: light underarm toss-and-catch, steps; weak as a net cast"
+  },
+  {
+   "id": "143_20",
+   "use": "throw",
+   "desc": "Catch And Throw",
+   "subject": "General Subject Capture",
+   "fps": 120,
+   "review": "reviewed: catch, wind-up and a full overhand throw with a step: best one-hand net-cast base"
+  },
+  {
+   "id": "143_22",
+   "use": "throw",
+   "desc": "Catch And Throw Football",
+   "subject": "General Subject Capture",
+   "fps": 120,
+   "review": "reviewed: pick up, overhand football throw: second net-cast base"
+  },
+  {
+   "id": "79_34",
+   "use": "throw",
+   "desc": "fishing",
+   "subject": "actor everyday activities",
+   "fps": 60,
+   "review": "reviewed: two-hand overhead cast, feet planted: base for the two-hand throw-net cast"
+  },
+  {
+   "id": "80_12",
+   "use": "throw",
+   "desc": "fishing",
+   "subject": "assorted motions",
+   "fps": 60
+  },
+  {
+   "id": "81_07",
+   "use": "heave_pull",
+   "desc": "pull heavy object",
+   "subject": "pushing a box; jumping off a ledge; walks",
+   "fps": 120,
+   "review": "reviewed: crouch, grip low, haul back and stand: heave"
+  },
+  {
+   "id": "81_08",
+   "use": "heave_pull",
+   "desc": "drag heavy object",
+   "subject": "pushing a box; jumping off a ledge; walks",
+   "fps": 120,
+   "review": "reviewed: crouch, grip, drag backwards stepping: rope/net haul"
+  },
+  {
+   "id": "81_09",
+   "use": "heave_pull",
+   "desc": "drag heavy object",
+   "subject": "pushing a box; jumping off a ledge; walks",
+   "fps": 120
+  },
+  {
+   "id": "62_21",
+   "use": "heave_pull",
+   "desc": "coiling a rope",
+   "subject": "construction work, random motions",
+   "fps": 60
+  },
+  {
+   "id": "23_03",
+   "use": "kneel",
+   "desc": "A sits, holds face in hands; B kneels, comforts A (2 subjects - subject B)",
+   "subject": "human interaction (2 subjects - subject B",
+   "fps": 120,
+   "review": "reviewed: walks in, drops to one knee, stays kneeling, rises: the comrade kneeling by a downed man"
+  },
+  {
+   "id": "22_03",
+   "use": "kneel",
+   "desc": "A sits, holds face in hands; B kneels, comforts A (2 subjects - subject A)",
+   "subject": "human interaction (2 subjects - subject A",
+   "fps": 120
+  },
+  {
+   "id": "77_08",
+   "use": "kneel",
+   "desc": "investigating thing on ground with two hands",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "139_07",
+   "use": "kneel",
+   "desc": "Poking Around On The Ground",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "82_05",
+   "use": "sit_eat",
+   "desc": "sitting on ground relaxing",
+   "subject": "jumping; pushing; emotional walks",
+   "fps": 120,
+   "review": "reviewed: seated on the ground, knees up, relaxed shifts: camp sitting"
+  },
+  {
+   "id": "13_04",
+   "use": "sit_eat",
+   "desc": "sit on stepstool, chin in hand",
+   "subject": "various everyday behaviors",
+   "fps": 120
+  },
+  {
+   "id": "13_05",
+   "use": "sit_eat",
+   "desc": "sit on stepstool, hands against chin, fidget, stand up",
+   "subject": "various everyday behaviors",
+   "fps": 120
+  },
+  {
+   "id": "14_30",
+   "use": "sit_eat",
+   "desc": "sit on stepstool, ankle on other knee, hand on chin",
+   "subject": "various everyday behaviors",
+   "fps": 120
+  },
+  {
+   "id": "143_18",
+   "use": "sit_eat",
+   "desc": "Sit Down And Get Up",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "143_19",
+   "use": "sit_eat",
+   "desc": "Sit On Stool And Get Up",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "79_12",
+   "use": "sit_eat",
+   "desc": "eating dinner",
+   "subject": "actor everyday activities",
+   "fps": 60,
+   "review": "reviewed: seated (chair height, ~log height) eating with both hands"
+  },
+  {
+   "id": "79_15",
+   "use": "sit_eat",
+   "desc": "eating a sandwich",
+   "subject": "actor everyday activities",
+   "fps": 60
+  },
+  {
+   "id": "79_42",
+   "use": "sit_eat",
+   "desc": "eating soup",
+   "subject": "actor everyday activities",
+   "fps": 60
+  },
+  {
+   "id": "80_24",
+   "use": "sit_eat",
+   "desc": "eating",
+   "subject": "assorted motions",
+   "fps": 60
+  },
+  {
+   "id": "79_38",
+   "use": "sit_eat",
+   "desc": "drinking water",
+   "subject": "actor everyday activities",
+   "fps": 60
+  },
+  {
+   "id": "80_40",
+   "use": "sit_eat",
+   "desc": "drinking from bottle",
+   "subject": "assorted motions",
+   "fps": 60
+  },
+  {
+   "id": "90_18",
+   "use": "fall_lie_getup",
+   "desc": "RugPullFall",
+   "subject": "cartwheels; acrobatics; dances",
+   "fps": 120,
+   "review": "reviewed: clean fall straight backwards onto the back, then lies still: the knock-down"
+  },
+  {
+   "id": "90_17",
+   "use": "fall_lie_getup",
+   "desc": "BannanaPeelSlip",
+   "subject": "cartwheels; acrobatics; dances",
+   "fps": 120
+  },
+  {
+   "id": "90_16",
+   "use": "fall_lie_getup",
+   "desc": "fall on face",
+   "subject": "cartwheels; acrobatics; dances",
+   "fps": 120
+  },
+  {
+   "id": "77_16",
+   "use": "fall_lie_getup",
+   "desc": "laying down, getting up, careful ready pose",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "77_18",
+   "use": "fall_lie_getup",
+   "desc": "laying down on back, getting up, careful ready pose",
+   "subject": "careful actions",
+   "fps": 60
+  },
+  {
+   "id": "139_16",
+   "use": "fall_lie_getup",
+   "desc": "Get Up From Ground",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "139_18",
+   "use": "fall_lie_getup",
+   "desc": "Get Up From Ground Laying on Back",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "140_01",
+   "use": "fall_lie_getup",
+   "desc": "Get Up Face Down",
+   "subject": "Getting Up From Ground",
+   "fps": 120
+  },
+  {
+   "id": "140_03",
+   "use": "fall_lie_getup",
+   "desc": "Get Up Laying on Side",
+   "subject": "Getting Up From Ground",
+   "fps": 120
+  },
+  {
+   "id": "140_08",
+   "use": "fall_lie_getup",
+   "desc": "Get Up From Ground Laying on Back",
+   "subject": "Getting Up From Ground",
+   "fps": 120,
+   "review": "reviewed: lying on back -> sit up -> crouch -> stand: the groggy get-up"
+  },
+  {
+   "id": "140_09",
+   "use": "fall_lie_getup",
+   "desc": "Get Up From Ground Laying on Back",
+   "subject": "Getting Up From Ground",
+   "fps": 120
+  },
+  {
+   "id": "13_26",
+   "use": "point_wave_call",
+   "desc": "direct traffic, wave",
+   "subject": "various everyday behaviors",
+   "fps": 120
+  },
+  {
+   "id": "13_27",
+   "use": "point_wave_call",
+   "desc": "direct traffic, wave, point",
+   "subject": "various everyday behaviors",
+   "fps": 120,
+   "review": "reviewed: wave, point, beckon, big arm calls (directing traffic)"
+  },
+  {
+   "id": "14_24",
+   "use": "point_wave_call",
+   "desc": "direct traffic, wave, point",
+   "subject": "various everyday behaviors",
+   "fps": 120
+  },
+  {
+   "id": "141_16",
+   "use": "point_wave_call",
+   "desc": "Wave Hello",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "143_25",
+   "use": "point_wave_call",
+   "desc": "Waving",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "139_25",
+   "use": "point_wave_call",
+   "desc": "Giving Directions",
+   "subject": "Action Walks, sneaking, wounded, looking around",
+   "fps": 120
+  },
+  {
+   "id": "143_28",
+   "use": "pole_work",
+   "desc": "Sweeping, Push Broom",
+   "subject": "General Subject Capture",
+   "fps": 120
+  },
+  {
+   "id": "80_19",
+   "use": "pole_work",
+   "desc": "pushing broom",
+   "subject": "assorted motions",
+   "fps": 60
+  },
+  {
+   "id": "80_34",
+   "use": "pole_work",
+   "desc": "rake leaves",
+   "subject": "assorted motions",
+   "fps": 60
+  },
+  {
+   "id": "79_04",
+   "use": "pole_work",
+   "desc": "digging",
+   "subject": "actor everyday activities",
+   "fps": 60
+  },
+  {
+   "id": "79_01",
+   "use": "pole_work",
+   "desc": "chopping wood",
+   "subject": "actor everyday activities",
+   "fps": 60
+  },
+  {
+   "id": "79_95",
+   "use": "pole_work",
+   "desc": "rowing",
+   "subject": "actor everyday activities",
+   "fps": 60
+  },
+  {
+   "id": "79_05",
+   "use": "pole_work",
+   "desc": "sewing",
+   "subject": "actor everyday activities",
+   "fps": 60
+  },
+  {
+   "id": "16_16",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_21",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_22",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_31",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_32",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_47",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_58",
+   "use": "walk",
+   "desc": "walk",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_34",
+   "use": "walk_slow",
+   "desc": "slow walk, stop",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_36",
+   "use": "run",
+   "desc": "run/jog",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_45",
+   "use": "run",
+   "desc": "run/jog",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_46",
+   "use": "run",
+   "desc": "run/jog",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_55",
+   "use": "run",
+   "desc": "run",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_56",
+   "use": "run",
+   "desc": "run/jog",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "77_09",
+   "use": "flinch",
+   "desc": "duck to avoid flying object",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "139_09",
+   "use": "flinch",
+   "desc": "Ducking",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "111_06",
+   "use": "fall_lie_getup",
+   "desc": "Get up from floor",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "111_07",
+   "use": "fall_lie_getup",
+   "desc": "Get up from floor",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "114_02",
+   "use": "fall_lie_getup",
+   "desc": "Getting up from laying down",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "111_33",
+   "use": "throw",
+   "desc": "Throwing",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "113_24",
+   "use": "throw",
+   "desc": "Throw",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "13_28",
+   "use": "point_wave_call",
+   "desc": "direct traffic, wave, point",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "14_25",
+   "use": "point_wave_call",
+   "desc": "direct traffic, wave, point",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "111_28",
+   "use": "idle",
+   "desc": "Standing still",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "113_21",
+   "use": "idle",
+   "desc": "Standing Still",
+   "subject": "crit round 1 additions",
+   "fps": 120
+  },
+  {
+   "id": "76_11",
+   "use": "stagger",
+   "desc": "quick large steps backwards",
+   "subject": "crit round 2 additions",
+   "fps": 120
+  },
+  {
+   "id": "76_09",
+   "use": "stagger",
+   "desc": "walking backwards",
+   "subject": "crit round 2 additions",
+   "fps": 120
+  },
+  {
+   "id": "142_16",
+   "use": "cower",
+   "desc": "Scared",
+   "subject": "crit round 2 additions",
+   "fps": 120
+  },
+  {
+   "id": "142_17",
+   "use": "cower",
+   "desc": "Scared",
+   "subject": "crit round 2 additions",
+   "fps": 120
+  },
+  {
+   "id": "22_12",
+   "use": "stagger",
+   "desc": "A stumbles into B (subject A)",
+   "subject": "crit round 2 additions",
+   "fps": 120
+  },
+  {
+   "id": "23_12",
+   "use": "stagger",
+   "desc": "A stumbles into B (subject B)",
+   "subject": "crit round 2 additions",
+   "fps": 120
+  },
+  {
+   "id": "16_57",
+   "use": "run",
+   "desc": "run/jog, sudden stop",
+   "subject": "crit round 2 additions",
+   "fps": 120
+  },
+  {
+   "id": "13_09",
+   "use": "horn",
+   "desc": "drink soda",
+   "subject": "crit round 2 additions",
+   "fps": 120
+  }
+ ],
+ "style100": [
+  {
+   "file": "Neutral_BR.bvh",
+   "gdrive_id": "1eCSLTiE0jAjVxM2A8Ln15iM3rieSkp1v",
+   "use": "locomotion_set"
+  },
+  {
+   "file": "Neutral_BW.bvh",
+   "gdrive_id": "1pmJ3GAceoi04kCmXsHvC56TJzKDEHh02",
+   "use": "locomotion_set"
+  },
+  {
+   "file": "Neutral_FR.bvh",
+   "gdrive_id": "1vkA3jzorKZ-8UsLGFxKur8imqhyFfnXR",
+   "use": "locomotion_set"
+  },
+  {
+   "file": "Neutral_FW.bvh",
+   "gdrive_id": "1-TqZdIJvpr-QVvAmYJREUZkuAgpAQSfd",
+   "use": "locomotion_set",
+   "review": "reviewed: natural walk, clean plants (XSens contact model), ~0.65 m/s average incl. turns"
+  },
+  {
+   "file": "Neutral_ID.bvh",
+   "gdrive_id": "1Vnz5wnFmOztNzaSBHjSt9v6y0pl0FK8X",
+   "use": "locomotion_set",
+   "review": "reviewed: very still XSens idle (sub-cm sway); use ACCAD *_A2_Sway for visible weight shift"
+  },
+  {
+   "file": "Neutral_SR.bvh",
+   "gdrive_id": "1emz3b6EVwKskWyG4Fv8eDHPWRGv3Trbn",
+   "use": "locomotion_set"
+  },
+  {
+   "file": "Neutral_SW.bvh",
+   "gdrive_id": "1HzUccloKCjQgpObQ0ZXTEDW7-RllNwHX",
+   "use": "locomotion_set"
+  },
+  {
+   "file": "Neutral_TR1.bvh",
+   "gdrive_id": "1AnK7HGtuQR4aSVkyWKnZObgapd41KE1N",
+   "use": "locomotion_set"
+  },
+  {
+   "file": "Old_FW.bvh",
+   "gdrive_id": "1RrYg0B3WYh7LyOZNX7Ww118DB0WJC3L0",
+   "use": "elder"
+  },
+  {
+   "file": "Old_ID.bvh",
+   "gdrive_id": "1UHv8qNSd9om48xDDevMQ6pZGoEuqtX3_",
+   "use": "elder"
+  },
+  {
+   "file": "Old_TR1.bvh",
+   "gdrive_id": "1CbByQq6RJWVa9y6SLsEFRn3ARpLWwal3",
+   "use": "elder"
+  },
+  {
+   "file": "Heavyset_FW.bvh",
+   "gdrive_id": "1rMtfECrAp2EMV9hqq5LY81E-CS09lB3I",
+   "use": "heavy_gear"
+  },
+  {
+   "file": "Heavyset_ID.bvh",
+   "gdrive_id": "1dWSuzJitc3AyoKQbX_ifkolLUDjOrIou",
+   "use": "heavy_gear"
+  },
+  {
+   "file": "Heavyset_TR1.bvh",
+   "gdrive_id": "1ADtT3B4D7_j2gTkae5tNPZefvjFGnTGi",
+   "use": "heavy_gear"
+  },
+  {
+   "file": "InTheDark_FW.bvh",
+   "gdrive_id": "1wLG3RiJ-hzAfTickxt5aNqXFd_iaV0wQ",
+   "use": "creep"
+  },
+  {
+   "file": "InTheDark_ID.bvh",
+   "gdrive_id": "1j-bldpCC2aBTfV2UMXxOqf-2j8M6ykRZ",
+   "use": "creep"
+  },
+  {
+   "file": "InTheDark_TR1.bvh",
+   "gdrive_id": "1IEU4Z6-GRtlbSBs7BMKVAJd3MaS4J-AV",
+   "use": "creep"
+  },
+  {
+   "file": "Crouched_FW.bvh",
+   "gdrive_id": "1JI5eG43F3MiK9AnJZe77wB5iaZxM_GVt",
+   "use": "creep"
+  },
+  {
+   "file": "Crouched_FR.bvh",
+   "gdrive_id": "1cua_jamSDluGghSQNnHfLqixP4klK88-",
+   "use": "creep"
+  },
+  {
+   "file": "Crouched_ID.bvh",
+   "gdrive_id": "11nk3FFXO42n5zkJ7l71fXHsWn1qi87dT",
+   "use": "creep"
+  },
+  {
+   "file": "Crouched_TR1.bvh",
+   "gdrive_id": "134SDAlXfY2uWjYwh-2quuukXxpyLKByc",
+   "use": "creep"
+  },
+  {
+   "file": "Followed_FW.bvh",
+   "gdrive_id": "1-opIzzKBGWAMYTCpQPj2gPjQNV5xvrIU",
+   "use": "alert_look"
+  },
+  {
+   "file": "Followed_ID.bvh",
+   "gdrive_id": "1RX_4gD4Wgok8_8hS-LyMkB7vmGZjwH2s",
+   "use": "alert_look"
+  },
+  {
+   "file": "Followed_TR1.bvh",
+   "gdrive_id": "18Gv2Kr-zCG6Gc_2DeDFL2oixbPwHkuz2",
+   "use": "alert_look"
+  },
+  {
+   "file": "LookUp_FW.bvh",
+   "gdrive_id": "1aNfg4vvD0ElaIo__K-EGSowUisNU1zI_",
+   "use": "alert_sky"
+  },
+  {
+   "file": "LookUp_ID.bvh",
+   "gdrive_id": "10P5LVm-q4hWXfGgs-PYMXMck3xqZRiIm",
+   "use": "alert_sky"
+  },
+  {
+   "file": "LookUp_TR1.bvh",
+   "gdrive_id": "16Nt9mCwCd3OQ4T-1JfYPJOl2MaDWCNGC",
+   "use": "alert_sky"
+  },
+  {
+   "file": "Depressed_FW.bvh",
+   "gdrive_id": "1rojQ60Srrc2C61FnU7fQ5pEUsjy_vkbX",
+   "use": "tired"
+  },
+  {
+   "file": "Depressed_ID.bvh",
+   "gdrive_id": "1uZwj6YeJZ1T396xVTWZoGqV-AIHRaUFw",
+   "use": "tired"
+  },
+  {
+   "file": "Depressed_TR1.bvh",
+   "gdrive_id": "1hKHH5YGVXjwUkxnVY9itqcIYorZTW7tg",
+   "use": "tired"
+  },
+  {
+   "file": "Rushed_FW.bvh",
+   "gdrive_id": "1s_m3nWB7IZ5D38_aLbZ4Fo62IPeJqIJa",
+   "use": "hurry"
+  },
+  {
+   "file": "Rushed_FR.bvh",
+   "gdrive_id": "1LPQglAhuA1Zoi_A49L-3fbW7DrJx_jo-",
+   "use": "hurry"
+  },
+  {
+   "file": "Rushed_ID.bvh",
+   "gdrive_id": "16zcakGncI3H8qzdvvkTpDaXwPqiFTiGN",
+   "use": "hurry"
+  },
+  {
+   "file": "Rushed_TR1.bvh",
+   "gdrive_id": "1lYLv3hkhIkz40e4bBBQyQUrAx_MkZlwI",
+   "use": "hurry"
+  },
+  {
+   "file": "WalkingStickLeft_FW.bvh",
+   "gdrive_id": "1yLIe2kK90VX5yupO7_swD0Zt94O3YPvN",
+   "use": "pole_walk"
+  },
+  {
+   "file": "WalkingStickLeft_ID.bvh",
+   "gdrive_id": "1j-YCc55G_TRhaXc7unK89lFEvpbLGJvQ",
+   "use": "pole_walk"
+  },
+  {
+   "file": "WalkingStickLeft_TR1.bvh",
+   "gdrive_id": "11T9_oSmEtq6SFfOys6gFeCSG7NIu7yru",
+   "use": "pole_walk"
+  },
+  {
+   "file": "WalkingStickRight_FW.bvh",
+   "gdrive_id": "1dEII7GR_wRd6D1RSkx1kUaeyzXGNJTWJ",
+   "use": "pole_walk",
+   "review": "reviewed: walk holding a staff in the right hand, forearm forward: base for walking with the fleyg pole planted"
+  },
+  {
+   "file": "WalkingStickRight_ID.bvh",
+   "gdrive_id": "1-9WdhN_1FzHu6DjRIaU_RE5vzhM12Ep-",
+   "use": "pole_walk"
+  },
+  {
+   "file": "WalkingStickRight_TR1.bvh",
+   "gdrive_id": "1XVMV67l-q1UsDGrKEqw080EVyHYRC8_6",
+   "use": "pole_walk"
+  },
+  {
+   "file": "Proud_FW.bvh",
+   "gdrive_id": "1KVawIc51q7SZxtuMJDXFeIztNFEFqSn8",
+   "use": "leader"
+  },
+  {
+   "file": "Proud_ID.bvh",
+   "gdrive_id": "19Or4e2n_RVGSXmUPpN1GCqZkYIIB4hZX",
+   "use": "leader"
+  },
+  {
+   "file": "Proud_TR1.bvh",
+   "gdrive_id": "1ohQcVsPloFzc6ogId8YhI61TWCUZE6AE",
+   "use": "leader"
+  },
+  {
+   "file": "Waving_FW.bvh",
+   "gdrive_id": "1VukTuYQnM_jiNnvBefneFHZU968uDnjx",
+   "use": "point_wave_call"
+  },
+  {
+   "file": "Waving_ID.bvh",
+   "gdrive_id": "10Mr0zSGqjyHWNMZC3WQ10Yz_FuRV9GU1",
+   "use": "point_wave_call"
+  },
+  {
+   "file": "Waving_TR1.bvh",
+   "gdrive_id": "1mpuOx073jwIFUVJZG7x8MbDKu3tZfA0-",
+   "use": "point_wave_call"
+  },
+  {
+   "file": "LimpLeft_FW.bvh",
+   "gdrive_id": "1iE3iuUXpBAdZ_RhQ8bt2GMik6sGyE3yc",
+   "use": "hurt"
+  },
+  {
+   "file": "LimpLeft_ID.bvh",
+   "gdrive_id": "16SL_8GSs8wUuYQcLPteqq2dJE4r-8Hl_",
+   "use": "hurt"
+  },
+  {
+   "file": "LimpLeft_TR1.bvh",
+   "gdrive_id": "1yfQLHX7alhph03Ta8mJ-rDrcUpcTFMMh",
+   "use": "hurt"
+  },
+  {
+   "file": "BentForward_FW.bvh",
+   "gdrive_id": "1kFNl4aZsjPlzqKvCEFXBf_hCY_JvFXv1",
+   "use": "carry_back"
+  },
+  {
+   "file": "BentForward_ID.bvh",
+   "gdrive_id": "1YGP0qk5Kf7K2J_ibRi1Asrdoahj--l10",
+   "use": "carry_back"
+  },
+  {
+   "file": "BentForward_TR1.bvh",
+   "gdrive_id": "1P7fKXhs8IC7XWIRGu_2CdwmecEznLIJa",
+   "use": "carry_back"
+  },
+  {
+   "file": "ArmsBehindBack_FW.bvh",
+   "gdrive_id": "1nr9oPwY3ClHc7fxxUCEqQoWGb5TQOdY4",
+   "use": "idle_watch"
+  },
+  {
+   "file": "ArmsBehindBack_ID.bvh",
+   "gdrive_id": "1bPGTcWBSzQmLYD2Gphp1t9nu1pBbtjMl",
+   "use": "idle_watch"
+  },
+  {
+   "file": "ArmsBehindBack_TR1.bvh",
+   "gdrive_id": "1Zt6NYXgxw9P4hTmDDzsdoAChPM_XZj50",
+   "use": "idle_watch"
+  },
+  {
+   "file": "ArmsFolded_FW.bvh",
+   "gdrive_id": "1WRsCqbtO0Nc51OMvnaHz2jU8DaU5CRig",
+   "use": "idle"
+  },
+  {
+   "file": "ArmsFolded_ID.bvh",
+   "gdrive_id": "1m4YDVtW4lT7dCrSJCJ_MysmelYOQhuza",
+   "use": "idle"
+  },
+  {
+   "file": "ArmsFolded_TR1.bvh",
+   "gdrive_id": "1huWjgLG9GPNiBPMApRm4N80TOzZKNEET",
+   "use": "idle"
+  },
+  {
+   "file": "Akimbo_FW.bvh",
+   "gdrive_id": "1BfaawdxeUcQ4cLwmmtzT76ncr4CFzIUH",
+   "use": "idle_leader"
+  },
+  {
+   "file": "Akimbo_ID.bvh",
+   "gdrive_id": "10c4XfHU-J-ghWO2cusYTYVS-GqUPyB0Q",
+   "use": "idle_leader"
+  },
+  {
+   "file": "Akimbo_TR1.bvh",
+   "gdrive_id": "1_Lju6HG8BCbt9-Ff70RNk103gumtvKCV",
+   "use": "idle_leader"
+  },
+  {
+   "file": "ArmsBySide_FW.bvh",
+   "gdrive_id": "1ajFAsQ20bqIvCHQVswj_afyY2NACcwwv",
+   "use": "walk_plain"
+  },
+  {
+   "file": "ArmsBySide_ID.bvh",
+   "gdrive_id": "1t7N1Oll1RyD-qLpvVW6uyoTP-pAGVaTI",
+   "use": "walk_plain"
+  },
+  {
+   "file": "ArmsBySide_TR1.bvh",
+   "gdrive_id": "1_bXEJxeb6o1xbyzwcVBcF6A1G-SZ18Yg",
+   "use": "walk_plain"
+  },
+  {
+   "file": "Frame_Cuts.csv",
+   "gdrive_id": "1d0VM8k4UjA4dDmaviuZMjAf-WQNLUwnZ",
+   "use": "meta"
+  },
+  {
+   "file": "Dataset_List.csv",
+   "gdrive_id": "19b1zCGOI1ouVhx__GFU5OF0Q2_DN5mnS",
+   "use": "meta"
+  }
+ ],
+ "accad": [
+  {
+   "zip": "Male1_bvh.zip",
+   "keep": "all"
+  },
+  {
+   "zip": "Male2_bvh.zip",
+   "keep": "^Male2_[ABCD][0-9]"
+  },
+  {
+   "zip": "Female1_bvh.zip",
+   "keep": "all"
+  },
+  {
+   "doc": "ACCAD_mocap_Data_Male_1.pdf"
+  },
+  {
+   "doc": "ACCAD_mocap_Data_Male_2.pdf"
+  },
+  {
+   "doc": "ACCAD_mocap_Data_Female_1.pdf"
+  }
+ ],
+ "accad_review": {
+  "Male2_A2_Sway.bvh": "reviewed: the best weight-shift idle: hip shifts side to side, head settles, ~11 deg shoulder/hip counter-twist"
+ }
+}

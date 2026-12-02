@@ -1,43 +1,52 @@
 {
-	"format": 1,
-	"_note": "Read by FDragonUIData::Credits (SYS_UI §3.8). A string starting with @ is a key in Content/UI/Strings (ui.credits.*); anything else is shown as written (names are not translated). Font licences and hashes: Content/UI/Fonts/FONTS.md.",
-	"sections": [
-		{
-			"heading": "@ui.credits.heading.model",
-			"lines": [
-				"@ui.credits.line.model",
-				"@ui.credits.line.model_link"
-			]
-		},
-		{
-			"heading": "@ui.credits.heading.assets",
-			"lines": [
-				"@ui.credits.line.polyhaven",
-				"@ui.credits.line.cc0"
-			]
-		},
-		{
-			"heading": "@ui.credits.heading.fonts",
-			"lines": [
-				"@ui.credits.line.marcellus",
-				"@ui.credits.line.barlow",
-				"@ui.credits.line.garamond",
-				"@ui.credits.line.noto",
-				"@ui.credits.line.ofl"
-			]
-		},
-		{
-			"heading": "@ui.credits.heading.engine",
-			"lines": [
-				"@ui.credits.line.unreal"
-			]
-		},
-		{
-			"heading": "@ui.credits.heading.thanks",
-			"lines": [
-				"@ui.credits.line.havamal",
-				"@ui.credits.line.players"
-			]
-		}
-	]
+ "format": 1,
+ "_note": "Read by FDragonUIData::Credits (SYS_UI §3.8). A string starting with @ is a key in Content/UI/Strings (ui.credits.*); anything else is shown as written (names are not translated). Font licences and hashes: Content/UI/Fonts/FONTS.md.",
+ "sections": [
+  {
+   "heading": "@ui.credits.heading.model",
+   "lines": [
+    "@ui.credits.line.model",
+    "@ui.credits.line.model_link"
+   ]
+  },
+  {
+   "heading": "@ui.credits.heading.assets",
+   "lines": [
+    "@ui.credits.line.polyhaven",
+    "@ui.credits.line.cc0"
+   ]
+  },
+  {
+   "heading": "@ui.credits.heading.people",
+   "lines": [
+    "@ui.credits.line.makehuman",
+    "@ui.credits.line.cmu",
+    "@ui.credits.line.style100",
+    "@ui.credits.line.accad"
+   ]
+  },
+  {
+   "heading": "@ui.credits.heading.fonts",
+   "lines": [
+    "@ui.credits.line.marcellus",
+    "@ui.credits.line.barlow",
+    "@ui.credits.line.garamond",
+    "@ui.credits.line.noto",
+    "@ui.credits.line.ofl"
+   ]
+  },
+  {
+   "heading": "@ui.credits.heading.engine",
+   "lines": [
+    "@ui.credits.line.unreal"
+   ]
+  },
+  {
+   "heading": "@ui.credits.heading.thanks",
+   "lines": [
+    "@ui.credits.line.havamal",
+    "@ui.credits.line.players"
+   ]
+  }
+ ]
 }

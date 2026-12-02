@@ -2,6 +2,9 @@
 #include "DragonFlight.h"
 #include "DragonHuntSubsystem.h"
 #include "DragonHuntSfx.h"
+#include "DragonPersonSkeletal.h"
+#include "DragonPeopleLibrary.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/CollisionProfile.h"
@@ -419,7 +422,17 @@ ADragonPerson::ADragonPerson()
 		Joints[i] = J;
 	}
 	Parts.SetNum(NumSlots);
-	Body = MakeUnique<FDragonRigidBody>();
+	Rigid = MakeUnique<FDragonRigidBody>();
+	Body = Rigid.Get();
+}
+
+void ADragonPerson::UseBody(bool bSkeletal)
+{
+	Body = bSkeletal && Skeletal ? Skeletal.Get() : Rigid.Get();
+	// the other body's components out of sight (pooled: they come back on a later bind)
+	for (UStaticMeshComponent* P : Parts) if (P && bSkeletal) P->SetVisibility(false);
+	if (BodyMesh && !bSkeletal) BodyMesh->SetVisibility(false);
+	for (UStaticMeshComponent* P : BodyProps) if (P && !bSkeletal) P->SetVisibility(false);
 }
 
 void ADragonPerson::BindRecord(int32 PersonIndex, const FDragonPersonKit& InKit)
@@ -427,7 +440,15 @@ void ADragonPerson::BindRecord(int32 PersonIndex, const FDragonPersonKit& InKit)
 	Person = PersonIndex;
 	Kit = InKit;
 	KitId = InKit.Id;
-	if (!Body) Body = MakeUnique<FDragonRigidBody>();
+	// IMPL_People2: a real body when the people are imported (else M2's rigid one, unchanged)
+	const FName Want = !Kit.Body.IsNone() ? Kit.Body : FDragonPeopleLibrary::Get().BodyForRole(Kit.Id, Kit.Seed);
+	const bool bSkel = FDragonSkeletalBody::CanUse(Want);
+	if (bSkel && (!Skeletal || SkeletalId != Want))
+	{
+		Skeletal = MakeDragonSkeletalBody(Want);
+		SkeletalId = Want;
+	}
+	UseBody(bSkel);
 	// Every bind rebuilds the dressing: the kit's height, bulk and dyes vary per man even within a role.
 	// Components are reused across binds (pooled), so this is mesh/material swaps, not spawns.
 	Body->Build(*this, Kit);
@@ -551,6 +572,11 @@ void ADragonPerson::UpdateFromRecord(const FHuntPerson& Rec, float Dt, double Ti
 	In.StaggerLeft = St == EHuntState::Staggered ? FMath::Max((float)Rec.Mind.StaggerLeft, 0.f) : 0.f;
 	In.Phase = Rec.Phase;
 	In.Time = Time;
+	In.VelM = Rec.VelM;
+	In.Seed = Rec.Seed;
+	In.Duty = (uint8)Rec.Duty;
+	In.DragonDistM = DragonM.IsNearlyZero() ? 1e6f : (float)FVector::Dist(DragonM, Rec.PosM);
+	In.KnockTotal = (float)Rec.Mind.KnockTotal;
 
 	// Where he looks: at the dragon when he is on to him or acting on him, at the POI while he wonders,
 	// else wherever perception says his head is turned (HeadYawRad).

@@ -113,6 +113,7 @@ static void CopyRuntimeData()
 		if (FM.FileExists(*(Src / F))) FM.Copy(*(Dst / F), *(Src / F));
 	}
 	CopyHuntData();
+	FDragonArchipelagoBuilder::CopyPeopleData();   // IMPL_People2 (WorldData was just wiped)
 	// Story data: Data/Story -> Content/StoryData, staged NonUFS like WorldData. The game prefers
 	// Data/Story itself when it exists (editor and -game runs); a package has only this copy.
 	{
@@ -2674,6 +2675,12 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 		Log(FString::Printf(TEXT("hunt-only: %d models imported in %.0f s"), N, FPlatformTime::Seconds() - T0));
 		return N > 0;
 	}
+	if (Options.bPeopleOnly)
+	{
+		const int32 N = ImportPeople();
+		Log(FString::Printf(TEXT("people-only: %d assets imported in %.0f s"), N, FPlatformTime::Seconds() - T0));
+		return N > 0;
+	}
 	if (Options.bVillageOnly)
 	{
 		const int32 N = ImportVillage(Options.bVillageMissingOnly);
@@ -2710,7 +2717,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 		CreateMasterMaterials();
 	}
 	TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>> Meshes;
-	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); ImportUiArt(); }
+	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); ImportPeople(); ImportUiArt(); }
 	else
 	{
 		// Reuse what's already imported.

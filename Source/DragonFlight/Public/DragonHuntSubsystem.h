@@ -41,6 +41,9 @@ struct FHuntShovePlan
 	bool bSafe = true;          // IsSafeShove agreed (the S2 ensure)
 };
 
+/** AutoShots (people_*): a person the brain, the routine and the movement leave alone. */
+enum class EHuntScript : uint8 { None, Hold, Walk };
+
 class DRAGONFLIGHT_API FHuntTerrain final : public DragonCore::Hunt::Perception::TerrainQuery, public DragonCore::Hunt::Safety::WaterQuery
 {
 public:
@@ -280,6 +283,10 @@ public:
 	void SpawnBenchCrowd(int32 N);
 	/** Places a person exactly (shots): position, yaw, state, act, knocked time. */
 	void StagePerson(int32 Person, const FVector& PosM, float YawRad, EHuntState State, EHuntAct Act, float KnockedForS = 0.f);
+	/** people_* shots: hold a staged person as staged (Hold) or walk him straight along DirM at SpeedMS (Walk);
+	 *  cleared by StagePerson and ResetCamp. */
+	void StageScript(int32 Person, EHuntScript Mode, const FVector& DirM = FVector::ZeroVector, float SpeedMS = 0.f);
+	double GetClock() const { return Clock; }
 	/** Starts the encounter now at the camp, as if the watch had sounded "Sighted". */
 	void ForceAlert(FName CampId);
 	const FHuntTelemetry& GetTelemetry() const { return Telemetry; }
@@ -410,6 +417,10 @@ private:
 		int32 WatchHeading = 0;             // 0..3: the sentry's quarter
 		int32 TendFor = INDEX_NONE;         // a calm comrade kneeling by this knocked man
 		double HornFreeAt = 0.0;            // hunt clock when he may sound his next call (end + 0.4 s)
+		EHuntScript Script = EHuntScript::None;   // people_* shots (StageScript)
+		FVector ScriptFromM = FVector::ZeroVector, ScriptDirM = FVector::ZeroVector;
+		float ScriptSpeed = 0.f;
+		double ScriptT0 = 0.0;
 	};
 	/** Calls waiting for the caller's last one to end (SoundHorn). */
 	struct FHornQueued { int32 Person = INDEX_NONE; EHornCall Call = EHornCall::Sighted; };

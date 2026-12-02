@@ -1,0 +1,1043 @@
+{
+  "_doc": "The M2 cast for build_people.py. Bodies are MakeHuman (MPFB 2, CC0) on the game_engine rig; garments are modelled by the script (STORY_BIBLE 6.3 for the Tiund, 5.1 for the islanders). Colours are sRGB 0..1. phenotype is MPFB macro space; height_m is the target standing height (the macro height is solved to hit it). targets are MakeHuman detail targets (face variety). Outfit items run inner to outer; each names a recipe in build_people.py.",
+  "palette": {
+    "wadmal_grey": [
+      0.44,
+      0.42,
+      0.38
+    ],
+    "wadmal_brown": [
+      0.36,
+      0.29,
+      0.22
+    ],
+    "wadmal_dark": [
+      0.21,
+      0.19,
+      0.17
+    ],
+    "wadmal_moorit": [
+      0.3,
+      0.22,
+      0.16
+    ],
+    "woad": [
+      0.22,
+      0.31,
+      0.44
+    ],
+    "woad_pale": [
+      0.36,
+      0.45,
+      0.55
+    ],
+    "madder": [
+      0.5,
+      0.21,
+      0.15
+    ],
+    "crotal": [
+      0.5,
+      0.33,
+      0.19
+    ],
+    "ochre": [
+      0.66,
+      0.47,
+      0.17
+    ],
+    "raudlag": [
+      0.58,
+      0.12,
+      0.08
+    ],
+    "walrus": [
+      0.27,
+      0.22,
+      0.18
+    ],
+    "seal": [
+      0.31,
+      0.28,
+      0.24
+    ],
+    "seal_pale": [
+      0.8,
+      0.74,
+      0.64
+    ],
+    "felt": [
+      0.47,
+      0.46,
+      0.43
+    ],
+    "iron": [
+      0.38,
+      0.37,
+      0.355
+    ],
+    "linen": [
+      0.8,
+      0.76,
+      0.66
+    ],
+    "fleece": [
+      0.74,
+      0.68,
+      0.57
+    ],
+    "leather": [
+      0.31,
+      0.21,
+      0.14
+    ],
+    "leather_dark": [
+      0.18,
+      0.13,
+      0.1
+    ],
+    "cord": [
+      0.66,
+      0.61,
+      0.52
+    ],
+    "horn": [
+      0.82,
+      0.74,
+      0.6
+    ],
+    "soapstone": [
+      0.44,
+      0.43,
+      0.41
+    ],
+    "bronze": [
+      0.55,
+      0.42,
+      0.24
+    ],
+    "wadmal_light": [
+      0.7,
+      0.665,
+      0.585
+    ],
+    "sash_red": [
+      0.74,
+      0.17,
+      0.11
+    ],
+    "sash_ochre": [
+      0.84,
+      0.62,
+      0.24
+    ],
+    "sash_woad": [
+      0.34,
+      0.5,
+      0.72
+    ],
+    "sash_linen": [
+      0.9,
+      0.87,
+      0.78
+    ],
+    "cord_tarred": [
+      0.27,
+      0.22,
+      0.165
+    ],
+    "linen_head": [
+      0.68,
+      0.64,
+      0.56
+    ],
+    "horn_old": [
+      0.6,
+      0.5,
+      0.37
+    ]
+  },
+  "cast": [
+    {
+      "id": "tiund_lagleader",
+      "name": "Lag-leader of the Raudlag",
+      "faction": "tiund",
+      "role": "lagleader",
+      "height_m": 1.8,
+      "age_years": 46,
+      "phenotype": {
+        "gender": 1.0,
+        "age": 0.66,
+        "muscle": 0.66,
+        "weight": 0.6,
+        "proportions": 0.65,
+        "race": {
+          "caucasian": 0.94,
+          "asian": 0.03,
+          "african": 0.03
+        }
+      },
+      "targets": {
+        "nose-hump-incr": 0.5,
+        "nose-scale-vert-incr": 0.3,
+        "chin-prominent-incr": 0.35,
+        "head-square": 0.4,
+        "l-cheek-bones-incr": 0.3,
+        "r-cheek-bones-incr": 0.3,
+        "forehead-temple-incr": 0.2,
+        "neck-scale-horiz-incr": 0.4
+      },
+      "skin": "middleage_caucasian_male",
+      "skin_tone": {
+        "value": 0.86,
+        "warm": 0.1,
+        "ruddy": 0.35,
+        "sat": 1.12,
+        "age_spots": 0.15,
+        "wrinkle": 0.5,
+        "tan": 0.45,
+        "stubble": 0.8
+      },
+      "eyes": "grey",
+      "brows": "eyebrow012",
+      "lashes": "eyelashes01",
+      "hair": null,
+      "beard": "rehmanpolanski_beard_viking",
+      "hair_color": [
+        0.2,
+        0.15,
+        0.11
+      ],
+      "grey": 0.3,
+      "outfit": [
+        {
+          "r": "breeks",
+          "c": "wadmal_dark"
+        },
+        {
+          "r": "tunic",
+          "c": "wadmal_brown",
+          "tile": "quilted",
+          "hem": "knee",
+          "fit": 0.016
+        },
+        {
+          "r": "mail_shirt",
+          "c": "iron"
+        },
+        {
+          "r": "sash",
+          "c": "sash_red"
+        },
+        {
+          "r": "legwraps",
+          "c": "wadmal_grey"
+        },
+        {
+          "r": "shoes",
+          "c": "seal",
+          "kind": "boot"
+        },
+        {
+          "r": "rope_sleeves",
+          "c": "cord_tarred"
+        },
+        {
+          "r": "belt",
+          "c": "leather",
+          "items": [
+            "measuring_cord",
+            "knife"
+          ]
+        },
+        {
+          "r": "iron_cap",
+          "c": "iron",
+          "curtain": true
+        },
+        {
+          "r": "hood_patch",
+          "arm": "l",
+          "tab": "raudlag"
+        }
+      ]
+    },
+    {
+      "id": "tiund_netthrower",
+      "name": "Net-thrower",
+      "faction": "tiund",
+      "role": "netthrower",
+      "height_m": 1.86,
+      "age_years": 28,
+      "phenotype": {
+        "gender": 1.0,
+        "age": 0.52,
+        "muscle": 0.82,
+        "weight": 0.58,
+        "proportions": 0.7,
+        "race": {
+          "caucasian": 0.97,
+          "asian": 0.02,
+          "african": 0.01
+        }
+      },
+      "targets": {
+        "chin-width-incr": 0.4,
+        "nose-width1-incr": 0.3,
+        "head-rectangular": 0.4,
+        "torso-vshape-incr": 0.5,
+        "measure-shoulder-dist-incr": 0.4
+      },
+      "skin": "toigo_light_skin_male_ginger",
+      "skin_tone": {
+        "value": 0.92,
+        "warm": 0.08,
+        "ruddy": 0.3,
+        "sat": 1.0,
+        "age_spots": 0.0,
+        "wrinkle": 0.1,
+        "tan": 0.45,
+        "stubble": 0.8
+      },
+      "eyes": "lightblue",
+      "brows": "eyebrow008",
+      "lashes": "eyelashes01",
+      "hair": null,
+      "beard": "grinsegold_beard_sigmund_wip",
+      "hair_color": [
+        0.3,
+        0.16,
+        0.085
+      ],
+      "grey": 0.0,
+      "outfit": [
+        {
+          "r": "breeks",
+          "c": "wadmal_dark"
+        },
+        {
+          "r": "tunic",
+          "c": "wadmal_light",
+          "tile": "quilted",
+          "hem": "knee",
+          "fit": 0.015
+        },
+        {
+          "r": "jerkin",
+          "c": "walrus"
+        },
+        {
+          "r": "legwraps",
+          "c": "wadmal_moorit"
+        },
+        {
+          "r": "shoes",
+          "c": "seal",
+          "kind": "boot"
+        },
+        {
+          "r": "rope_sleeves",
+          "c": "cord_tarred"
+        },
+        {
+          "r": "sash",
+          "c": "sash_ochre"
+        },
+        {
+          "r": "belt",
+          "c": "leather",
+          "items": [
+            "line_coil"
+          ]
+        },
+        {
+          "r": "bandolier",
+          "c": "leather_dark",
+          "sinkers": 7
+        },
+        {
+          "r": "drogues",
+          "c": "seal"
+        },
+        {
+          "r": "hood",
+          "c": "seal_pale",
+          "crest": true
+        },
+        {
+          "r": "hood_patch",
+          "arm": "l",
+          "tab": "raudlag"
+        }
+      ]
+    },
+    {
+      "id": "tiund_thrownetter",
+      "name": "Throw-netter",
+      "faction": "tiund",
+      "role": "thrownetter",
+      "height_m": 1.7,
+      "age_years": 36,
+      "phenotype": {
+        "gender": 1.0,
+        "age": 0.58,
+        "muscle": 0.6,
+        "weight": 0.36,
+        "proportions": 0.55,
+        "race": {
+          "caucasian": 0.9,
+          "asian": 0.07,
+          "african": 0.03
+        }
+      },
+      "targets": {
+        "nose-point-down": 0.4,
+        "nose-scale-vert-incr": 0.4,
+        "head-oval": 0.5,
+        "chin-height-incr": 0.3,
+        "l-eye-bag-incr": 0.4,
+        "r-eye-bag-incr": 0.4,
+        "mouth-scale-horiz-decr": 0.2
+      },
+      "skin": "jartur69_middleage_slavic_male_with_genitals_and_beard",
+      "skin_tone": {
+        "value": 0.9,
+        "warm": 0.08,
+        "ruddy": 0.3,
+        "sat": 1.05,
+        "age_spots": 0.1,
+        "wrinkle": 0.35,
+        "tan": 0.45,
+        "stubble": 0.9
+      },
+      "eyes": "brownlight",
+      "brows": "eyebrow010",
+      "lashes": "eyelashes01",
+      "hair": null,
+      "beard": "rehmanpolanski_moustache_viking",
+      "hair_color": [
+        0.24,
+        0.19,
+        0.14
+      ],
+      "grey": 0.1,
+      "outfit": [
+        {
+          "r": "breeks",
+          "c": "wadmal_grey"
+        },
+        {
+          "r": "tunic",
+          "c": "wadmal_moorit",
+          "tile": "quilted",
+          "hem": "knee",
+          "fit": 0.015
+        },
+        {
+          "r": "jerkin",
+          "c": "walrus"
+        },
+        {
+          "r": "legwraps",
+          "c": "wadmal_grey"
+        },
+        {
+          "r": "shoes",
+          "c": "leather",
+          "kind": "turnshoe"
+        },
+        {
+          "r": "rope_sleeves",
+          "c": "cord_tarred"
+        },
+        {
+          "r": "sash",
+          "c": "sash_linen"
+        },
+        {
+          "r": "belt",
+          "c": "leather",
+          "items": [
+            "line_coil",
+            "knife"
+          ]
+        },
+        {
+          "r": "iron_cap",
+          "c": "iron",
+          "curtain": true
+        },
+        {
+          "r": "hood_patch",
+          "arm": "l",
+          "tab": "raudlag"
+        }
+      ]
+    },
+    {
+      "id": "tiund_hornman",
+      "name": "Horn-man",
+      "faction": "tiund",
+      "role": "hornman",
+      "height_m": 1.75,
+      "age_years": 52,
+      "phenotype": {
+        "gender": 1.0,
+        "age": 0.72,
+        "muscle": 0.5,
+        "weight": 0.86,
+        "proportions": 0.5,
+        "race": {
+          "caucasian": 0.95,
+          "asian": 0.03,
+          "african": 0.02
+        }
+      },
+      "targets": {
+        "nose-volume-incr": 0.5,
+        "nose-flaring-incr": 0.4,
+        "head-round": 0.5,
+        "head-fat-incr": 0.4,
+        "neck-double-incr": 0.5,
+        "mouth-lowerlip-volume-incr": 0.3
+      },
+      "skin": "old_caucasian_male",
+      "skin_tone": {
+        "value": 0.88,
+        "warm": 0.12,
+        "ruddy": 0.45,
+        "sat": 1.0,
+        "age_spots": 0.3,
+        "wrinkle": 0.7,
+        "tan": 0.35,
+        "stubble": 0.7
+      },
+      "eyes": "bluegreen",
+      "brows": "eyebrow009",
+      "lashes": "eyelashes01",
+      "hair": null,
+      "beard": "grinsegold_beard_sigmund_wip",
+      "hair_color": [
+        0.3,
+        0.24,
+        0.17
+      ],
+      "grey": 0.45,
+      "outfit": [
+        {
+          "r": "breeks",
+          "c": "wadmal_dark"
+        },
+        {
+          "r": "tunic",
+          "c": "wadmal_light",
+          "tile": "quilted",
+          "hem": "knee",
+          "fit": 0.018
+        },
+        {
+          "r": "jerkin",
+          "c": "walrus"
+        },
+        {
+          "r": "legwraps",
+          "c": "wadmal_grey"
+        },
+        {
+          "r": "shoes",
+          "c": "seal",
+          "kind": "boot"
+        },
+        {
+          "r": "sash",
+          "c": "sash_woad"
+        },
+        {
+          "r": "belt",
+          "c": "leather",
+          "items": [
+            "horn",
+            "knife"
+          ]
+        },
+        {
+          "r": "hood",
+          "c": "seal_pale",
+          "crest": true
+        },
+        {
+          "r": "hood_patch",
+          "arm": "l",
+          "tab": "raudlag"
+        }
+      ]
+    },
+    {
+      "id": "tiund_smokeman",
+      "name": "Smoke-man",
+      "faction": "tiund",
+      "role": "crew",
+      "height_m": 1.78,
+      "age_years": 33,
+      "phenotype": {
+        "gender": 1.0,
+        "age": 0.56,
+        "muscle": 0.62,
+        "weight": 0.5,
+        "proportions": 0.6,
+        "race": {
+          "caucasian": 0.93,
+          "asian": 0.04,
+          "african": 0.03
+        }
+      },
+      "targets": {
+        "nose-hump-incr": 0.3,
+        "chin-cleft-incr": 0.4,
+        "head-diamond": 0.3,
+        "l-eye-trans-up": 0.2,
+        "r-eye-trans-up": 0.2
+      },
+      "skin": "young_caucasian_male2",
+      "skin_tone": {
+        "value": 0.9,
+        "warm": 0.1,
+        "ruddy": 0.2,
+        "sat": 1.0,
+        "age_spots": 0.0,
+        "wrinkle": 0.3,
+        "tan": 0.5,
+        "stubble": 1.0
+      },
+      "eyes": "brown",
+      "brows": "eyebrow012",
+      "lashes": "eyelashes01",
+      "hair": null,
+      "beard": null,
+      "hair_color": [
+        0.15,
+        0.11,
+        0.08
+      ],
+      "grey": 0.0,
+      "outfit": [
+        {
+          "r": "breeks",
+          "c": "wadmal_dark"
+        },
+        {
+          "r": "tunic",
+          "c": "wadmal_dark",
+          "tile": "quilted",
+          "hem": "knee",
+          "fit": 0.015
+        },
+        {
+          "r": "jerkin",
+          "c": "walrus"
+        },
+        {
+          "r": "legwraps",
+          "c": "wadmal_moorit"
+        },
+        {
+          "r": "shoes",
+          "c": "leather_dark",
+          "kind": "boot"
+        },
+        {
+          "r": "rope_sleeves",
+          "c": "cord_tarred"
+        },
+        {
+          "r": "belt",
+          "c": "leather",
+          "items": [
+            "knife"
+          ]
+        },
+        {
+          "r": "iron_cap",
+          "c": "iron",
+          "curtain": true
+        },
+        {
+          "r": "smoke_mask",
+          "c": "felt"
+        },
+        {
+          "r": "hood_patch",
+          "arm": "l",
+          "tab": "raudlag"
+        }
+      ]
+    },
+    {
+      "id": "tiund_watch",
+      "name": "Watch (young hood-man)",
+      "faction": "tiund",
+      "role": "watch",
+      "height_m": 1.62,
+      "age_years": 19,
+      "phenotype": {
+        "gender": 1.0,
+        "age": 0.46,
+        "muscle": 0.42,
+        "weight": 0.4,
+        "proportions": 0.5,
+        "race": {
+          "caucasian": 0.88,
+          "asian": 0.08,
+          "african": 0.04
+        }
+      },
+      "targets": {
+        "nose-scale-horiz-decr": 0.2,
+        "nose-point-up": 0.3,
+        "chin-width-decr": 0.3,
+        "head-invertedtriangular": 0.3,
+        "l-ears-scale-incr": 0.2
+      },
+      "skin": "toigo_light_skin_male_freckles",
+      "skin_tone": {
+        "value": 0.94,
+        "warm": 0.06,
+        "ruddy": 0.3,
+        "sat": 1.0,
+        "age_spots": 0.0,
+        "wrinkle": 0.0,
+        "tan": 0.35,
+        "stubble": 0.35
+      },
+      "eyes": "blue",
+      "brows": "eyebrow001",
+      "lashes": "eyelashes01",
+      "hair": null,
+      "beard": null,
+      "hair_color": [
+        0.32,
+        0.22,
+        0.13
+      ],
+      "grey": 0.0,
+      "outfit": [
+        {
+          "r": "breeks",
+          "c": "wadmal_grey"
+        },
+        {
+          "r": "tunic",
+          "c": "wadmal_light",
+          "tile": "quilted",
+          "hem": "knee",
+          "fit": 0.014
+        },
+        {
+          "r": "jerkin",
+          "c": "walrus"
+        },
+        {
+          "r": "legwraps",
+          "c": "wadmal_dark"
+        },
+        {
+          "r": "shoes",
+          "c": "leather",
+          "kind": "turnshoe"
+        },
+        {
+          "r": "belt",
+          "c": "leather",
+          "items": [
+            "knife"
+          ]
+        },
+        {
+          "r": "hood",
+          "c": "seal_pale",
+          "crest": true
+        },
+        {
+          "r": "hood_patch",
+          "arm": "l",
+          "tab": "raudlag"
+        }
+      ]
+    },
+    {
+      "id": "islander_woman",
+      "name": "Vardvik fisher-girl",
+      "faction": "islander",
+      "role": "villager",
+      "height_m": 1.64,
+      "age_years": 24,
+      "phenotype": {
+        "gender": 0.0,
+        "age": 0.5,
+        "muscle": 0.55,
+        "weight": 0.48,
+        "proportions": 0.6,
+        "cupsize": 0.45,
+        "firmness": 0.5,
+        "race": {
+          "caucasian": 0.95,
+          "asian": 0.03,
+          "african": 0.02
+        }
+      },
+      "targets": {
+        "nose-point-up": 0.2,
+        "chin-prominent-decr": 0.2,
+        "head-oval": 0.4,
+        "l-cheek-bones-incr": 0.3,
+        "r-cheek-bones-incr": 0.3
+      },
+      "skin": "toigo_light_skin_female_freckles",
+      "skin_tone": {
+        "value": 0.95,
+        "warm": 0.06,
+        "ruddy": 0.3,
+        "sat": 1.05,
+        "age_spots": 0.0,
+        "wrinkle": 0.0,
+        "tan": 0.2
+      },
+      "eyes": "bluegreen",
+      "brows": "eyebrow010",
+      "lashes": "eyelashes02",
+      "hair": "braid01",
+      "beard": null,
+      "hair_color": [
+        0.52,
+        0.4,
+        0.25
+      ],
+      "grey": 0.0,
+      "outfit": [
+        {
+          "r": "breeks",
+          "c": "wadmal_dark",
+          "name": "hose"
+        },
+        {
+          "r": "tunic",
+          "c": "woad",
+          "tile": "twill",
+          "hem": "ankle",
+          "fit": 0.009,
+          "flare": 0.17,
+          "name": "kirtle",
+          "smooth": 26,
+          "hull_bodice": true
+        },
+        {
+          "r": "apron",
+          "c": "wadmal_grey"
+        },
+        {
+          "r": "shoes",
+          "c": "leather",
+          "kind": "turnshoe"
+        },
+        {
+          "r": "belt",
+          "c": "leather",
+          "width": 0.03,
+          "items": [
+            "spindle_whorl",
+            "horn_spoon",
+            "knife"
+          ]
+        },
+        {
+          "r": "headscarf",
+          "c": "crotal"
+        }
+      ]
+    },
+    {
+      "id": "islander_oldman",
+      "name": "Old crofter",
+      "faction": "islander",
+      "role": "villager",
+      "height_m": 1.68,
+      "age_years": 72,
+      "phenotype": {
+        "gender": 1.0,
+        "age": 0.95,
+        "muscle": 0.35,
+        "weight": 0.42,
+        "proportions": 0.45,
+        "race": {
+          "caucasian": 0.95,
+          "asian": 0.03,
+          "african": 0.02
+        }
+      },
+      "targets": {
+        "nose-scale-vert-incr": 0.5,
+        "nose-point-down": 0.4,
+        "head-age-incr": 0.6,
+        "l-eye-bag-incr": 0.6,
+        "r-eye-bag-incr": 0.6,
+        "mouth-angles-down": 0.3
+      },
+      "skin": "jartur69_old_slavic_male_with_genitals_and_beard",
+      "skin_tone": {
+        "value": 0.9,
+        "warm": 0.1,
+        "ruddy": 0.5,
+        "sat": 1.05,
+        "age_spots": 0.5,
+        "wrinkle": 1.0,
+        "tan": 0.4,
+        "stubble": 0.8
+      },
+      "eyes": "grey",
+      "brows": "eyebrow009",
+      "lashes": "eyelashes01",
+      "hair": "short04",
+      "beard": "rehmanpolanski_beard_viking",
+      "hair_color": [
+        0.56,
+        0.53,
+        0.49
+      ],
+      "grey": 0.75,
+      "outfit": [
+        {
+          "r": "breeks",
+          "c": "wadmal_dark"
+        },
+        {
+          "r": "tunic",
+          "c": "wadmal_brown",
+          "tile": "twill",
+          "hem": "knee",
+          "fit": 0.012
+        },
+        {
+          "r": "legwraps",
+          "c": "wadmal_grey"
+        },
+        {
+          "r": "shoes",
+          "c": "seal",
+          "kind": "boot"
+        },
+        {
+          "r": "belt",
+          "c": "leather",
+          "items": [
+            "knife",
+            "horn_spoon"
+          ]
+        },
+        {
+          "r": "cape",
+          "c": "fleece",
+          "kind": "sheepskin",
+          "length": 0.22
+        },
+        {
+          "r": "nal_cap",
+          "c": "madder"
+        }
+      ]
+    },
+    {
+      "id": "islander_gaelwoman",
+      "name": "Inis Chaorainn woman",
+      "faction": "islander",
+      "role": "villager",
+      "height_m": 1.66,
+      "age_years": 48,
+      "phenotype": {
+        "gender": 0.0,
+        "age": 0.68,
+        "muscle": 0.45,
+        "weight": 0.6,
+        "proportions": 0.5,
+        "cupsize": 0.5,
+        "firmness": 0.4,
+        "race": {
+          "caucasian": 0.95,
+          "asian": 0.03,
+          "african": 0.02
+        }
+      },
+      "targets": {
+        "nose-hump-incr": 0.3,
+        "nose-scale-vert-incr": 0.2,
+        "head-square": 0.2,
+        "mouth-angles-down": 0.2,
+        "chin-prominent-incr": 0.2
+      },
+      "skin": "middleage_caucasian_female",
+      "skin_tone": {
+        "value": 0.9,
+        "warm": 0.08,
+        "ruddy": 0.45,
+        "sat": 1.05,
+        "age_spots": 0.15,
+        "wrinkle": 0.45,
+        "tan": 0.25
+      },
+      "eyes": "brown",
+      "brows": "eyebrow001",
+      "lashes": "eyelashes02",
+      "hair": null,
+      "beard": null,
+      "hair_color": [
+        0.25,
+        0.17,
+        0.11
+      ],
+      "grey": 0.25,
+      "outfit": [
+        {
+          "r": "breeks",
+          "c": "wadmal_dark",
+          "name": "hose"
+        },
+        {
+          "r": "tunic",
+          "c": "madder",
+          "tile": "twill",
+          "hem": "ankle",
+          "fit": 0.01,
+          "flare": 0.15,
+          "name": "kirtle",
+          "smooth": 26,
+          "hull_bodice": true
+        },
+        {
+          "r": "shoes",
+          "c": "leather_dark",
+          "kind": "turnshoe"
+        },
+        {
+          "r": "belt",
+          "c": "leather",
+          "width": 0.03,
+          "items": [
+            "spindle_whorl",
+            "knife"
+          ]
+        },
+        {
+          "r": "cape",
+          "c": "crotal",
+          "kind": "brat",
+          "length": 0.3,
+          "pin": true
+        },
+        {
+          "r": "headscarf",
+          "c": "linen_head"
+        }
+      ]
+    }
+  ],
+  "_doc_value_split": "Crit round 2: roles split by VALUE so they read at 60-150 m: the net crew in sealskin hoods wear pale hide (seal_pale) and light wadmal; the iron-cap men (lag-leader, throw-netter, smoke-man) stay dark iron, hide and dark wadmal. Role sashes use the bright sash_* dyes (they are the one hue cue)."
+}

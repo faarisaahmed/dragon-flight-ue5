@@ -235,6 +235,7 @@ FDragonPersonKit FDragonPersonKits::ForRole(EHuntRole Role, FName Lag, uint32 Se
 	Set(EPersonSlot::LegR, NLeg);
 	Set(EPersonSlot::Tab, NTab);
 	K.TabColour = LagColour(Lag);
+	K.Seed = Seed;
 
 	// Seeded variation so a lag is not eight copies of one man (Rng: the Core's, deterministic for shots).
 	DragonCore::Hunt::Rng R(Seed ^ 0x9E3779B9u);

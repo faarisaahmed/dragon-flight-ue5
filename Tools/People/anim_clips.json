@@ -1,0 +1,3282 @@
+{
+ "about": "Clip definitions for Tools/People/retarget.py. src is relative to Data/Downloads/People; loop clips give a search window and a loop-length range (seconds in the take), one-shots a trim. tags are the gameplay vocabulary, states the DragonPersonAnim / SYS_Hunters 9.3 clip names (DragonPersonAnim::ClipFor) the clip serves. gaze levels the clip's mean head pitch (deg forward of vertical); grip curls the fingers round a pole, rope or net. Round-1 keys: speed_target (small loop retime to a design speed), arm_swing (additive arm-swing scale), breathe {n, amp, tile}, twitch, upright (straighten a crouch), graft (blend a pose from another take with an envelope), hands (authored hand shapes; auto_point), hold ([t, extra s] slows a moment), mirror_of, hold_from, start_from (+start_blend), settle_into (+settle_s), root_start/root_end ('feet'|'pelvis'), release (Release notify). Round-2 keys: props [{id, place chest|pelvis|heading|ground|socket|hang|horn|whirl|between|rope|cane, hand, grip/axis/second (pole grips), env}] - the clip is authored round its prop (arm IK onto it, the hand shape closed on it, the prop track in anims.json); arms [{l/r: side|chest|head|thigh, env, shape}] (arm placements); palm_down; sway_scale; chain [{src, trim, warp, reverse, xfade}] (spliced one-shots); warp [[t0,t1,rate]] and reverse on a trim; end_into (+end_s) a clip's frame 0; feet_max [[t0,t1,h]]; bounce {amp, whip_deg}; aim_from (+yaw, pitch, at) builds aim-offset poses. Round-3 keys: calm {sway_cap, fwd_cap, head_cap, amp, roll_deg, yaw_deg, shoulder_k, n_shifts|shifts, shift_s, glances [[t, yaw, hold, pitch]], glance_chest, head_roll_max, head_pitch_range} (a quiet stand made alive: capped capture sway, irregular authored weight shifts, level head); retime (cadence set outright) + stride (stride warp k, root motion shortened to match); arm_carriage {elbow_k, lower_deg, wrist_k, sides}; mirror (a left-handed capture played right-handed); gaze_final (re-level after upright/crouch); sit_beat {t0, t_back, k, keep_deg, fall_s} (a knock-down sits before it lies); brace pulse_lean/head_level; arms point [out, fwd, height]; props place 'planted' {base, grip} (a pole standing on its foot, hand-held) and butt_m (hand distance from the pole's foot); whirl body_deg (the chest works the whirl). role_sets: per-role base takes.",
+ "licenses": {
+  "cmu": "CMU Graphics Lab Motion Capture Database, mocap.cs.cmu.edu (free for commercial products; the data itself may not be resold)",
+  "style100": "100STYLE dataset (I. Mason, S. Starke, T. Komura 2022), CC BY 4.0",
+  "accad": "ACCAD Motion Capture Lab, The Ohio State University, CC BY 3.0"
+ },
+ "state_map": {
+  "idle": [
+   "idle",
+   "idle_b",
+   "idle_c",
+   "idle_wait",
+   "idle_pole",
+   "idle_old"
+  ],
+  "walk": [
+   "walk",
+   "walk_b",
+   "walk_c",
+   "walk_m",
+   "walk_pole"
+  ],
+  "run": [
+   "run",
+   "run_b",
+   "run_m"
+  ],
+  "look_scan": [
+   "look_scan"
+  ],
+  "sit": [
+   "sit"
+  ],
+  "eat": [
+   "eat"
+  ],
+  "chat": [
+   "idle_wait",
+   "idle_b"
+  ],
+  "carry": [
+   "carry"
+  ],
+  "guard": [
+   "guard",
+   "guard_net",
+   "idle_pole"
+  ],
+  "net_windup": [
+   "net_throw"
+  ],
+  "net_throw": [
+   "net_throw"
+  ],
+  "net_cast": [
+   "net_cast"
+  ],
+  "point_shout": [
+   "point_shout",
+   "call_wave"
+  ],
+  "brace": [
+   "rope_haul"
+  ],
+  "rope_haul": [
+   "rope_haul",
+   "drag"
+  ],
+  "stoop": [
+   "heave"
+  ],
+  "lie_breathe": [
+   "lie_breathe",
+   "lie_stir",
+   "lie_propped",
+   "lie_sink"
+  ],
+  "get_up": [
+   "get_up"
+  ],
+  "work": [
+   "work_coil"
+  ],
+  "tend": [
+   "kneel_tend"
+  ],
+  "sleep": [
+   "sleep"
+  ],
+  "horn_blow": [
+   "horn_blow"
+  ],
+  "stagger": [
+   "stagger_back",
+   "stagger_l",
+   "stagger_r"
+  ],
+  "cower": [
+   "cower_in",
+   "cower"
+  ],
+  "walk_slow": [
+   "walk_slow",
+   "walk_slow_b",
+   "walk_slow_m"
+  ],
+  "walk_fast": [
+   "walk_fast",
+   "walk_fast_b",
+   "walk_fast_m"
+  ],
+  "amble": [
+   "walk_amble"
+  ],
+  "walk_stop": [
+   "walk_stop"
+  ],
+  "jog": [
+   "jog",
+   "jog_b",
+   "jog_m"
+  ],
+  "walk_start": [
+   "walk_start",
+   "walk_start_l90",
+   "walk_start_r90",
+   "walk_start_180"
+  ],
+  "turn": [
+   "turn_90_l",
+   "turn_90_r",
+   "turn_180_l",
+   "turn_180_r"
+  ],
+  "run_start": [
+   "jog_start"
+  ],
+  "run_stop": [
+   "run_stop"
+  ],
+  "point_aim": [
+   "point_aim"
+  ],
+  "elder_walk": [
+   "walk_old"
+  ],
+  "creep": [
+   "creep",
+   "walk_careful"
+  ]
+ },
+ "clips": [
+  {
+   "name": "idle",
+   "src": "style100/Neutral_ID.bvh",
+   "loop": true,
+   "search": [
+    5.6,
+    27.0
+   ],
+   "length": [
+    9.5,
+    11.5
+   ],
+   "xfade": 0.8,
+   "gaze": 4,
+   "calm": {
+    "glances": [
+     [
+      6.2,
+      16,
+      1.4
+     ]
+    ]
+   },
+   "breathe": {
+    "n": 3,
+    "amp": 1.0
+   },
+   "tags": [
+    "idle"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "crit round 3: a quiet stand-still stretch (100STYLE neutral idle) instead of the ACCAD 'sway' exercise; the capture's own sway capped to 1 cm, two authored weight shifts at irregular times per ~11 s pass (pelvis 1.7 cm over the loaded foot, the free hip drops 2 deg and its knee softens, the shoulders tilt the other way), one head glance, head roll held within 3.5 deg; three breaths. Play with a random start time per person."
+  },
+  {
+   "name": "idle_b",
+   "src": "accad/bvh/Male1/Male1_A4_LookAround.bvh",
+   "loop": true,
+   "search": [
+    0.3,
+    15.8
+   ],
+   "length": [
+    9.0,
+    13.0
+   ],
+   "xfade": 0.8,
+   "gaze": 4,
+   "calm": {
+    "amp": 0.012
+   },
+   "breathe": {
+    "n": 3,
+    "amp": 1.0
+   },
+   "tags": [
+    "idle"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "crit round 3: another actor (ACCAD Male1 'look around'): standing still, looking about; calm layer (weight shifts, level head)"
+  },
+  {
+   "name": "idle_c",
+   "src": "style100/ArmsBySide_ID.bvh",
+   "loop": true,
+   "search": [
+    7.0,
+    27.0
+   ],
+   "length": [
+    9.0,
+    12.0
+   ],
+   "xfade": 0.8,
+   "gaze": 4,
+   "calm": {
+    "glances": [
+     [
+      3.4,
+      -14,
+      1.2
+     ]
+    ]
+   },
+   "breathe": {
+    "n": 3,
+    "amp": 1.0
+   },
+   "tags": [
+    "idle"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "crit round 3: a third standing base (100STYLE arms-by-side idle) so a camp does not stand in one rhythm"
+  },
+  {
+   "name": "idle_wait",
+   "src": "cmu/bvh/cmu_137_41.bvh",
+   "loop": true,
+   "search": [
+    35.5,
+    42.5
+   ],
+   "length": [
+    5.5,
+    6.8
+   ],
+   "xfade": 0.6,
+   "gaze": 5,
+   "calm": {
+    "amp": 0.014
+   },
+   "breathe": {
+    "n": 2,
+    "amp": 1.0
+   },
+   "tags": [
+    "idle"
+   ],
+   "states": [
+    "idle",
+    "chat"
+   ],
+   "notes": "crit round 3: waiting with the hands folded in front (CMU 137 'strong man wait', a still stretch), calm layer; replaces CMU 113_21, whose 3 s theatrical sway beat a 3 s rhythm and rolled the head 30 deg"
+  },
+  {
+   "name": "idle_f",
+   "src": "accad/bvh/Female1/Female1_A04_Look.bvh",
+   "loop": true,
+   "search": [
+    6.2,
+    13.9
+   ],
+   "length": [
+    6.2,
+    7.5
+   ],
+   "xfade": 0.5,
+   "gaze": 4,
+   "calm": {
+    "amp": 0.015
+   },
+   "breathe": {
+    "n": 2,
+    "amp": 0.9
+   },
+   "tags": [
+    "idle"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "crit round 3: the women's stand from the quiet middle of ACCAD Female1 'look' (not 'sway'); calm layer"
+  },
+  {
+   "name": "idle_old",
+   "src": "style100/Old_ID.bvh",
+   "loop": true,
+   "search": [
+    9.5,
+    37.0
+   ],
+   "length": [
+    9.0,
+    12.0
+   ],
+   "xfade": 0.8,
+   "gaze": 6,
+   "upright": {
+    "blend": 0.55,
+    "raise": 0.0,
+    "head": 0.6
+   },
+   "gaze_final": 8,
+   "calm": {
+    "amp": 0.012
+   },
+   "breathe": {
+    "n": 3,
+    "amp": 1.2
+   },
+   "tags": [
+    "idle",
+    "elder"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "crit round 3: the old islander's stand (100STYLE 'old' idle, its 44 deg stoop eased to ~20 deg), hands clasped low, the gaze levelled, calm layer"
+  },
+  {
+   "name": "guard",
+   "src": "style100/Proud_ID.bvh",
+   "loop": true,
+   "search": [
+    6.0,
+    19.5
+   ],
+   "length": [
+    9.0,
+    12.0
+   ],
+   "xfade": 0.8,
+   "gaze": 6,
+   "calm": {
+    "amp": 0.012
+   },
+   "brace": {
+    "l": [
+     0.07,
+     0.03
+    ],
+    "r": [
+     -0.07,
+     -0.05
+    ],
+    "drop": 0.05,
+    "back": 0.0,
+    "lean": 0,
+    "rock": 0.0,
+    "pulse_lean": 0,
+    "head_level": false
+   },
+   "crouch": {
+    "drop": 0.0,
+    "lean": 7
+   },
+   "breathe": {
+    "n": 4,
+    "amp": 1.6
+   },
+   "props": [
+    {
+     "id": "fleyg_pole",
+     "place": "chest",
+     "hand": "r",
+     "grip": [
+      -0.17,
+      0.12,
+      -0.5
+     ],
+     "axis": [
+      0.25,
+      0.7,
+      0.66
+     ],
+     "second": 0.44,
+     "smooth": 0.15,
+     "shape": "pole"
+    }
+   ],
+   "tags": [
+    "alert"
+   ],
+   "states": [
+    "guard"
+   ],
+   "notes": "crit round 3: an upright, chest-up stand (100STYLE 'proud' idle) widened to a ready stance (feet 14 cm wider, knees softened 5 cm, trunk 7 deg forward); the 3.2 m fleyg pole at the ready in both hands"
+  },
+  {
+   "name": "guard_net",
+   "src": "accad/bvh/Male2/Male2_A4_LookAround.bvh",
+   "loop": true,
+   "search": [
+    0.3,
+    9.9
+   ],
+   "length": [
+    8.0,
+    9.4
+   ],
+   "xfade": 0.6,
+   "gaze": 6,
+   "calm": {
+    "amp": 0.012
+   },
+   "brace": {
+    "l": [
+     0.07,
+     0.03
+    ],
+    "r": [
+     -0.07,
+     -0.05
+    ],
+    "drop": 0.05,
+    "back": 0.0,
+    "lean": 0,
+    "rock": 0.0,
+    "pulse_lean": 0,
+    "head_level": false
+   },
+   "crouch": {
+    "drop": 0.0,
+    "lean": 6
+   },
+   "breathe": {
+    "n": 4,
+    "amp": 1.6
+   },
+   "props": [
+    {
+     "id": "hand_net",
+     "place": "chest",
+     "hand": "r",
+     "grip": [
+      -0.24,
+      0.16,
+      -0.52
+     ],
+     "axis": [
+      0.0,
+      0.25,
+      -1.0
+     ],
+     "smooth": 0.15,
+     "shape": "net"
+    }
+   ],
+   "tags": [
+    "alert"
+   ],
+   "states": [
+    "guard"
+   ],
+   "notes": "crit round 3: the net-thrower's ready stance on its own base (ACCAD Male2 standing): wide stance, soft knees, the folded hand-net at the right hip"
+  },
+  {
+   "name": "idle_pole",
+   "src": "style100/Akimbo_ID.bvh",
+   "loop": true,
+   "search": [
+    7.5,
+    20.5
+   ],
+   "length": [
+    9.0,
+    12.0
+   ],
+   "xfade": 0.8,
+   "gaze": 4,
+   "calm": {
+    "amp": 0.014
+   },
+   "breathe": {
+    "n": 3,
+    "amp": 1.0
+   },
+   "props": [
+    {
+     "id": "fleyg_pole",
+     "place": "planted",
+     "hand": "r",
+     "base": [
+      -0.36,
+      0.2
+     ],
+     "grip": [
+      -0.26,
+      0.14,
+      -0.16
+     ],
+     "smooth": 0.3,
+     "shape": "pole"
+    }
+   ],
+   "tags": [
+    "idle"
+   ],
+   "states": [
+    "idle",
+    "guard"
+   ],
+   "notes": "crit round 3: the watchman's rest on its own base (100STYLE akimbo idle: the free hand on the hip): the pole stands on its foot beside the right foot, held at chest height; the pole leans with the body (planted foot, hand-held top), the arm is never stretched to it"
+  },
+  {
+   "name": "fidget_scratch",
+   "src": "cmu/bvh/cmu_40_10.bvh",
+   "trim": [
+    19.4,
+    22.4
+   ],
+   "start_from": "idle",
+   "start_blend": 0.5,
+   "settle_into": "idle",
+   "settle_s": 0.8,
+   "gaze": 6,
+   "tags": [
+    "idle",
+    "fidget"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "scratches his head (CMU 40 'wait for bus')",
+   "pin_cap": 0.15
+  },
+  {
+   "name": "fidget_belt",
+   "src": "cmu/bvh/cmu_40_10.bvh",
+   "trim": [
+    38.2,
+    44.8
+   ],
+   "start_from": "idle",
+   "start_blend": 0.5,
+   "settle_into": "idle",
+   "settle_s": 0.8,
+   "gaze": 6,
+   "tags": [
+    "idle",
+    "fidget"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "hands to the belt / hips, shifts his weight, lets go (CMU 40 'wait for bus')",
+   "pin_cap": 0.15
+  },
+  {
+   "name": "fidget_look",
+   "src": "cmu/bvh/cmu_40_10.bvh",
+   "trim": [
+    0.3,
+    6.2
+   ],
+   "start_from": "idle",
+   "start_blend": 0.5,
+   "settle_into": "idle",
+   "settle_s": 0.8,
+   "tags": [
+    "idle",
+    "fidget",
+    "alert"
+   ],
+   "states": [
+    "idle",
+    "look_scan"
+   ],
+   "notes": "leans and looks off down the way, then back (CMU 40 'wait for bus')",
+   "pin_cap": 0.15
+  },
+  {
+   "name": "fidget_f_stretch",
+   "src": "accad/bvh/Female1/Female1_D2_Wait.bvh",
+   "trim": [
+    7.0,
+    11.6
+   ],
+   "start_from": "idle_f",
+   "start_blend": 0.5,
+   "settle_into": "idle_f",
+   "settle_s": 0.8,
+   "tags": [
+    "idle",
+    "fidget"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "the women's set: stretches an arm across the chest (ACCAD Female1 'wait')",
+   "pin_cap": 0.15
+  },
+  {
+   "name": "fidget_f_scratch",
+   "src": "accad/bvh/Female1/Female1_D2_Wait.bvh",
+   "trim": [
+    17.2,
+    20.6
+   ],
+   "start_from": "idle_f",
+   "start_blend": 0.5,
+   "settle_into": "idle_f",
+   "settle_s": 0.8,
+   "tags": [
+    "idle",
+    "fidget"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "the women's set: a hand to the hair (ACCAD Female1 'wait')",
+   "pin_cap": 0.15
+  },
+  {
+   "name": "look_scan",
+   "src": "accad/bvh/Male2/Male2_A4_LookAround.bvh",
+   "loop": true,
+   "search": [
+    3.0,
+    15.9
+   ],
+   "length": [
+    9.0,
+    12.5
+   ],
+   "xfade": 0.6,
+   "gaze": 0,
+   "calm": {
+    "amp": 0.012,
+    "glances": [
+     [
+      0.5,
+      28,
+      1.5,
+      20
+     ],
+     [
+      3.5,
+      -36,
+      1.8,
+      14
+     ],
+     [
+      7.0,
+      8,
+      1.4,
+      26
+     ]
+    ],
+    "glance_chest": 0.3,
+    "head_roll_max": 4.0,
+    "head_pitch_range": [
+     -26,
+     20
+    ]
+   },
+   "breathe": {
+    "n": 4,
+    "amp": 1.6
+   },
+   "tags": [
+    "alert"
+   ],
+   "states": [
+    "look_scan"
+   ],
+   "notes": "crit round 3: alerted to a dragon: upright, chest up, the head AND chest turn and look UP and around (20-26 deg above the horizon), quick breathing (ACCAD Male2 'look around' + authored up-glances); replaces CMU 77_01, which bent forward peering at the ground"
+  },
+  {
+   "name": "walk_slow",
+   "src": "cmu/bvh/cmu_16_16.bvh",
+   "loop": true,
+   "search": [
+    0.25,
+    4.15
+   ],
+   "length": [
+    2.0,
+    2.6
+   ],
+   "xfade": 0.3,
+   "gaze": 6,
+   "speed_target": 1.1,
+   "arm_swing": 1.75,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "slow walk; one actor (CMU subject 16) for the whole walk/run set; additive arm swing x1.75 (finisher: x1.25 left the near arm hanging nearly still at 1.4 m/s; ~27 -> ~36 cm hand travel); crit round 2: two gait cycles per loop"
+  },
+  {
+   "name": "walk",
+   "src": "cmu/bvh/cmu_16_47.bvh",
+   "loop": true,
+   "search": [
+    0.2,
+    3.45
+   ],
+   "length": [
+    2.0,
+    2.4
+   ],
+   "xfade": 0.3,
+   "gaze": 6,
+   "speed_target": 1.4,
+   "arm_swing": 1.75,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "patrol walk (design 1.25-1.6 m/s); one actor (CMU subject 16) for the whole walk/run set; additive arm swing x1.75 (finisher: x1.25 left the near arm hanging nearly still at 1.4 m/s; ~27 -> ~36 cm hand travel); crit round 2: two gait cycles per loop"
+  },
+  {
+   "name": "walk_fast",
+   "src": "cmu/bvh/cmu_16_22.bvh",
+   "loop": true,
+   "search": [
+    0.15,
+    2.55
+   ],
+   "length": [
+    1.7,
+    2.3
+   ],
+   "xfade": 0.3,
+   "gaze": 6,
+   "speed_target": 1.7,
+   "arm_swing": 1.55,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "brisk walk; one actor (CMU subject 16) for the whole walk/run set; additive arm swing x1.55 (finisher: x1.25 left the near arm hanging nearly still at 1.4 m/s; ~27 -> ~36 cm hand travel); crit round 2: two gait cycles per loop"
+  },
+  {
+   "name": "walk_slow_b",
+   "src": "cmu/bvh/cmu_16_15.bvh",
+   "loop": true,
+   "search": [
+    0.25,
+    3.85
+   ],
+   "length": [
+    2.0,
+    2.6
+   ],
+   "xfade": 0.3,
+   "gaze": 6,
+   "speed_target": 1.1,
+   "arm_swing": 1.25,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "slow walk, second take; one actor (CMU subject 16) for the whole walk/run set; additive arm swing x1.25; crit round 2: two gait cycles per loop"
+  },
+  {
+   "name": "walk_b",
+   "src": "cmu/bvh/cmu_16_58.bvh",
+   "loop": true,
+   "search": [
+    0.2,
+    2.75
+   ],
+   "length": [
+    1.9,
+    2.4
+   ],
+   "xfade": 0.3,
+   "gaze": 6,
+   "speed_target": 1.4,
+   "arm_swing": 1.75,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "patrol walk, second take; one actor (CMU subject 16) for the whole walk/run set; additive arm swing x1.75 (finisher: x1.25 left the near arm hanging nearly still at 1.4 m/s; ~27 -> ~36 cm hand travel); crit round 2: two gait cycles per loop"
+  },
+  {
+   "name": "walk_fast_b",
+   "src": "cmu/bvh/cmu_16_21.bvh",
+   "loop": true,
+   "search": [
+    0.15,
+    2.55
+   ],
+   "length": [
+    1.7,
+    2.3
+   ],
+   "xfade": 0.3,
+   "gaze": 6,
+   "speed_target": 1.7,
+   "arm_swing": 1.75,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "brisk walk, second take; one actor (CMU subject 16) for the whole walk/run set; additive arm swing x1.75 (finisher: x1.25 left the near arm hanging nearly still at 1.4 m/s; ~27 -> ~36 cm hand travel); crit round 2: two gait cycles per loop"
+  },
+  {
+   "name": "walk_c",
+   "src": "accad/bvh/Male2/Male2_B3_Walk.bvh",
+   "loop": true,
+   "search": [
+    0.3,
+    99
+   ],
+   "length": [
+    2.0,
+    3.4
+   ],
+   "xfade": 0.3,
+   "gaze": 6,
+   "speed_target": 1.5,
+   "arm_swing": 1.1,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "crit round 3: a third patrol walk from another actor (ACCAD Male2), a little brisker and more forward-set, so a group does not share one gait"
+  },
+  {
+   "name": "run",
+   "src": "accad/bvh/Male2/Male2_C3_Run.bvh",
+   "loop": true,
+   "search": [
+    0.2,
+    99
+   ],
+   "length": [
+    1.2,
+    1.6
+   ],
+   "xfade": 0.15,
+   "gaze": 6,
+   "speed_target": 4.3,
+   "arm_carriage": {
+    "elbow_k": 0.8,
+    "lower_deg": 6
+   },
+   "contact": {
+    "h": 0.06,
+    "v": 1.3
+   },
+   "tags": [
+    "run"
+   ],
+   "states": [
+    "run"
+   ],
+   "notes": "crit round 3: a heavier run (ACCAD Male2): two full cycles per loop, trunk ~16 deg forward, hands carried low (elbows opened 20%, arms lowered 6 deg), ~0.23 s ground contact, ~170 steps/min"
+  },
+  {
+   "name": "run_b",
+   "src": "accad/bvh/Male1/Male1_C03_Run.bvh",
+   "loop": true,
+   "search": [
+    0.2,
+    99
+   ],
+   "length": [
+    1.0,
+    1.5
+   ],
+   "xfade": 0.12,
+   "gaze": 6,
+   "speed_target": 4.3,
+   "arm_carriage": {
+    "elbow_k": 0.75,
+    "lower_deg": 8
+   },
+   "contact": {
+    "h": 0.06,
+    "v": 1.3
+   },
+   "tags": [
+    "run"
+   ],
+   "states": [
+    "run"
+   ],
+   "notes": "crit round 3: second run, another actor (ACCAD Male1), retimed down to ~4.3 m/s, arms lower"
+  },
+  {
+   "name": "jog",
+   "src": "cmu/bvh/cmu_16_56.bvh",
+   "loop": true,
+   "search": [
+    0.05,
+    99
+   ],
+   "length": [
+    1.1,
+    1.4
+   ],
+   "xfade": 0.12,
+   "gaze": 6,
+   "speed_target": 3.0,
+   "upright": {
+    "blend": 0.35,
+    "raise": 0.0,
+    "head": 0.5
+   },
+   "arm_carriage": {
+    "elbow_k": 0.82,
+    "lower_deg": 5
+   },
+   "contact": {
+    "h": 0.06,
+    "v": 1.3
+   },
+   "tags": [
+    "run"
+   ],
+   "states": [
+    "run"
+   ],
+   "notes": "crit round 3: the jog (CMU 16_56): two cycles per loop, trunk forward ~16 deg (the capture's 24 eased), arms low",
+   "gaze_final": 8
+  },
+  {
+   "name": "jog_b",
+   "src": "cmu/bvh/cmu_16_35.bvh",
+   "loop": true,
+   "search": [
+    0.05,
+    99
+   ],
+   "length": [
+    0.6,
+    1.3
+   ],
+   "xfade": 0.12,
+   "gaze": 6,
+   "speed_target": 3.0,
+   "contact": {
+    "h": 0.06,
+    "v": 1.3
+   },
+   "tags": [
+    "run"
+   ],
+   "states": [
+    "run"
+   ],
+   "notes": "crit round 3: second jog (CMU 16_35): arms carried lower (elbows opened, arms lowered 8 deg), 5 deg more trunk lean",
+   "arm_carriage": {
+    "elbow_k": 0.72,
+    "lower_deg": 8
+   },
+   "crouch": {
+    "drop": 0.0,
+    "lean": 5
+   }
+  },
+  {
+   "name": "walk_slow_m",
+   "mirror_of": "walk_slow",
+   "loop": true,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "left/right mirror of walk_slow (a crowd never all leads with the same foot)"
+  },
+  {
+   "name": "walk_m",
+   "mirror_of": "walk_c",
+   "loop": true,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "crit round 3: left/right mirror of walk_c (ACCAD Male2): a fourth gait, leading with the other foot"
+  },
+  {
+   "name": "walk_fast_m",
+   "mirror_of": "walk_fast",
+   "loop": true,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "left/right mirror of walk_fast (a crowd never all leads with the same foot)"
+  },
+  {
+   "name": "run_m",
+   "mirror_of": "run",
+   "loop": true,
+   "tags": [
+    "run"
+   ],
+   "states": [
+    "run"
+   ],
+   "notes": "left/right mirror of run (a crowd never all leads with the same foot)"
+  },
+  {
+   "name": "jog_m",
+   "mirror_of": "jog",
+   "loop": true,
+   "tags": [
+    "run"
+   ],
+   "states": [
+    "run"
+   ],
+   "notes": "mirror of jog"
+  },
+  {
+   "name": "walk_stop",
+   "src": "cmu/bvh/cmu_16_33.bvh",
+   "trim": [
+    0.667,
+    2.4
+   ],
+   "gaze": 6,
+   "settle_into": "idle",
+   "settle_s": 0.7,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "walking (same actor as the walk set) slowing to a stop in about two steps, settling into idle frame 0; travel on the Root; starts on a left heel strike like the walk loops"
+  },
+  {
+   "name": "walk_start",
+   "src": "accad/bvh/Male2/Male2_B1_StandToWalk.bvh",
+   "trim": [
+    0.45,
+    2.97
+   ],
+   "gaze": 6,
+   "start_from": "idle",
+   "start_blend": 0.5,
+   "end_into": "walk",
+   "end_s": 0.35,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "crit round 2: from standing into the walk: weight shift, first step with the left, two steps, ends blended into walk frame 0 (the left plant); travel on the Root",
+   "pin_cap": 0.15
+  },
+  {
+   "name": "walk_start_l90",
+   "chain": [
+    {
+     "src": "cmu/bvh/cmu_69_16.bvh",
+     "trim": [
+      1.55,
+      2.85
+     ]
+    },
+    {
+     "src": "accad/bvh/Male2/Male2_B1_StandToWalk.bvh",
+     "trim": [
+      0.7,
+      2.97
+     ],
+     "xfade": 0.35,
+     "turn": 23
+    }
+   ],
+   "gaze": 6,
+   "start_from": "idle",
+   "start_blend": 0.4,
+   "end_into": "walk",
+   "end_s": 0.35,
+   "end_turn": 90,
+   "pin_cap": 0.3,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "a quarter turn to the left on the spot (CMU 69 pivot steps) flowing into the walk start"
+  },
+  {
+   "name": "walk_start_r90",
+   "chain": [
+    {
+     "src": "cmu/bvh/cmu_69_18.bvh",
+     "trim": [
+      1.0,
+      2.45
+     ]
+    },
+    {
+     "src": "accad/bvh/Male2/Male2_B1_StandToWalk.bvh",
+     "trim": [
+      0.7,
+      2.97
+     ],
+     "xfade": 0.35,
+     "turn": -17
+    }
+   ],
+   "gaze": 6,
+   "start_from": "idle",
+   "start_blend": 0.4,
+   "end_into": "walk",
+   "end_s": 0.35,
+   "end_turn": -90,
+   "pin_cap": 0.3,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "a quarter turn to the right flowing into the walk start"
+  },
+  {
+   "name": "walk_start_180",
+   "chain": [
+    {
+     "src": "cmu/bvh/cmu_69_16.bvh",
+     "trim": [
+      1.55,
+      4.75
+     ],
+     "warp": [
+      [
+       3.05,
+       3.85,
+       2.2
+      ]
+     ]
+    },
+    {
+     "src": "accad/bvh/Male2/Male2_B1_StandToWalk.bvh",
+     "trim": [
+      0.7,
+      2.97
+     ],
+     "xfade": 0.35,
+     "turn": 32
+    }
+   ],
+   "gaze": 6,
+   "start_from": "idle",
+   "start_blend": 0.4,
+   "end_into": "walk",
+   "end_s": 0.35,
+   "end_turn": 180,
+   "pin_cap": 0.3,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "a half turn to the left on the spot flowing into the walk start"
+  },
+  {
+   "name": "turn_90_l",
+   "src": "cmu/bvh/cmu_69_16.bvh",
+   "trim": [
+    1.55,
+    3.35
+   ],
+   "gaze": 6,
+   "start_from": "idle",
+   "start_blend": 0.4,
+   "pin_cap": 0.3,
+   "settle_into": "idle",
+   "settle_s": 0.6,
+   "tags": [
+    "turn"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "crit round 2: a quarter turn to the left on the spot (CMU 69 pivot steps); the turn is on the Root, so a standing actor turns without skating"
+  },
+  {
+   "name": "turn_90_r",
+   "src": "cmu/bvh/cmu_69_18.bvh",
+   "trim": [
+    1.0,
+    2.75
+   ],
+   "gaze": 6,
+   "start_from": "idle",
+   "start_blend": 0.4,
+   "pin_cap": 0.3,
+   "settle_into": "idle",
+   "settle_s": 0.6,
+   "tags": [
+    "turn"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "crit round 2: a quarter turn to the right on the spot (CMU 69 pivot steps); the turn is on the Root, so a standing actor turns without skating"
+  },
+  {
+   "name": "turn_180_l",
+   "src": "cmu/bvh/cmu_69_16.bvh",
+   "trim": [
+    1.55,
+    5.35
+   ],
+   "gaze": 6,
+   "start_from": "idle",
+   "start_blend": 0.4,
+   "pin_cap": 0.3,
+   "settle_into": "idle",
+   "settle_s": 0.6,
+   "tags": [
+    "turn"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "crit round 2: a half turn to the left on the spot (CMU 69 pivot steps); the turn is on the Root, so a standing actor turns without skating",
+   "warp": [
+    [
+     3.05,
+     3.85,
+     2.2
+    ]
+   ]
+  },
+  {
+   "name": "turn_180_r",
+   "src": "cmu/bvh/cmu_69_18.bvh",
+   "trim": [
+    2.55,
+    5.55
+   ],
+   "gaze": 6,
+   "start_from": "idle",
+   "start_blend": 0.4,
+   "pin_cap": 0.3,
+   "settle_into": "idle",
+   "settle_s": 0.6,
+   "tags": [
+    "turn"
+   ],
+   "states": [
+    "idle"
+   ],
+   "notes": "crit round 2: a half turn to the right on the spot (CMU 69 pivot steps); the turn is on the Root, so a standing actor turns without skating",
+   "warp": [
+    [
+     3.55,
+     4.25,
+     2.2
+    ]
+   ]
+  },
+  {
+   "name": "jog_start",
+   "src": "accad/bvh/Male2/Male2_C1_StandToRun.bvh",
+   "trim": [
+    0.5,
+    3.6
+   ],
+   "gaze": 6,
+   "start_from": "idle",
+   "start_blend": 0.4,
+   "end_into": "jog",
+   "end_s": 0.25,
+   "contact": {
+    "h": 0.06,
+    "v": 1.3
+   },
+   "tags": [
+    "run"
+   ],
+   "states": [
+    "run"
+   ],
+   "notes": "crit round 2: standing into a jog (ACCAD Male2), ends blended into jog frame 0",
+   "pin_cap": 0.15
+  },
+  {
+   "name": "run_stop",
+   "src": "cmu/bvh/cmu_16_57.bvh",
+   "trim": [
+    0.0,
+    1.5
+   ],
+   "gaze": 6,
+   "settle_into": "idle",
+   "settle_s": 0.8,
+   "contact": {
+    "h": 0.06,
+    "v": 1.3
+   },
+   "tags": [
+    "run"
+   ],
+   "states": [
+    "run"
+   ],
+   "notes": "crit round 2: jog/run to a sudden stop, same actor as the run set (CMU 16_57)",
+   "pin_cap": 0.15
+  },
+  {
+   "name": "walk_f",
+   "src": "accad/bvh/Female1/Female1_B03_Walk1.bvh",
+   "loop": true,
+   "search": [
+    0.3,
+    7.6
+   ],
+   "length": [
+    2.0,
+    3.4
+   ],
+   "xfade": 0.3,
+   "gaze": 6,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "crit round 3: the women's walk (ACCAD Female1) at a woman's cadence: retimed x1.17 to ~112 steps/min with the stride warped to 0.86 (root motion shortened to match): ~0.64 m steps on the 1.78 m reference, ~0.59 m on the 1.64 m women, ~1.1 m/s; not a sped-up playback; finisher: the right arm's swing x1.5 (it hung near-straight: 30 cm hand travel against the left's 50)",
+   "retime": 1.17,
+   "stride": 0.86,
+   "arm_swing": {
+    "l": 1.0,
+    "r": 1.5
+   }
+  },
+  {
+   "name": "walk_f_m",
+   "mirror_of": "walk_f",
+   "loop": true,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "mirror of walk_f"
+  },
+  {
+   "name": "run_f",
+   "src": "accad/bvh/Female1/Female1_C05_WalkToRun.bvh",
+   "loop": true,
+   "search": [
+    3.95,
+    5.2
+   ],
+   "length": [
+    0.5,
+    0.9
+   ],
+   "xfade": 0.1,
+   "gaze": 6,
+   "contact": {
+    "h": 0.06,
+    "v": 1.6
+   },
+   "arms": [
+    {
+     "l": "thigh",
+     "shape": "fist"
+    }
+   ],
+   "heel_kick": {
+    "knee_max_deg": 80,
+    "k": 1.0
+   },
+   "tags": [
+    "run"
+   ],
+   "states": [
+    "run"
+   ],
+   "notes": "crit round 3: the women's jog (ACCAD Female1): ~165 steps/min, ~1.08 m steps on the reference (~1.0 m on the women), ~3 m/s; trunk upright (~7 deg), swing knee held to 80 deg (the heel never kicks past the skirt line), the right arm low and loose with a straight wrist, the left hand fixed at the thigh gathering the kirtle",
+   "retime": 1.1,
+   "stride": 0.73,
+   "upright": {
+    "blend": 0.6,
+    "raise": 0.0,
+    "head": 0.5
+   },
+   "arm_carriage": {
+    "elbow_k": 0.65,
+    "lower_deg": 12,
+    "wrist_k": 0.4,
+    "sides": "r"
+   },
+   "gaze_final": 8
+  },
+  {
+   "name": "walk_old",
+   "src": "style100/WalkingStickRight_FW.bvh",
+   "loop": true,
+   "search": [
+    10,
+    140
+   ],
+   "length": [
+    2.0,
+    3.6
+   ],
+   "gaze": 6,
+   "speed_target": 0.8,
+   "crouch": {
+    "drop": 0.02,
+    "lean": 10
+   },
+   "props": [
+    {
+     "id": "stick",
+     "place": "cane",
+     "hand": "r",
+     "foot": "l",
+     "fwd": 0.18,
+     "out": -0.12,
+     "shape": "stick"
+    }
+   ],
+   "tags": [
+    "patrol walk",
+    "elder"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "crit round 2: an old islander walking with a stick in the right hand (100STYLE 'walking stick'), a 10 deg stoop, short steps that still land on the heel; the stick tip is planted with the left foot"
+  },
+  {
+   "name": "walk_pole",
+   "src": "accad/bvh/Male1/Male1_B3_Walk.bvh",
+   "loop": true,
+   "search": [
+    0.3,
+    99
+   ],
+   "length": [
+    2.0,
+    3.4
+   ],
+   "xfade": 0.3,
+   "gaze": 6,
+   "speed_target": 1.4,
+   "props": [
+    {
+     "id": "fleyg_pole",
+     "place": "chest",
+     "hand": "r",
+     "grip": [
+      -0.162,
+      0.093,
+      0.178
+     ],
+     "axis": [
+      0.05,
+      0.766,
+      0.643
+     ],
+     "butt_m": 1.46,
+     "smooth": 0.2,
+     "shape": "pole"
+    }
+   ],
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "crit round 3: the lag-leader's walk on its own take (ACCAD Male1) with the fleyg pole on the right shoulder: the shaft rests on the shoulder, the fork leads up and forward (25 deg), the right hand holds it just ahead of the shoulder, the foot of the pole trails behind and below the hip (never ahead of the feet); the left arm swings"
+  },
+  {
+   "name": "creep",
+   "src": "style100/Crouched_FW.bvh",
+   "loop": true,
+   "search": [
+    6,
+    80
+   ],
+   "length": [
+    1.8,
+    3.4
+   ],
+   "gaze": 10,
+   "upright": {
+    "blend": 0.15,
+    "raise": 0.0,
+    "head": 0.3
+   },
+   "pin_cap": 0.2,
+   "props": [
+    {
+     "id": "fleyg_pole",
+     "place": "chest",
+     "hand": "r",
+     "grip": [
+      -0.18,
+      0.2,
+      -0.5
+     ],
+     "axis": [
+      0.25,
+      0.95,
+      -0.12
+     ],
+     "axis_frame": "heading",
+     "second": 0.55,
+     "smooth": 0.2,
+     "shape": "pole"
+    }
+   ],
+   "tags": [
+    "creep"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "crit round 3: 100STYLE crouched walk kept crouched: trunk ~25-30 deg forward, head level with the gaze, low gliding steps (5 cm foot lift); the pole carried low in both hands pointing ahead"
+  },
+  {
+   "name": "walk_careful",
+   "src": "style100/InTheDark_FW.bvh",
+   "loop": true,
+   "search": [
+    6,
+    100
+   ],
+   "length": [
+    1.8,
+    3.4
+   ],
+   "tags": [
+    "creep",
+    "alert"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "feeling the way in the dark / through smoke"
+  },
+  {
+   "name": "walk_amble",
+   "src": "style100/Neutral_FW.bvh",
+   "loop": true,
+   "search": [
+    6,
+    125
+   ],
+   "length": [
+    1.8,
+    2.8
+   ],
+   "gaze": 8,
+   "tags": [
+    "patrol walk"
+   ],
+   "states": [
+    "walk"
+   ],
+   "notes": "100STYLE neutral walk, relaxed 0.9 m/s amble (villagers)"
+  },
+  {
+   "name": "carry",
+   "src": "cmu/bvh/cmu_70_05.bvh",
+   "loop": true,
+   "search": [
+    3.6,
+    7.4
+   ],
+   "length": [
+    1.8,
+    3.2
+   ],
+   "xfade": 0.3,
+   "gaze": 6,
+   "speed_target": 1.05,
+   "props": [
+    {
+     "id": "creel",
+     "place": "hang",
+     "hand": "auto_low",
+     "shape": "grip2"
+    }
+   ],
+   "tags": [
+    "carry"
+   ],
+   "states": [
+    "carry"
+   ],
+   "notes": "crit round 2: a heavy load in one hand (CMU 70 'carry 19.5 lb suitcase' - the trunk leans away from the load, short steps, ~1.05 m/s), drawn as a laden creel"
+  },
+  {
+   "name": "rope_haul",
+   "src": "style100/Heavyset_ID.bvh",
+   "loop": true,
+   "search": [
+    6.0,
+    26.0
+   ],
+   "length": [
+    8.4,
+    10.4
+   ],
+   "xfade": 0.8,
+   "gaze": 0,
+   "calm": {
+    "n_shifts": 0
+   },
+   "breathe": {
+    "n": 5,
+    "amp": 1.8
+   },
+   "brace": {
+    "l": [
+     0.06,
+     0.3
+    ],
+    "r": [
+     -0.07,
+     -0.22
+    ],
+    "drop": 0.15,
+    "back": 0.12,
+    "lean": 24,
+    "rock": 0.05,
+    "period": 1.7,
+    "pulse_lean": 5
+   },
+   "props": [
+    {
+     "id": "rope",
+     "place": "rope",
+     "anchor": [
+      0.0,
+      5.0,
+      0.7
+     ],
+     "haul": {
+      "period": 1.7,
+      "far": 0.42,
+      "near": 0.04,
+      "chest": [
+       0.0,
+       0.28,
+       -0.4
+      ]
+     },
+     "shape": "rope"
+    }
+   ],
+   "tags": [
+    "heave"
+   ],
+   "states": [
+    "rope_haul",
+    "brace"
+   ],
+   "notes": "crit round 3: a real haul: feet staggered (left 30 cm ahead, right 22 cm back), sat down into the knees 15 cm, the trunk leaning back ~24 deg and rocking back with each pull, the head level along the rope, hand over hand (each hand reaches 50 cm along the rope, grips, draws it to the belly); on a quiet stand base (100STYLE), not the sway"
+  },
+  {
+   "name": "drag",
+   "src": "cmu/bvh/cmu_81_08.bvh",
+   "loop": true,
+   "search": [
+    4.8,
+    11.4
+   ],
+   "length": [
+    1.5,
+    3.2
+   ],
+   "grip": "grip",
+   "xfade": 0.5,
+   "tags": [
+    "heave"
+   ],
+   "states": [
+    "rope_haul"
+   ],
+   "notes": "bent over, dragging low and backwards"
+  },
+  {
+   "name": "sit",
+   "src": "cmu/bvh/cmu_82_05.bvh",
+   "loop": true,
+   "search": [
+    0.5,
+    12.5
+   ],
+   "length": [
+    4.0,
+    8.0
+   ],
+   "xfade": 0.8,
+   "tags": [
+    "sit/eat"
+   ],
+   "states": [
+    "sit"
+   ],
+   "notes": "sitting on the ground, knees up, arms on knees"
+  },
+  {
+   "name": "eat",
+   "src": "cmu/bvh/cmu_79_12.bvh",
+   "loop": true,
+   "search": [
+    2.4,
+    13.6
+   ],
+   "length": [
+    3.0,
+    6.5
+   ],
+   "xfade": 0.6,
+   "tags": [
+    "sit/eat"
+   ],
+   "states": [
+    "eat"
+   ],
+   "notes": "standing, eating from a bowl held at the chest (the take is standing, not seated)"
+  },
+  {
+   "name": "work_coil",
+   "src": "cmu/bvh/cmu_62_21.bvh",
+   "loop": true,
+   "search": [
+    5.0,
+    56.0
+   ],
+   "length": [
+    8.0,
+    14.0
+   ],
+   "xfade": 0.8,
+   "tags": [
+    "work"
+   ],
+   "states": [
+    "work"
+   ],
+   "notes": "crit round 2: standing, coiling a rope hand over hand (CMU 62_21)"
+  },
+  {
+   "name": "kneel_tend",
+   "src": "cmu/bvh/cmu_23_03.bvh",
+   "loop": true,
+   "search": [
+    1.2,
+    3.9
+   ],
+   "length": [
+    1.4,
+    2.6
+   ],
+   "xfade": 0.5,
+   "tags": [
+    "kneel"
+   ],
+   "states": [
+    "tend"
+   ],
+   "notes": "crit round 3: on one knee by a downed comrade (CMU 23_03), both hands on his chest (palms down, 25 cm off the ground, 45 cm ahead), head bowed to him - no hailing hand",
+   "pin_cap": 0.15,
+   "arms": [
+    {
+     "l": [
+      0.1,
+      0.5,
+      0.27
+     ],
+     "r": [
+      -0.13,
+      0.42,
+      0.25
+     ],
+     "env": [
+      [
+       0.0,
+       1.0
+      ]
+     ],
+     "shape": "relaxed2",
+     "smooth": 0.3
+    }
+   ],
+   "head_pitch": [
+    {
+     "deg": 16,
+     "chest": 0.2
+    }
+   ]
+  },
+  {
+   "name": "kneel_down",
+   "src": "cmu/bvh/cmu_23_03.bvh",
+   "trim": [
+    0.3,
+    1.45
+   ],
+   "tags": [
+    "kneel"
+   ],
+   "states": [],
+   "notes": "drop to one knee"
+  },
+  {
+   "name": "kneel_up",
+   "src": "cmu/bvh/cmu_23_03.bvh",
+   "trim": [
+    3.9,
+    5.5
+   ],
+   "tags": [
+    "kneel"
+   ],
+   "states": [],
+   "notes": "rise from one knee"
+  },
+  {
+   "name": "sleep",
+   "src": "accad/bvh/Male2/Male2_A9_Lie.bvh",
+   "loop": true,
+   "search": [
+    0.2,
+    3.0
+   ],
+   "length": [
+    1.8,
+    2.8
+   ],
+   "xfade": 0.6,
+   "breathe": {
+    "n": 1,
+    "amp": 3.0,
+    "tile": 3
+   },
+   "tags": [
+    "sleep"
+   ],
+   "states": [
+    "sleep"
+   ],
+   "notes": "crit round 2: lying asleep (ACCAD Male2 'lie'), one slow breath per ~7 s pass"
+  },
+  {
+   "name": "net_throw",
+   "src": "cmu/bvh/cmu_143_20.bvh",
+   "mirror": true,
+   "trim": [
+    2.9,
+    5.2
+   ],
+   "warp": [
+    [
+     3.85,
+     4.35,
+     1.65
+    ]
+   ],
+   "start_from": "guard_net",
+   "start_blend": 0.35,
+   "settle_into": "guard_net",
+   "settle_s": 0.8,
+   "props": [
+    {
+     "id": "hand_net",
+     "place": "whirl",
+     "hand": "r",
+     "t0": 0.3,
+     "t1": 1.08,
+     "turns": 2.5,
+     "radius": 0.22,
+     "cord": 0.5,
+     "centre": [
+      -0.14,
+      0.02,
+      0.42
+     ],
+     "env": [
+      [
+       0.12,
+       0
+      ],
+      [
+       0.3,
+       1
+      ],
+      [
+       0.98,
+       1
+      ],
+      [
+       1.12,
+       0
+      ]
+     ],
+     "fly_speed": 26.0,
+     "body_deg": 7,
+     "shape": "net"
+    }
+   ],
+   "tags": [
+    "cast"
+   ],
+   "states": [
+    "net_windup",
+    "net_throw"
+   ],
+   "pin_cap": 0.15,
+   "notes": "crit round 3: a real overhand throw with a step and trunk rotation (CMU 143_20 catch-and-throw, mirrored to the right hand, the throw itself played x1.25): from guard_net the folded hand-net is whirled on its 0.5 m cord by the forearm over the right shoulder, the chest working with each turn (WindUp notify), then the body turns through, the weight goes onto the front foot and the net leaves the hand at speed (Release notify: hand_speed_mps); settles into guard_net. Previews draw the cord (anims.json cord_from)"
+  },
+  {
+   "name": "net_cast",
+   "src": "cmu/bvh/cmu_79_34.bvh",
+   "trim": [
+    1.9,
+    5.2
+   ],
+   "grip": "grip",
+   "props": [
+    {
+     "id": "throw_net",
+     "place": "between",
+     "hand": "r",
+     "release_after": 0.6,
+     "fly_speed": 12.0,
+     "shape": "net"
+    }
+   ],
+   "tags": [
+    "cast"
+   ],
+   "states": [
+    "net_cast"
+   ],
+   "notes": "two-hand overhead cast with the throw-net bundle held between the hands (Release notify)"
+  },
+  {
+   "name": "heave",
+   "src": "cmu/bvh/cmu_81_07.bvh",
+   "trim": [
+    0.4,
+    3.4
+   ],
+   "grip": "grip",
+   "tags": [
+    "heave"
+   ],
+   "states": [
+    "stoop"
+   ],
+   "notes": "bend, grip low, heave back"
+  },
+  {
+   "name": "horn_blow",
+   "src": "cmu/bvh/cmu_79_38.bvh",
+   "trim": [
+    3.0,
+    7.7
+   ],
+   "hold": [
+    5.45,
+    2.0
+   ],
+   "start_from": "idle",
+   "start_blend": 0.5,
+   "settle_into": "idle",
+   "settle_s": 0.8,
+   "props": [
+    {
+     "id": "horn",
+     "place": "horn",
+     "hand": "r",
+     "tilt": 0,
+     "reach": 0.12,
+     "env": [
+      [
+       1.0,
+       0.0
+      ],
+      [
+       1.9,
+       1.0
+      ],
+      [
+       4.6,
+       1.0
+      ],
+      [
+       5.3,
+       0.0
+      ]
+     ],
+     "shape": "horn"
+    }
+   ],
+   "head_pitch": [
+    {
+     "deg": 46,
+     "chest": -0.2,
+     "env": [
+      [
+       0.9,
+       0.0
+      ],
+      [
+       1.9,
+       1.0
+      ],
+      [
+       4.6,
+       1.0
+      ],
+      [
+       5.4,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "twitch": [
+    [
+     2.35,
+     0.55,
+     "spine_03",
+     [
+      1,
+      0,
+      0
+     ],
+     4
+    ],
+    [
+     3.05,
+     0.55,
+     "spine_03",
+     [
+      1,
+      0,
+      0
+     ],
+     4
+    ],
+    [
+     3.75,
+     0.55,
+     "spine_03",
+     [
+      1,
+      0,
+      0
+     ],
+     4
+    ]
+   ],
+   "tags": [
+    "call"
+   ],
+   "states": [
+    "horn_blow"
+   ],
+   "notes": "crit round 3: the horn raised to the lips and blown LEVEL (about 0-15 deg up, never the 45 deg 'drinking' tip), the chest lifted, the head level not thrown back; the other hand on the hip; three short blasts (the chest pumps), lowered; built on CMU 79 'drinking' with its hold at the mouth lengthened and the head brought forward 40 deg",
+   "pin_cap": 0.15
+  },
+  {
+   "name": "stagger_back",
+   "src": "cmu/bvh/cmu_76_11.bvh",
+   "trim": [
+    0.4,
+    2.2
+   ],
+   "start_from": "idle",
+   "start_blend": 0.12,
+   "graft": {
+    "src": "cmu/bvh/cmu_77_09.bvh",
+    "at": 2.0,
+    "env": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.1,
+      0.85
+     ],
+     [
+      0.7,
+      0.7
+     ],
+     [
+      1.3,
+      0.2
+     ],
+     [
+      1.8,
+      0.0
+     ]
+    ]
+   },
+   "settle_into": "idle",
+   "settle_s": 0.6,
+   "tags": [
+    "stagger"
+   ],
+   "states": [
+    "stagger"
+   ],
+   "notes": "crit round 2: thrown back by a spark within 25 m: arms up over the face, three quick steps backwards, recovers (CMU 76 'quick large steps backwards' + the CMU 77 duck)"
+  },
+  {
+   "name": "stagger_l",
+   "src": "accad/bvh/Male1/Male1_C24_QuickSideStepLeft.bvh",
+   "trim": [
+    1.15,
+    2.7
+   ],
+   "start_from": "idle",
+   "start_blend": 0.15,
+   "graft": {
+    "src": "cmu/bvh/cmu_77_09.bvh",
+    "at": 2.0,
+    "env": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.1,
+      0.8
+     ],
+     [
+      0.6,
+      0.6
+     ],
+     [
+      1.1,
+      0.1
+     ],
+     [
+      1.4,
+      0.0
+     ]
+    ]
+   },
+   "settle_into": "idle",
+   "settle_s": 0.6,
+   "tags": [
+    "stagger"
+   ],
+   "states": [
+    "stagger"
+   ],
+   "notes": "crit round 2: knocked sideways to the left: knees buckle, a lunging side step, arms up, recovers (ACCAD Male1)",
+   "pin_cap": 0.15
+  },
+  {
+   "name": "stagger_r",
+   "src": "accad/bvh/Male1/Male1_C25_QuickSideStepRight.bvh",
+   "trim": [
+    1.15,
+    2.7
+   ],
+   "start_from": "idle",
+   "start_blend": 0.15,
+   "graft": {
+    "src": "cmu/bvh/cmu_77_09.bvh",
+    "at": 2.0,
+    "env": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.1,
+      0.8
+     ],
+     [
+      0.6,
+      0.6
+     ],
+     [
+      1.1,
+      0.1
+     ],
+     [
+      1.4,
+      0.0
+     ]
+    ]
+   },
+   "settle_into": "idle",
+   "settle_s": 0.6,
+   "tags": [
+    "stagger"
+   ],
+   "states": [
+    "stagger"
+   ],
+   "notes": "crit round 2: knocked sideways to the right (ACCAD Male1)"
+  },
+  {
+   "name": "cower_in",
+   "src": "cmu/bvh/cmu_142_16.bvh",
+   "trim": [
+    32.7,
+    34.2
+   ],
+   "start_from": "idle",
+   "start_blend": 0.2,
+   "arms": [
+    {
+     "l": "head",
+     "r": "head",
+     "env": [
+      [
+       0.25,
+       0.0
+      ],
+      [
+       0.75,
+       1.0
+      ]
+     ],
+     "shape": "relaxed2"
+    }
+   ],
+   "tags": [
+    "cower"
+   ],
+   "states": [
+    "cower"
+   ],
+   "notes": "crit round 2: ducks down, arms in, from standing (CMU 142 'scared')"
+  },
+  {
+   "name": "cower",
+   "hold_from": "cower_in",
+   "loop": true,
+   "seconds": 4.0,
+   "breathe": {
+    "n": 4,
+    "amp": 2.5
+   },
+   "twitch": [
+    [
+     0.6,
+     0.3,
+     "head",
+     [
+      0,
+      0,
+      1
+     ],
+     6
+    ],
+    [
+     1.5,
+     0.25,
+     "spine_03",
+     [
+      0,
+      1,
+      0
+     ],
+     3
+    ],
+    [
+     2.4,
+     0.3,
+     "head",
+     [
+      1,
+      0,
+      0
+     ],
+     -5
+    ],
+    [
+     3.2,
+     0.25,
+     "hand_r",
+     [
+      1,
+      0,
+      0
+     ],
+     10
+    ]
+   ],
+   "tags": [
+    "cower"
+   ],
+   "states": [
+    "cower"
+   ],
+   "notes": "crit round 2: crouched, fast frightened breathing, flinching glances"
+  },
+  {
+   "name": "fall_back",
+   "chain": [
+    {
+     "src": "cmu/bvh/cmu_76_11.bvh",
+     "trim": [
+      0.45,
+      1.45
+     ]
+    },
+    {
+     "src": "cmu/bvh/cmu_90_18.bvh",
+     "trim": [
+      0.45,
+      2.3
+     ],
+     "xfade": 0.3
+    }
+   ],
+   "anchor": "feet",
+   "root_end": "pelvis",
+   "start_from": "idle",
+   "start_blend": 0.12,
+   "graft": {
+    "src": "cmu/bvh/cmu_77_09.bvh",
+    "at": 2.0,
+    "env": [
+     [
+      0.0,
+      0.0
+     ],
+     [
+      0.1,
+      0.9
+     ],
+     [
+      0.6,
+      0.75
+     ],
+     [
+      1.1,
+      0.35
+     ],
+     [
+      1.6,
+      0.0
+     ]
+    ]
+   },
+   "buckle": {
+    "t0": 0.85,
+    "t_sit": 1.3
+   },
+   "feet_max": [
+    [
+     0.95,
+     2.4,
+     0.05
+    ]
+   ],
+   "bounce": {
+    "amp": 0.04,
+    "whip_deg": 22
+   },
+   "arms": [
+    {
+     "l": "side",
+     "r": "chest",
+     "env": [
+      [
+       1.75,
+       0.0
+      ],
+      [
+       2.5,
+       1.0
+      ]
+     ],
+     "shape": "relaxed2"
+    }
+   ],
+   "tags": [
+    "knockdown"
+   ],
+   "states": [
+    "lie_breathe"
+   ],
+   "notes": "crit round 3: the blast reaction: arms up over the face, two staggering steps back, then the knees fold and he SITS (pelvis behind the heels over ~0.45 s, the trunk held near upright), and only then the back goes down (Impact notify), a 4 cm bounce, the head whips, the arms settle; travel on the Root; finisher: grounded on the skinned Tíund bodies every frame (ground_proxy.npz: none sinks > 1 cm, the median touches; planted boots stay planted)",
+   "sit_beat": {
+    "t0": 0.82,
+    "t_back": 1.5,
+    "k": 0.85,
+    "keep_deg": 12,
+    "fall_s": 0.3
+   },
+   "ground": {
+    "tol_cm": 1.0
+   }
+  },
+  {
+   "name": "lie_breathe",
+   "hold_from": "fall_back",
+   "loop": true,
+   "seconds": 10.0,
+   "breathe": {
+    "n": 4,
+    "amp": 7.0
+   },
+   "twitch": [
+    [
+     1.4,
+     0.7,
+     "head",
+     [
+      0,
+      0,
+      1
+     ],
+     7
+    ],
+    [
+     3.6,
+     0.5,
+     "hand_l",
+     [
+      1,
+      0,
+      0
+     ],
+     12
+    ],
+    [
+     5.2,
+     0.6,
+     "foot_l",
+     [
+      0,
+      1,
+      0
+     ],
+     9
+    ],
+    [
+     7.1,
+     0.6,
+     "lowerarm_r",
+     [
+      1,
+      0,
+      0
+     ],
+     8
+    ],
+    [
+     8.6,
+     0.5,
+     "head",
+     [
+      0,
+      1,
+      0
+     ],
+     -6
+    ]
+   ],
+   "tags": [
+    "knockdown lie"
+   ],
+   "states": [
+    "lie_breathe"
+   ],
+   "notes": "crit round 2: the sprawl beat, 10 s: winded heaving breaths (4 per pass), small twitches; finisher: grounded on the skinned Tíund bodies every frame (ground_proxy.npz: none sinks > 1 cm, the median touches; planted boots stay planted)",
+   "ground": {
+    "tol_cm": 1.0
+   }
+  },
+  {
+   "name": "lie_stir",
+   "src": "cmu/bvh/cmu_140_09.bvh",
+   "trim": [
+    0.0,
+    1.55
+   ],
+   "anchor": "pelvis",
+   "root_start": "pelvis",
+   "root_end": "pelvis",
+   "start_from": "lie_breathe",
+   "start_blend": 0.9,
+   "tags": [
+    "knockdown lie"
+   ],
+   "states": [
+    "lie_breathe"
+   ],
+   "arms": [
+    {
+     "r": "head",
+     "env": [
+      [
+       0.85,
+       0.0
+      ],
+      [
+       1.45,
+       1.0
+      ]
+     ],
+     "shape": "relaxed2"
+    }
+   ],
+   "notes": "crit round 2: stirs: knees drawn up, up onto an elbow with a hand to the head (CMU 140_09); finisher: the feet low-passed in the world (a one-frame left-foot pop in the capture) and the last 0.45 s eased to rest (played over 0.9 s), so it settles into lie_propped instead of hitting it; finisher: grounded on the skinned Tíund bodies every frame (ground_proxy.npz: none sinks > 1 cm, the median touches; planted boots stay planted)",
+   "ground": {
+    "tol_cm": 1.0
+   },
+   "ease_out": 0.45,
+   "smooth_feet": {
+    "sides": "lr",
+    "sigma": 2.0
+   }
+  },
+  {
+   "name": "lie_propped",
+   "hold_from": "lie_stir",
+   "loop": true,
+   "seconds": 6.0,
+   "breathe": {
+    "n": 4,
+    "amp": 8.5
+   },
+   "twitch": [
+    [
+     0.5,
+     2.4,
+     "thigh_l",
+     [
+      0,
+      0,
+      1
+     ],
+     12
+    ],
+    [
+     3.3,
+     2.2,
+     "thigh_l",
+     [
+      0,
+      0,
+      1
+     ],
+     -10
+    ],
+    [
+     2.6,
+     1.6,
+     "thigh_r",
+     [
+      1,
+      0,
+      0
+     ],
+     -6
+    ],
+    [
+     1.2,
+     0.8,
+     "head",
+     [
+      0,
+      0,
+      1
+     ],
+     -8
+    ],
+    [
+     2.0,
+     1.5,
+     "lowerarm_r",
+     [
+      1,
+      0,
+      0
+     ],
+     9
+    ],
+    [
+     3.5,
+     0.7,
+     "neck_01",
+     [
+      1,
+      0,
+      0
+     ],
+     6
+    ],
+    [
+     4.4,
+     1.0,
+     "hand_r",
+     [
+      1,
+      0,
+      0
+     ],
+     12
+    ],
+    [
+     4.9,
+     0.8,
+     "foot_r",
+     [
+      1,
+      0,
+      0
+     ],
+     10
+    ],
+    [
+     5.2,
+     0.6,
+     "hand_l",
+     [
+      0,
+      1,
+      0
+     ],
+     8
+    ]
+   ],
+   "tags": [
+    "knockdown lie"
+   ],
+   "states": [
+    "lie_breathe"
+   ],
+   "notes": "crit round 2: propped on the elbow, hand to the head, breathing; finisher: winded heaving (4 breaths / 6 s, 8.5 deg), the drawn-up knee rocks open and closed, the hand works at the head, a foot shifts: never a statue; finisher: grounded on the skinned Tíund bodies every frame (ground_proxy.npz: none sinks > 1 cm, the median touches; planted boots stay planted)",
+   "ground": {
+    "tol_cm": 1.0
+   }
+  },
+  {
+   "name": "lie_sink",
+   "src": "cmu/bvh/cmu_140_09.bvh",
+   "trim": [
+    0.0,
+    1.55
+   ],
+   "reverse": true,
+   "warp": [
+    [
+     0.0,
+     1.6,
+     1.35
+    ]
+   ],
+   "anchor": "pelvis",
+   "root_start": "pelvis",
+   "root_end": "pelvis",
+   "start_from": "lie_propped",
+   "start_blend": 0.4,
+   "end_into": "lie_breathe",
+   "end_s": 0.6,
+   "tags": [
+    "knockdown lie"
+   ],
+   "states": [
+    "lie_breathe"
+   ],
+   "notes": "crit round 2: the failed sit-up: sinks back down onto the back (the stir played back, a little quicker), into the sprawl; finisher: the last 0.3 s eased to rest; finisher: grounded on the skinned Tíund bodies every frame (ground_proxy.npz: none sinks > 1 cm, the median touches; planted boots stay planted)",
+   "ground": {
+    "tol_cm": 1.0
+   },
+   "ease_out": 0.3
+  },
+  {
+   "name": "get_up",
+   "src": "cmu/bvh/cmu_139_18.bvh",
+   "trim": [
+    0.8,
+    7.1
+   ],
+   "warp": [
+    [
+     4.6,
+     6.4,
+     1.35
+    ]
+   ],
+   "anchor": "pelvis",
+   "root_start": "pelvis",
+   "start_from": "lie_breathe",
+   "start_blend": 0.9,
+   "settle_into": "idle",
+   "settle_s": 1.0,
+   "tags": [
+    "knockdown getup"
+   ],
+   "states": [
+    "get_up"
+   ],
+   "notes": "crit round 3: groggy get-up the way people do it: rolls from the back onto the side, over onto the hands, to hands and knees, a knee forward, pushes up to a stoop and straightens (CMU 139_18), the stoop played x1.35; 1.0 s settle into idle with the feet planted. Replaces 140_09's sit-up; finisher: grounded on the skinned Tíund bodies every frame (ground_proxy.npz: none sinks > 1 cm, the median touches; planted boots stay planted)",
+   "ground": {
+    "tol_cm": 1.0
+   }
+  },
+  {
+   "name": "point_shout",
+   "src": "cmu/bvh/cmu_14_24.bvh",
+   "trim": [
+    2.0,
+    2.66
+   ],
+   "hold": [
+    2.45,
+    0.9
+   ],
+   "hands": [
+    {
+     "side": "auto_point",
+     "shape": "point",
+     "other": "cup",
+     "at": 0.8,
+     "env": [
+      [
+       0.1,
+       0.0
+      ],
+      [
+       0.42,
+       1.0
+      ],
+      [
+       1.35,
+       1.0
+      ],
+      [
+       1.6,
+       0.0
+      ]
+     ]
+    }
+   ],
+   "settle_into": "idle",
+   "settle_s": 0.8,
+   "tags": [
+    "call"
+   ],
+   "states": [
+    "point_shout"
+   ],
+   "notes": "crit round 2: one arm thrown out to point (index finger out, palm DOWN), the other hand cupped at the mouth; the point held ~1 s (PointHold notify); cut before the capture's sweep to the other side; use point_aim (the aim offset) to point at the dragon",
+   "start_from": "idle",
+   "start_blend": 0.35,
+   "palm_down": {
+    "side": "auto",
+    "env": [
+     [
+      0.1,
+      0.0
+     ],
+     [
+      0.42,
+      1.0
+     ],
+     [
+      1.35,
+      1.0
+     ],
+     [
+      1.6,
+      0.0
+     ]
+    ]
+   },
+   "arms": [
+    {
+     "other": "mouth",
+     "env": [
+      [
+       0.15,
+       0.0
+      ],
+      [
+       0.45,
+       1.0
+      ],
+      [
+       1.3,
+       1.0
+      ],
+      [
+       1.6,
+       0.0
+      ]
+     ],
+     "shape": "cup"
+    }
+   ],
+   "pin_cap": 0.15
+  },
+  {
+   "name": "point_aim",
+   "aim_from": "point_shout",
+   "at": 0.8,
+   "yaw": [
+    -90,
+    -45,
+    0,
+    45,
+    90
+   ],
+   "pitch": [
+    -10,
+    20,
+    45,
+    70
+   ],
+   "tags": [
+    "call"
+   ],
+   "states": [
+    "point_shout"
+   ],
+   "views": [
+    "front0",
+    "side"
+   ],
+   "notes": "crit round 2: aim-offset poses for the point: yaw -90..90 (+ = to the figure's left), pitch -10..70; spine takes 36% of the yaw and leans back for a high point, the arm straight along the aim, palm down, the head looking along it. One frame per pose (aim_grid in anims.json); build a UE AimOffset from them (additive, mesh space, base = yaw 0 pitch 20)"
+  },
+  {
+   "name": "call_wave",
+   "src": "cmu/bvh/cmu_13_27.bvh",
+   "trim": [
+    17.4,
+    19.8
+   ],
+   "tags": [
+    "call"
+   ],
+   "states": [
+    "point_shout"
+   ],
+   "notes": "arm up, waving others over; its turn is on the Root; settles into idle",
+   "settle_into": "idle",
+   "settle_s": 0.8,
+   "start_from": "idle",
+   "start_blend": 0.35
+  }
+ ],
+ "locomotion_set": {
+  "walk_run": {
+   "axis": "speed_mps",
+   "sync": "FootL_Plant/FootR_Plant",
+   "points": [
+    {
+     "clip": "walk_slow"
+    },
+    {
+     "clip": "walk"
+    },
+    {
+     "clip": "walk_fast"
+    },
+    {
+     "clip": "jog"
+    },
+    {
+     "clip": "run"
+    }
+   ],
+   "variants": {
+    "walk_slow": [
+     "walk_slow_b",
+     "walk_slow_m"
+    ],
+    "walk": [
+     "walk_b",
+     "walk_c",
+     "walk_m"
+    ],
+    "walk_fast": [
+     "walk_fast_b",
+     "walk_fast_m"
+    ],
+    "jog": [
+     "jog_b",
+     "jog_m"
+    ],
+    "run": [
+     "run_b",
+     "run_m"
+    ]
+   }
+  },
+  "walk_run_female": {
+   "axis": "speed_mps",
+   "sync": "FootL_Plant/FootR_Plant",
+   "points": [
+    {
+     "clip": "walk_f"
+    },
+    {
+     "clip": "run_f"
+    }
+   ],
+   "variants": {
+    "walk_f": [
+     "walk_f_m"
+    ]
+   }
+  }
+ },
+ "transitions": [
+  [
+   "walk",
+   "idle"
+  ],
+  [
+   "idle",
+   "walk"
+  ],
+  [
+   "walk_slow",
+   "walk"
+  ],
+  [
+   "walk",
+   "walk_fast"
+  ],
+  [
+   "walk_fast",
+   "run"
+  ],
+  [
+   "run",
+   "walk_fast"
+  ],
+  [
+   "fall_back",
+   "lie_breathe"
+  ],
+  [
+   "lie_breathe",
+   "get_up"
+  ],
+  [
+   "get_up",
+   "idle"
+  ],
+  [
+   "net_throw",
+   "guard"
+  ],
+  [
+   "guard",
+   "net_throw"
+  ],
+  [
+   "call_wave",
+   "idle"
+  ],
+  [
+   "idle",
+   "point_shout"
+  ],
+  [
+   "point_shout",
+   "idle"
+  ],
+  [
+   "idle",
+   "guard"
+  ],
+  [
+   "guard",
+   "idle"
+  ],
+  [
+   "walk",
+   "walk_stop"
+  ],
+  [
+   "walk_stop",
+   "idle"
+  ],
+  [
+   "idle",
+   "walk_start"
+  ],
+  [
+   "walk_start",
+   "walk"
+  ],
+  [
+   "walk_start_l90",
+   "walk"
+  ],
+  [
+   "walk_start_r90",
+   "walk"
+  ],
+  [
+   "walk_start_180",
+   "walk"
+  ],
+  [
+   "walk_fast",
+   "jog"
+  ],
+  [
+   "jog",
+   "run"
+  ],
+  [
+   "jog_start",
+   "jog"
+  ],
+  [
+   "run_stop",
+   "idle"
+  ],
+  [
+   "guard_net",
+   "net_throw"
+  ],
+  [
+   "net_throw",
+   "guard_net"
+  ],
+  [
+   "lie_breathe",
+   "lie_stir"
+  ],
+  [
+   "lie_stir",
+   "lie_propped"
+  ],
+  [
+   "lie_propped",
+   "lie_sink"
+  ],
+  [
+   "lie_sink",
+   "lie_breathe"
+  ],
+  [
+   "horn_blow",
+   "idle"
+  ],
+  [
+   "idle",
+   "horn_blow"
+  ],
+  [
+   "stagger_back",
+   "idle"
+  ],
+  [
+   "cower_in",
+   "cower"
+  ],
+  [
+   "turn_90_l",
+   "idle"
+  ],
+  [
+   "turn_180_r",
+   "idle"
+  ],
+  [
+   "fidget_scratch",
+   "idle"
+  ],
+  [
+   "idle_f",
+   "walk_f"
+  ]
+ ],
+ "sequences": {
+  "knocked_down": {
+   "about": "STORY_BIBLE 2.1 / IMPL_M2 C9: knocked flat 45-75 s, visibly breathing, then a groggy get-up. Play the segments in order; loops repeat for the given seconds (pick in range per knock, Rng seeded by the person) so the total lands on the Brain's knock time.",
+   "segments": [
+    {
+     "clip": "fall_back"
+    },
+    {
+     "clip": "lie_breathe",
+     "seconds": [
+      12,
+      22
+     ]
+    },
+    {
+     "clip": "lie_stir"
+    },
+    {
+     "clip": "lie_propped",
+     "seconds": [
+      6,
+      12
+     ]
+    },
+    {
+     "clip": "lie_sink"
+    },
+    {
+     "clip": "lie_breathe",
+     "seconds": [
+      10,
+      20
+     ]
+    },
+    {
+     "clip": "get_up"
+    }
+   ],
+   "fill": "stretch the two lie_breathe holds to make the total; with a short knock (45 s) skip the propped beat"
+  }
+ },
+ "fidget_pool": {
+  "male": [
+   "fidget_scratch",
+   "fidget_belt",
+   "fidget_look"
+  ],
+  "female": [
+   "fidget_f_stretch",
+   "fidget_f_scratch"
+  ],
+  "rule": "from idle, every 8-20 s (random per person), never two people within 6 m at once; the base idles shift weight every 4-8 s at irregular times"
+ },
+ "body_sets": {
+  "female": {
+   "walk": [
+    "walk_f",
+    "walk_f_m"
+   ],
+   "run": [
+    "run_f"
+   ],
+   "idle": [
+    "idle_f"
+   ],
+   "fidget": [
+    "fidget_f_stretch",
+    "fidget_f_scratch"
+   ]
+  },
+  "female_bodies": [
+   "islander_woman",
+   "islander_gaelwoman"
+  ]
+ },
+ "gait_speeds": {
+  "male": {
+   "walk_slow": "walk_slow",
+   "walk": "walk",
+   "walk_fast": "walk_fast",
+   "jog": "jog",
+   "run": "run"
+  },
+  "female": {
+   "walk": "walk_f",
+   "run": "run_f"
+  },
+  "female_bodies": [
+   "islander_woman",
+   "islander_gaelwoman"
+  ],
+  "caps_mps": {
+   "female_run": 3.0
+  }
+ },
+ "integration": {
+  "props": "attach each prop mesh to its socket (anims.json sockets) with rel_to_socket; for two-hand props add TwoBoneIK on the off hand to the prop's grip point (grips_m_along_axis along the prop X) weighted by ik_weight; whirl/between/rope props follow their track (root space) instead; at Release spawn the projectile and hide the hand prop; 'planted' props (idle_pole) follow their track (the foot pinned on the ground) and the hand is IK'd to it; 'butt_m' gives the hand's distance from the pole's foot (the socket offset already includes it); hand_net whirl: draw the cord from cord_from (root space) to the bundle",
+  "look_at": "add a LookAt (head 60%, neck 40%, +-70 deg yaw, -20..40 pitch) toward the noise or the dragon on every standing clip; the eyes lead by 0.1 s",
+  "feet": "stride warping + foot-lock IK (Leg IK on foot_l/r with the contacts spans) - scaling alone leaves short bodies at 5-10 cm/s slide",
+  "secondary": "AnimDynamics on the coat/skirt chain bones at LOD0-1; Physical Animation on the knock-down",
+  "idle_start": "start every standing loop at a random time (per person, per entry): the base idles are 6-12 s with irregular weight shifts, so a camp never sways together"
+ },
+ "role_sets": {
+  "about": "crit round 3 (item 8): each role stands and walks on its own base take, so a group never moves as clones. Play idles from a random start time per person (and a different one after every transition into idle).",
+  "tiund_watch": {
+   "idle": "idle_pole",
+   "walk": "walk_b",
+   "alert": "guard"
+  },
+  "tiund_lagleader": {
+   "idle": "guard",
+   "walk": "walk_pole",
+   "alert": "look_scan"
+  },
+  "tiund_hornman": {
+   "idle": "idle_b",
+   "walk": "walk_m",
+   "alert": "look_scan"
+  },
+  "tiund_smokeman": {
+   "idle": "idle",
+   "walk": "walk",
+   "alert": "look_scan"
+  },
+  "tiund_netthrower": {
+   "idle": "guard_net",
+   "walk": "walk_c",
+   "alert": "guard_net"
+  },
+  "tiund_thrownetter": {
+   "idle": "idle_c",
+   "walk": "walk_b",
+   "alert": "look_scan"
+  },
+  "islander_oldman": {
+   "idle": "idle_old",
+   "walk": "walk_old"
+  },
+  "islander_woman": {
+   "idle": "idle_f",
+   "walk": "walk_f"
+  },
+  "islander_gaelwoman": {
+   "idle": "idle_f",
+   "walk": "walk_f_m"
+  }
+ }
+}

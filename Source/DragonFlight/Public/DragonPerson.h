@@ -10,6 +10,7 @@ class UStaticMesh;
 class UStaticMeshComponent;
 class UMaterialInterface;
 class UMaterialInstanceDynamic;
+class USkeletalMeshComponent;
 
 /** What a body is dressed in: one mesh per slot (STORY_BIBLE §6.3 gear; SYS_Hunters C3). */
 enum class EPersonSlot : uint8
@@ -50,6 +51,9 @@ struct DRAGONFLIGHT_API FDragonPersonKit
 	FLinearColor TabColour = FLinearColor(0.55f, 0.08f, 0.06f);    // Rauðlag red
 	float Height = 1.78f;
 	float Bulk = 1.f;
+	/** IMPL_People2: the skeletal body (Data/People cast id); None = by role and seed (FDragonPeopleLibrary::BodyForRole). */
+	FName Body;
+	uint32 Seed = 0;
 };
 
 struct DRAGONFLIGHT_API FDragonPersonKits
@@ -151,6 +155,9 @@ public:
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> Parts;
 	/** One dynamic material per tint (role colour, tab colour) shared by the parts that use it. */
 	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> Tints;
+	/** IMPL_People2: the skeletal body's mesh and its hand props / cord (FDragonSkeletalBody makes them). */
+	UPROPERTY(Transient) TObjectPtr<USkeletalMeshComponent> BodyMesh;
+	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMeshComponent>> BodyProps;
 
 private:
 	int32 Person = INDEX_NONE;
@@ -159,7 +166,13 @@ private:
 	FDragonPersonAnimState Anim;
 	FDragonPersonPose Pose;
 	FPersonAnimInput LastInput;
-	TUniquePtr<IDragonPersonBody> Body;
+	/** M2's rigid body (always there: the fallback) and the skeletal one (IMPL_People2), Body the one in use. */
+	TUniquePtr<IDragonPersonBody> Rigid;
+	TUniquePtr<IDragonPersonBody> Skeletal;
+	FName SkeletalId;
+	IDragonPersonBody* Body = nullptr;
+	/** Shows one body's components and hides the other's. */
+	void UseBody(bool bSkeletal);
 
 	FDragonPersonKit Kit;           // the bound kit (PropL comes back from it when a torch goes out)
 	float ActClockS = 0.f;          // seconds in the record's current Act (the Throw/Cast follow-through clock)
