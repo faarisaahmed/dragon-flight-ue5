@@ -44,11 +44,15 @@ namespace DragonCore
 	//   {"sketch":"sk_kistan"}                    an ink sketch of the moment for the Saga page
 	//   {"needs":{"fed":40,"wet":1}}              sets needs meters (autoplay and shots; -1 or absent = keep)
 	//   {"perch":"perch_0601"}                    the perch assist onto a perch ("" = the nearest)
+	// M6a (IMPL_M6 §5.1); the hunt carries it out (UDragonHuntSubsystem, DragonStoryActions.cpp):
+	//   {"hunt":"hounds"}                         one hunt command: reach:<0-4>, quiet, wake, kennel, hounds, recall,
+	//                                             thoka (Ch III's set piece), off, gear:<fleyg|harpoon|sinker>
 	enum class ActionType : uint8_t
 	{
 		Say, Scene, Marker, Unmarker, Flag, FlagAdd, Regard, Sky, UnlockWeather,
 		Toast, Journal, Hoard, Discover, Checkpoint, Teleport, Log,
-		Beacon, ChartInk, Rest, Music, Cast, Uncast, Deed, Sketch, Needs, Perch   // M5
+		Beacon, ChartInk, Rest, Music, Cast, Uncast, Deed, Sketch, Needs, Perch,  // M5
+		Hunt                                                                  // M6a
 	};
 	const char* ActionTypeName(ActionType Type);
 

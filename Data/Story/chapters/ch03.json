@@ -1,0 +1,194 @@
+{
+  "_note": "ACT I, Chapter III: Straight Lines (STORY_BIBLE §8 'III'; ROADMAP M6 (M6a); IMPL_M6 §5). Lundr in the white night (from 22:24, clear, weather held). The measuring camp is Hunt.json's camp_lundr (4230, 6962) on its shelf (92-104 m) in the forced wood; Data/Sites/lundr.json adds the lanes cut through the wood, the bracken, the clay-cast table (4256, 6996; inspected from its north side), the pole frame (4270, 6956), the gear (fleyg-net 4247,7002; harpoon 4264,7006; sinkers 4268,6996) and Gauti's kennel (4232, 6993). The burn is World.json river 117 north of the camp (4290, 6282); the set-piece bracken patch is beside the south lane in the forced wood (4213, 7180). The camp sleeps sound ({\"hunt\":\"quiet\"}: the watch nods) so the measuring can be read on foot; the hounds are the chapter's danger: they own his line from the kennel, and wading the burn, bare rock or the air breaks it (flag hounds.lost, set by the pack). Nobody is hurt: the hounds bay and hold off; Gauti calls them back.",
+  "id": "ch03",
+  "title": "@ch03.title",
+  "start": "b01_lines",
+  "points": {
+    "wood_over": [4300, 6950],
+    "camp": [4230, 6962],
+    "camp_edge": [4300, 6971],
+    "table": [4256, 6991],
+    "frame": [4262, 6963],
+    "fleyg": [4247, 6998],
+    "harpoon": [4259, 7008],
+    "sinkers": [4268, 6992],
+    "kennel": [4232, 6993],
+    "burn": [4290, 6282],
+    "bracken_set": [4213, 7180],
+    "camp_listen": [4290, 6985],
+    "kolbeinn": [4255.5, 6998.4],
+    "away": [4700, 6600]
+  },
+  "beats": [
+    {
+      "id": "b01_lines",
+      "type": "custom",
+      "objective": "@ch03.b01.obj",
+      "sub": "@ch03.b01.sub",
+      "directions": "@ch03.b01.dir",
+      "sky": { "hour": 22.4, "weather": "clear", "lockWeather": true },
+      "enter": [ { "music": "silence" }, { "hunt": "quiet" }, { "hunt": "kennel" },
+                 { "marker": { "id": "m_lundr", "at": "pt:wood_over", "label": "@ch03.m.lundr", "r": 500, "precise": false } } ],
+      "trigger": { "all": [ { "near": { "at": "pt:wood_over", "r": 700 } }, { "airborne": true } ] },
+      "exit": [ { "unmarker": "m_lundr" }, { "discover": "isle_lundr" } ],
+      "incidents": [ "word_boat_vardvik", "kittiwake_stream", "gannet_raft_sildargrunn" ],
+      "par": 150,
+      "next": "b02_wrong"
+    },
+    {
+      "id": "b02_wrong",
+      "type": "custom",
+      "objective": "@ch03.b02.obj",
+      "enter": [ { "scene": "ch03_lines" } ],
+      "trigger": { "sceneDone": "ch03_lines" },
+      "exit": [ { "journal": "j.ch03.lines" }, { "sketch": "sk_lundr_lines" } ],
+      "next": "b03_land"
+    },
+    {
+      "id": "b03_land",
+      "type": "custom",
+      "objective": "@ch03.b03.obj",
+      "sub": "@ch03.b03.sub",
+      "directions": "@ch03.b03.dir",
+      "trigger": { "all": [ { "near": { "at": "pt:camp_edge", "r": 25 } }, { "grounded": true }, { "held": 2 } ] },
+      "_note": "par: land beyond the trees and walk in along the east lane",
+      "par": 240,
+      "next": "b04_casts"
+    },
+    {
+      "id": "b04_casts",
+      "type": "inspect",
+      "objective": "@ch03.b04.obj",
+      "sub": "@ch03.b04.sub",
+      "directions": "@ch03.b04.dir",
+      "params": { "points": [ "pt:table", "pt:frame" ], "r": 5, "restAt": "pt:table", "restR": 8, "rest": 2 },
+      "exit": [ { "journal": "j.ch03.casts" }, { "journal": "lore.ell" } ],
+      "par": 300,
+      "next": "b05_gear"
+    },
+    {
+      "id": "b05_gear",
+      "type": "inspect",
+      "objective": "@ch03.b05.obj",
+      "sub": "@ch03.b05.sub",
+      "directions": "@ch03.b05.dir",
+      "params": { "points": [ "pt:fleyg", "pt:harpoon", "pt:sinkers" ], "r": 4, "restAt": "pt:sinkers", "restR": 8, "rest": 1 },
+      "exit": [ { "hunt": "gear:fleyg" }, { "hunt": "gear:harpoon" }, { "hunt": "gear:sinker" }, { "toast": { "kind": "hunt", "text": "@toast.gear_read" } },
+                { "journal": "j.ch03.gear" } ],
+      "par": 360,
+      "next": "b06_hounds"
+    },
+    {
+      "id": "b06_hounds",
+      "type": "custom",
+      "objective": "@ch03.b06.obj",
+      "sub": "@ch03.b06.sub",
+      "directions": "@ch03.b06.dir",
+      "enter": [ { "hunt": "hounds" }, { "say": "d.ch03.gauti.wake" }, { "flag": { "folk.gauti": 1 } } ],
+      "trigger": { "flag": { "name": "hounds.lost", "ge": 1 } },
+      "autoplay": [ { "teleport": { "at": "pt:burn", "ground": true } } ],
+      "fallback": { "after": 420, "complete": true },
+      "exit": [ { "journal": "j.ch03.hounds" } ],
+      "_note": "par: the first chase on foot under the canopy; the line broken in the burn, on rock or by going up",
+      "par": 720,
+      "next": "b07_bracken"
+    },
+    {
+      "id": "b07_bracken",
+      "type": "custom",
+      "objective": "@ch03.b07.obj",
+      "sub": "@ch03.b07.sub",
+      "directions": "@ch03.b07.dir",
+      "enter": [ { "marker": { "id": "m_bracken", "at": "pt:bracken_set", "label": "@ch03.m.bracken", "r": 0, "precise": true } } ],
+      "trigger": { "all": [ { "near": { "at": "pt:bracken_set", "r": 13 } }, { "grounded": true }, { "speedMax": 0.6 }, { "held": 5 } ] },
+      "exit": [ { "unmarker": "m_bracken" } ],
+      "par": 300,
+      "next": "b08_thoka"
+    },
+    {
+      "id": "b08_thoka",
+      "type": "custom",
+      "objective": "@ch03.b08.obj",
+      "enter": [ { "hunt": "thoka" }, { "scene": "ch03_thoka" } ],
+      "trigger": { "sceneDone": "ch03_thoka" },
+      "exit": [ { "journal": "j.ch03.thoka" }, { "sketch": "sk_thoka_bracken" } ],
+      "next": "b09_back"
+    },
+    {
+      "id": "b09_back",
+      "type": "custom",
+      "objective": "@ch03.b09.obj",
+      "sub": "@ch03.b09.sub",
+      "directions": "@ch03.b09.dir",
+      "enter": [ { "hunt": "kennel" }, { "cast": { "id": "npc_kolbeinn", "at": "pt:kolbeinn", "yaw": 270, "act": "work", "body": "tiund_lagleader" } } ],
+      "trigger": { "all": [ { "near": { "at": "pt:camp_listen", "r": 30 } }, { "grounded": true }, { "held": 2 } ] },
+      "par": 300,
+      "next": "b10_overheard"
+    },
+    {
+      "id": "b10_overheard",
+      "type": "custom",
+      "objective": "@ch03.b10.obj",
+      "enter": [ { "scene": "ch03_overheard" }, { "flag": { "folk.kolbeinn": 1 } } ],
+      "trigger": { "sceneDone": "ch03_overheard" },
+      "exit": [ { "journal": "j.ch03.overheard" } ],
+      "next": "b11_cast"
+    },
+    {
+      "id": "b11_cast",
+      "type": "choice",
+      "objective": "@ch03.b11.obj",
+      "sub": "@ch03.b11.sub",
+      "directions": "@ch03.b11.dir",
+      "enter": [ { "marker": { "id": "m_table", "at": "pt:table", "label": "@ch03.m.table", "r": 0, "precise": true } } ],
+      "params": {
+        "options": [
+          { "id": "take", "when": { "all": [ { "near": { "at": "pt:table", "r": 6 } }, { "grounded": true }, { "interact": true }, { "held": 1.2 } ] }, "goto": "b12a_take" },
+          { "id": "leave", "when": { "not": { "near": { "at": "pt:table", "r": 150 } } }, "goto": "b12b_leave" }
+        ],
+        "default": "leave"
+      },
+      "autoplay": [ { "teleport": { "at": "pt:away", "ground": false, "agl": 80 } } ],
+      "fallback": { "after": 600, "complete": true },
+      "exit": [ { "unmarker": "m_table" }, { "uncast": "npc_kolbeinn" } ],
+      "par": 120
+    },
+    {
+      "id": "b12a_take",
+      "type": "custom",
+      "objective": "@ch03.b12a.obj",
+      "enter": [ { "hoard": "hoard_footprint_cast" }, { "flag": { "cast_taken": 1 } }, { "toast": { "kind": "hoard", "text": "@toast.hoard_cast" } }, { "say": "d.ch03.cast.taken" } ],
+      "trigger": { "said": "d.ch03.cast.taken" },
+      "exit": [ { "journal": "j.ch03.cast_taken" } ],
+      "next": "b13_dragroad"
+    },
+    {
+      "id": "b12b_leave",
+      "type": "custom",
+      "objective": "@ch03.b12b.obj",
+      "enter": [ { "say": "d.ch03.cast.left" } ],
+      "trigger": { "said": "d.ch03.cast.left" },
+      "exit": [ { "journal": "j.ch03.cast_left" } ],
+      "next": "b13_dragroad"
+    },
+    {
+      "id": "b13_dragroad",
+      "type": "custom",
+      "objective": "@ch03.b13.obj",
+      "enter": [ { "scene": "ch03_dragroad" } ],
+      "trigger": { "sceneDone": "ch03_dragroad" },
+      "exit": [ { "journal": "j.ch03.dragroad" } ],
+      "next": "b14_reach"
+    },
+    {
+      "id": "b14_reach",
+      "type": "custom",
+      "objective": "@ch03.b14.obj",
+      "sub": "@ch03.b14.sub",
+      "enter": [ { "hunt": "reach:1" }, { "hunt": "wake" }, { "hunt": "off" }, { "toast": { "kind": "hunt", "text": "@toast.reach1" } }, { "say": "d.ch03.reach.1" } ],
+      "trigger": { "said": "d.ch03.reach.1" },
+      "exit": [ { "uncast": "*" }, { "flag": { "ch03_complete": 1 } }, { "journal": "j.ch03.reach" }, { "journal": "lore.reach" } ],
+      "next": [ { "end": "auto" } ]
+    }
+  ]
+}

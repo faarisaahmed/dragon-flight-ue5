@@ -19,8 +19,9 @@ enum class EDragonScatterKind : uint8
 	Stone,     // small stones in the turf near the camera
 	Shrub,     // juniper, heather and fern clumps, seen from the air
 	Iceberg,   // drift ice off the arctic islands (rock and cliff shapes in M_Ice); added at runtime
-	Crag       // (FIX_WorldRealism) scanned rock set into the sheer faces and stacks, standing proud of the heightfield
+	Crag,      // (FIX_WorldRealism) scanned rock set into the sheer faces and stacks, standing proud of the heightfield
 	           // so a cliff's silhouette breaks into buttresses; added at runtime, visual only (no collision)
+	Bracken    // (M6a) dense ferns along Lundr's cut lanes and in its bracken patches (AddLane/AddBracken); runtime only
 };
 
 /** One scatter layer: which meshes, how dense, how far, where. */
@@ -88,6 +89,16 @@ public:
 	/** A clearing (m): no trees inside InnerM, the mask's own cover back by OuterM (M2 hunt camps). Call before tiles build; cleared with ClearClearings. */
 	static void AddClearing(const FVector2D& CentreM, float InnerM, float OuterM, bool bFelledRing = false);
 	static void ClearClearings();
+	/** M6a: a lane cut through the wood (no trees or saplings within HalfW m of the polyline; bracken thick along its
+	 *  edges) and a bracken patch (ferns dense within RadiusM). Lundr's forced wood (Data/Sites/lundr.json). Cleared
+	 *  with ClearClearings. */
+	static void AddLane(const TArray<FVector2D>& PtsM, float HalfW);
+	static void AddBracken(const FVector2D& CentreM, float RadiusM);
+	static float LaneFactor(double XM, double YM);     // 0 in a lane's cut .. 1 outside
+	static float BrackenFactor(double XM, double YM);  // 0..1: how thick the ferns grow here
+	/** M6a: a forced wood (Lundr): the forest mask's trees stand within RadiusM even on moorland, at Density (0..1). */
+	static void AddForcedWood(const FVector2D& CentreM, float RadiusM, float Density, const FVector2D& KeepOpenM = FVector2D::ZeroVector, float KeepOpenR = 0.f);
+	static float ForcedWoodFactor(double XM, double YM);
 	/** (FIX_Terrain F10) Undergrowth gate: a felled ring's trodden core only (45-65% of Inner); other clearings exactly as ClearingFactor. */
 	static float UndergrowthFactor(double XM, double YM);
 	/** 0 inside a felled ring's trodden core, 1 elsewhere (settlement clearings don't count). */

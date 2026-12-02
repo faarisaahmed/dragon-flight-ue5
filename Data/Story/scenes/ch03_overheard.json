@@ -1,0 +1,20 @@
+{
+ "_note": "Ch III beat 5, 'Overheard' (STORY_BIBLE §8 III.5): Kolbeinn at the clay-cast table winding his cord (cast by b09: tiund_lagleader), then Gauti with his dogs at heel by the kennel (the hunt's pack, kennelled by b09). Anchor: the table (101.9 m), local +X east, +Y south; Kolbeinn stands at local (-0.5, 2.4), south of the table facing north, the kennel at (-24, -3).",
+ "format": 1,
+ "id": "ch03_overheard",
+ "duration": 22.0,
+ "skipTo": 22.0,
+ "letterbox": true,
+ "anchor": { "at": [4256, 6996, 101.9], "yaw": 0 },
+ "dragon": { "mode": "keep" },
+ "shots": [
+  { "t": 0, "dur": 10, "static": { "at": [2.5, -6.0, 2.3] }, "lookAt": [-0.5, 2.0, 1.1], "fov": 38 },
+  { "t": 10, "dur": 12, "static": { "at": [-15, -10, 2.0] }, "lookAt": [-24, -3, 0.6], "fov": 40 }
+ ],
+ "events": [
+  { "t": 1.5, "say": "d.ch03.kolbeinn.1" },
+  { "t": 5.5, "say": "d.ch03.kolbeinn.2" },
+  { "t": 11.0, "say": "d.ch03.gauti.1" },
+  { "t": 15.5, "say": "d.ch03.gauti.2" }
+ ]
+}

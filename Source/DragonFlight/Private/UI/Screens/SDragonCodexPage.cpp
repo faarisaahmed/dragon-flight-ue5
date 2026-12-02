@@ -29,6 +29,8 @@
 
 // SDragonCodexPage is declared in SDragonChartPage.h beside the chart page (both are Codex-register tabs).
 
+namespace DragonHuntFolk { void Gather(UWorld* World, TArray<DragonHoard::FItem>& Out); }   // DragonHuntFolk.cpp
+
 namespace
 {
 	const TCHAR* CodexId(EDragonHubTab Tab)
@@ -131,6 +133,8 @@ void SDragonCodexPage::OnShown(FName Page)
 	TArray<DragonHoard::FItem> Items;
 	UWorld* PageWorld = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWorld() : nullptr;
 	if (Tab == EDragonHubTab::Hoard && PageWorld) DragonHoard::GetHeld(PageWorld, Items);
+	// M6a (IMPL_M6 §6.1): Folk ▸ Tíund: Reach, Heat, the stick-wall, doctrines, the Hands met, the gear read.
+	if (Tab == EDragonHubTab::Folk && PageWorld) DragonHuntFolk::Gather(PageWorld, Items);
 	// M5 (IMPL_M5 §5.5): the Saga leaf is the story so far (the journal's "j.*" entries, each a title and a
 	// paragraph), Mór's deed-post, and the ink sketches; the Lore leaf the "lore.*" entries.
 	TArray<FName> Sketches;

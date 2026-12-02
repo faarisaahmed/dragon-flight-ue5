@@ -144,7 +144,8 @@ bool FDragonHuntDataTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("every person in Hunt.json has a record"), Hunt->GetPeople().Num() >= DefPeople);
 	int32 Live = 0;
 	for (const TWeakObjectPtr<ADragonHuntStructure>& S : Hunt->GetStructures()) if (S.IsValid()) ++Live;
-	TestEqual(TEXT("every structure in Hunt.json is spawned"), Live, DefStructures);
+	// (M6a) plus Lundr's site props (Data/Sites/lundr.json: the measuring camp and the gear)
+	TestEqual(TEXT("every structure in Hunt.json (and the site's props) is spawned"), Live, DefStructures + Hunt->GetSiteProps().Num());
 	TestNotNull(TEXT("the first camp has its cage cart"), Hunt->GetCart(Def.Camps[0].Id));
 	AddInfo(FString::Printf(TEXT("camps=%d people=%d structures=%d roads=%d"), Def.Camps.Num(), Hunt->GetPeople().Num(), Live, Def.Roads.Num()));
 	return true;

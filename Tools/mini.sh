@@ -5,6 +5,7 @@
 #   Tools/mini.sh assets               rsync the big generated kit (Data/Village/*.glb) and T_Gestr_* textures (M3)
 #   Tools/mini.sh people-assets        rsync the skeletal people (LOD FBX, textures, clips; ~280 MB)
 #   Tools/mini.sh animal-assets        rsync the M4b wildlife and lair kits (Data/Wildlife, Data/LairKit *.glb; ~0.1 MB), then builder X -AnimalKitOnly
+#   Tools/mini.sh hound-assets         rsync the M6a elkhound (Data/Hound: FBX + coat textures; ~4 MB), then builder X -HoundOnly
 #   Tools/mini.sh music-assets         rsync the composed music's full mixes (intro + loop of mus_x_sea_day, mus_title; ~125 MB) to Data/Audio/Music (M5)
 #   Tools/mini.sh world-assets         rsync the FIX_WorldRealism cliff scans (Data/Downloads/Textures/{Basalt,CliffMacro}; ~70 MB), then builder X -MaterialsOnly
 #   Tools/mini.sh build                sync + compile DragonFlightEditor (prints errors/warnings from our code)
@@ -84,6 +85,12 @@ case "${1:-}" in
     rsync -t Data/Wildlife/*.glb Data/Wildlife/Species.json "$HOST:$RP/Data/Wildlife/"
     rsync -t Data/LairKit/*.glb "$HOST:$RP/Data/LairKit/"
     echo "animal assets synced" ;;
+  hound-assets)
+    # M6a (IMPL_M6 §3.4): the elkhound built by Tools/Hound/build_hound.py (gitignored); then builder X -HoundOnly
+    cd "$ROOT"
+    $SSH "mkdir -p $RP/Data/Hound"
+    rsync -t Data/Hound/SK_Elkhound_LOD?.fbx Data/Hound/T_Elkhound_*.png "$HOST:$RP/Data/Hound/"
+    echo "hound assets synced" ;;
   music-assets)
     # M5 (IMPL_M5 §5.3): the music director plays the composed cues' full mixes (Tools/Music renders, gitignored)
     cd "$ROOT"

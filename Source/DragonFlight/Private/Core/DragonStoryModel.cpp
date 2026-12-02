@@ -235,6 +235,18 @@ namespace DragonCore
 				Out.push_back(std::move(A));
 				return true;
 			}
+			// --- M6a (IMPL_M6 §5.1) -------------------------------------------------------
+			if (Key == "hunt")
+			{
+				A.Type = ActionType::Hunt;
+				if (!ReadIdString(V, "hunt", A.Id, OutError)) return false;
+				static const char* const Cmds[] = { "quiet", "wake", "kennel", "hounds", "recall", "thoka", "off" };
+				bool bKnown = A.Id.compare(0, 6, "reach:") == 0 || A.Id.compare(0, 5, "gear:") == 0;
+				for (const char* C : Cmds) bKnown = bKnown || A.Id == C;
+				if (!bKnown) return SetError(OutError, "hunt: unknown command '" + A.Id + "' (reach:N, quiet, wake, kennel, hounds, recall, thoka, off, gear:<id>)");
+				Out.push_back(std::move(A));
+				return true;
+			}
 			if (Key == "chartInk")
 			{
 				if (!V.IsBool() || !V.AsBool()) return SetError(OutError, "chartInk: must be true");
@@ -672,6 +684,7 @@ namespace DragonCore
 		case ActionType::Sketch: return "sketch";
 		case ActionType::Needs: return "needs";
 		case ActionType::Perch: return "perch";
+		case ActionType::Hunt: return "hunt";
 		}
 		return "?";
 	}
@@ -709,7 +722,8 @@ namespace DragonCore
 	bool Action::IsReplayedOnResume() const
 	{
 		return Type == ActionType::Marker || Type == ActionType::Unmarker || Type == ActionType::Sky || Type == ActionType::UnlockWeather
-			|| Type == ActionType::Beacon || Type == ActionType::Music || Type == ActionType::Cast || Type == ActionType::Uncast;
+			|| Type == ActionType::Beacon || Type == ActionType::Music || Type == ActionType::Cast || Type == ActionType::Uncast
+			|| (Type == ActionType::Hunt && (Id == "quiet" || Id == "wake" || Id == "kennel" || Id.compare(0, 6, "reach:") == 0));
 	}
 
 	bool Action::ParseList(const Json& J, std::vector<Action>& Out, std::string* OutError)

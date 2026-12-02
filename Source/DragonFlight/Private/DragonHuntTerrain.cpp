@@ -190,7 +190,56 @@ double FHuntTerrain::ForestAt(double X, double Y) const
 {
 	// The mask's cover thinned by the camp clearings, as the scatter plants it (IMPL_M2 §10 S).
 	const double C = MaskForest(X, Y);
-	return C > 0.0 ? C * ClearingFactor(X, Y) : 0.0;
+	double F = C > 0.0 ? C * ClearingFactor(X, Y) : 0.0;
+	// M6a: Lundr's lanes are cut (no trunks, no canopy), and bracken there and in its patches is low cover.
+	if (LaneSegs.Num() || BrackenPatches.Num())
+	{
+		if (F > 0.0) F *= LaneFactor(X, Y);
+		F = FMath::Max(F, 0.6 * (double)BrackenCover(X, Y));
+	}
+	return F;
+}
+
+void FHuntTerrain::AddLane(const TArray<FVector2D>& PtsM, float HalfW)
+{
+	for (int32 i = 0; i + 1 < PtsM.Num(); ++i) LaneSegs.Add({ PtsM[i], PtsM[i + 1], HalfW });
+}
+
+void FHuntTerrain::AddBracken(const FVector2D& CentreM, float RadiusM)
+{
+	BrackenPatches.Add(FVector3f((float)CentreM.X, (float)CentreM.Y, RadiusM));
+}
+
+float FHuntTerrain::LaneFactor(double X, double Y) const
+{
+	float F = 1.f;
+	const FVector2D P(X, Y);
+	for (const FLaneSeg& S : LaneSegs)
+	{
+		const FVector2D AB = S.B - S.A;
+		const double T = FMath::Clamp(FVector2D::DotProduct(P - S.A, AB) / FMath::Max(AB.SizeSquared(), 1e-6), 0.0, 1.0);
+		const double D = FVector2D::Distance(S.A + AB * T, P);
+		F = FMath::Min(F, (float)FMath::SmoothStep((double)S.HalfW, S.HalfW * 1.6, D));
+	}
+	return F;
+}
+
+float FHuntTerrain::BrackenCover(double X, double Y) const
+{
+	float B = 0.f;
+	for (const FVector3f& P : BrackenPatches)
+	{
+		const double D = FVector2D::Distance(FVector2D(P.X, P.Y), FVector2D(X, Y));
+		if (D < P.Z) B = FMath::Max(B, (float)FMath::Clamp(1.4 * (1.0 - D / P.Z), 0.0, 1.0));
+	}
+	for (const FLaneSeg& S : LaneSegs)
+	{
+		const FVector2D AB = S.B - S.A, Pt(X, Y);
+		const double T = FMath::Clamp(FVector2D::DotProduct(Pt - S.A, AB) / FMath::Max(AB.SizeSquared(), 1e-6), 0.0, 1.0);
+		const double D = FVector2D::Distance(S.A + AB * T, Pt);
+		if (D < S.HalfW * 1.8 && D > S.HalfW * 0.55) B = FMath::Max(B, 0.7f);
+	}
+	return B;
 }
 
 DragonCore::Hunt::Perception::GroundKind FHuntTerrain::GroundAt(double X, double Y) const

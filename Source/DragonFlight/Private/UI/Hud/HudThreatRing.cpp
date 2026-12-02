@@ -133,9 +133,21 @@ void FHudThreatRing::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 		Col.A *= InA;
 		const FLinearColor Halo = FDragonUIStyle::WithAlpha(Shadow, FMath::Min(1.f, InA * 1.6f));
 
-		const float RingD = FMath::Lerp(TtiRingMin.Get(), TtiRingMax.Get(), Tti / MaxTti);
-		P.Ring(At.X, At.Y, RingD * 0.5f, Halo, (bLast ? 2.f : 1.5f) + 4.f);
-		P.Ring(At.X, At.Y, RingD * 0.5f, FDragonUIStyle::WithAlpha(Col, bLast ? 1.f : (In.bWindingUp ? 0.5f : 0.75f)), bLast ? 2.f : 1.5f);
+		// M6a gear-read: the closing ring (and its ticks) only for gear he has read; otherwise the chevron alone.
+		if (In.bTtiRead)
+		{
+			const float RingD = FMath::Lerp(TtiRingMin.Get(), TtiRingMax.Get(), Tti / MaxTti);
+			P.Ring(At.X, At.Y, RingD * 0.5f, Halo, (bLast ? 2.f : 1.5f) + 4.f);
+			P.Ring(At.X, At.Y, RingD * 0.5f, FDragonUIStyle::WithAlpha(Col, bLast ? 1.f : (In.bWindingUp ? 0.5f : 0.75f)), bLast ? 2.f : 1.5f);
+			// a tick per half second left, round the ring: what the reading of the gear taught him
+			for (int32 k = 0; k < FMath::CeilToInt32(Tti / 0.5f) && k < 5; ++k)
+			{
+				const float TA = -UE_HALF_PI + k * (UE_TWO_PI / 5.f);
+				const FVector2D T0 = At + FVector2D(FMath::Cos(TA), FMath::Sin(TA)) * (RingD * 0.5f + 2.f);
+				const FVector2D T1 = At + FVector2D(FMath::Cos(TA), FMath::Sin(TA)) * (RingD * 0.5f + 6.f);
+				P.Line(T0.X, T0.Y, T1.X, T1.Y, FDragonUIStyle::WithAlpha(Col, 0.8f), 1.5f);
+			}
+		}
 
 		// The chevron points inward: the net comes from there toward him.
 		const float InAng = Ang + UE_PI;

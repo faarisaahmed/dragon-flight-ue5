@@ -54,7 +54,7 @@ T0 = time.time()
 ARGV = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 
 STRUCTURES = ['net_rack', 'brazier', 'leanto', 'horn_post', 'drogue_rack', 'chop_block', 'hearth', 'cage_cart_body', 'cage_cart_cage',
-              'cage_cart_door', 'cage_cart_wheel']
+              'cage_cart_door', 'cage_cart_wheel', 'measure_table', 'pole_frame', 'gear_fleyg', 'gear_harpoon', 'gear_sinkers']
 PERSON = ['p_torso', 'p_torso_mail', 'p_head', 'p_arm', 'p_forearm', 'p_leg', 'p_back_drogues', 'p_tab', 'p_role_sash', 'iron_cap',
           'sealskin_hood', 'smoke_mask']
 PROPS = ['prop_fleyg_pole', 'prop_throw_net', 'prop_horn', 'prop_torch', 'prop_cord', 'drogue_float']

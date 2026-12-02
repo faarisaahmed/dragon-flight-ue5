@@ -1,0 +1,15 @@
+{
+ "_note": "Ch III's hook (STORY_BIBLE §8 III 'The hook'): a drag-road scar runs from the clearing to the shore (Hunt.json road_lundr: the gate, north over the moor, the ford of the burn, the bluff above the shore) - a road for a cart built to carry something very large. Anchor: the camp's gate (98 m), local +X east, +Y south; the ford is at local (190, -562).",
+ "format": 1,
+ "id": "ch03_dragroad",
+ "duration": 14.0,
+ "skipTo": 14.0,
+ "letterbox": true,
+ "anchor": { "at": [4240.6, 6930.3, 98], "yaw": 0 },
+ "dragon": { "mode": "keep" },
+ "shots": [
+  { "t": 0, "dur": 7, "static": { "at": [-35, 70, 70] }, "lookAt": [120, -360, 0], "fov": 44 },
+  { "t": 7, "dur": 7, "static": { "at": [160, -380, 90] }, "lookAt": [200, -600, -30], "fov": 50 }
+ ],
+ "events": [ { "t": 2.0, "say": "d.ch03.dragroad.1" } ]
+}

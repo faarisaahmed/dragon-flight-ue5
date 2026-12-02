@@ -60,6 +60,24 @@ namespace DragonCore
 			return nullptr;
 		}
 
+		/** M6a: a "near" that is asked for (not one under a "not": that one asks him to be away). */
+		const Cond* FirstWantedNear(const Cond& Root)
+		{
+			if (Root.Type == CondType::Not) return nullptr;
+			if (Root.Type == CondType::Near) return &Root;
+			for (const Cond& C : Root.Children) if (const Cond* N = FirstWantedNear(C)) return N;
+			return nullptr;
+		}
+
+		/** M6a: a "near" under a "not" (he must be away from it). */
+		const Cond* FirstAvoidedNear(const Cond& Root, bool bUnderNot = false)
+		{
+			if (Root.Type == CondType::Near) return bUnderNot ? &Root : nullptr;
+			for (const Cond& C : Root.Children)
+				if (const Cond* N = FirstAvoidedNear(C, bUnderNot || Root.Type == CondType::Not)) return N;
+			return nullptr;
+		}
+
 		double MinAglMax(const Cond& Root)
 		{
 			std::vector<const Cond*> Nodes;
@@ -448,6 +466,7 @@ namespace DragonCore
 			}
 			case ActionType::Beacon: case ActionType::ChartInk: case ActionType::Rest: case ActionType::Music:
 			case ActionType::Uncast: case ActionType::Deed: case ActionType::Sketch: case ActionType::Needs: case ActionType::Perch:
+			case ActionType::Hunt:
 				Act.Perform(A);
 				break;
 			}
@@ -1175,8 +1194,27 @@ namespace DragonCore
 			const double Agl = AglLimit >= 0.0 ? std::min(AglLimit * 0.5, 30.0) : 30.0;
 			Out.bInteract = FirstOfType(Tree, CondType::Interact, true) != nullptr;
 			Out.bStill = FirstOfType(Tree, CondType::SpeedMax) != nullptr || bGround;
-			if (const Cond* N = FirstOfType(Tree, CondType::Near))
+			if (const Cond* N = FirstWantedNear(Tree))
 				if (MoveTo(N->At, bGround && !bAir, Agl)) return true;
+			// M6a: "not near X" (leave it behind): away from X along X->dragon, 60 m past its radius, in the air
+			if (const Cond* A = FirstAvoidedNear(Tree))
+			{
+				Vec3 C;
+				if (ResolvePoint(A->At, Env, C))
+				{
+					Vec3 Dir = Pos - C;
+					Dir.Z = 0.0;
+					const double L = Dir.Length2D();
+					Dir = L > 1.0 ? Dir * (1.0 / L) : Vec3(1.0, 0.0, 0.0);
+					Out.bMove = true;
+					Out.PosM = C + Dir * (A->A + 60.0);
+					Out.PosM.Z = 0.0;
+					Out.bGround = false;
+					Out.AglM = 40.0;
+					Out.YawDeg = std::atan2(Dir.Y, Dir.X) * 180.0 / Pi;
+					return true;
+				}
+			}
 			if (bGround || bAir || AglLimit >= 0.0)
 			{
 				// No place named: do it where he is.

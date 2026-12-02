@@ -7,6 +7,8 @@
 #include "Core/DragonHuntSafety.h"
 #include "Core/DragonHuntState.h"
 #include "Core/DragonJson.h"
+#include "Core/DragonStickWallCore.h"
+#include "Core/DragonScentCore.h"
 #include "DragonHuntSubsystem.generated.h"
 
 class ADragonPawn;
@@ -19,6 +21,7 @@ class UStaticMesh;
 class UDragonLightSubsystem;
 class UDragonWorldSubsystem;
 class ADragonScatter;
+class ADragonHound;
 struct FDragonForceEvent;
 struct FDragonGameLight;
 enum class EDragonLightChange : uint8;
@@ -58,6 +61,12 @@ public:
 	/** A drag-road's ford (its water stands DepthM deep within RadiusM): the cart's own idea of it. */
 	void ResetFords() { Fords.Reset(); }
 	void AddFord(const FVector& AtM, float RadiusM, float DepthM);
+	/** M6a (Data/Sites/lundr.json): a lane cut through the wood (no trees within HalfW) and bracken patches (low cover). */
+	void AddLane(const TArray<FVector2D>& PtsM, float HalfW);
+	void AddBracken(const FVector2D& CentreM, float RadiusM);
+	void ResetLanes() { LaneSegs.Reset(); BrackenPatches.Reset(); }
+	float LaneFactor(double X, double Y) const;     // 0 in a lane's cut .. 1 outside
+	float BrackenCover(double X, double Y) const;   // 0..1
 
 private:
 	// Rivers (ADragonSea::BuildRivers draws them; the heightfield has no water there): their ribbons as
@@ -70,6 +79,9 @@ private:
 	double RiverDepthAt(double X, double Y, double GroundM) const;
 	struct FFord { FVector2D C; double R = 0.0, Depth = 0.0; };
 	TArray<FFord> Fords;
+	struct FLaneSeg { FVector2D A, B; float HalfW = 5.f; };
+	TArray<FLaneSeg> LaneSegs;
+	TArray<FVector3f> BrackenPatches;
 
 	TWeakObjectPtr<UDragonWorldSubsystem> WS;
 	TWeakObjectPtr<ADragonScatter> Forest;           // the scatter actor that answers ForestAt
@@ -269,6 +281,76 @@ public:
 	 */
 	void ResetLive(bool bCamp, bool bForgetSaga);
 
+	// --- M6a: the stick-wall, Island Heat, Reach (DragonStickWall.cpp; IMPL_M6 §2) ---------------------
+	DragonCore::Hunt::Wall::StickWall& GetWall() { return Wall; }
+	const DragonCore::Hunt::Wall::StickWall& GetWall() const { return Wall; }
+	/** Absolute game hours: the saga day (or free flight's own midnights) * 24 + the sky's hour. */
+	double GameHoursNow() const;
+	/** The island under a point (FDragonIds::IslandAt), "isle_sea" over open water. */
+	FName IslandOf(const FVector& PosM) const;
+	/** Is anyone watching him now: a hood-man aware of him, the islanders of the settlement he is in, a hound near? */
+	bool IsWitnessedNow(FString* OutWho = nullptr) const;
+	/** A sign of him for the wall (witnessed now, or bForce: tracks read later, a hound's nose). */
+	void RecordSign(DragonCore::Hunt::Wall::Sign Sign, const FVector& PosM, bool bForceWitness = false);
+	void AddIslandHeat(const FVector& PosM, DragonCore::Hunt::Wall::HeatEvent Event);
+	/** The story's tier (Ch III: 1). Free flight: -HuntReach=N, else 1 (0 in unattended runs). */
+	void SetStoryReach(int32 Tier);
+	int32 GetReachAt(FName Island) const;
+	bool IsDoctrineArrived(DragonCore::Hunt::Wall::Doctrine D) const { return Wall.Arrived(D); }
+	/** The wall's own debug: N witnessed night sightings at the camp now (Hunt.Wall.Night N; -HuntWallDemo). */
+	void DebugNightSightings(int32 N);
+
+	// --- M6a: scent and spoor (DragonHuntSpoor.cpp; IMPL_M6 §3) -----------------------------------------
+	const DragonCore::Hunt::Scent::Trail& GetScent() const { return Scent; }
+	/** Rain 0..1 for the trail's decay (the sky's weather). */
+	float GetRain01() const;
+	/** The wind for scent: where it blows TO (unit, metres) and its speed m/s (ADragonSky::GetWind). */
+	FVector GetWindToM(float* OutSpeed = nullptr) const;
+	/** The scent ground under a point: water (sea, lake, a river's ribbon), bracken (Lundr's patches), rock, snow, sand, moor, grass. */
+	DragonCore::Hunt::Scent::Ground ScentGroundAt(const FVector& PosM) const;
+	/** Lundr's bracken lanes and patches (Data/Sites/lundr.json): cover for a crouched dragon, no trees in a lane. */
+	float BrackenAt(double X, double Y) const;
+
+	// --- M6a: the hounds (DragonHound.cpp; IMPL_M6 §3) -------------------------------------------------
+	enum class EPackState : uint8 { Off, Kennel, Out, Home };
+	/** Gauti and his dogs set out from OriginM on his freshest line (story: "hounds"; free roam: a party). */
+	void StartPack(const FVector& OriginM, FName Why, int32 NumHounds = 3, bool bStory = false);
+	/** Gauti whistles them in; they walk home to the kennel spot (or vanish, a free-roam party). */
+	void RecallPack(FName Why);
+	/** The dogs at heel by Gauti at AtM (the camp's kennel), nobody hunting. bOff: no pack at all. */
+	void KennelPack(const FVector& AtM, bool bOff = false);
+	EPackState GetPackState() const { return PackState; }
+	struct FHoundView { FVector PosM = FVector::ZeroVector; float YawRad = 0.f; uint8 Mode = 0; float Scent = 0.f; FName Name; bool bBaying = false; };
+	void GetHounds(TArray<FHoundView>& Out) const;
+	/** Where Gauti is (false when no pack). */
+	bool GetHandler(FVector& OutM) const;
+	/** Runs broken this outing (water, rock, flight): the story's "broke the trail" (flag hounds.lost too). */
+	int32 GetPackBreaks() const { return PackBreaks; }
+	/** Seconds since any hound last bayed (1e9 never this outing). */
+	double GetSinceBayS() const { return SinceBayS; }
+	/** Shots and the set piece: put the pack exactly (hound i at HoundsM[i] in Modes[i] (Scent::Mode), legs moving at
+	 *  SpeedMS on the spot), Gauti at HandlerM facing YawRad; held (no minds) until the pack is started or recalled. */
+	void StagePack(const TArray<FVector>& HoundsM, const TArray<uint8>& Modes, const FVector& HandlerM, float YawRad, float SpeedMS);
+
+	// --- M6a: the story's hunt commands (DragonHuntStory.cpp; IMPL_M6 §5.1) ------------------------------
+	/** {"hunt":cmd}: reach:N, quiet / wake (the camp sleeps sound), kennel, hounds, recall, thoka, off, gear:<id>. */
+	void StoryCommand(const FString& Cmd);
+	/** Lundr's site (Data/Sites/lundr.json): the kennel, the measuring camp's gear points. */
+	FVector GetKennelM() const { return SiteKennelM; }
+	struct FSiteProp { FName Id; FName Mesh; FVector PosM = FVector::ZeroVector; float YawDeg = 0.f; float RadiusM = 1.f; FName Gear; };
+	const TArray<FSiteProp>& GetSiteProps() const { return SiteProps; }
+	/** The shots: a doctrine arrived now (its world change too). */
+	void DebugArriveDoctrine(DragonCore::Hunt::Wall::Doctrine D);
+	/** The UI shots (ui_chart_ink_z1_tiund, ui_folk_tiund): the wall as after a while of Act I - Heat on Lundr, Varðey and
+	 *  Hagey, Reach 1, Lantern Season arrived, Bracketing on its way, the Hands met, two tools read. */
+	void DebugTiund();
+	/** The shots: his line laid along these points (metres), the newest last, AgeMin minutes old at the start. */
+	void DebugLayTrail(const TArray<FVector>& PtsM, float AgeMin);
+
+	// --- M6a: free-roam hunts (DragonStickWall.cpp; IMPL_M6 §2.6) ------------------------------------
+	/** The last free-roam decision's reason ("cooldown", "heat", "launch" ...), for the Folk page and telemetry. */
+	const TCHAR* GetFreeRoamWhy() const { return *FreeRoamWhy; }
+
 	// --- story hooks ----------------------------------------------------------------------------------
 	FOnHuntCaptured OnCaptured;
 	FOnHuntEscaped OnEscaped;
@@ -466,4 +548,62 @@ private:
 	int64 DayNow() const;
 	void HandleCaptured(FName CampId, const FVector& AtM);
 	void HandleEscaped(FName CampId, FName Method);
+
+	// --- M6a private (DragonStickWall.cpp, DragonHound.cpp, DragonHuntSpoor.cpp) ---------------------
+	DragonCore::Hunt::Wall::StickWall Wall;
+	DragonCore::Hunt::Scent::Trail Scent;
+	float WallT = 0.f;                      // 1 Hz wall upkeep
+	bool bWallReachSet = false;             // the free-flight default was applied
+	bool bWallUnattended = false;           // golden, autoplay, bench, shots: no free-roam parties, no doctrines in the world
+	double PlayS = 0.0;                     // play clock for the wall's rate limits (never frozen-time)
+	int32 PrevRollDir = 0;
+	bool bWasPerched = false;
+	float PerchHeldS = 0.f;
+	int64 PrevFishCaught = -1, PrevSlept = -1;
+	double LastLowPassS = -1e9;
+	bool bPrevAlertAny = false;
+	TArray<TWeakObjectPtr<ADragonHuntStructure>> LanternBaskets;
+	bool bLanternsUp = false;
+	double FreeRoamLastPartyS = -1e9;
+	double FreeRoamLastEscapeS = -1e9;
+	FString FreeRoamWhy;
+	bool bPartyIsFreeRoam = false;
+	double PartyStartS = 0.0, PartyContactS = 0.0;
+	void TickWall(float Dt);
+	void DrainWallEvents();
+	void SenseWallSigns(float Dt);
+	void TickFreeRoam();
+	void UpdateLanternSeason();
+	void LoadSiteLanes();
+	struct FBrackenLane { TArray<FVector2D> Pts; float HalfW = 5.f; };
+	struct FBrackenPatch { FVector2D C; float R = 8.f; };
+	TArray<FBrackenLane> Lanes;
+	TArray<FBrackenPatch> Patches;
+	FVector SiteKennelM = FVector::ZeroVector;
+	TArray<FSiteProp> SiteProps;
+	bool bCampQuiet = false;
+	float ThokaT = -1.f;
+	FVector ThokaAtM = FVector::ZeroVector;
+	float PackStagedSpeed = 0.f;
+	void SpawnSiteProps();
+	void TickGearRead();
+
+	EPackState PackState = EPackState::Off;
+	DragonCore::Hunt::Scent::Mind Hounds[3];
+	int32 NumHounds = 0;
+	UPROPERTY(Transient) TArray<TObjectPtr<ADragonHound>> HoundActors;
+	UPROPERTY(Transient) TObjectPtr<ADragonPerson> HandlerActor;
+	FHuntPerson Handler;                    // Gauti's record (not in People: no brain, no encounter duty)
+	FVector KennelM = FVector::ZeroVector;
+	FVector PackOriginM = FVector::ZeroVector;
+	FVector PackLeadM = FVector::ZeroVector;    // where he was last known: Gauti walks the dogs there until they own the line
+	bool bPackCast = false, bPackRecall = false, bPackStory = false;
+	int32 PackBreaks = 0;
+	double SinceBayS = 1e9;
+	float BayNoiseT = 0.f;
+	float PackT = 0.f;
+	bool bPackStaged = false;
+	void TickPack(float Dt);
+	void EnsurePackActors();
+	void TickHandler(float Dt, const FVector& DragonM);
 };

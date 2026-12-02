@@ -80,6 +80,11 @@ struct DRAGONFLIGHT_API FDragonChartFrame
 	float InkReveal01 = -1.f;
 	FVector2D InkRevealOriginUV = FVector2D(0.5, 0.5);
 
+	/** M6a (Hunters): the isles where the Tíund are hot for him (Island Heat, hatched in madder, denser with the tier)
+	 *  and where their Reach stands (the hood-stamp, STORY_BIBLE §6.6: "shown as hood-stamps on Mór's Chart"). */
+	struct FHeatIsle { FVector2D UV = FVector2D::ZeroVector; float RadiusUV = 0.f; int32 Level = 0; int32 Reach = 0; };
+	TArray<FHeatIsle> HeatIsles;
+
 	/** Layer counts for the legend ("Cairns 3/12"). */
 	int32 Count[(int32)EDragonChartLayer::Count] = {};
 	int32 Total[(int32)EDragonChartLayer::Count] = {};

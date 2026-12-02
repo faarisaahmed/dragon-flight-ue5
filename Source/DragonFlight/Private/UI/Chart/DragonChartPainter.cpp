@@ -3,6 +3,7 @@
 #include "DragonAtlasSubsystem.h"
 #include "DragonCoreBridge.h"
 #include "DragonFlight.h"
+#include "DragonHuntSubsystem.h"
 #include "DragonIds.h"
 #include "DragonMarkers.h"
 #include "DragonPlacesSubsystem.h"
@@ -440,6 +441,7 @@ void FDragonChartPainter::Gather(UWorld* World, EDragonChartStyle Style, const b
 	UDragonAtlasSubsystem* AtlasSys = UDragonAtlasSubsystem::Get(World);
 	const UDragonPlacesSubsystem* Places = UDragonPlacesSubsystem::Get(World);
 	const UDragonWorldStateSubsystem* WState = UDragonWorldStateSubsystem::Get(World);
+	const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World);
 	UDragonUIAssets* UIA = Assets();
 
 	Out.TerrainSizeM = WS && WS->GetTerrainSize() > 1.0 ? WS->GetTerrainSize() / 100.0 : Atlas::WorldSizeM;
@@ -499,6 +501,32 @@ void FDragonChartPainter::Gather(UWorld* World, EDragonChartStyle Style, const b
 
 			if (Pl.Kind == IslandKind && !Pl.bSettlement)
 			{
+				// (M6a) the Tíund on this isle: Heat hatching and the hood-stamp of their Reach (seen isles only)
+				if (Hunt && bSeen && !bForMinimap && LayerOn[(int32)EDragonChartLayer::Hunters])
+				{
+					const double H = Hunt->GetWall().GetHeat(DragonBridge::ToStd(IdStr));
+					const int32 Reach = Hunt->GetReachAt(Pl.Id);
+					if (H >= 1.0 || Reach >= 1)
+					{
+						FDragonChartFrame::FHeatIsle I;
+						I.UV = UV;
+						I.RadiusUV = (float)(FMath::Max(Pl.RadiusM, 600.f) / S);
+						I.Level = FMath::Clamp(FMath::FloorToInt32((float)H), 0, 5);
+						I.Reach = Reach;
+						Out.HeatIsles.Add(I);
+						if (Reach >= 1)
+						{
+							FDragonChartMark M;
+							M.Id = FName(*(IdStr + TEXT("_reach")));
+							M.Layer = EDragonChartLayer::Hunters;
+							M.Icon = FName(TEXT("legend.hunters"));
+							M.UV = UV + FVector2D(0.0, (double)I.RadiusUV * 0.55);
+							M.Tint = MarkTint(Out.Sheet, EDragonColor::MadderInk);
+							M.Label = FString::Printf(TEXT("Reach %d"), Reach);
+							Out.Marks.Add(M);
+						}
+					}
+				}
 				if (!bSheetLabels || !bSeen) continue;
 				FDragonChartLabel& L = Out.Labels.AddDefaulted_GetRef();
 				L.Id = Pl.Id;
@@ -804,6 +832,30 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 	// 3. Hunter-activity heat, as ink hatching (never in charcoal: Mór has not inked it).
 	if (!bCharcoal && F.LayerOn(EDragonChartLayer::Hunters) && HasResource(F.HeatBrush))
 		P.ImgBrush(F.HeatBrush, MX, MY, Sz, Sz, bEagle ? FDragonUIStyle::Color(EDragonColor::Frost, 0.85f) : FDragonUIStyle::Color(EDragonColor::MadderInk, 0.9f), UV0, UV1);
+	// 3b. (M6a) Island Heat: each hot isle hatched across its disc, denser with the tier (Talk 1 .. Great Hunt 5), and
+	// the Tíund's hood-stamp where their Reach stands (drawn with the glyphs below).
+	if (!bCharcoal && F.LayerOn(EDragonChartLayer::Hunters))
+	{
+		const FLinearColor HC = bEagle ? FDragonUIStyle::Color(EDragonColor::Frost, 0.5f) : FDragonUIStyle::Color(EDragonColor::MadderInk, 0.55f);
+		for (const FDragonChartFrame::FHeatIsle& H : F.HeatIsles)
+		{
+			if (H.Level <= 0) continue;
+			const FVector2D Ctr = V.UVToLocal(H.UV);
+			const float Rad = FMath::Max(10.f, H.RadiusUV * Sz * V.Zoom);
+			const float Gap = FMath::Max(3.f, Rad / (2.5f + 2.5f * H.Level));
+			for (int32 Pass = 0; Pass < (H.Level >= 3 ? 2 : 1); ++Pass)
+				for (float Off = -Rad + Gap * 0.5f; Off < Rad; Off += Gap)
+				{
+					// a chord at offset Off across the disc, at 45 degrees (and -45 for cross-hatching from tier 3)
+					const float Half = FMath::Sqrt(FMath::Max(0.f, Rad * Rad - Off * Off));
+					const FVector2D Dir = Pass == 0 ? FVector2D(0.7071f, 0.7071f) : FVector2D(0.7071f, -0.7071f);
+					const FVector2D Nrm(-Dir.Y, Dir.X);
+					const FVector2D A0 = Ctr + Nrm * Off - Dir * Half, B0 = Ctr + Nrm * Off + Dir * Half;
+					P.Line((float)A0.X, (float)A0.Y, (float)B0.X, (float)B0.Y, HC, 1.f);
+				}
+			P.Ring((float)Ctr.X, (float)Ctr.Y, Rad, FDragonPainter::WithA(HC, 0.8f), 1.5f);
+		}
+	}
 	P.NextLayer();
 
 	// 4. The 5 km grid (A-I / 1-9), off by default.

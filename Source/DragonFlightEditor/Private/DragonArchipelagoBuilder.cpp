@@ -2788,6 +2788,12 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 		Log(FString::Printf(TEXT("animal-kit-only: %d models imported in %.0f s"), N, FPlatformTime::Seconds() - T0));
 		return N > 0;
 	}
+	if (Options.bHoundOnly)
+	{
+		const int32 N = ImportHound();
+		Log(FString::Printf(TEXT("hound-only: %d assets imported in %.0f s"), N, FPlatformTime::Seconds() - T0));
+		return N > 0;
+	}
 	if (Options.bPeopleOnly)
 	{
 		const int32 N = ImportPeople();
@@ -2831,7 +2837,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 		CreateMasterMaterials();
 	}
 	TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>> Meshes;
-	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); ImportAnimalKit(); ImportPeople(); ImportUiArt(); }
+	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); ImportAnimalKit(); ImportPeople(); ImportHound(); ImportUiArt(); }
 	else
 	{
 		// Reuse what's already imported.

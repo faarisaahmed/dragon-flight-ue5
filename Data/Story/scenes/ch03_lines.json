@@ -1,0 +1,15 @@
+{
+ "_note": "Ch III beat 1, 'Wrong from the air' (STORY_BIBLE §8 III.1): from high over Lundr's forced wood, straight lines cut through it - the lanes (Data/Sites/lundr.json), the camp's clearing, the drag-road. Nothing in a forest is straight. No people, no lines: only what he sees. Anchor: the camp's centre on its shelf (97 m), local +X east, +Y south.",
+ "format": 1,
+ "id": "ch03_lines",
+ "duration": 16.0,
+ "skipTo": 16.0,
+ "letterbox": true,
+ "anchor": { "at": [4230, 6962, 97], "yaw": 0 },
+ "dragon": { "mode": "keep" },
+ "shots": [
+  { "t": 0, "dur": 8, "static": { "at": [-260, -330, 380] }, "lookAt": [60, 20, 0], "fov": 48 },
+  { "t": 8, "dur": 8, "static": { "at": [60, -70, 150] }, "lookAt": [300, 30, 10], "fov": 52 }
+ ],
+ "events": [ { "t": 0.5, "music": "silence" } ]
+}

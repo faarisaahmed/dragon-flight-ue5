@@ -1,0 +1,28 @@
+{
+  "_note": "Lundr, the measuring camp in the forced deep wood (STORY_BIBLE §4.1, §6.7, §8 III, §14; ROADMAP M6; IMPL_M6 §5.2). UE metres (x east, y south; north = -y), checked on Heightmap_8129: the camp's shelf is 92-104 m, the wood dense round it (forest mask 220-240); the shelf drops to the shore west (a scarp, 92 -> 3 m in 115 m) and north (to the burn's valley). The camp itself (people, lean-tos, braziers, the drag-road) is Data/World/Hunt.json's camp_lundr. This file adds: the lanes cut through the wood (sight-lines and cord-lines: 'nothing in a forest is straight') with bracken along their edges, bracken patches a crouched dragon can lie flat in, the measuring camp's table, pole frame and the gear he can read (gear-read), Gauti's kennel, and the places Chapter III names. Lanes keep trees out within halfWidth (ADragonScatter::AddLane) and are open sightlines to the hunt (FHuntTerrain::LaneFactor); bracken is cover for a crouched dragon (FHuntTerrain::BrackenCover) and a dense fern layer (the scatter's Bracken layer).",
+  "format": 1,
+  "id": "lundr",
+  "camp": "camp_lundr",
+  "kennel": [4232, 6993],
+  "_wood": "The forced deep wood (STORY_BIBLE §4.1 'moor round a forced deep wood'): the bake's moorland had suppressed its trees; within r the forest mask's trees stand at this density in their own shadowless scatter layer (ADragonScatter::AddForcedWood); the camp keeps open moor within openR (its 60-110 m clearing and its sightlines, and the hunt_camp bench's budget), and the lanes stay cut.",
+  "wood": { "x": 4205, "y": 7215, "r": 200, "density": 0.3, "openX": 4230, "openY": 6962, "openR": 150 },
+  "lanes": [
+    { "id": "lane_east", "halfWidth": 5.5, "points": [[4286, 6969], [4330, 6975], [4400, 6984], [4480, 6995], [4545, 7004]] },
+    { "id": "lane_south", "halfWidth": 5.0, "points": [[4226, 7018], [4222, 7060], [4215, 7130], [4205, 7200], [4195, 7280]] },
+    { "id": "lane_southeast", "halfWidth": 4.5, "points": [[4270, 7024], [4300, 7050], [4360, 7110], [4420, 7160]] }
+  ],
+  "bracken": [
+    [4395, 6998, 12],
+    [4330, 7084, 11],
+    [4213, 7180, 13],
+    [4470, 7008, 10],
+    [4262, 7014, 8]
+  ],
+  "props": [
+    { "id": "lundr_table", "mesh": "measure_table", "x": 4256, "y": 6996, "yaw": 15, "radius": 1.6 },
+    { "id": "lundr_frame", "mesh": "pole_frame", "x": 4270, "y": 6956, "yaw": 90, "radius": 3.0 },
+    { "id": "lundr_fleyg", "mesh": "gear_fleyg", "x": 4247, "y": 7002, "yaw": 200, "radius": 0.8, "gear": "fleyg" },
+    { "id": "lundr_harpoon", "mesh": "gear_harpoon", "x": 4264, "y": 7006, "yaw": 100, "radius": 1.2, "gear": "harpoon" },
+    { "id": "lundr_sinkers", "mesh": "gear_sinkers", "x": 4268, "y": 6996, "yaw": 0, "radius": 0.6, "gear": "sinker" }
+  ]
+}

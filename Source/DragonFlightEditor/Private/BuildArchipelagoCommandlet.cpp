@@ -25,6 +25,7 @@ int32 UBuildArchipelagoCommandlet::Main(const FString& Params)
 	O.bHuntOnly = FParse::Param(*Params, TEXT("HuntOnly"));
 	O.bPeopleOnly = FParse::Param(*Params, TEXT("PeopleOnly"));
 	O.bAnimalKitOnly = FParse::Param(*Params, TEXT("AnimalKitOnly"));
+	O.bHoundOnly = FParse::Param(*Params, TEXT("HoundOnly"));
 	O.bMaterialsOnly = FParse::Param(*Params, TEXT("MaterialsOnly"));
 	O.bUiOnly = FParse::Param(*Params, TEXT("UiOnly"));
 	O.bVillageMissingOnly = FParse::Param(*Params, TEXT("VillageMissingOnly"));

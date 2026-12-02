@@ -420,3 +420,57 @@ int32 FDragonArchipelagoBuilder::ImportPeople()
 	PLog(FString::Printf(TEXT("done: %d bodies, %d clips (%d failed) in %.0f s"), Bodies, Clips, Failed, FPlatformTime::Seconds() - T0));
 	return Bodies > 0 && Clips > 0 ? Bodies + Clips : 0;
 }
+
+// =================================================================================================
+// M6a (IMPL_M6 §3.4): the elkhound. One skinned quadruped built from scratch (Tools/Hound/build_hound.py), on its
+// own skeleton; the game poses it procedurally (ADragonHound, a poseable mesh), so no clips. Its one slot
+// ("elkhound_outfit") wears M_PersonOutfit (BaseColor x Tint, ORM, Normal, Wetness): the coat tints the three dogs.
+//   Data/Hound/SK_Elkhound_LOD0.fbx (+LOD1)  -> /Game/Hunt/Hound/SK_Elkhound
+//   Data/Hound/T_Elkhound_{BaseColor,ORM,Normal}.png -> /Game/Hunt/Hound/Textures
+// Run: Tools/mini.sh hound-assets, then Tools/mini.sh builder hound -HoundOnly (needs the people's materials).
+
+int32 FDragonArchipelagoBuilder::ImportHound()
+{
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/Hound"));
+	const FString Lod0 = Dir / TEXT("SK_Elkhound_LOD0.fbx");
+	if (!IFileManager::Get().FileExists(*Lod0)) { PLog(TEXT("[Hound] no Data/Hound/SK_Elkhound_LOD0.fbx (Tools/Hound/build_hound.py; Tools/mini.sh hound-assets): no hounds")); return 0; }
+	UMaterial* Outfit = LoadObject<UMaterial>(nullptr, TEXT("/Game/People/Materials/M_PersonOutfit.M_PersonOutfit"));
+	if (!Outfit) { PLog(TEXT("[Hound] ! /Game/People/Materials/M_PersonOutfit missing: run -PeopleOnly first")); return 0; }
+	const double T0 = FPlatformTime::Seconds();
+	const FString HDir = TEXT("/Game/Hunt/Hound");
+	if (UEditorAssetLibrary::DoesDirectoryExist(HDir)) UEditorAssetLibrary::DeleteDirectory(HDir);
+	USkeletalMesh* Mesh = Place(First<USkeletalMesh>(ImportWith(Lod0, HDir, nullptr, false)), HDir, TEXT("SK_Elkhound"));
+	if (!Mesh || !Mesh->GetSkeleton()) { PLog(TEXT("[Hound] ! SK_Elkhound_LOD0.fbx gave no skeletal mesh")); return 0; }
+	Mesh->SetPhysicsAsset(nullptr);
+	const FString L1 = Dir / TEXT("SK_Elkhound_LOD1.fbx");
+	if (IFileManager::Get().FileExists(*L1) && USkeletalMeshEditorSubsystem::ImportLOD(Mesh, 1, L1) == INDEX_NONE) PLog(TEXT("[Hound] ! LOD1 import failed"));
+	const float Sizes[2] = { 1.f, 0.12f };
+	for (int32 Lod = 0; Lod < Mesh->GetLODNum() && Lod < 2; ++Lod)
+		if (FSkeletalMeshLODInfo* Info = Mesh->GetLODInfo(Lod)) Info->ScreenSize = FPerPlatformFloat(Sizes[Lod]);
+	auto Tex = [&](const TCHAR* Name, bool bNormal, bool bLinear) -> UTexture2D*
+	{
+		const FString File = Dir / (FString(Name) + TEXT(".png"));
+		if (!IFileManager::Get().FileExists(*File)) return nullptr;
+		UTexture2D* T = ImportTexture(File, HDir / TEXT("Textures"), Name, bNormal, bLinear);
+		if (T && bNormal && !T->bFlipGreenChannel) { T->bFlipGreenChannel = true; T->PostEditChange(); UEditorAssetLibrary::SaveLoadedAsset(T, false); }
+		return T;
+	};
+	UMaterialInstanceConstant* MI = MakeInstance(Outfit, HDir, TEXT("MI_Elkhound_Coat"));
+	if (MI)
+	{
+		if (UTexture2D* C = Tex(TEXT("T_Elkhound_BaseColor"), false, false)) UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(MI, TEXT("BaseColor"), C);
+		if (UTexture2D* O = Tex(TEXT("T_Elkhound_ORM"), false, true)) UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(MI, TEXT("ORM"), O);
+		if (UTexture2D* N = Tex(TEXT("T_Elkhound_Normal"), true, false)) UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(MI, TEXT("Normal"), N);
+		UMaterialEditingLibrary::UpdateMaterialInstance(MI);
+		UEditorAssetLibrary::SaveLoadedAsset(MI, false);
+		for (FSkeletalMaterial& SM : Mesh->GetMaterials()) SM.MaterialInterface = MI;
+	}
+	Mesh->PostEditChange();
+	Mesh->MarkPackageDirty();
+	UEditorAssetLibrary::SaveLoadedAsset(Mesh, false);
+	UEditorAssetLibrary::SaveLoadedAsset(Mesh->GetSkeleton(), false);
+	UEditorAssetLibrary::SaveDirectory(HDir, false, true);
+	PLog(FString::Printf(TEXT("[Hound] SK_Elkhound: %d bones, %d LODs, %d slots, coat %s, in %.0f s"), Mesh->GetRefSkeleton().GetNum(), Mesh->GetLODNum(),
+		Mesh->GetMaterials().Num(), MI ? TEXT("dressed") : TEXT("MISSING"), FPlatformTime::Seconds() - T0));
+	return 1;
+}

@@ -11,6 +11,7 @@
 #include "Core/DragonStoryRunner.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -112,6 +113,8 @@ namespace
 		std::vector<std::string> Chapters;
 		int Checkpoints = 0;
 		bool bInked = false;
+		std::vector<std::string> Hunts;   // M6a: the hunt commands in order
+		int Reach = 0;
 
 		explicit SagaActions(SagaWorld& InW) : W(InW) {}
 
@@ -129,7 +132,12 @@ namespace
 		void Hoard(const std::string& Id) override { Hoards.insert(Id); }
 		void Discover(const std::string& Id) override { W.Discovered.insert(Id); }
 		void Checkpoint(const std::string&) override { ++Checkpoints; }
-		void Teleport(const Vec3& At, double, bool bGround, double Agl) override { W.Pos = At; W.bGround = bGround; W.Agl = bGround ? 0.0 : Agl; }
+		void Teleport(const Vec3& At, double, bool bGround, double Agl) override
+		{
+			// M6a: with the hounds out, a teleport away (the autoplay into the burn) breaks his line, as the pack does
+			if (W.Flags["hounds.out"] > 0 && DragonCore::Dist2D(At, W.Pos) > 60.0) W.Flags["hounds.lost"] += 1;
+			W.Pos = At; W.bGround = bGround; W.Agl = bGround ? 0.0 : Agl;
+		}
 		void ShowObjective(const DragonCore::ObjectiveView&) override {}
 		void ShowPrompt(const DragonCore::PromptView&) override {}
 		void ApplyCalendar(const DragonCore::Calendar::ChapterDate& D) override { Chapters.push_back(D.ChapterId); }
@@ -156,6 +164,14 @@ namespace
 			case DragonCore::ActionType::Uncast: if (A.Id == "*") Cast.clear(); else Cast.erase(A.Id); break;
 			case DragonCore::ActionType::Deed: Deeds.insert(A.Id); W.Flags["deed." + A.Id] = 1; break;
 			case DragonCore::ActionType::Sketch: Sketches.insert(A.Id); break;
+			case DragonCore::ActionType::Hunt:
+				// M6a (IMPL_M6 §5.1): the hunt's side, as the game does it: the pack out, the gear-read flags, Reach.
+				Hunts.push_back(A.Id);
+				if (A.Id == "hounds") { W.Flags["hounds.out"] = 1; W.Flags["hounds.lost"] = 0; }
+				if (A.Id == "recall" || A.Id == "off") W.Flags["hounds.out"] = 0;
+				if (A.Id.compare(0, 5, "gear:") == 0) W.Flags["gear." + A.Id.substr(5)] = 1;
+				if (A.Id.compare(0, 6, "reach:") == 0) Reach = std::atoi(A.Id.substr(6).c_str());
+				break;
 			default: break;
 			}
 		}
@@ -354,7 +370,14 @@ TEST_CASE("saga: New Saga autoplays from the Prologue to the end of Chapter II")
 	}
 	REQUIRE_MSG(R.IsComplete(), (Why.empty() ? "time out on " + R.BeatId() : Why) + "\n" + Tail(A.Traces));
 	CHECK_EQ_STR(R.EndingId(), "end_to_be_continued");
-	CHECK(A.Chapters.size() == 3u);
+	CHECK(A.Chapters.size() == 4u);
+	// M6a: Chapter III (Lundr): the camp sleeps, the gear read, the hounds out and the line broken, Reach 1
+	CHECK(W.Flags["ch03_complete"] == 1);
+	CHECK(W.Flags["gear.fleyg"] == 1 && W.Flags["gear.harpoon"] == 1 && W.Flags["gear.sinker"] == 1);
+	CHECK(W.Flags["hounds.lost"] >= 1);
+	CHECK(A.Reach == 1);
+	CHECK(A.Journals.count("j.ch03.overheard") == 1u && A.Journals.count("j.ch03.reach") == 1u);
+	CHECK(A.Journals.count("j.ch03.cast_left") == 1u);   // the default: the cast left on the table
 	CHECK(A.bInked);
 	CHECK(W.Flags["austrvarda_lit"] == 1);
 	CHECK(W.Flags["gestr_named"] == 1);

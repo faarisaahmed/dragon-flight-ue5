@@ -11,6 +11,7 @@
 #include "DragonStoryTypes.h"
 #include "DragonWorldStateSubsystem.h"
 #include "DragonHearths.h"
+#include "DragonHuntSubsystem.h"
 #include "DragonLair.h"
 #include "DragonMusicDirector.h"
 #include "DragonNeedsComponent.h"
@@ -229,6 +230,11 @@ void FDragonStoryActionSink::Perform(const DragonCore::Action& A)
 	using T = DragonCore::ActionType;
 	switch (A.Type)
 	{
+	case T::Hunt:
+		// M6a (IMPL_M6 §5.1): reach, the camp's sleep, Gauti and the hounds, the set piece, a gear-read.
+		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(W)) Hunt->StoryCommand(DragonBridge::ToF(A.Id));
+		DragonStoryTrace::Log(FString::Printf(TEXT("hunt %s"), *DragonBridge::ToF(A.Id)), true);
+		break;
 	case T::Beacon:
 		if (ADragonHearths* H = ADragonHearths::Get(W)) H->SetBeaconLit(DragonBridge::ToName(A.Id), A.bFlag);
 		if (A.Id == "place_austrvarda")

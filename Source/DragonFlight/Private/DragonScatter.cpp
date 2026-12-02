@@ -205,6 +205,21 @@ void ADragonScatter::BeginPlay()
 			if (ADragonLair::ResolveSite(this, FName(ANSI_TO_TCHAR(D.Id)), O, Yaw)) CragClears.Add(FVector3f((float)O.X, (float)O.Y, 36.f));
 		}
 	}
+	// (M6a) Bracken: Lundr's lanes and patches (ADragonScatter::AddLane / AddBracken, from Data/Sites/lundr.json via
+	// the hunt). Dense ferns only where a lane's edge or a patch is; tiles that touch none are skipped whole.
+	if (!ScatterLayers.ContainsByPredicate([](const FDragonScatterLayer& L) { return L.Kind == EDragonScatterKind::Bracken; }))
+	{
+		FDragonScatterLayer Br;
+		Br.Name = TEXT("Bracken"); Br.Kind = EDragonScatterKind::Bracken;
+		for (const FDragonScatterLayer& L : ScatterLayers)
+			if (L.Kind == EDragonScatterKind::Shrub || L.Kind == EDragonScatterKind::Ground)
+				for (const TSoftObjectPtr<UStaticMesh>& Mh : L.Meshes)
+					if (Mh.GetAssetName().Contains(TEXT("fern"))) Br.Meshes.AddUnique(Mh);
+		Br.PerHectare = 3200.f; Br.TileM = 32.f; Br.RadiusM = 420.f;
+		Br.ScaleRange = FVector2D(2.2f, 3.4f);   // knee-high to a man: a dragon lying flat is half hidden; the lanes' trodden middles stay bare Br.SinkM = 0.05f; Br.AlignToSlope = 0.5f;
+		Br.bCastShadow = true; Br.bCollide = false; Br.Seed = 97;
+		if (Br.Meshes.Num()) ScatterLayers.Add(Br);
+	}
 	BuildStackSkins();
 	LayerMeshes.SetNum(ScatterLayers.Num());
 	ShoreMesh.SetNum(ScatterLayers.Num());
@@ -312,6 +327,14 @@ namespace
 	/** The hunt's camp clearings (x, y, inner, outer; metres). Game-thread only, like tile building. */
 	TArray<FVector4f> GClearings;
 	TArray<bool> GClearingFelled;      // (FIX_Terrain F10) parallel to GClearings: a hunt camp's felled ring
+	/** (M6a) Lundr's lanes (segment A, B; half width) and bracken patches (x, y, r), metres. */
+	struct FScatterLane { FVector2D A, B; float HalfW; };
+	TArray<FScatterLane> GLanes;
+	/** (M6a) forced woods: centre x, y, radius, density (metres; 0..1). */
+	TArray<FVector4f> GWoods;
+	TArray<FVector3f> GWoodOpen;   // parallel: a disc kept open (x, y, r)
+	TArray<FVector3f> GBracken;
+	FBox2D GBrackenBox(ForceInit);
 	/** (M3 round 2) Buildings' boulder-free rings on a 100 m hash: (x, y, r) metres. */
 	TMap<FIntPoint, TArray<FVector3f>> GRockClears;
 	constexpr double RockClearCell = 100.0;
@@ -341,8 +364,85 @@ void ADragonScatter::AddClearing(const FVector2D& CentreM, float InnerM, float O
 	GClearingFelled.Add(bFelledRing);
 }
 
+void ADragonScatter::AddLane(const TArray<FVector2D>& PtsM, float HalfW)
+{
+	for (int32 i = 0; i + 1 < PtsM.Num(); ++i)
+	{
+		GLanes.Add({ PtsM[i], PtsM[i + 1], HalfW });
+		GBrackenBox += PtsM[i] - FVector2D(HalfW * 2.f); GBrackenBox += PtsM[i] + FVector2D(HalfW * 2.f);
+		GBrackenBox += PtsM[i + 1] - FVector2D(HalfW * 2.f); GBrackenBox += PtsM[i + 1] + FVector2D(HalfW * 2.f);
+	}
+}
+
+void ADragonScatter::AddBracken(const FVector2D& CentreM, float RadiusM)
+{
+	GBracken.Add(FVector3f((float)CentreM.X, (float)CentreM.Y, RadiusM));
+	GBrackenBox += CentreM - FVector2D(RadiusM); GBrackenBox += CentreM + FVector2D(RadiusM);
+}
+
+float ADragonScatter::LaneFactor(double XM, double YM)
+{
+	float F = 1.f;
+	const FVector2D P(XM, YM);
+	for (const FScatterLane& L : GLanes)
+	{
+		const FVector2D AB = L.B - L.A;
+		const double T = FMath::Clamp(FVector2D::DotProduct(P - L.A, AB) / FMath::Max(AB.SizeSquared(), 1e-6), 0.0, 1.0);
+		F = FMath::Min(F, Smooth((float)FVector2D::Distance(L.A + AB * T, P), L.HalfW, L.HalfW * 1.6f));
+	}
+	return F;
+}
+
+float ADragonScatter::BrackenFactor(double XM, double YM)
+{
+	if (!GBrackenBox.bIsValid || !GBrackenBox.IsInside(FVector2D(XM, YM))) return 0.f;
+	float B = 0.f;
+	const FVector2D P(XM, YM);
+	for (const FVector3f& C : GBracken)
+	{
+		const float D = (float)FVector2D::Distance(FVector2D(C.X, C.Y), P);
+		if (D < C.Z) B = FMath::Max(B, FMath::Clamp(1.3f * (1.f - D / C.Z), 0.f, 1.f));
+	}
+	for (const FScatterLane& L : GLanes)
+	{
+		const FVector2D AB = L.B - L.A;
+		const double T = FMath::Clamp(FVector2D::DotProduct(P - L.A, AB) / FMath::Max(AB.SizeSquared(), 1e-6), 0.0, 1.0);
+		const float D = (float)FVector2D::Distance(L.A + AB * T, P);
+		// knee-high along both edges of the cut, the trodden middle bare
+		B = FMath::Max(B, Smooth(D, L.HalfW * 0.5f, L.HalfW * 0.75f) * (1.f - Smooth(D, L.HalfW * 1.5f, L.HalfW * 2.0f)));
+	}
+	return B;
+}
+
+void ADragonScatter::AddForcedWood(const FVector2D& CentreM, float RadiusM, float Density, const FVector2D& KeepOpenM, float KeepOpenR)
+{
+	GWoods.Add(FVector4f((float)CentreM.X, (float)CentreM.Y, RadiusM, FMath::Clamp(Density, 0.f, 1.f)));
+	GWoodOpen.Add(FVector3f((float)KeepOpenM.X, (float)KeepOpenM.Y, KeepOpenR));
+}
+
+float ADragonScatter::ForcedWoodFactor(double XM, double YM)
+{
+	float F = 0.f;
+	for (int32 i = 0; i < GWoods.Num(); ++i)
+	{
+		const FVector4f& W = GWoods[i];
+		const float D = (float)FMath::Sqrt(FMath::Square(XM - W.X) + FMath::Square(YM - W.Y));
+		float K = W.W * (1.f - Smooth(D, W.Z * 0.8f, W.Z));
+		// the camp's surroundings stay open moor (its 110 m clearing, and a ring more for the camp's sightlines)
+		const FVector3f& O = GWoodOpen[i];
+		if (O.Z > 0.f) K *= Smooth((float)FMath::Sqrt(FMath::Square(XM - O.X) + FMath::Square(YM - O.Y)), O.Z, O.Z * 1.25f);
+		F = FMath::Max(F, K);
+	}
+	return F;
+}
+
 void ADragonScatter::ClearClearings()
 {
+	GWoods.Reset();
+	GWoodOpen.Reset();
+	GLanes.Reset();
+	GBracken.Reset();
+	GBrackenBox = FBox2D(ForceInit);
 	GClearings.Reset();
 	GClearingFelled.Reset();
 	GRockClears.Reset();
@@ -492,7 +592,12 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 	const FVector Bio = SampleMask3(XM, YM);                  // woodland, volcanic, moorland
 	const float Volc = (float)Bio.Y, Moor = (float)Bio.Z;
 	// Woodland isles grow conifer forest wherever the ground allows; lava and bog don't.
-	const float Forest = FMath::Max(Mk.X, (float)Bio.X * 0.8f) * (1.f - Volc) * (1.f - 0.95f * Moor);
+	float Forest = FMath::Max(Mk.X, (float)Bio.X * 0.8f) * (1.f - Volc) * (1.f - 0.95f * Moor);
+	// (M6a) Lundr's forced wood: the mask's forest stands there even on the moor (the bake's moorland had erased it; the
+	// hunt's perception always counted it), at the site's density, in the ordinary tree layer (a layer of its own cost the
+	// hunt camp's bench 4 ms in HISM components alone).
+	if (GWoods.Num() && (L.Kind == EDragonScatterKind::Tree || L.Kind == EDragonScatterKind::Sapling || L.Kind == EDragonScatterKind::DeadWood))
+		Forest = FMath::Max(Forest, Mk.X * ForcedWoodFactor(XM, YM));
 	const float Veg = Mk.Y, Ice = Mk.Z, Water = Mk.W;
 	const FVector M2 = SampleMask2(XM, YM);
 	const float Slope = M2.X, Pad = M2.Z;
@@ -509,7 +614,14 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 	// Rand > 1 never happens: unchanged. (FIX_Terrain F10) a hunt clearing is felled ground, not a bald disc:
 	// no trees in any of it (the hunt's sightlines), but shrubs and logs only out of the trodden core, and the
 	// ground cover thins in the core. Settlement clearings keep the old behaviour (Undergrowth = Clearing there).
-	if ((L.Kind == EDragonScatterKind::Tree || L.Kind == EDragonScatterKind::Sapling) && Rand > ClearingFactor(XM, YM)) return false;
+	if ((L.Kind == EDragonScatterKind::Tree || L.Kind == EDragonScatterKind::Sapling) && Rand > ClearingFactor(XM, YM) * (GLanes.Num() ? LaneFactor(XM, YM) : 1.f)) return false;
+	if (L.Kind == EDragonScatterKind::DeadWood && GLanes.Num() && LaneFactor(XM, YM) < 0.5f) return false;
+	if (L.Kind == EDragonScatterKind::Bracken)
+	{
+		if (H < 1.f || (WorldSub && WorldSub->IsInLake(XM * M, YM * M, H * M))) return false;
+		OutScale = 1.f;
+		return Rand < BrackenFactor(XM, YM);
+	}
 	if ((L.Kind == EDragonScatterKind::DeadWood || L.Kind == EDragonScatterKind::Shrub) && Rand > UndergrowthFactor(XM, YM)) return false;
 	if ((L.Kind == EDragonScatterKind::Ground || L.Kind == EDragonScatterKind::Stone) && Rand > FMath::Lerp(0.35f, 1.f, CampCoreFactor(XM, YM))) return false;
 	if (L.Kind == EDragonScatterKind::Rock && InRockClear(XM, YM)) return false;
@@ -613,6 +725,8 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 		if (H < 1.5f) return false;
 		P = Veg * (1.f - Forest * 0.4f) * (1.f - Smooth(Slope, 0.5f, 0.8f)) * (1.f - Pad * 0.7f) * (1.f - Snowy) * (1.f - 0.92f * Volc);
 		break;
+	default:   // Iceberg and Bracken decided above
+		return false;
 	}
 	return Rand < P;
 }
@@ -837,6 +951,9 @@ void ADragonScatter::BuildTile(int32 Li, int32 TX, int32 TY, int32 Band)
 	Tile.Band = Band;
 	ON_SCOPE_EXIT { for (UInstancedStaticMeshComponent* C : Old) if (C) C->DestroyComponent(); };
 	if (Meshes.Num() == 0) return;
+	// (M6a) the bracken layer only where Lundr's lanes and patches are
+	if (L.Kind == EDragonScatterKind::Bracken && (!GBrackenBox.bIsValid
+		|| !GBrackenBox.Intersect(FBox2D(FVector2D(TX * (double)L.TileM, TY * (double)L.TileM), FVector2D((TX + 1) * (double)L.TileM, (TY + 1) * (double)L.TileM))))) return;
 	// A far band keeps one candidate in 2^Band (the same ones at every band, so coming closer
 	// only adds trees), each a little larger to keep the canopy closed.
 	const float Keep = 1.f / float(1 << Band);

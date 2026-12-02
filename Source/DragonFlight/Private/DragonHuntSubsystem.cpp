@@ -231,6 +231,9 @@ void UDragonHuntSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 		Terrain.AddClearing(C.CentreM, C.ClearingInnerM, C.ClearingOuterM);
 		UE_LOG(LogDragon, Log, TEXT("[Hunt] clearing %s at (%.0f, %.0f) r=%.0f..%.0f m"), *C.Id.ToString(), C.CentreM.X, C.CentreM.Y, C.ClearingInnerM, C.ClearingOuterM);
 	}
+	// M6a: Lundr's lanes and bracken (Data/Sites/lundr.json), told to the scatter before its first tile too.
+	Terrain.ResetLanes();
+	LoadSiteLanes();
 	Projectiles.Init(&InWorld);
 }
 
@@ -246,6 +249,8 @@ void UDragonHuntSubsystem::RefreshTuning()
 	// Hunt.json's playtest dials on top of the difficulty (IMPL_M2 §3.5); the rest are read where used.
 	Tune.ReachMul *= Def.Tune(TEXT("SightMul"), 1.f);
 	Tune.Rate *= Def.Tune(TEXT("RateMul"), 1.f);
+	Wall.P = DragonCore::Hunt::Wall::ParamsFor(HuntSub_Difficulty(S.Difficulty));
+	if (bCampQuiet) { Tune.ReachMul *= 0.35; Tune.Rate *= 0.5; }   // M6a: Ch III's sleeping camp (the story's "quiet")
 }
 
 // --- set-up --------------------------------------------------------------------------------------
@@ -304,6 +309,7 @@ void UDragonHuntSubsystem::SpawnStaticSites()
 	Rt.Reset();
 	for (int32 c = 0; c < Def.Camps.Num(); ++c)
 		for (int32 p = 0; p < Def.Camps[c].People.Num(); ++p) AddPerson(c, p);
+	SpawnSiteProps();   // M6a: Lundr's measuring camp (Data/Sites/lundr.json)
 	PreloadKitMeshes();
 	bSpawned = true;
 	PrevHours = HoursNow();
@@ -492,6 +498,7 @@ void UDragonHuntSubsystem::Tick(float DeltaTime)
 		TierT += Dt;
 		if (TierT >= 0.25f) { TierT = 0.f; UpdateTiers(); }
 		TickActors(Dt);
+		TickPack(Dt);   // M6a: a staged pack holds its places (the legs still settle into their stride)
 		return;
 	}
 
@@ -530,6 +537,8 @@ void UDragonHuntSubsystem::Tick(float DeltaTime)
 	Lap(6);
 	TickActors(Dt);                                     // 9 visuals
 	TickSpoor(Dt);
+	TickPack(Dt);                                       // M6a: Gauti and the hounds
+	TickWall(Dt);                                       // M6a: Heat, the stick-wall, doctrines, free-roam parties
 	CampT += Dt;
 	if (CampT >= 1.f) { CampT = 0.f; TickCamp(); }
 	Lap(7);
@@ -908,6 +917,11 @@ void UDragonHuntSubsystem::TickCamp()
 		ADragonNetRack* Rack = Cast<ADragonNetRack>(S.Get());
 		if (!Rack || !Def.Camps.IsValidIndex(Rack->GetCamp())) continue;
 		DragonCore::Hunt::CampState& CS = SaveState.Camps[DragonBridge::ToStd(Def.Camps[Rack->GetCamp()].Id)];
+		if (Rack->IsBurning() && CS.RackBurntDay != Day && PawnRef.IsValid())
+		{
+			AddIslandHeat(Rack->GetDef().PosM, DragonCore::Hunt::Wall::HeatEvent::GearDestroyed);   // M6a
+			RecordSign(DragonCore::Hunt::Wall::Sign::NetBurnt, PawnRef->GetPosM());
+		}
 		if (Rack->IsBurning()) CS.RackBurntDay = Day;
 		if (bNewDay && CS.RackBurntDay != Day) Rack->Restock(Def.Camps[Rack->GetCamp()].NetsStock);
 	}
@@ -942,7 +956,9 @@ void UDragonHuntSubsystem::TickCamp()
 		// Hand torches after dark (web: the watch and patrols carry them); a snuffed one is relit only
 		// once he is calm again.
 		const FHuntPersonDef* D = (Def.Camps.IsValidIndex(P.Camp) && Def.Camps[P.Camp].People.IsValidIndex(P.DefIndex)) ? &Def.Camps[P.Camp].People[P.DefIndex] : nullptr;
-		const bool bWantTorch = L && D && D->bTorchAtNight && bDark && !P.bInside && !P.IsDown();
+		// M6a Lantern Season: torches on every patrol (everyone out of the lean-to after dark).
+		const bool bLanternSeason = bLanternsUp && Wall.Arrived(DragonCore::Hunt::Wall::Doctrine::LanternSeason);
+		const bool bWantTorch = L && D && (D->bTorchAtNight || bLanternSeason) && bDark && !P.bInside && !P.IsDown();
 		if (bWantTorch && P.TorchLight == INDEX_NONE)
 		{
 			FDragonGameLight Torch;
@@ -1033,6 +1049,12 @@ void UDragonHuntSubsystem::NotifyDragonEvent(EHuntDragonEvent Event, const FVect
 	case EHuntDragonEvent::SparkFired:
 		SinceSparkShot = 0.0;
 		Noise(PosM, (float)HuntP::NoiseSparkShot, EHuntNoise::SparkShot);
+		// M6a: heard (anyone within 1.5 km: a hood-man, or the islanders around him) is Heat; seen is a stick.
+		if (NearestPersonToDragonM < (float)HuntP::NoiseSparkShot || IsWitnessedNow()) AddIslandHeat(PosM, DragonCore::Hunt::Wall::HeatEvent::SparkHeard);
+		RecordSign(DragonCore::Hunt::Wall::Sign::Spark, PosM);
+		break;
+	case EHuntDragonEvent::Landed:
+		RecordSign(DragonCore::Hunt::Wall::Sign::Landing, PosM);
 		break;
 	case EHuntDragonEvent::Collapsed:
 		UE_LOG(LogDragon, Log, TEXT("[Hunt] he collapsed at %s"), *PosM.ToString());
@@ -1236,7 +1258,10 @@ DragonCore::Json UDragonHuntSubsystem::CaptureData() const
 		if (const ADragonNetRack* Rack = Cast<ADragonNetRack>(S.Get()))
 			if (Def.Camps.IsValidIndex(Rack->GetCamp()))
 				D.Camps[DragonBridge::ToStd(Def.Camps[Rack->GetCamp()].Id)].NetsStock = Rack->GetStock();
-	return D.ToJson();
+	D.Heat = Wall.HeatMap();
+	DragonCore::Json J = D.ToJson();
+	J.Set("wall", Wall.ToJson());   // M6a: the stick-wall (an optional member: {} and M5 saves read as a fresh wall)
+	return J;
 }
 
 void UDragonHuntSubsystem::RestoreData(const DragonCore::Json& Blob)
@@ -1249,6 +1274,21 @@ void UDragonHuntSubsystem::RestoreData(const DragonCore::Json& Blob)
 		return;
 	}
 	SaveState = D;
+	// M6a: the stick-wall. An M5 save has none: a fresh wall, with M2's stored Heat carried over.
+	if (const DragonCore::Json* WJ = Blob.Find("wall"))
+	{
+		DragonCore::Hunt::Wall::StickWall W;
+		W.P = Wall.P;
+		if (DragonCore::Hunt::Wall::StickWall::FromJson(*WJ, W, &Err)) { Wall = W; bWallReachSet = true; }
+		else UE_LOG(LogDragon, Warning, TEXT("[Hunt] save: the stick-wall not read (%s): a fresh wall"), *DragonBridge::ToF(Err));
+	}
+	else
+	{
+		const DragonCore::Hunt::Wall::Params Keep = Wall.P;
+		Wall.Reset();
+		Wall.P = Keep;
+		for (const auto& KV : D.Heat) Wall.SetHeat(KV.first, KV.second);
+	}
 	// The racks: burnt today stays empty; otherwise the stock it was saved with. Today's stock is now
 	// settled: StockDay is today, or the 1 Hz camp tick would see a "new day" against the day the world
 	// booted on (free flight's 0) and restock every rack in full a second after the load.
@@ -1282,6 +1322,11 @@ void UDragonHuntSubsystem::ResetLive(bool bCamp, bool bForgetSaga)
 	if (bForgetSaga)
 	{
 		SaveState = DragonCore::Hunt::HuntStateData();
+		const DragonCore::Hunt::Wall::Params Keep = Wall.P;
+		Wall.Reset();
+		Wall.P = Keep;
+		Scent.Clear();
+		KennelPack(FVector::ZeroVector, true);
 		StockDay = DayNow();
 	}
 	if (bCamp) ResetCamp();
@@ -1300,6 +1345,13 @@ void UDragonHuntSubsystem::HandleEscaped(FName CampId, FName Method)
 	SaveState.LastEscapeMethod = DragonBridge::ToStd(Method);
 	SaveState.LastEscapeDay = DayNow();
 	UE_LOG(LogDragon, Log, TEXT("[Hunt] escaped method=%s camp=%s (escapes=%d)"), *Method.ToString(), *CampId.ToString(), SaveState.Escapes);
+	// M6a: an escape is the hottest thing on the wall (+2 Heat), and the free-roam parties give him 15 minutes.
+	if (const ADragonPawn* Pawn = PawnRef.Get())
+	{
+		AddIslandHeat(Pawn->GetPosM(), DragonCore::Hunt::Wall::HeatEvent::Escaped);
+		RecordSign(DragonCore::Hunt::Wall::Sign::Escaped, Pawn->GetPosM(), true);
+	}
+	FreeRoamLastEscapeS = PlayS;
 }
 
 // --- tests, shots, bench -------------------------------------------------------------------------
@@ -1546,9 +1598,21 @@ void UDragonHuntSubsystem::TickTelemetry(float Dt, double TickMs)
 		? FString::Printf(TEXT("%.2f@%s vis=%.2f trans=%.2f d=%.0f"), People[MaxI].Mind.Aware, *People[MaxI].Id.ToString(), People[MaxI].Vis, People[MaxI].Trans,
 			Pawn ? FVector::Dist(People[MaxI].PosM, Pawn->GetPosM()) : 0.0)
 		: FString(TEXT("-"));
-	UE_LOG(LogDragon, Log, TEXT("[Hunt] stage=%s st=%.1f bind=%.0f wear=%.0f strain=%.0f proj=%d wind=%d tierA=%d tierB=%d alert=%d down=%d gt=%.2f gtavg=%.2f ens=%d maxAware=%s nets=%d/%d"),
+	// M6a: Heat on his island, Reach, the doctrines arrived, the pack (state, hounds' modes), the free-roam planner.
+	FString Wl;
+	{
+		const FName Isle = Pawn ? IslandOf(Pawn->GetPosM()) : NAME_None;
+		int32 Arrived = 0;
+		for (int32 d = 0; d < (int32)DragonCore::Hunt::Wall::Doctrine::Count; ++d) Arrived += Wall.Arrived((DragonCore::Hunt::Wall::Doctrine)d) ? 1 : 0;
+		FString Modes;
+		for (int32 h = 0; h < NumHounds; ++h) Modes += FString(h ? TEXT(",") : TEXT("")) + DragonBridge::ToF(DragonCore::Hunt::Scent::ModeName(Hounds[h].M));
+		static const TCHAR* PackNames[] = { TEXT("off"), TEXT("kennel"), TEXT("out"), TEXT("home") };
+		Wl = FString::Printf(TEXT(" heat=%s:%.2f reach=%d sticks=%d doctrines=%d pack=%s[%s] breaks=%d roam=%s"), *Isle.ToString(),
+			Wall.GetHeat(DragonBridge::ToStd(Isle.ToString())), GetReachAt(Isle), Wall.Read().Sticks, Arrived, PackNames[(int32)PackState], *Modes, PackBreaks, *FreeRoamWhy);
+	}
+	UE_LOG(LogDragon, Log, TEXT("[Hunt] stage=%s st=%.1f bind=%.0f wear=%.0f strain=%.0f proj=%d wind=%d tierA=%d tierB=%d alert=%d down=%d gt=%.2f gtavg=%.2f ens=%d maxAware=%s nets=%d/%d%s"),
 		*Stage, StageT, T.Bind, T.Weariness, T.Strain, T.Projectiles, Encounter ? Encounter->GetWindingUp() : 0, T.TierA, T.TierB, T.Alert, T.Down,
-		T.GameThreadMs, T.GameThreadMsAvg, T.Ensures, *MaxAware, Projectiles.GetHitCount(), Projectiles.GetHitCount() + Projectiles.GetMissCount());
+		T.GameThreadMs, T.GameThreadMsAvg, T.Ensures, *MaxAware, Projectiles.GetHitCount(), Projectiles.GetHitCount() + Projectiles.GetMissCount(), *Wl);
 	if (bTelemetryVerbose)
 	{
 		// Per phase, ms per frame over the last half second (sample, tiers, minds, encounter, movement, nets, captivity, visuals).

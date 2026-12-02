@@ -1,5 +1,6 @@
 #include "UI/DragonUIShot.h"
 #include "DragonStoryDirector.h"
+#include "DragonHuntSubsystem.h"
 #include "DragonFlight.h"
 #include "DragonIds.h"
 #include "UI/DragonAtlasFake.h"
@@ -54,6 +55,7 @@ namespace
 		bool bRebind = false;       // start a key capture on the first key-bind row
 		bool bSkies = false;        // fake Open Skies (Journey without the saga)
 		bool bSaga = false;         // M5: the saga filled to the end of Chapter II (UDragonStoryDirector::DebugFillSaga)
+		bool bTiund = false;        // M6a: the Tíund's wall filled (Heat on three isles, Reach 1, a doctrine arrived, one coming)
 	};
 
 	struct FCapture
@@ -244,6 +246,18 @@ namespace
 		Posts.FindOrAdd(Hub(TEXT("ui_saga"), EDragonHubTab::Saga, nullptr).Base).bSaga = true;
 		Posts.FindOrAdd(Hub(TEXT("ui_lore"), EDragonHubTab::Lore, nullptr).Base).bSaga = true;
 		Posts.FindOrAdd(Hub(TEXT("ui_hoard"), EDragonHubTab::Hoard, nullptr).Base).bSaga = true;
+		// M6a (IMPL_M6 §6): the chart's Hunters layer (Island Heat hatching, the Reach hood-stamps) and Folk ▸ Tíund
+		{
+			FDragonUIShotSpec& S = Hub(TEXT("ui_chart_ink_z1_tiund"), EDragonHubTab::Chart, nullptr);
+			S.AtlasScene = (uint8)EDragonAtlasScene::InkZ1;
+			S.SettleS = 2.4f;
+			Posts.FindOrAdd(S.Base).bTiund = true;
+		}
+		{
+			FPost& P = Posts.FindOrAdd(Hub(TEXT("ui_folk_tiund"), EDragonHubTab::Folk, nullptr).Base);
+			P.bTiund = true;
+			P.bSaga = true;
+		}
 		struct FCat { const TCHAR* Name; EDragonSettingsCategory Cat; };
 		const FCat Cats[] = {
 			{ TEXT("gameplay"), EDragonSettingsCategory::Gameplay }, { TEXT("hud"), EDragonSettingsCategory::Hud },
@@ -673,6 +687,8 @@ bool FDragonUIShots::Apply(UWorld* World, const FDragonUIShotSpec& Spec)
 	FDragonUIFake::SetSagaMode(!S.Post.bSkies);
 	if (S.Post.bSaga)
 		if (UDragonStoryDirector* SD = UDragonStoryDirector::Get(World)) SD->DebugFillSaga();
+	if (S.Post.bTiund)
+		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World)) Hunt->DebugTiund();
 	FDragonUIFake::SetScene(Spec.Hud);
 	FDragonUIFake::SetFrozenTime(Spec.FakeTime);
 	UI->SetShotMode(true);

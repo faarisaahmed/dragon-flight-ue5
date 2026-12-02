@@ -1,4 +1,5 @@
 #include "DragonStoryDirector.h"
+#include "DragonHuntSubsystem.h"
 #include "DragonFlight.h"
 #include "DragonCoreBridge.h"
 #include "DragonGameInstance.h"
@@ -285,11 +286,12 @@ bool FDragonStoryAutoplayTest::RunTest(const FString& Parameters)
 }
 
 
-// --- DragonFlight.Story.Saga (M5): New Saga plays itself from the Prologue to the end of Chapter II ------------
+// --- DragonFlight.Story.Saga (M5, M6a): New Saga plays itself from the Prologue to the end of Chapter III ---------
 // IMPL_M5 §6.2. The story.json "start" chapter in the test saga (9), autoplayed (DF.StoryAutoplay: every beat's goal
 // carried out for real, scenes skipped 1 s in, each beat's "autoplay" actions run), through ch00_prologue, ch01 and
-// ch02 to end_to_be_continued, with no soft-lock (90 s of beat time without progress fails) and the story's marks on
-// the world (the lit cairn, the inked chart, a claimed lair, the name, the tar-pot lid, the first carving).
+// ch02 and ch03 to end_to_be_continued, with no soft-lock (90 s of beat time without progress fails) and the story's
+// marks on the world (the lit cairn, the inked chart, a claimed lair, the name, the tar-pot lid, the first carving; M6a:
+// the gear read at Lundr, the hounds' line broken, the Tíund's Reach 1).
 
 // Autoplay crosses the archipelago in teleports (Kistan, Hvítserkr, Síldargrunn, Mávastakkr, Varðvík): the renderer
 // streams lake water bodies out behind him and UE 5.8 logs an ensure (with its callstack, line by line) when a dynamic
@@ -394,7 +396,13 @@ bool FDragonStorySagaTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("named Gestr (Ch II)"), WS->GetFlag(TEXT("gestr_named")) == 1);
 				TestTrue(TEXT("the tar-pot lid in the Hoard"), WS->HasHoard(TEXT("hoard_tarpot_lid")));
 				TestTrue(TEXT("the first carving on the deed-post"), WS->GetFlag(TEXT("deed.count")) >= 1);
+				// M6a: Chapter III
+				TestTrue(TEXT("Chapter III complete"), WS->GetFlag(TEXT("ch03_complete")) == 1);
+				TestTrue(TEXT("the gear read at Lundr (fleyg-net, sinkers)"), WS->GetFlag(TEXT("gear.fleyg")) == 1 && WS->GetFlag(TEXT("gear.sinker")) == 1);
+				TestTrue(TEXT("the hounds' line broken (Ch III)"), WS->GetFlag(TEXT("hounds.lost")) >= 1);
 			}
+			if (const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World))
+				TestEqual(TEXT("the Tíund's Reach after Ch III"), Hunt->GetWall().GetStoryReach(), 1);
 			AddInfo(SD->GetAutoplayReport());
 			St->PhaseAt = Now;
 			St->Step = 2;

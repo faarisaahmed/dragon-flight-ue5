@@ -65,6 +65,7 @@ struct DRAGONFLIGHT_API FUiIncoming
 	FVector2D LeadTo = FVector2D::ZeroVector;   // on-screen: the 0.4 s lead hairline's end
 	float Tti = 2.5f;                   // shown when <= 2.5 s; flashes under 0.4 s
 	bool bWindingUp = false;            // not thrown yet: the chevron shows from the first moment of the swing (hollow)
+	bool bTtiRead = true;               // M6a gear-read: the time-to-impact ring only once he has read that gear (Saga)
 };
 
 enum class EUiAttach : uint8 { WingL, WingR, Body, Legs, Head, Count };

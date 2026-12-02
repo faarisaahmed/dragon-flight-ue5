@@ -94,6 +94,7 @@ struct DRAGONFLIGHT_API FHuntStructureDef
 	FName Mesh;                            // kit mesh name under /Game/World/Hunt/ ("net_rack"); fallback primitive when missing
 	float RadiusM = 2.f;                   // footprint (steering obstacle, blast reactor reach)
 	bool bLitAtStart = false;              // braziers
+	bool bChained = false;                 // M6a Lantern Season: a fire-basket on a chain (downwash cannot snuff it)
 };
 
 /** The cart's drag-road (C12): a polyline the cart follows; one ford where it can be tipped. */

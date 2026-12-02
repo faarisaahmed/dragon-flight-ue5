@@ -33,6 +33,8 @@ struct FDragonBuildOptions
 	bool bPeopleOnly = false;
 	/** M4b: only (re)import the wildlife and lair kits (Data/Wildlife, Data/LairKit -> /Game/World/Wildlife, /Game/World/Lair) and copy their data. */
 	bool bAnimalKitOnly = false;
+	/** M6a: only (re)import the elkhound (Data/Hound -> /Game/Hunt/Hound; Tools/Hound/build_hound.py). */
+	bool bHoundOnly = false;
 	/** Only rebuild the materials (landscape, water, effects...) and copy the runtime data. */
 	bool bMaterialsOnly = false;
 	/** M3: only import the UI art (Content/UI maps -> /Game/UI, DXT1 + mips) and copy the runtime data. */
@@ -80,6 +82,8 @@ public:
 	static int32 ImportPeople();
 	/** Data/People/people_runtime.json -> Content/WorldData/People (CopyRuntimeData calls it too). */
 	static void CopyPeopleData();
+	/** M6a (IMPL_M6 §3.4): Data/Hound/SK_Elkhound_LOD0/1.fbx + T_Elkhound_* -> /Game/Hunt/Hound/SK_Elkhound (its own skeleton; M_PersonOutfit). */
+	static int32 ImportHound();
 	/** M3: Content/UI/{Map_4096,Map_Ink_4096,Map_Charcoal_2048,Map_Blank_1024,ChartIcons} -> /Game/UI/T_* (fresh each run). */
 	static int32 ImportUiArt();
 	static bool BuildLevel(const FDragonBuildOptions& Options, const TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>>& Meshes);

@@ -514,6 +514,128 @@ def dragon_hood(rng):
     return mb
 
 
+
+# --- M6a: the measuring camp at Lundr (STORY_BIBLE §8 III, §6.7; IMPL_M6 §5.2) ------------------------------
+# A measuring camp is a lean-to, a clay-cast table, measuring cords and a pole frame marked in ells. The gear he
+# can read (gear-read: each inspected tool adds a time-to-impact tag to his HUD): a folded fleyg-net on its pole, a
+# barbless spade-harpoon head, a basket of soapstone net-sinkers. No blades: the harpoon head is barbless and
+# spade-shaped, the Tíund's own "no blood on the catch".
+
+def _cast_slab(mb, c, yaw, rng, scale=1.0):
+    """One clay cast of his footprint: an irregular slab, the print standing proud of it (pad, four toes, claw tips)."""
+    M = trs(c, (0.0, 0.0, yaw), (scale, scale, 1.0))
+    G.box(mb, (0.0, 0.0, 0.035), (0.62, 0.46, 0.07), G.STONE, M=M)
+    G.ellipsoid(mb, (-0.06, 0.0, 0.075), (0.16, 0.13, 0.03), G.STONE, nu=10, nv=4, M=M)
+    for k, (dx, dy) in enumerate(((0.12, -0.15), (0.17, -0.05), (0.17, 0.06), (0.12, 0.16))):
+        G.ellipsoid(mb, (dx, dy, 0.07), (0.06, 0.04, 0.025), G.STONE, nu=8, nv=4, M=M)
+        G.tube(mb, [M @ V((dx + 0.05, dy, 0.08)), M @ V((dx + 0.11, dy * 1.08, 0.075))], 0.012, G.STONE, sides=4, r1=0.003)
+
+
+def measure_table(rng):
+    """The clay-cast table: three planks on two trestles (2.6 x 0.9 m, 0.82 m high); three clay casts of his
+    footprints from Varðvík's shingle laid along it, a knotted cord coiled at one end, a tally stick."""
+    mb = MB()
+    top = 0.82
+    for y in (-0.3, 0.0, 0.3):
+        G.box(mb, (0.0, y, top - 0.025), (2.6, 0.29, 0.05), G.OAK)
+    for x in (-0.95, 0.95):
+        for sy in (-1, 1):
+            G.beam(mb, V((x - 0.25, sy * 0.32, 0.0)), V((x, sy * 0.30, top - 0.05)), 0.07, 0.07, G.WOODTAR, up=V((0, 1, 0)))
+            G.beam(mb, V((x + 0.25, sy * 0.32, 0.0)), V((x, sy * 0.30, top - 0.05)), 0.07, 0.07, G.WOODTAR, up=V((0, 1, 0)))
+        G.beam(mb, V((x, -0.38, top - 0.08)), V((x, 0.38, top - 0.08)), 0.08, 0.06, G.WOODTAR)
+    for k, x in enumerate((-0.82, -0.12, 0.58)):
+        _cast_slab(mb, (x, 0.0, top), 0.1 * (k - 1) + rng.random() * 0.1, rng, 1.0 - 0.05 * k)
+    pts = []
+    for i in range(40):
+        a = 2 * math.pi * 3.0 * i / 39
+        r = 0.09 + 0.02 * (i / 39)
+        pts.append(V((1.08 + math.cos(a) * r, 0.18 + math.sin(a) * r, top + 0.012 + 0.004 * i / 39)))
+    G.tube(mb, pts, 0.008, G.ROPE, sides=4, caps=False)
+    for k in range(5):   # the knots, an ell apart where the cord runs off the coil
+        G.ellipsoid(mb, (1.0 - 0.1 * k, -0.26, top + 0.012), (0.014, 0.014, 0.012), G.ROPE, nu=6, nv=3)
+    G.tube(mb, [V((1.12, -0.26, top + 0.01)), V((0.55, -0.26, top + 0.01))], 0.006, G.ROPE, sides=4)
+    G.box(mb, (0.95, 0.32, top + 0.012), (0.34, 0.03, 0.02), G.OAK, M=trs((0, 0, 0), (0, 0, 0.3)))   # the tally stick
+    for k in range(9):
+        G.box(mb, (0.82 + 0.03 * k, 0.36 + 0.009 * k, top + 0.024), (0.006, 0.03, 0.006), G.WOODTAR)
+    return mb
+
+
+def pole_frame(rng):
+    """The pole frame marked in ells: two 3.4 m poles 6 m apart with a cross-pole, each pole bound with cord at
+    every ell (0.47 m); a knotted measuring cord pegged along the ground from the left pole, 30 ells (14.1 m)."""
+    mb = MB()
+    ell = 0.47
+    for y in (-3.0, 3.0):
+        G.tube(mb, G.line((0.0, y, -0.2), (0.0, y, 3.4), 4), 0.06, G.WOODTAR, sides=7, r1=0.05, rng=rng)
+        for k in range(1, 7):
+            G.helix(mb, k * ell - 0.03, k * ell + 0.03, 0.062, 3, 0.008, G.ROPE)
+    G.tube(mb, G.line((0.0, -3.2, 3.25), (0.0, 3.2, 3.25), 4), 0.045, G.OAK, sides=6, rng=rng)
+    for k in range(13):   # ell marks cut along the cross-pole: notches as pale cord binds
+        G.helix(mb, 0.0, 0.05, 0.048, 2, 0.006, G.ROPE, M=trs((0.0, -2.82 + k * ell, 3.25), (math.pi / 2, 0.0, 0.0)))
+    # the cord on the ground, along +X from the left pole's foot, its knots every ell and a peg every 5
+    n = 30
+    G.tube(mb, [V((0.15 + k * ell, -3.0 + 0.04 * math.sin(k * 0.7), 0.025)) for k in range(n + 1)], 0.009, G.ROPE, sides=4)
+    for k in range(n + 1):
+        G.ellipsoid(mb, (0.15 + k * ell, -3.0 + 0.04 * math.sin(k * 0.7), 0.028), (0.02, 0.02, 0.016), G.ROPE, nu=6, nv=3)
+        if k % 5 == 0:
+            G.tube(mb, [V((0.15 + k * ell, -3.06, -0.1)), V((0.15 + k * ell, -3.06, 0.3))], 0.02, G.OAK, sides=5, r1=0.012)
+    return mb
+
+
+def gear_fleyg(rng):
+    """A folded fleyg-net on its forked throwing pole, leaned in a stand of two crossed stakes; a spare net in
+    a hide bag at its foot. (The game's gear-read point: the hand fleyg-net.)"""
+    mb = MB()
+    for sy in (-1, 1):
+        G.tube(mb, [V((-0.15, sy * 0.25, -0.1)), V((0.12, -sy * 0.05, 1.5))], 0.03, G.WOODTAR, sides=5)
+    fp = P.fleyg_pole(rng)
+    mb.extend(fp, trs((0.62, 0.0, 0.82), (0.0, -0.3, 0.0), (1.0, 1.0, 1.0)))
+    G.ellipsoid(mb, (-0.25, 0.3, 0.2), (0.25, 0.2, 0.2), G.HIDE, nu=8, nv=5, deform=lambda p: G.lump(p, 3.0, 0.1, 3.0))
+    return mb
+
+
+def gear_harpoon(rng):
+    """A barbless spade-harpoon (the head flat and round-edged: it tangles in webbing, it cannot cut) on a 2.4 m
+    ash shaft, its line coiled to a sealskin drogue, laid across two stones."""
+    mb = MB()
+    for x in (-0.6, 0.7):
+        G.ellipsoid(mb, (x, 0.0, 0.14), (0.2, 0.18, 0.15), G.STONE, nu=8, nv=5, deform=lambda p: G.lump(p, x, 0.15, 2.0))
+    z = 0.3
+    G.tube(mb, G.line((-1.3, 0.0, z), (1.1, 0.0, z), 3), 0.025, G.OAK, sides=6)
+    G.tube(mb, [V((1.1, 0.0, z)), V((1.25, 0.0, z))], 0.03, G.IRON, sides=6)
+    # the spade: a flat rounded blade-less plate, its edge rolled (no edge, no barb)
+    G.ellipsoid(mb, (1.38, 0.0, z), (0.16, 0.085, 0.014), G.IRON, nu=10, nv=4)
+    G.tube(mb, [V((1.24, -0.06, z)), V((1.5, -0.06, z)), V((1.5, 0.06, z)), V((1.24, 0.06, z))], 0.012, G.IRON, sides=4, caps=False)
+    pts = []
+    for i in range(30):
+        a = 2 * math.pi * 3 * i / 29
+        pts.append(V((-0.95 + math.cos(a) * 0.18, 0.45 + math.sin(a) * 0.18, 0.03 + 0.03 * i / 29)))
+    G.tube(mb, pts, 0.012, G.ROPE, sides=4, caps=False)
+    fm = P.drogue_float(rng)
+    mb.extend(fm, trs((-0.45, 0.75, 0.25), (0.0, 0.3, 0.6), (1.0, 1.0, 1.0)))
+    return mb
+
+
+def gear_sinkers(rng):
+    """A creel of soapstone net-sinkers (loom-weight discs, each with its hole) and a few spilled on the turf;
+    a coil of walrus-hide line beside it."""
+    mb = MB()
+    G.lathe(mb, [(0.22, 0.0), (0.27, 0.15), (0.29, 0.32), (0.28, 0.34)], G.WOODTAR, sides=12, cap_bot=True, cap_top=False)
+    for k in range(9):
+        a = 2 * math.pi * k / 9 + rng.random()
+        r = 0.13 * rng.random()
+        G.lathe(mb, [(0.05, -0.02), (0.075, 0.0), (0.075, 0.03), (0.05, 0.05)], G.STONE, sides=10, cap_bot=False, cap_top=False,
+                M=trs((math.cos(a) * r, math.sin(a) * r, 0.3), (rng.random() * 0.8, rng.random() * 0.8, 0.0)))
+    for k, (x, y) in enumerate(((0.45, 0.1), (0.52, -0.12), (0.38, -0.25))):
+        G.lathe(mb, [(0.03, 0.0), (0.075, 0.0), (0.075, 0.035), (0.03, 0.035)], G.STONE, sides=10, cap_bot=False, cap_top=False,
+                M=trs((x, y, 0.0), (0.0, 0.0, k)))
+    pts = []
+    for i in range(36):
+        a = 2 * math.pi * 3 * i / 35
+        pts.append(V((-0.45 + math.cos(a) * 0.16, 0.2 + math.sin(a) * 0.16, 0.02 + 0.035 * i / 35)))
+    G.tube(mb, pts, 0.014, G.LEATHER, sides=4, caps=False)
+    return mb
+
 RECIPES = {
     'net_rack': net_rack,
     'brazier': brazier,
@@ -527,6 +649,11 @@ RECIPES = {
     'cage_cart_door': cage_cart_door,
     'cage_cart_wheel': cage_cart_wheel,
     'dragon_hood': dragon_hood,
+    'measure_table': measure_table,
+    'pole_frame': pole_frame,
+    'gear_fleyg': gear_fleyg,
+    'gear_harpoon': gear_harpoon,
+    'gear_sinkers': gear_sinkers,
 }
 ORIGINS = {
     'net_rack': 'ground centre; long axis local X', 'brazier': 'ground centre', 'leanto': 'ground centre; open side +X',
@@ -534,4 +661,6 @@ ORIGINS = {
     'chop_block': 'ground centre', 'hearth': 'ground centre (the fire)', 'cage_cart_body': 'cart ground centre; shafts +X',
     'cage_cart_cage': 'cart ground centre (same as the body)', 'cage_cart_door': 'bottom hinge; door in local YZ, latch +Y',
     'cage_cart_wheel': 'hub centre; axle local Y', 'dragon_hood': 'his eyes; front +X; open underneath (jaws free)',
+    'measure_table': 'ground centre; long axis local X', 'pole_frame': 'between the poles; cord along +X',
+    'gear_fleyg': 'ground centre', 'gear_harpoon': 'ground centre; head +X', 'gear_sinkers': 'ground centre (the creel)',
 }

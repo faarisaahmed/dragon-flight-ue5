@@ -504,6 +504,14 @@ void FDragonHudHuntModel::Build(UWorld* World, APlayerController* PC, const FVec
 		In.ScreenPos = Sp;
 		In.Tti = T.Tti;
 		In.bWindingUp = T.bWindingUp;
+		// M6a gear-read (STORY_BIBLE §8 III.3): in a saga the time-to-impact ring waits until he has read the gear on
+		// foot (the fleyg-net for a hand net, the sinkers for a throw-net); free flight knows it all.
+		{
+			const UDragonGameInstance* GI = UDragonGameInstance::Get(World);
+			const UDragonWorldStateSubsystem* GW = UDragonWorldStateSubsystem::Get(World);
+			if (GI && GW && GI->GetPlayMode() == EDragonPlayMode::Saga)
+				In.bTtiRead = GW->GetFlag(T.Gear == EHuntGear::ThrowNet ? FName(TEXT("gear.sinker")) : FName(TEXT("gear.fleyg"))) != 0;
+		}
 		In.LeadTo = Sp;
 		if (In.bOnScreen && !T.bWindingUp)
 		{

@@ -542,6 +542,12 @@ def check_actions(lst, where, rep, uses):
         elif k == "perch":
             if not isinstance(v, str):
                 return w + "perch: must be a perch id (\"\" = the nearest)"
+        elif k == "hunt":
+            # M6a (IMPL_M6 §5.1): one hunt command
+            if not is_str(v, True) or not (v in ("quiet", "wake", "kennel", "hounds", "recall", "thoka", "off")
+                                           or (v.startswith("reach:") and v[6:].isdigit() and 0 <= int(v[6:]) <= 4)
+                                           or (v.startswith("gear:") and v[5:] in ("fleyg", "harpoon", "sinker"))):
+                return w + "hunt: unknown command %r (reach:0-4, quiet, wake, kennel, hounds, recall, thoka, off, gear:fleyg|harpoon|sinker)" % (v,)
         elif k == "chartInk":
             if v is not True:
                 return w + "chartInk: must be true"

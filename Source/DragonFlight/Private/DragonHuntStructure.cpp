@@ -457,7 +457,7 @@ void ADragonBrazier::InitFromDef(const FHuntStructureDef& InDef, int32 InCamp)
 		L.SnuffHoldS = UDragonLightSubsystem::DefaultSnuffHold(EDragonLightKind::Brazier);
 		L.bLit = Def.bLitAtStart;
 		L.bSheltered = true;           // rain hisses on coals but doesn't put a basket of them out
-		L.bSnuffable = true;
+		L.bSnuffable = !Def.bChained;  // M6a Lantern Season: a basket on a chain swings, the coals stay in
 		L.Owner = Def.Id;
 		LightId = Lights->Register(L);
 	}

@@ -162,6 +162,16 @@ namespace DragonHuntShots
 	DRAGONFLIGHT_API void Finish(UWorld* World);
 }
 
+/** M6a's hunt shots (DragonHuntShotsM6.cpp; IMPL_M6 §8): planned after the M2 gallery; Stage/Hold return true for theirs. */
+namespace DragonHuntShotsM6
+{
+	DRAGONFLIGHT_API bool IsM6(FName Stage);
+	DRAGONFLIGHT_API void Plan(UWorld* World, TArray<FDragonHuntShotSpec>& Out);
+	DRAGONFLIGHT_API bool Stage(UWorld* World, const FDragonHuntShotSpec& Spec);
+	DRAGONFLIGHT_API bool Hold(UWorld* World, const FDragonHuntShotSpec& Spec, float SinceS);
+	DRAGONFLIGHT_API void Finish(UWorld* World);
+}
+
 /**
  * The Bench "hunt_camp" leg (ROADMAP M2: hunt GT <= 1.8 ms). The leg hovers 40 m over the camp at 13:00
  * with the lag plus 32 bench crowd records all Alert (UDragonHuntSubsystem::SpawnBenchCrowd), nets

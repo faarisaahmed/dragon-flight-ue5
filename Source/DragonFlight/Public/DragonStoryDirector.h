@@ -200,6 +200,8 @@ public:
 	// --- view-models (the HUD reads these) -------------------------------------------------------
 	const FDragonObjective& GetObjective() const { return Objective; }
 	const TArray<FDragonToast>& GetToasts() const { return Toasts; }
+	/** M6a: a toast from a system (the hunt's doctrines), same queue and look as the story's. */
+	void PushToast(FName Kind, const FText& Line1, const FText& Line2) { AddToast(Kind, Line1, Line2); }
 
 	// --- notifications ---------------------------------------------------------------------------
 	/** UDragonDialogueSubsystem: a line finished (its full time on screen, or its voice). */

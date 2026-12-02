@@ -1,0 +1,20 @@
+{
+ "_note": "Ch III's set piece (STORY_BIBLE §8 III 'Set piece'): hounds giving tongue down the lane in the white night while he lies flat in the bracken; Þoka comes on alone, stops eleven metres off and looks straight at him; Gauti, unsure, whistles her back. The pack is staged by the beat's {\"hunt\":\"thoka\"} (hounds down the lane toward the camp, Þoka 11 m ahead of him, Gauti 48 m off). Anchor: the dragon, local +X his heading (he faces the camp).",
+ "format": 1,
+ "id": "ch03_thoka",
+ "duration": 10.0,
+ "skipTo": 10.0,
+ "letterbox": true,
+ "anchor": { "at": "dragon", "yaw": 0 },
+ "dragon": { "mode": "keep" },
+ "shots": [
+  { "t": 0, "dur": 5, "static": { "at": [-9, 6, 2.6] }, "lookAt": [16, 0, 0.6], "fov": 50 },
+  { "t": 5, "dur": 5, "static": { "at": [3.5, -3.5, 0.9] }, "lookAt": [11, 1.5, 0.45], "fov": 34 }
+ ],
+ "events": [
+  { "t": 0.3, "sfx": "bark" },
+  { "t": 1.2, "say": "d.ch03.thoka.1" },
+  { "t": 5.2, "say": "d.ch03.thoka.2" },
+  { "t": 7.5, "sfx": "bark" }
+ ]
+}

@@ -74,6 +74,8 @@ Staging/Terrain/proto/cache/
 Data/Wildlife/*.glb
 Data/Wildlife/Previews/
 Data/LairKit/
+# M6a: the elkhound (Tools/Hound/build_hound.py regenerates it; Tools/Hound/hound_stats.json is tracked)
+Data/Hound/
 
 # M5: the composed music's renders copied for the music director (Tools/mini.sh music-assets; the source is Data/Downloads/MusicRenders)
 Data/Audio/Music/

@@ -255,6 +255,7 @@ void DragonHuntShots::Plan(UWorld* World, TArray<FDragonHuntShotSpec>& Out)
 		S.PoseM = Shots_Ground(T, C.CentreM + FVector(0.0, -50.0, 0.0)) + FVector(0.0, 0.0, 25.0);
 		S.PoseYawDeg = 90.f; S.PoseSpeed = 0.f;
 	}
+	DragonHuntShotsM6::Plan(World, Out);   // M6a: the hounds, the set piece, Lantern Season, sense mode, the measuring camp
 	if (DragonPeopleShots::IsRequested()) DragonPeopleShots::Plan(World, Out);
 	UE_LOG(LogDragon, Display, TEXT("[HuntShots] planned %d shots round %s at %s"), Out.Num(), *C.Id.ToString(), *C.CentreM.ToString());
 }
@@ -264,6 +265,7 @@ void DragonHuntShots::Stage(UWorld* World, const FDragonHuntShotSpec& Spec)
 	GShot = FShotState();
 	GShot.StageId = Spec.StageId;
 	if (DragonPeopleShots::Stage(World, Spec)) return;
+	if (DragonHuntShotsM6::Stage(World, Spec)) return;
 	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World);
 	if (!Hunt || Hunt->GetWorldDef().Camps.Num() == 0) return;
 	const FHuntCampDef& C = Hunt->GetWorldDef().Camps[0];
@@ -363,6 +365,7 @@ void DragonHuntShots::Stage(UWorld* World, const FDragonHuntShotSpec& Spec)
 void DragonHuntShots::Hold(UWorld* World, const FDragonHuntShotSpec& Spec, float SinceS)
 {
 	if (DragonPeopleShots::Hold(World, Spec, SinceS)) return;
+	if (DragonHuntShotsM6::Hold(World, Spec, SinceS)) return;
 	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World);
 	ADragonPawn* Pawn = Shots_Pawn(World);
 	if (!Hunt || !Pawn || Spec.StageId != GShot.StageId || Hunt->GetWorldDef().Camps.Num() == 0) return;
@@ -509,6 +512,7 @@ void DragonHuntShots::Hold(UWorld* World, const FDragonHuntShotSpec& Spec, float
 void DragonHuntShots::Finish(UWorld* World)
 {
 	DragonPeopleShots::Finish(World);
+	DragonHuntShotsM6::Finish(World);
 	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World);
 	ADragonPawn* Pawn = Shots_Pawn(World);
 	if (Pawn) Shots_ClearDragon(Pawn);

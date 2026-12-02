@@ -863,7 +863,7 @@ void ADragonPhotoDirector::PlanShots()
 		if (FParse::Value(FCommandLine::Get(), TEXT("AutoShotOnly="), Only))
 		{
 			TArray<FString> Keep; Only.ParseIntoArray(Keep, TEXT("+"));
-			for (const FString& K : Keep) bHuntShots |= K.StartsWith(TEXT("hunt")) || K.StartsWith(TEXT("people"));
+			for (const FString& K : Keep) bHuntShots |= K.StartsWith(TEXT("hunt")) || K.StartsWith(TEXT("people")) || K.StartsWith(TEXT("story_ch03"));
 		}
 	}
 	if (bHuntShots)
