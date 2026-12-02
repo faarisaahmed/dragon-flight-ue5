@@ -303,7 +303,8 @@ namespace
 	{
 		Look_Defaults(L);
 		Look_Warned().Reset();
-		L.bOld = FParse::Param(FCommandLine::Get(), TEXT("OldLook"));
+		// The user keeps the original dragon (colours, red fin, spark, sound): the brimdreki look is opt-in, -NewLook.
+		L.bOld = !FParse::Param(FCommandLine::Get(), TEXT("NewLook"));
 		L.bLoaded = true;
 		const FString Path = Look_Path();
 		if (Path.IsEmpty())

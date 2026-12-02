@@ -107,8 +107,8 @@ private:
 /**
  * Dragon (SYS_UI §4.1): the tail-fin picker moved from Settings (ADragonHUD::DrawSettings' "Tail
  * fin" rows): eight generic names (Black, Red, Brown, Blue, Purple, Flames, Strike, Bare frame) as
- * an SDragonChoice with a small swatch per option, applied live (FDragonLook::ApplyFin
-  * + SaveFin, M3). Only when the pawn's WebRig is the Fulo rig (IsFulo); otherwise a one-line note.
+ * an SDragonChoice with a small swatch per option, applied live (UDragonWebRigComponent::SetFinStyle
+ * + SaveFinStyle; the -NewLook fins via FDragonLook). Only when the pawn's WebRig is the Fulo rig (IsFulo); otherwise a one-line note.
  * The model credit moved to Credits.
  */
 class DRAGONFLIGHT_API SDragonDragonPage : public SCompoundWidget

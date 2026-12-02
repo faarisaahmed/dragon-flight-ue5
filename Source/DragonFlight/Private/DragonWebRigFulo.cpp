@@ -60,7 +60,7 @@ namespace
 
 int32 UDragonWebRigComponent::SavedFinStyle()
 {
-	int32 V = 0;   // -OldLook only (M3): the fan's fin texture by index
+	int32 V = 1;   // the red fin
 	if (GConfig) GConfig->GetInt(TEXT("/Script/DragonFlight.DragonControls"), TEXT("FinStyle"), V, GGameUserSettingsIni);
 	FParse::Value(FCommandLine::Get(), TEXT("FinStyle="), V);   // test runs
 	return FMath::Clamp(V, 0, 7);
@@ -75,9 +75,8 @@ void UDragonWebRigComponent::SaveFinStyle(int32 Style)
 
 const TCHAR* UDragonWebRigComponent::FinStyleName(int32 Style)
 {
-	// M3: the fan's fin designs are not shown in the game any more (FDragonLook's fin hides replace
-	// them); the texture names are all -OldLook needs.
-	return GFinNames[FMath::Clamp(Style, 0, 6)];
+	static const TCHAR* Shown[] = { TEXT("Black"), TEXT("Red"), TEXT("Brown"), TEXT("Blue"), TEXT("Purple"), TEXT("Flames"), TEXT("Strike"), TEXT("Bare frame") };
+	return Shown[FMath::Clamp(Style, 0, 7)];
 }
 
 void UDragonWebRigComponent::SetFinStyle(int32 Style)
@@ -462,7 +461,7 @@ bool UDragonWebRigComponent::BindFulo(const FReferenceSkeleton& Ref)
 	}
 	MembraneMaterial = INDEX_NONE;
 	// M3: the brimdreki's look (Data/Dragon/look.json): basalt hide, amber round-pupilled eyes, stroke-bars,
-	// no prosthetic. Before -FuloSkin so that test hook still wins; -OldLook makes both calls no-ops.
+	// no prosthetic. Before -FuloSkin so that test hook still wins; both calls are no-ops unless -NewLook (the original look is the default).
 	if (Mesh)
 	{
 		FDragonLook::Apply(Mesh);
@@ -538,11 +537,11 @@ void UDragonWebRigComponent::WriteFulo()
 	}
 	{
 		// eyeball size (test switch -FuloEyeScale=). (M3 round 2) 0.85 by default: the stand-in's big eyes
-		// are half its cartoon read; visual only (-OldLook keeps the fan's 1.0)
+		// are half its cartoon read; visual only, -NewLook only (the original look keeps 1.0)
 		static const int32 E[2] = { R.Find(TEXT("Eye.L")), R.Find(TEXT("Eye.R")) };
 		static const float S = []
 		{
-			float V = FParse::Param(FCommandLine::Get(), TEXT("OldLook")) ? 1.f : 0.85f;
+			float V = FDragonLook::IsOldLook() ? 1.f : 0.85f;
 			FParse::Value(FCommandLine::Get(), TEXT("FuloEyeScale="), V);
 			return V;
 		}();
@@ -792,7 +791,7 @@ void UDragonWebRigComponent::WriteFulo()
 			const float Flutter = 0.5f + 0.5f * FMath::Sin(TimeS * 2.f * PI * 11.f);
 			FDragonLook::SetHeat(Mesh, Heat * (0.7f + 0.3f * Flutter));
 			static const int32 Gular = R.Find(TEXT("ThroatFull.1"));
-			if (Gular >= 0) R.Scale[Gular] = FVector(1.f, 1.f, 1.f + 0.05f * Heat * (Flutter - 0.3f));
+			if (Gular >= 0 && !FDragonLook::IsOldLook()) R.Scale[Gular] = FVector(1.f, 1.f, 1.f + 0.05f * Heat * (Flutter - 0.3f));
 		}
 	}
 	R.Evaluate();
@@ -854,7 +853,7 @@ void UDragonWebRigComponent::WriteFulo()
 	// (M3 round 1) The ear-fins at 0.6, (round 2) 0.35: the stand-in's big ear flaps are one of the film animal's
 	// tells. (round 2) The second, smaller pair of scalloped fins at the hips is another: 0.3. Visual only (the
 	// chains' root bones' local scale; UEAnimCS, which the mouth and feet read, is left as posed).
-	static const bool bFullEars = FParse::Param(FCommandLine::Get(), TEXT("OldLook"));
+	static const bool bFullEars = FDragonLook::IsOldLook();
 	if (!bFullEars)
 	{
 		if (!bEarRootsFound)

@@ -342,19 +342,39 @@ void ADragonHUD::DrawSettings(ADragonPlayerController* PC, float X, float Y, flo
 			S->SaveSettings();
 		}
 	}
-	// The tail fin (M3): the brimdreki's fin hides from Data/Dragon/look.json (FDragonLook).
+	// The tail fin: the model's seven fin designs, or just the bare frame (the -NewLook fins under -NewLook).
 	ADragonPawn* DP = Cast<ADragonPawn>(PC->GetPawn());
 	if (DP && DP->WebRig && DP->WebRig->IsFulo())
 	{
 		Y += 52.f * U;
 		Label(TEXT("Tail fin"), Y);
-		TArray<FString> A;
-		for (int32 i = 0; i < FDragonLook::NumFins(); ++i) A.Add(FDragonLook::FinName(i).ToString());
-		const int32 FinHit = Segmented(A, FDragonLook::SavedFin(), X, Y + 24.f * U, W, 34.f * U);
-		if (FinHit >= 0)
+		if (FDragonLook::IsOldLook())
 		{
-			FDragonLook::ApplyFin(DP->DragonMesh.Get(), FinHit);
-			FDragonLook::SaveFin(FinHit);
+			static const TCHAR* Row1[] = { TEXT("Black"), TEXT("Red"), TEXT("Brown"), TEXT("Blue") };
+			static const TCHAR* Row2[] = { TEXT("Purple"), TEXT("Flames"), TEXT("Strike"), TEXT("Bare frame") };
+			const int32 FinCur = DP->WebRig->GetFinStyle();
+			TArray<FString> A, Bb;
+			for (const TCHAR* N : Row1) A.Add(N);
+			for (const TCHAR* N : Row2) Bb.Add(N);
+			int32 FinHit = Segmented(A, FinCur < 4 ? FinCur : -1, X, Y + 24.f * U, W, 34.f * U);
+			const int32 FinHit2 = Segmented(Bb, FinCur >= 4 ? FinCur - 4 : -1, X, Y + 62.f * U, W, 34.f * U);
+			if (FinHit2 >= 0) FinHit = FinHit2 + 4;
+			if (FinHit >= 0)
+			{
+				DP->WebRig->SetFinStyle(FinHit);
+				UDragonWebRigComponent::SaveFinStyle(FinHit);
+			}
+		}
+		else
+		{
+			TArray<FString> A;
+			for (int32 i = 0; i < FDragonLook::NumFins(); ++i) A.Add(FDragonLook::FinName(i).ToString());
+			const int32 FinHit = Segmented(A, FDragonLook::SavedFin(), X, Y + 24.f * U, W, 34.f * U);
+			if (FinHit >= 0)
+			{
+				FDragonLook::ApplyFin(DP->DragonMesh.Get(), FinHit);
+				FDragonLook::SaveFin(FinHit);
+			}
 		}
 		Txt(TEXT("Dragon model and rig by Fulonimation Studios  \u00b7  ko-fi.com/fulonimationstudios"), X, Y + 108.f * U, EFace::Body, 13.f, Faint);
 	}

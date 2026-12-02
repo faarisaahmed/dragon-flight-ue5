@@ -63,7 +63,15 @@ ui.sky.passes.desc,"Stop the clock to keep the light as it is. Starting it again
 ui.dragon.title,Dragon,panel title
 ui.dragon.eyebrow,Appearance,panel eyebrow
 ui.dragon.fin,Tail fin,row label
-ui.dragon.fin.desc,"Three hides; the change is at once, and kept for next time.",row description and footnote
+ui.dragon.fin.desc,"Seven fin designs, or the bare frame. The change is at once, and kept for next time.",row description and footnote
+ui.dragon.fin.black,Black,fin style 0
+ui.dragon.fin.red,Red,fin style 1
+ui.dragon.fin.brown,Brown,fin style 2
+ui.dragon.fin.blue,Blue,fin style 3
+ui.dragon.fin.purple,Purple,fin style 4
+ui.dragon.fin.flames,Flames,fin style 5
+ui.dragon.fin.strike,Strike,fin style 6
+ui.dragon.fin.bare,Bare frame,fin style 7
 ui.dragon.no_fin,This dragon's tail fin has only one form.,shown when the rig has no fin styles
 # --- Chart (SDragonChart, SDragonChartPage) ------------------------------------------------------
 ui.chart.title,Chart of the Isles,title above the sheet

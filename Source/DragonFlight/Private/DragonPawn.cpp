@@ -196,8 +196,8 @@ void ADragonPawn::BeginPlay()
 			DragonMesh->SetRelativeTransform(WebRig->GetMeshRelativeTransform() * FTransform(FRotator(0.f, DragonMeshYaw, 0.f)));
 			// Wing tips beat well outside the bind-pose bounds.
 			DragonMesh->SetBoundsScale(2.f);
-			// M3: the look (FDragonLook) is applied by the rig's bind; the fan's fin styles only under -OldLook.
-			if (WebRig->IsFulo() && FParse::Param(FCommandLine::Get(), TEXT("OldLook"))) WebRig->SetFinStyle(UDragonWebRigComponent::SavedFinStyle());
+			// The model's own fin styles (the -NewLook brimdreki fins are applied by the rig's bind instead).
+			if (WebRig->IsFulo() && FDragonLook::IsOldLook()) WebRig->SetFinStyle(UDragonWebRigComponent::SavedFinStyle());
 		}
 		else
 		{

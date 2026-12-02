@@ -15,7 +15,7 @@ class UWorld;
  *   mouse sensitivity, invert Y      -> ADragonPlayerController::Get/SetMouseScale, Get/SetInvertY
  *   render resolution                -> ADragonPlayerController::RenderRes
  *   quality preset, fullscreen, vsync, frame limit -> UGameUserSettings
- *   tail fin                         -> FDragonLook::SaveFin (Journey ▸ Dragon page)
+ *   tail fin                         -> UDragonWebRigComponent::SaveFinStyle (Journey ▸ Dragon page)
  *
  * Some rows have no consumer before later milestones (difficulty, guidance, struggle, aim assist,
  * vision cones...). They are real settings: stored, shown, and read by those systems when they

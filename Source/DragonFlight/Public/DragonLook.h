@@ -92,6 +92,8 @@ struct DRAGONFLIGHT_API FDragonLook
 	 * textures, tints, sheen colour, hidden sections (every LOD), the glow colour. Idempotent; call
 	 * after the mesh is set (integrator edit L1 in DragonWebRigFulo.cpp, after the Fulo setup).
 	 */
+	/** True unless -NewLook: the dragon keeps its original look (the user's choice) and every look call is a no-op. */
+	static bool IsOldLook() { return Get().bOld; }
 	static void Apply(USkinnedMeshComponent* Mesh);
 	/** Wet sheen: lerps Sheen and RoughMin between the dry and wet values. Cheap; skips when |Wet01 - last| < 0.02. */
 	static void ApplyWetness(USkinnedMeshComponent* Mesh, float Wet01);
