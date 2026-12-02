@@ -1,0 +1,86 @@
+{
+ "_note": "Ch II beat 2, the herd option: the boats come back in full; the shore is busy.",
+ "format": 1,
+ "id": "ch02_boats_full",
+ "duration": 12.0,
+ "skipTo": 12.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_naust_torg",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 12,
+   "static": {
+    "at": [
+     30,
+     25,
+     8
+    ]
+   },
+   "lookAt": [
+    0,
+    -10,
+    1.5
+   ],
+   "fov": 40
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "cast": {
+    "id": "fisher_a",
+    "at": [
+     0,
+     -10,
+     0
+    ],
+    "yaw": 200,
+    "act": "work",
+    "body": "islander_oldman"
+   }
+  },
+  {
+   "t": 0,
+   "cast": {
+    "id": "fisher_b",
+    "at": [
+     6,
+     -14,
+     0
+    ],
+    "yaw": 160,
+    "act": "work",
+    "body": "islander_oldman"
+   }
+  },
+  {
+   "t": 0,
+   "cast": {
+    "id": "villager_a",
+    "at": [
+     -8,
+     -6,
+     0
+    ],
+    "yaw": 170,
+    "act": "point",
+    "body": "islander_woman"
+   }
+  },
+  {
+   "t": 1.5,
+   "say": "d.ch02.full.1"
+  },
+  {
+   "t": 6.0,
+   "say": "d.ch02.full.2"
+  }
+ ]
+}

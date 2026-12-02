@@ -59,6 +59,7 @@ ui.credits.heading.model,Dragon model and rig,credits section: the stand-in drag
 ui.credits.heading.assets,Textures and skies,credits section: Poly Haven assets
 ui.credits.heading.fonts,Typefaces,credits section
 ui.credits.heading.engine,Engine,credits section
+ui.credits.heading.music,Music,"credits section (M5: the music director plays the composed score; MUSIC_CREDITS.md)"
 ui.credits.heading.thanks,With thanks,credits section
 ui.credits.line.model,Fulonimation Studios,credit for the dragon model and rig
 ui.credits.line.model_link,ko-fi.com/fulonimationstudios,where to find them

@@ -68,6 +68,8 @@ private:
 		float SceneT = 0.f;
 		FName StoryChapter;          // story_ shots: start this chapter and jump to StoryBeat first (none in M1B's gallery)
 		FName StoryBeat;
+		bool bStoryAutoplay = false; // M5: story_ shots run the beat by autoplay (the hall roof: perched, listening)
+		FName StoryStage;            // M5: "village": Varðvík's people staged staring at him (UDragonSettlementDirector)
 		bool bUiFake = false;        // M1C: -UiFake view-models
 		int32 UiShot = -1;           // M1C: index into UiShots (a ui_ gallery shot)
 		int32 HuntShot = -1;         // M2: index into HuntShots (a hunt_ gallery shot)

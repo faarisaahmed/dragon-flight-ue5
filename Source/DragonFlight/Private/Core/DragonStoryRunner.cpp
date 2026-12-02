@@ -309,6 +309,7 @@ namespace DragonCore
 		bChoiceForced = false;
 		WaitLine.clear();
 		bScareLatch = false;
+		bAssisted = false;
 		bPrecise = false;
 		bCompassOn = false;
 		HintSub.clear();
@@ -432,6 +433,23 @@ namespace DragonCore
 				break;
 			}
 			case ActionType::Log: Act.Trace("log " + A.Text); break;
+			case ActionType::Cast:
+			{
+				// The point is resolved here (the game never sees "pt:" names): a literal action goes on.
+				Action R = A;
+				Vec3 P;
+				if (!ResolvePoint(A.At, Env, P)) { Act.Trace("error cast " + A.Id + ": point cannot be resolved"); break; }
+				R.At = PointRef();
+				R.At.bLiteral = true;
+				R.At.Literal = P;
+				R.At.bHasZ = false;   // a person stands on the ground (or the sea, in a boat): the game finds the height
+				Act.Perform(R);
+				break;
+			}
+			case ActionType::Beacon: case ActionType::ChartInk: case ActionType::Rest: case ActionType::Music:
+			case ActionType::Uncast: case ActionType::Deed: case ActionType::Sketch: case ActionType::Needs: case ActionType::Perch:
+				Act.Perform(A);
+				break;
 			}
 		}
 	}
@@ -1101,6 +1119,17 @@ namespace DragonCore
 
 	// --- autoplay -------------------------------------------------------------------------------------
 
+	bool StoryRunner::AutoplayAssist(double AssistDelayS, StoryContext& Ctx, StoryActions& Act)
+	{
+		if (!IsRunning() || !BeatPtr || bAssisted || CurPhase != RunPhase::Active || Ctx.IsScenePlaying()) return false;
+		if (BeatT + TimeEps < AssistDelayS) return false;
+		bAssisted = true;
+		if (BeatPtr->Autoplay.empty()) return false;
+		Act.Trace("autoplay assist beat=" + BeatPtr->Id + " t=" + TimeStr());
+		RunActions(BeatPtr->Autoplay, false, Ctx, Act);
+		return true;
+	}
+
 	bool StoryRunner::GetAutoplayGoal(const StoryContext& Ctx, AutoplayGoal& Out) const
 	{
 		Out = AutoplayGoal();
@@ -1138,7 +1167,9 @@ namespace DragonCore
 		/** For trees (choice options, custom triggers): stand at the first "near" and do what the tree asks. */
 		auto FollowTree = [&](const Cond& Tree) -> bool
 		{
-			const bool bGround = FirstOfType(Tree, CondType::Grounded, true) != nullptr;
+			// M5: perched and sprawled are things he does on his feet (the autoplay's "autoplay" actions perch him).
+			const bool bGround = FirstOfType(Tree, CondType::Grounded, true) != nullptr || FirstOfType(Tree, CondType::Perched, true) != nullptr
+				|| FirstOfType(Tree, CondType::Sprawled, true) != nullptr;
 			const bool bAir = FirstOfType(Tree, CondType::Airborne, true) != nullptr || FirstOfType(Tree, CondType::Grounded, false) != nullptr;
 			const double AglLimit = MinAglMax(Tree);
 			const double Agl = AglLimit >= 0.0 ? std::min(AglLimit * 0.5, 30.0) : 30.0;

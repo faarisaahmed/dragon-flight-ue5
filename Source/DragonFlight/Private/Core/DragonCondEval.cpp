@@ -109,6 +109,10 @@ namespace DragonCore
 			if (Ref == "home" || Ref == "spawn") return true;
 			if (Ref.size() > 3 && Ref.compare(0, 3, "pt:") == 0) return true;
 			if (Ref.size() > 5 && Ref.compare(0, 5, "isle:") == 0) return true;
+			// M5 (IMPL_M5 §3.3): world features the game resolves. "lair:<id>[.bed|.mouth|.shelf|.seep]"
+			// ("lair:home" = his claimed lair, else Mávastakkr; "lair:near" = the nearest) and "place:<Places.json id>".
+			if (Ref.size() > 5 && Ref.compare(0, 5, "lair:") == 0) return true;
+			if (Ref.size() > 6 && Ref.compare(0, 6, "place:") == 0) return true;
 			return false;
 		}
 	}
@@ -193,6 +197,9 @@ namespace DragonCore
 		case CondType::Choice: return "choice";
 		case CondType::Discovered: return "discovered";
 		case CondType::Visited: return "visited";
+		case CondType::Perched: return "perched";
+		case CondType::Sprawled: return "sprawled";
+		case CondType::Need: return "need";
 		}
 		return "?";
 	}
@@ -303,6 +310,24 @@ namespace DragonCore
 			Out.Type = Key == "grounded" ? CondType::Grounded : Key == "airborne" ? CondType::Airborne : Key == "swimming" ? CondType::Swimming : CondType::Interact;
 			Out.bWant = V->AsBool();
 			return true;
+		}
+		if (Key == "perched" || Key == "sprawled")
+		{
+			if (!V->IsBool()) return SetError(OutError, Key + ": must be true or false");
+			Out.Type = Key == "perched" ? CondType::Perched : CondType::Sprawled;
+			Out.bWant = V->AsBool();
+			return true;
+		}
+		if (Key == "need")
+		{
+			if (!V->IsObject()) return SetError(OutError, "need: must be {\"name\":fed|wind|wear|wet,\"<op>\":value}");
+			const Json* N = V->Find("name");
+			if (!N || !N->IsString()) return SetError(OutError, "need: 'name' (a string) is required");
+			const std::string& Name = N->AsString();
+			if (Name != "fed" && Name != "wind" && Name != "wear" && Name != "wet") return SetError(OutError, "need: 'name' must be fed, wind, wear or wet");
+			Out.Type = CondType::Need;
+			Out.Id = Name;
+			return ParseComparison(*V, "need", { "name" }, Out.Op, Out.A, OutError);
 		}
 		if (Key == "held")
 		{
@@ -419,8 +444,16 @@ namespace DragonCore
 			O.Set(CondTypeName(Type), Json(A));
 			break;
 		case CondType::Grounded: case CondType::Airborne: case CondType::Swimming: case CondType::Interact:
+		case CondType::Perched: case CondType::Sprawled:
 			O.Set(CondTypeName(Type), Json(bWant));
 			break;
+		case CondType::Need:
+		{
+			Json N = Json::MakeObject();
+			N.Set("name", Json(Id));
+			O.Set("need", Cmp(std::move(N)));
+			break;
+		}
 		case CondType::Held:
 		{
 			Json H = Json::MakeObject();
@@ -548,6 +581,9 @@ namespace DragonCore
 		}
 		case CondType::Discovered: return W && W->IsDiscovered(C.Id);
 		case CondType::Visited: return S && std::find(S->Visited.begin(), S->Visited.end(), C.Id) != S->Visited.end();
+		case CondType::Perched: return W && W->IsPerched() == C.bWant;
+		case CondType::Sprawled: return W && W->IsSprawled() == C.bWant;
+		case CondType::Need: return W && Compare(W->GetNeed(C.Id), C.Op, C.A);
 		}
 		return false;
 	}

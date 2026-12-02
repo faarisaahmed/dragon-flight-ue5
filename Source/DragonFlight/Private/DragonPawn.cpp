@@ -429,7 +429,11 @@ void ADragonPawn::Tick(float DeltaSeconds)
 	case EDragonLocomotion::Carry: TickFlight(Dt, In); break;
 	}
 	Locomotion = ResolveLocomotion();
-	if (!bGrounded) bPerched = false;
+	if (!bGrounded && bPerched)
+	{
+		UE_LOG(LogDragon, Display, TEXT("[Places] perch %s lost: off his feet at (%.1f, %.1f, %.1f), walk %.2f m/s, agl %.1f"), *PerchIdNow.ToString(), PosM.X, PosM.Y, PosM.Z, WalkSpeed, Agl);
+		bPerched = false;
+	}
 	SinceLandS += Dt;
 	TickShake(Dt);
 
@@ -1067,6 +1071,7 @@ void ADragonPawn::TouchDown(float Vz)
 		{
 			bPerched = true;
 			PerchIdNow = FName(*FString(Top->Id.c_str()));
+			PerchTo = FVector(Top->PosM.X, Top->PosM.Y, Top->PosM.Z);   // M5: the top he holds while idle
 			UE_LOG(LogDragon, Display, TEXT("[Places] landed on the perch %s (sink %.1f m/s)"), *PerchIdNow.ToString(), LandSinkMS);
 		}
 	const float Hard = FMath::Clamp((-Vz - 1.f) / 9.f, 0.f, 1.f);
@@ -1457,6 +1462,15 @@ void ADragonPawn::TickGround(float Dt, const FFrameInput& In)
 	// M4b: out of the water onto his feet, wet: he shakes the spray off like a seal (STORY_BIBLE §3.3).
 	if (bPrevSwimming && !bSwimming && LegLoad > 0.5f && Needs && Needs->GetWet01() > (float)DragonCore::Shake::AutoAboveWet) ShakeSpray();
 	bPrevSwimming = bSwimming;
+	// M5 (IMPL_M5 §5.6): perched and not asked to walk, he holds the top: a roof ridge is narrow and its pitch
+	// (and his wings spread to dry, wet from the drizzle) would otherwise slide him off it mid-listen.
+	if (bPerched && FMath::Abs(In.WalkFwd) < 0.05f && FMath::Abs(In.WalkSide) < 0.05f && FVector::Dist2D(PosM, PerchTo) < 3.0)
+	{
+		// Only the slide is held (horizontally): his height stays the legs' own, so contact is never lost.
+		PosM.X = PerchTo.X;
+		PosM.Y = PerchTo.Y;
+		GroundVel.X = GroundVel.Y = 0.f;
+	}
 	// M4b: walking off the perch's top ends the perch.
 	if (bPerched && Places && !Places->IsOnPerchTop(PosM))
 	{
@@ -2136,6 +2150,8 @@ void ADragonPawn::PlungeCatch(const FVector& VelM)
 		return;
 	}
 	Needs->Eat((float)DragonCore::Needs::HerringFed);
+	// M5: the story counts his catches (ch01 "the herring", ch02 "three ways to eat": IMPL_M5 §3.5).
+	if (UDragonWorldStateSubsystem* WSF = UDragonWorldStateSubsystem::Get(this)) { WSF->AddFlag(TEXT("fish.caught"), 1); WSF->AddFlag(TEXT("fish.recent"), 1); }
 	UE_LOG(LogDragon, Display, TEXT("[Forage] catch=herring fed=+%.0f now=%.1f shoal=%s steep=%.0f"), (float)DragonCore::Needs::HerringFed,
 		Needs->GetFed01() * 100.f, *Forage->GetShoalId(Shoal).ToString(), SteepDeg);
 }
@@ -2443,6 +2459,7 @@ void ADragonPawn::LayDragMarks()
 	if (const UDragonWorldStateSubsystem* WSt = UDragonWorldStateSubsystem::Get(this)) Mk.Day = WSt->GetDay();
 	if (const ADragonSky* Sky = ADragonSky::Get(this)) Mk.Hours = Sky->Hours;
 	DragMarks.Add(Mk);
+	if (UDragonWorldStateSubsystem* WSF = UDragonWorldStateSubsystem::Get(this)) WSF->AddFlag(TEXT("evidence.dragmarks"), 1);   // M5 (the story's Ch I beat)
 	UE_LOG(LogDragon, Display, TEXT("[Evidence] wing-drag marks on the sand at (%.0f, %.0f): span %.1f m tip to tip, wet %.2f, day %lld %.1fh (%d kept for the Tithe)"),
 		PosM.X, PosM.Y, Mk.SpanM, W, (long long)Mk.Day, Mk.Hours, (int32)DragMarks.All().size());
 }

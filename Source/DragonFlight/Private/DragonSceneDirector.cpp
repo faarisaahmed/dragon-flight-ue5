@@ -1,4 +1,9 @@
 #include "DragonSceneDirector.h"
+#include "DragonHearths.h"
+#include "DragonMusicDirector.h"
+#include "DragonSettlementDirector.h"
+#include "DragonStoryRefs.h"
+#include "DragonStorySfx.h"
 #include "DragonFlight.h"
 #include "DragonCoreBridge.h"
 #include "DragonDialogue.h"
@@ -311,6 +316,19 @@ void ADragonSceneDirector::ResolveAnchor()
 	}
 	const std::string& Ref = Scene.AnchorRef;
 	const bool bIsle = Ref.rfind("isle:", 0) == 0;
+	// M5: a lair (its part's facing is added to the scene's yaw) or a Places.json place; Z = the ground there.
+	if (Ref.rfind("lair:", 0) == 0 || Ref.rfind("place:", 0) == 0)
+	{
+		FVector P;
+		float Yaw = 0.f;
+		if (DragonStoryRefs::Resolve(this, DragonBridge::ToF(Ref), P, &Yaw))
+		{
+			AnchorM = DragonBridge::ToVec3(P);
+			if (Ref.rfind("lair:", 0) == 0) AnchorYawDeg += Yaw;
+			return;
+		}
+		UE_LOG(LogDragon, Warning, TEXT("[Scene] %s: anchor '%s' not found, anchoring on the dragon"), *SceneId.ToString(), *DragonBridge::ToF(Ref));
+	}
 	if (Ref == "home" || Ref == "spawn" || bIsle)
 	{
 		UDragonWorldSubsystem* WS = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
@@ -506,10 +524,70 @@ void ADragonSceneDirector::FireEvent(const DragonCore::SceneEvent& E, bool bOnly
 	{
 		UE_LOG(LogDragon, Display, TEXT("[Scene] %s t=%.2f: %s"), *SceneId.ToString(), E.AtS, *DragonBridge::ToF(E.Id));
 	}
-	else if (E.Type == "dragon" && !bWarnedDragonEvents)
+	else if (E.Type == "dragon")
 	{
-		bWarnedDragonEvents = true;
-		UE_LOG(LogDragon, Display, TEXT("[Scene] %s: 'dragon' events are not played before M2 (ignored)"), *SceneId.ToString());
+		// M5: re-pose him mid-scene (the drop: on the lip, then low over the water, wings open).
+		ADragonPawn* P = PosedPawn.Get() ? PosedPawn.Get() : GetDragon();
+		const DragonCore::Json& V = E.Raw["dragon"];
+		const DragonCore::Json& At = V["at"];
+		if (P && At.IsArray() && At.Size() >= 2)
+		{
+			const DragonCore::Vec3 Local(At[0].AsNumber(), At[1].AsNumber(), At.Size() > 2 ? At[2].AsNumber() : 0.0);
+			const DragonCore::Vec3 W = DragonCore::AnchorToWorld(Local, AnchorM, AnchorYawDeg);
+			const float Yaw = static_cast<float>(AnchorYawDeg + V.Num("yaw", 0.0));
+			if (V.Str("mode", "air") == "ground") P->PhotoGround(DragonBridge::ToFVector(W), Yaw);
+			else
+			{
+				P->PhotoPose(DragonBridge::ToFVector(W), Yaw);
+				P->PhotoSpeed(static_cast<float>(V.Num("speed", 0.0)));
+			}
+			if (!bPawnScripted)
+			{
+				ADragonPawn::FDragonScript S;
+				S.bOn = true;
+				P->SetScript(S);
+				bPawnScripted = true;
+				P->CustomTimeDilation = 1.f;
+			}
+			PosedPawn = P;
+			DragonStartM = DragonBridge::ToVec3(P->GetPosM());   // a held frame looks at him where he is now
+			UE_LOG(LogDragon, Display, TEXT("[Scene] %s t=%.2f: dragon to (%.0f, %.0f, %.0f)"), *SceneId.ToString(), E.AtS, W.X, W.Y, W.Z);
+		}
+	}
+	else if (E.Type == "sfx")
+	{
+		const ADragonPawn* P = GetDragon();
+		DragonStorySfx::PlayNamed(this, DragonBridge::ToF(E.Id), P ? P->GetActorLocation() : FVector(AnchorM.X, AnchorM.Y, AnchorM.Z) * DragonUnits::M);
+	}
+	else if (E.Type == "cast")
+	{
+		const DragonCore::Json& V = E.Raw["cast"];
+		const DragonCore::Json& At = V["at"];
+		if (UDragonSettlementDirector* SD = UDragonSettlementDirector::Get(this); SD && At.IsArray() && At.Size() >= 2)
+		{
+			auto Local = [](const DragonCore::Json& A) { return DragonCore::Vec3(A[0].AsNumber(), A[1].AsNumber(), A.Size() > 2 ? A[2].AsNumber() : 0.0); };
+			const FVector W = DragonBridge::ToFVector(DragonCore::AnchorToWorld(Local(At), AnchorM, AnchorYawDeg));
+			FVector To = W;
+			const bool bTo = V["to"].IsArray() && V["to"].Size() >= 2;
+			if (bTo) To = DragonBridge::ToFVector(DragonCore::AnchorToWorld(Local(V["to"]), AnchorM, AnchorYawDeg));
+			const std::string Body = V.Str("body");
+			SD->Cast(DragonBridge::ToName(E.Id), W, static_cast<float>(AnchorYawDeg + V.Num("yaw", 0.0)), DragonBridge::ToName(V.Str("act", "idle")),
+				Body.empty() ? NAME_None : DragonBridge::ToName(Body), bTo ? &To : nullptr, static_cast<float>(V.Num("speed", 1.3)));
+		}
+	}
+	else if (E.Type == "uncast")
+	{
+		if (UDragonSettlementDirector* SD = UDragonSettlementDirector::Get(this)) SD->Uncast(DragonBridge::ToName(E.Id));
+	}
+	else if (E.Type == "beacon")
+	{
+		if (ADragonHearths* H = ADragonHearths::Get(this)) H->SetBeaconLit(DragonBridge::ToName(E.Id), E.Value > 0.5);
+		if (E.Id == "place_austrvarda")
+			if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this)) WS->SetFlag(TEXT("austrvarda_lit"), E.Value > 0.5 ? 1 : 0);
+	}
+	else if (E.Type == "music")
+	{
+		if (UDragonMusicDirector* M = UDragonMusicDirector::Get(this)) M->StoryCue(DragonBridge::ToF(E.Id));
 	}
 }
 

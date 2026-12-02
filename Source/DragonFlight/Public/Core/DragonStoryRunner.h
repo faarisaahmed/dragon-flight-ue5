@@ -78,6 +78,8 @@ namespace DragonCore
 		virtual void ChapterEnded(const std::string& ChapterId, const std::string& EndingId) = 0;
 		/** -StoryTrace lines ("enter chapter=ch00_test beat=b01_inspect t=0.00"). */
 		virtual void Trace(const std::string& Line) = 0;
+		/** M5 actions (beacon, chartInk, rest, music, cast, uncast, deed, sketch, needs, perch): the game's to carry out. */
+		virtual void Perform(const Action& A) { (void)A; }
 	};
 
 	/** What autoplay wants the dragon to do for the current beat (DF.StoryAutoplay, DragonFlight.Story). */
@@ -146,6 +148,8 @@ namespace DragonCore
 		bool JumpTo(const std::string& BeatId, StoryContext& Ctx, StoryActions& Act);
 		/** Debug (DF.StorySkip): the current beat counts as done now. */
 		void ForceDone();
+		/** Debug and the ui_saga shot: the saga's journal gains an entry as a "journal" action would (no toast). */
+		void DebugAddJournal(const std::string& Id) { State.Journal.insert(Id); }
 
 		/** Notifications from the game. Recorded in the story state (conditions "said" / "sceneDone"). */
 		void NotifyLineFinished(const std::string& LineId);
@@ -155,6 +159,13 @@ namespace DragonCore
 
 		/** Autoplay's next move for the current beat; false when idle or complete. */
 		bool GetAutoplayGoal(const StoryContext& Ctx, AutoplayGoal& Out) const;
+		/**
+		 * M5: autoplay takes the beat on. Runs the beat's "autoplay" actions once per entry (after
+		 * AssistDelayS of beat time, so a pose from the goal lands first); true when it ran them now.
+		 */
+		bool AutoplayAssist(double AssistDelayS, StoryContext& Ctx, StoryActions& Act);
+		/** The assist may run again (the game lost what it did: he was knocked off the perch). */
+		void RearmAutoplayAssist() { bAssisted = false; }
 
 		RunPhase Phase() const { return CurPhase; }
 		bool IsRunning() const { return CurPhase != RunPhase::Idle && CurPhase != RunPhase::Complete; }
@@ -220,6 +231,7 @@ namespace DragonCore
 		std::vector<std::string> AutoMarkers;   // ids of the beat's own markers ("<beat>.target", "<beat>.p<i>")
 		bool bCheckpointPending = false;   // asked for while blocked: made at the first tick that may save
 		std::string PendingReason;
+		bool bAssisted = false;            // M5: this entry's "autoplay" actions ran
 
 		bool BeginChapter(const std::string& ChapterId, bool bKeepSaga, StoryContext& Ctx, StoryActions& Act);
 		void Enter(const Beat& B, bool bResume, StoryContext& Ctx, StoryActions& Act);

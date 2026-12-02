@@ -535,6 +535,16 @@ void ADragonHearths::UpdateChimneys(const FVector& CamCm, float Dt)
 	}
 }
 
+void ADragonHearths::SetBarred(const FVector& NearM, bool bBarred)
+{
+	const FVector Cm = NearM * DragonUnits::M;
+	const int32 Found = BarredCm.IndexOfByPredicate([&Cm](const FVector& B) { return FVector::DistSquared2D(B, Cm) < 100.0 * 100.0; });
+	if (bBarred && Found == INDEX_NONE) BarredCm.Add(Cm);
+	else if (!bBarred && Found != INDEX_NONE) BarredCm.RemoveAtSwap(Found);
+	else return;
+	ReselectClock = 0.f;   // the lamps are chosen again at the next tick
+}
+
 void ADragonHearths::UpdateLamps(const FVector& CamCm, float SunElevationDeg)
 {
 	UDragonLightSubsystem* Lights = UDragonLightSubsystem::Get(this);
@@ -552,6 +562,9 @@ void ADragonHearths::UpdateLamps(const FVector& CamCm, float SunElevationDeg)
 		for (int32 i = 0; i < Plots.Num(); ++i)
 		{
 			if (!Plots[i].bLamp) continue;
+			bool bBarred = false;
+			for (const FVector& B : BarredCm) bBarred = bBarred || FVector::DistSquared2D(B, Plots[i].BaseCm) < 1500.0 * 1500.0;
+			if (bBarred) continue;
 			const double D2 = FVector::DistSquared2D(CamCm, Plots[i].BaseCm);
 			if (D2 <= R2) Near.Emplace(D2, i);
 		}

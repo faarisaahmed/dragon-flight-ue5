@@ -5,6 +5,7 @@
 #include "DragonIds.h"
 #include "DragonPawn.h"
 #include "DragonSaveGame.h"
+#include "DragonWorldStateSubsystem.h"
 #include "Core/DragonCondEval.h"
 #include "Core/DragonDialogueCore.h"
 #include "Core/DragonJson.h"
@@ -275,6 +276,135 @@ bool FDragonStoryAutoplayTest::RunTest(const FString& Parameters)
 			if (SS && SS->ShouldShowSavingKnot() && Now - St->PhaseAt < 15.0) return false;
 			const int32 Written = SS ? SS->ListSaga(DragonCore::Save::TestSaga).Num() : 0;
 			TestTrue(*FString::Printf(TEXT("at least one checkpoint written to saga %d (found %d)"), DragonCore::Save::TestSaga, Written), Written >= 1);
+			return Cleanup();
+		}
+		}
+	};
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand(Step));
+	return true;
+}
+
+
+// --- DragonFlight.Story.Saga (M5): New Saga plays itself from the Prologue to the end of Chapter II ------------
+// IMPL_M5 §6.2. The story.json "start" chapter in the test saga (9), autoplayed (DF.StoryAutoplay: every beat's goal
+// carried out for real, scenes skipped 1 s in, each beat's "autoplay" actions run), through ch00_prologue, ch01 and
+// ch02 to end_to_be_continued, with no soft-lock (90 s of beat time without progress fails) and the story's marks on
+// the world (the lit cairn, the inked chart, a claimed lair, the name, the tar-pot lid, the first carving).
+
+// Autoplay crosses the archipelago in teleports (Kistan, Hvítserkr, Síldargrunn, Mávastakkr, Varðvík): the renderer
+// streams lake water bodies out behind him and UE 5.8 logs an ensure (with its callstack, line by line) when a dynamic
+// ray-tracing instance meets evicted geometry. That is the engine's housekeeping, not the story's, so this test does
+// not fail on log errors; it fails on its own checks (the autoplay verdict, the ending, the world's marks, the saves).
+class FDragonStorySagaTestBase : public FAutomationTestBase
+{
+public:
+	FDragonStorySagaTestBase(const FString& InName, const bool bInComplexTask) : FAutomationTestBase(InName, bInComplexTask) {}
+	virtual bool SuppressLogErrors() override { return true; }
+	virtual bool SuppressLogWarnings() override { return true; }
+};
+
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FDragonStorySagaTest, FDragonStorySagaTestBase, "DragonFlight.Story.Saga", DRAGON_STORY_TEST_FLAGS)
+
+bool FDragonStorySagaTest::RunTest(const FString& Parameters)
+{
+	using namespace DragonStoryTest;
+
+	struct FState
+	{
+		int32 Step = 0;
+		double StartedAt = 0.0;
+		double PhaseAt = 0.0;
+		EDragonPlayMode PrevMode = EDragonPlayMode::FreeFlight;
+		int32 PrevSaga = 0;
+	};
+	TSharedRef<FState> St = MakeShared<FState>();
+	St->StartedAt = FPlatformTime::Seconds();
+
+	auto Step = [this, St]() -> bool
+	{
+		const double Now = FPlatformTime::Seconds();
+		UWorld* World = FindGameWorld();
+		UDragonGameInstance* GI = World ? UDragonGameInstance::Get(World) : nullptr;
+		UDragonStoryDirector* SD = World ? UDragonStoryDirector::Get(World) : nullptr;
+		UDragonSaveSubsystem* SS = World ? UDragonSaveSubsystem::Get(World) : nullptr;
+		UDragonWorldStateSubsystem* WS = World ? UDragonWorldStateSubsystem::Get(World) : nullptr;
+
+		auto Cleanup = [&]() -> bool
+		{
+			if (SD) { SD->SetAutoplay(false); SD->StopStory(); }
+			if (SS) SS->DeleteSaga(DragonCore::Save::TestSaga);
+			if (GI)
+			{
+				if (St->PrevMode == EDragonPlayMode::Saga && St->PrevSaga != 0) GI->BeginSaga(St->PrevSaga, false);
+				else GI->EndSaga();
+			}
+			return true;
+		};
+
+		switch (St->Step)
+		{
+		case 0:
+		{
+			if (!World || !GI || !SD || !SS || !WS || !FindDragon(World))
+			{
+				if (Now - St->StartedAt > 30.0)
+				{
+					AddError(TEXT("no game world with a dragon after 30 s"));
+					return true;
+				}
+				return false;
+			}
+			St->PrevMode = GI->GetPlayMode();
+			St->PrevSaga = GI->GetActiveSaga();
+			SS->DeleteSaga(DragonCore::Save::TestSaga);
+			GI->BeginSaga(DragonCore::Save::TestSaga, true);
+			SD->SetAutoplay(false);
+			if (!SD->IsLoaded()) SD->LoadAll();
+			const FName Start = DragonBridge::ToName(SD->GetData().StartChapter);
+			TestEqual(TEXT("New Saga starts the Prologue"), Start.ToString(), FString(TEXT("ch00_prologue")));
+			if (!SD->StartChapter(Start))
+			{
+				AddError(FString::Printf(TEXT("StartChapter(%s) failed: see the [Story] lines"), *Start.ToString()));
+				return Cleanup();
+			}
+			SD->SetAutoplay(true);
+			St->PhaseAt = Now;
+			St->Step = 1;
+			return false;
+		}
+		case 1:
+		{
+			if (!SD) { AddError(TEXT("the story director went away")); return Cleanup(); }
+			if (SD->GetAutoplayResult() == 0)
+			{
+				if (Now - St->PhaseAt > 2100.0)
+				{
+					AddError(FString::Printf(TEXT("autoplay gave no verdict in 2100 s (%s)"), *SD->DescribeForReport()));
+					return Cleanup();
+				}
+				return false;
+			}
+			TestEqual(TEXT("autoplay verdict"), SD->GetAutoplayResult(), 1);
+			TestEqual(TEXT("ending"), SD->GetEndingId().ToString(), FString(TEXT("end_to_be_continued")));
+			if (WS)
+			{
+				TestTrue(TEXT("Austrvarða lit (Ch I's hook)"), WS->GetFlag(TEXT("austrvarda_lit")) == 1);
+				TestTrue(TEXT("the chart inked (Ch I's end)"), WS->GetFlag(TEXT("chart_inked")) == 1);
+				TestTrue(TEXT("a lair claimed (Ch I)"), WS->GetFlag(TEXT("lair.home")) >= 1);
+				TestTrue(TEXT("named Gestr (Ch II)"), WS->GetFlag(TEXT("gestr_named")) == 1);
+				TestTrue(TEXT("the tar-pot lid in the Hoard"), WS->HasHoard(TEXT("hoard_tarpot_lid")));
+				TestTrue(TEXT("the first carving on the deed-post"), WS->GetFlag(TEXT("deed.count")) >= 1);
+			}
+			AddInfo(SD->GetAutoplayReport());
+			St->PhaseAt = Now;
+			St->Step = 2;
+			return false;
+		}
+		default:
+		{
+			if (SS && SS->ShouldShowSavingKnot() && Now - St->PhaseAt < 15.0) return false;
+			const int32 Written = SS ? SS->ListSaga(DragonCore::Save::TestSaga).Num() : 0;
+			TestTrue(*FString::Printf(TEXT("checkpoints written to saga %d (found %d)"), DragonCore::Save::TestSaga, Written), Written >= 1);
 			return Cleanup();
 		}
 		}

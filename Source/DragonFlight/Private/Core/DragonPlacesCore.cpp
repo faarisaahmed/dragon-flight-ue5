@@ -284,6 +284,7 @@ namespace DragonCore
 				}
 			}
 
+			AddRoofPerches();
 			for (size_t I = 0; I < PlaceList.size(); ++I)
 			{
 				const Vec3& P = PlaceList[I].PosM;
@@ -291,6 +292,53 @@ namespace DragonCore
 			}
 			if (OutError) OutError->clear();
 			return true;
+		}
+
+		double RoofRidgeM(const std::string& Kind)
+		{
+			// kit_norse_sockets.json ridgeH (the a/b variants averaged), then the pre-M3 kinds (DragonHearths.cpp's table).
+			static const std::pair<const char*, double> Ridge[] = {
+				{ "blackhouse", 3.45 }, { "turfhouse", 4.45 }, { "bothy", 2.7 }, { "stickhall", 7.0 }, { "naust", 3.2 },
+				{ "cottage", 4.8 }, { "turf", 3.6 }, { "longhouse", 5.5 }, { "hallhouse", 6.5 }, { "tall", 7.5 }, { "shed", 3.2 } };
+			for (const auto& R : Ridge)
+				if (Kind == R.first) return R.second;
+			return -1.0;
+		}
+
+		void Index::AddRoofPerches()
+		{
+			// M5 (IMPL_M5 §5.6): perch-and-listen on Varðvík's turf roofs (STORY_BIBLE Ch II beat 3). The bake has one
+			// roof perch (Fjallskáli's ridge, perch_0601); every house of a home port gets one on its ridge, id
+			// "roof_<plot index>", flagged roof + listen and named after its settlement. Skipped where a baked perch
+			// already stands within 6 m.
+			for (const Settlement& S : SettlementList)
+			{
+				if (S.Type != "home_port") continue;
+				for (int PlotI : S.Plots)
+				{
+					if (PlotI < 0 || static_cast<size_t>(PlotI) >= PlotList.size()) continue;
+					const Plot& P = PlotList[static_cast<size_t>(PlotI)];
+					if (P.Role != "house" && P.Role != "hall") continue;
+					const double Ridge = RoofRidgeM(P.Kind);
+					if (Ridge <= 0.0) continue;
+					bool bNear = false;
+					for (const Place& Q : PlaceList)
+						bNear = bNear || (Q.K == Kind::Perch && Dist2D(Q.PosM, P.PosM) < 6.0);
+					if (bNear) continue;
+					Place R;
+					R.Id = "roof_" + std::to_string(P.Index);
+					if (PlaceById.count(R.Id)) continue;
+					R.K = Kind::Perch;
+					R.PosM = Vec3(P.PosM.X, P.PosM.Y, P.PosM.Z + Ridge * P.Scale);
+					R.IslandId = S.IslandId;
+					R.YawDeg = P.YawDeg;
+					R.RadiusM = 2.0;
+					R.NameId = S.Id;
+					R.Flags = static_cast<uint32_t>(Flag::Roof) | static_cast<uint32_t>(Flag::Listen);
+					PlaceById[R.Id] = PlaceList.size();
+					PlaceList.push_back(std::move(R));
+				}
+			}
 		}
 
 		const Place* Index::FindPlace(const std::string& Id) const

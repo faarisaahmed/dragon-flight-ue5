@@ -166,21 +166,56 @@ namespace DragonCore
 		{
 			const size_t Before = OutErrors.size();
 			if (!E.IsObject()) { OutErrors.push_back(Where + " must be an object"); return false; }
-			CheckKeys(E, { "t", "say", "fade", "letterbox", "log", "dragon" }, Where, OutErrors);
+			CheckKeys(E, { "t", "say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music" }, Where, OutErrors);
 			if (!E["t"].IsNumber() || E["t"].AsNumber() < 0.0 || E["t"].AsNumber() > SceneDur) OutErrors.push_back(Where + ": 't' must be a number 0..duration");
 			else Out.AtS = E["t"].AsNumber();
 			Out.Raw = E;
 
 			int Kinds = 0;
-			for (const char* K : { "say", "fade", "letterbox", "log", "dragon" })
+			for (const char* K : { "say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music" })
 				if (E.Has(K)) { ++Kinds; Out.Type = K; }
 			if (Kinds != 1)
 			{
-				OutErrors.push_back(Where + ": needs exactly one of 'say', 'fade', 'letterbox', 'log', 'dragon'");
+				OutErrors.push_back(Where + ": needs exactly one of 'say', 'fade', 'letterbox', 'log', 'dragon', 'sfx', 'cast', 'uncast', 'beacon', 'music'");
 				return false;
 			}
 			const Json& V = E[Out.Type];
-			if (Out.Type == "say" || Out.Type == "log")
+			if (Out.Type == "sfx" || Out.Type == "uncast" || Out.Type == "music")
+			{
+				// M5 (IMPL_M5 §3.4): a story sound ("horn_lyngey", "calving", "bell", "bark"), a story person
+				// leaving ("*" all), the music director's state. Kept as Id; the director plays them.
+				if (!V.IsString() || V.AsString().empty()) OutErrors.push_back(Where + ": '" + Out.Type + "' must be a non-empty string");
+				else Out.Id = V.AsString();
+			}
+			else if (Out.Type == "cast")
+			{
+				// {"id","at":[local x,y,z],"yaw":deg (anchor frame),"act","body","to":[local],"speed":m/s}
+				const std::string W = Where + ".cast";
+				if (!V.IsObject()) OutErrors.push_back(W + " must be an object");
+				else
+				{
+					CheckKeys(V, { "id", "at", "yaw", "act", "body", "to", "speed" }, W, OutErrors);
+					if (!V["id"].IsString() || V["id"].AsString().empty()) OutErrors.push_back(W + ": 'id' (a string) is required");
+					else Out.Id = V["id"].AsString();
+					Vec3 Tmp;
+					if (!ReadVec(V["at"], Tmp)) OutErrors.push_back(W + ": 'at' must be [x, y, z] (anchor-local metres)");
+					if (V.Has("to") && !ReadVec(V["to"], Tmp)) OutErrors.push_back(W + ": 'to' must be [x, y, z] (anchor-local metres)");
+				}
+			}
+			else if (Out.Type == "beacon")
+			{
+				const std::string W = Where + ".beacon";
+				if (!V.IsObject()) OutErrors.push_back(W + " must be {\"id\": place, \"lit\": true|false}");
+				else
+				{
+					CheckKeys(V, { "id", "lit" }, W, OutErrors);
+					if (!V["id"].IsString() || V["id"].AsString().empty()) OutErrors.push_back(W + ": 'id' (a string) is required");
+					else Out.Id = V["id"].AsString();
+					if (!V["lit"].IsBool()) OutErrors.push_back(W + ": 'lit' must be true or false");
+					else Out.Value = V["lit"].AsBool() ? 1.0 : 0.0;
+				}
+			}
+			else if (Out.Type == "say" || Out.Type == "log")
 			{
 				if (!V.IsString() || V.AsString().empty()) OutErrors.push_back(Where + ": '" + Out.Type + "' must be a non-empty string");
 				else Out.Id = V.AsString();
@@ -199,9 +234,17 @@ namespace DragonCore
 			}
 			else if (Out.Type == "dragon")
 			{
-				// Scripted dragon moves arrive with M2; the data form is kept in Raw so files written
-				// now stay valid, and the player ignores it with a log line.
-				if (!V.IsObject()) OutErrors.push_back(Where + ".dragon must be an object");
+				// M5: re-pose him mid-scene: {"mode":"air"|"ground","at":[local],"yaw":deg,"speed":m/s}.
+				const std::string W = Where + ".dragon";
+				if (!V.IsObject()) OutErrors.push_back(W + " must be an object");
+				else
+				{
+					CheckKeys(V, { "mode", "at", "yaw", "speed" }, W, OutErrors);
+					Vec3 Tmp;
+					if (!ReadVec(V["at"], Tmp)) OutErrors.push_back(W + ": 'at' must be [x, y, z] (anchor-local metres)");
+					if (V.Has("mode") && !(V["mode"].IsString() && (V["mode"].AsString() == "air" || V["mode"].AsString() == "ground")))
+						OutErrors.push_back(W + ": 'mode' must be \"air\" or \"ground\"");
+				}
 			}
 			return OutErrors.size() == Before;
 		}
@@ -263,8 +306,10 @@ namespace DragonCore
 				{
 					const std::string& R = At.AsString();
 					const bool bIsle = R.size() > 5 && R.compare(0, 5, "isle:") == 0;
-					if (R == "dragon" || R == "home" || R == "spawn" || bIsle) Out.AnchorRef = R;
-					else OutErrors.push_back(W + ": 'at' must be \"dragon\", \"home\", \"spawn\", \"isle:<id>\" or [x, y, z]");
+					// M5: "lair:<id>[.part]" (its facing is added to the yaw) and "place:<Places.json id>".
+					const bool bWorld = (R.size() > 5 && R.compare(0, 5, "lair:") == 0) || (R.size() > 6 && R.compare(0, 6, "place:") == 0);
+					if (R == "dragon" || R == "home" || R == "spawn" || bIsle || bWorld) Out.AnchorRef = R;
+					else OutErrors.push_back(W + ": 'at' must be \"dragon\", \"home\", \"spawn\", \"isle:<id>\", \"lair:<id>\", \"place:<id>\" or [x, y, z]");
 				}
 				else if (ReadVec(At, Out.AnchorLiteral))
 				{

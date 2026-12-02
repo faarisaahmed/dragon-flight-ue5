@@ -1,0 +1,71 @@
+{
+ "_note": "Ch II beat 5: a hood-man out on the shingle with a lantern, pressing clay into his prints. Body: tiund_watch (the Tíund's own look, STORY_BIBLE §6.3).",
+ "format": 1,
+ "id": "ch02_hoodman",
+ "duration": 14.0,
+ "skipTo": 14.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_naust_torg",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 7,
+   "static": {
+    "at": [
+     -40,
+     -40,
+     30
+    ]
+   },
+   "lookAt": [
+    -6,
+    8,
+    0.5
+   ],
+   "fov": 28
+  },
+  {
+   "t": 7,
+   "dur": 7,
+   "static": {
+    "at": [
+     -2,
+     11,
+     1.2
+    ]
+   },
+   "lookAt": [
+    -6,
+    8,
+    0.3
+   ],
+   "fov": 40
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "cast": {
+    "id": "npc_hoodman",
+    "at": [
+     -6,
+     8,
+     0
+    ],
+    "yaw": 160,
+    "act": "kneel",
+    "body": "tiund_watch"
+   }
+  },
+  {
+   "t": 3.0,
+   "say": "d.ch02.hood.1"
+  }
+ ]
+}

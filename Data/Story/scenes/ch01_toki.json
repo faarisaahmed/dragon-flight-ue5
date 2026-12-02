@@ -1,0 +1,86 @@
+{
+ "_note": "Ch I beat 3: Tóki, seen at a distance. A sail-færing at the edge of the boil (the cast stands in a færing because the spot is open water); he stands up and stares. Body: islander_oldman until M7 gives Tóki his own (IMPL_M5 §9).",
+ "format": 1,
+ "id": "ch01_toki",
+ "duration": 14.0,
+ "skipTo": 14.0,
+ "letterbox": true,
+ "anchor": {
+  "at": [
+   9360,
+   10440,
+   0
+  ],
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "air",
+  "at": [
+   0,
+   0,
+   8
+  ],
+  "yaw": 90,
+  "speed": 6
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 6,
+   "static": {
+    "at": [
+     160,
+     75,
+     3
+    ]
+   },
+   "lookAt": "dragon",
+   "fov": 35
+  },
+  {
+   "t": 6,
+   "dur": 8,
+   "static": {
+    "at": [
+     40,
+     20,
+     6
+    ]
+   },
+   "lookAt": [
+    140,
+    60,
+    1.6
+   ],
+   "fov": 22
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "cast": {
+    "id": "npc_toki",
+    "at": [
+     140,
+     60,
+     0
+    ],
+    "yaw": 200,
+    "act": "stand",
+    "body": "islander_oldman"
+   }
+  },
+  {
+   "t": 1.0,
+   "say": "d.ch01.toki.1"
+  },
+  {
+   "t": 6.5,
+   "say": "d.ch01.toki.2"
+  },
+  {
+   "t": 10.0,
+   "say": "d.ch01.toki.3"
+  }
+ ]
+}

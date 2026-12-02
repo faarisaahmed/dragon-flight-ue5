@@ -1,0 +1,158 @@
+{
+  "_note": "ACT I, Chapter I: Herring Year (STORY_BIBLE §8 'I'; ROADMAP M5; IMPL_M5 §4.2). June, declination +20 (white nights). Points are metres on UE axes (X east, Y south), checked against Data/World/Heightmap_8129.r16: the east fjord of Hvitserkr runs west from its mouth at (-16150, 1780) to its head under the ice at (-17100, 1760) (sea -10..-60 m), the calving front stands at (-16384, 2583) (67 m) with open sea east of it at (-16120, 2580); hagey_off is open sea (-60 m) north-east of Hagey where the kittiwake and gannet streams pick him up; the shoal is Sildargrunn (9360, 10440; -216 m; UDragonForageSubsystem's shoal wanders 150 m round it). Kerlingin's foot: the bake's stack is a low skerry, and its landward side at (4490, 1800) is the only flat shore within 2 km (0.6 m, the sea 60 m west), where he dries. The lairs are 'lair:<id>.bed' (the game's built lairs, fitted inside their stacks' rims). Flags the game sets: fish.caught / fish.recent (a herring caught, UDragonForageSubsystem), evidence.dragmarks (wing-drag marks laid, ADragonPawn::LayDragMarks), lair.slept (a rest at any lair), lair.home (the claimed lair, 1-3).",
+  "id": "ch01",
+  "title": "@ch01.title",
+  "start": "b01_ice",
+  "points": {
+    "fjord_mouth": [-16150, 1780],
+    "fjord_mid": [-16700, 1770],
+    "fjord_head": [-17100, 1760],
+    "calving": [-16120, 2580],
+    "hagey_off": [-800, 9300],
+    "shoal": [9360, 10440],
+    "kerl_beach": [4490, 1800]
+  },
+  "beats": [
+    {
+      "id": "b01_ice",
+      "type": "recon",
+      "objective": "@ch01.b01.obj",
+      "sub": "@ch01.b01.sub",
+      "directions": "@ch01.b01.dir",
+      "sky": { "hour": 5.5, "weather": "fog", "lockWeather": true },
+      "params": { "points": [ "pt:fjord_mouth", "pt:fjord_mid", "pt:fjord_head", "pt:calving" ], "r": 90, "dwell": 0.4, "need": 4 },
+      "enter": [ { "flag": { "hud.hidden": 0 } }, { "scene": "ch01_ice" } ],
+      "exit": [ { "unlockWeather": true }, { "sky": { "weather": "fair" } }, { "journal": "j.ch01.ice" }, { "discover": "isle_hvitserkr" } ],
+      "par": 360,
+      "next": "b02_birds"
+    },
+    {
+      "id": "b02_birds",
+      "type": "search",
+      "objective": "@ch01.b02.obj",
+      "sub": "@ch01.b02.sub",
+      "params": { "at": "pt:hagey_off", "r": 700,
+                  "warmth": [ { "r": 9000, "word": "@ch01.warm.far" }, { "r": 4000, "word": "@ch01.warm.near" }, { "r": 1500, "word": "@ch01.warm.here" } ] },
+      "enter": [ { "music": "explore" } ],
+      "hints": [ { "after": 45, "compass": true, "sub": "@ch01.b02.hint" }, { "after": 120, "preciseMarker": true } ],
+      "fallback": { "after": 420, "complete": true },
+      "incidents": [ "gannet_raft_hagey", "kittiwake_stream" ],
+      "par": 240,
+      "next": "b03_follow"
+    },
+    {
+      "id": "b03_follow",
+      "type": "deliver",
+      "objective": "@ch01.b03.obj",
+      "sub": "@ch01.b03.sub",
+      "params": { "at": "pt:shoal", "r": 300 },
+      "incidents": [ "kittiwake_stream", "gannet_raft_sildargrunn" ],
+      "next": "b04_herring"
+    },
+    {
+      "id": "b04_herring",
+      "type": "custom",
+      "objective": "@ch01.b04.obj",
+      "sub": "@ch01.b04.sub",
+      "directions": "@ch01.b04.dir",
+      "enter": [ { "flag": { "fish.recent": 0 } }, { "music": "wonder" } ],
+      "trigger": { "all": [ { "flag": { "name": "fish.recent", "ge": 1 } }, { "near": { "at": "pt:shoal", "r": 500 } } ] },
+      "autoplay": [ { "flagAdd": { "fish.caught": 1, "fish.recent": 1 } }, { "needs": { "fed": 62, "wet": 1 } } ],
+      "exit": [ { "journal": "j.ch01.herring" }, { "discover": "place_sildargrunn" } ],
+      "par": 240,
+      "next": "b05_toki"
+    },
+    {
+      "id": "b05_toki",
+      "type": "custom",
+      "objective": "@ch01.b05.obj",
+      "sub": "@ch01.b05.sub",
+      "enter": [ { "scene": "ch01_toki" } ],
+      "trigger": { "sceneDone": "ch01_toki" },
+      "exit": [ { "journal": "j.ch01.toki" }, { "sketch": "sk_toki_boil" } ],
+      "next": "b06_dry"
+    },
+    {
+      "id": "b06_dry",
+      "type": "custom",
+      "objective": "@ch01.b06.obj",
+      "sub": "@ch01.b06.sub",
+      "directions": "@ch01.b06.dir",
+      "enter": [ { "uncast": "npc_toki" }, { "marker": { "id": "m_kerl", "at": "pt:kerl_beach", "label": "@ch01.m.kerl", "r": 40, "precise": false } } ],
+      "trigger": { "all": [ { "near": { "at": "pt:kerl_beach", "r": 70 } }, { "sprawled": true }, { "held": 6 } ] },
+      "autoplay": [ { "needs": { "wet": 0.9 } } ],
+      "fallback": { "after": 600, "complete": true },
+      "incidents": [ "gannet_raft_sildargrunn", "kittiwake_stream" ],
+      "exit": [ { "unmarker": "m_kerl" }, { "journal": "j.ch01.dry" } ],
+      "par": 180,
+      "next": "b07_lift"
+    },
+    {
+      "id": "b07_lift",
+      "type": "custom",
+      "objective": "@ch01.b07.obj",
+      "sub": "@ch01.b07.sub",
+      "trigger": { "all": [ { "airborne": true }, { "aglMin": 12 } ] },
+      "exit": [ { "journal": "j.ch01.marks" } ],
+      "next": "b08_lair"
+    },
+    {
+      "id": "b08_lair",
+      "type": "choice",
+      "objective": "@ch01.b08.obj",
+      "sub": "@ch01.b08.sub",
+      "directions": "@ch01.b08.dir",
+      "enter": [
+        { "marker": { "id": "m_mav", "at": "lair:lair_mavastakkr.bed", "label": "@ch01.m.mav", "r": 0, "precise": true } },
+        { "marker": { "id": "m_sne", "at": "lair:lair_snaelda.bed", "label": "@ch01.m.sne", "r": 0, "precise": true } },
+        { "marker": { "id": "m_ste", "at": "lair:lair_stedji.bed", "label": "@ch01.m.ste", "r": 0, "precise": true } }
+      ],
+      "params": {
+        "options": [
+          { "id": "mavastakkr", "when": { "all": [ { "near": { "at": "lair:lair_mavastakkr.bed", "r": 8 } }, { "grounded": true } ] }, "goto": "b09_sleep" },
+          { "id": "snaelda", "when": { "all": [ { "near": { "at": "lair:lair_snaelda.bed", "r": 8 } }, { "grounded": true } ] }, "goto": "b09_sleep" },
+          { "id": "stedji", "when": { "all": [ { "near": { "at": "lair:lair_stedji.bed", "r": 8 } }, { "grounded": true } ] }, "goto": "b09_sleep" }
+        ],
+        "default": "mavastakkr"
+      },
+      "fallback": { "after": 480, "complete": true },
+      "exit": [ { "unmarker": "m_mav" }, { "unmarker": "m_sne" }, { "unmarker": "m_ste" } ],
+      "_note": "par: the three lairs stand 10-19 km apart; a first look at each before choosing",
+      "incidents": [ "colony_mavastakkr", "gannet_raft_sildargrunn" ],
+      "par": 420
+    },
+    {
+      "id": "b09_sleep",
+      "type": "custom",
+      "objective": "@ch01.b09.obj",
+      "sub": "@ch01.b09.sub",
+      "directions": "@ch01.b09.dir",
+      "enter": [ { "flag": { "lair.slept": 0 } } ],
+      "trigger": { "flag": { "name": "lair.slept", "ge": 1 } },
+      "autoplay": [ { "rest": "near" } ],
+      "exit": [ { "journal": "j.ch01.lair" }, { "sketch": "sk_first_sleep" } ],
+      "par": 60,
+      "next": "b10_hook"
+    },
+    {
+      "id": "b10_hook",
+      "type": "custom",
+      "objective": "@ch01.b10.obj",
+      "sub": "@ch01.b10.sub",
+      "enter": [ { "flag": { "austrvarda_lit": 1 } }, { "beacon": { "id": "place_austrvarda", "lit": true } }, { "music": "silence" }, { "scene": "ch01_austrvarda" } ],
+      "trigger": { "sceneDone": "ch01_austrvarda" },
+      "exit": [ { "journal": "j.ch01.hook" }, { "sketch": "sk_austrvarda_lit" } ],
+      "next": "b11_ink"
+    },
+    {
+      "id": "b11_ink",
+      "type": "custom",
+      "objective": "@ch01.b11.obj",
+      "sub": "@ch01.b11.sub",
+      "enter": [ { "chartInk": true }, { "toast": { "kind": "chart", "text": "@toast.chart_inked" } }, { "journal": "lore.mor_chart" } ],
+      "trigger": { "elapsed": 6 },
+      "exit": [ { "checkpoint": "chapter" } ],
+      "next": [ { "end": "" } ]
+    }
+  ]
+}

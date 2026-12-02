@@ -57,6 +57,7 @@
 //   name      a Places.csv id that names it on the chart ("" = unnamed: the kind's generic label)
 //   fireH     cairns and beacons: the fire's height above h (kit_norse_sockets.json: cairn_b 5.2,
 //             austrvarda_a 41.5), -1 when it has no fire. ADragonHearths burns it when lit.
+//   (M5: the index also adds a perch "roof_<plot>" on every house ridge of a home port: Varðvík's roofs)
 //   flags     subset of "roof" (a settlement roof ridge), "authored" (placed by hand, not found),
 //             "wind" (faces away from windBearing), "listen" (perch-and-listen roof, M4), "lit" (a
 //             cairn that starts lit), "tithe" (a Tíund site), "gaelic" (Ogham-edged picture stone)
@@ -182,6 +183,8 @@ namespace DragonCore
 			size_t CountOf(Kind K) const;
 
 		private:
+			/** M5: a roof perch (flags roof + listen) on every house ridge of a home port ("roof_<plot>"). */
+			void AddRoofPerches();
 			std::vector<Place> PlaceList;
 			std::vector<Plot> PlotList;
 			std::vector<Settlement> SettlementList;

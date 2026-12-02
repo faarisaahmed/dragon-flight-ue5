@@ -1,0 +1,84 @@
+{
+ "_note": "Ch I beat 1: the ice slot. Anchor: the mouth of Hvítserkr's east fjord, local +X west into it. Morning fog; the ice front calves 'like a thunderclap' as he comes in.",
+ "format": 1,
+ "id": "ch01_ice",
+ "duration": 10.0,
+ "skipTo": 10.0,
+ "letterbox": true,
+ "anchor": {
+  "at": [
+   -16150,
+   1780,
+   0
+  ],
+  "yaw": 180
+ },
+ "sky": {
+  "hour": 5.5,
+  "weather": "fog"
+ },
+ "dragon": {
+  "mode": "air",
+  "at": [
+   -250,
+   0,
+   35
+  ],
+  "yaw": 0,
+  "speed": 25
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 5,
+   "rail": {
+    "from": [
+     -290,
+     8,
+     40
+    ],
+    "to": [
+     -205,
+     6,
+     38
+    ]
+   },
+   "lookAt": "dragon",
+   "fov": 55,
+   "ease": "inout"
+  },
+  {
+   "t": 5,
+   "dur": 5,
+   "static": {
+    "at": [
+     -20,
+     25,
+     42
+    ]
+   },
+   "lookAt": "dragon",
+   "fov": 45
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "fade": {
+    "to": 1,
+    "dur": 0
+   }
+  },
+  {
+   "t": 0.2,
+   "fade": {
+    "to": 0,
+    "dur": 2.0
+   }
+  },
+  {
+   "t": 6.5,
+   "sfx": "calving"
+  }
+ ]
+}

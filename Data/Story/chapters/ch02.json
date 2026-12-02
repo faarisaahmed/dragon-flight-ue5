@@ -1,0 +1,227 @@
+{
+  "_note": "ACT I, Chapter II: The Lit Cairn (STORY_BIBLE §8 'II'; ROADMAP M5; IMPL_M5 §4.3). Varðvík in the short bright night under low overcast and drizzle (rain held). Points (UE metres, checked on Heightmap_8129): the harbour run passes Austrvarða's headland (145, -1480; the fire 38 m up), Vestrnaust's turf skerry (-205, -1480) and the cove (0, -2050; sea -23 m); Klakkr's drying racks stand on its ledges at (215, -2144) (151 m); the herring lie off Gylta at (290, -1260) (sea -13 m) and the drive ends in the cove (pt:cove); the three listening roofs are house plots 73 (101, -2397), 7 (-201, -2159) and 47 (246, -1903) (UDragonPlacesSubsystem adds a roof perch on every house and hall ridge in Varðvík, ids 'roof_<plot>'); Mór's cairn is cairn_vardfell (-34, -3447; 511 m; its turf mound is ~12 m across, so Mór tends it from (-47, -3458) and the heat is felt at (-19, -3437)), her hut and deed-post place_mor_hut / place_deed_post (-61, -3465); Fjallskáli's ridge is perch_0601 (-233, -2787; 176.5 m); Naust-torg (84, -2330) is the shingle where the hood-man casts his prints. The three ways to eat are the choice b03: raid the racks (Fear), fish the Shoal (fish.recent >= 2, neutral) or drive the herring into the cove (herring.driven, ADragonHerringDrive; Kin).",
+  "id": "ch02",
+  "title": "@ch02.title",
+  "start": "b01_harbour",
+  "points": {
+    "austr_pass": [190, -1400],
+    "vestrnaust": [-205, -1480],
+    "cove": [0, -2050],
+    "racks": [215, -2144],
+    "gylta_off": [290, -1260],
+    "roof_a": [101, -2397],
+    "roof_b": [-201, -2159],
+    "roof_c": [246, -1903],
+    "mor_cairn": [-34, -3447],
+    "mor_approach": [-20, -3420],
+    "mor_tend": [-47, -3458],
+    "mor_heat": [-19, -3437],
+    "hall_ridge": [-233, -2787],
+    "naust_torg": [84, -2330]
+  },
+  "beats": [
+    {
+      "id": "b01_harbour",
+      "type": "recon",
+      "objective": "@ch02.b01.obj",
+      "sub": "@ch02.b01.sub",
+      "directions": "@ch02.b01.dir",
+      "sky": { "hour": 22.0, "weather": "rain", "lockWeather": true },
+      "params": { "points": [ "pt:austr_pass", "pt:vestrnaust", "pt:cove" ], "r": 70, "dwell": 0.4, "need": 3 },
+      "enter": [ { "music": "silence" }, { "flag": { "hud.hidden": 0 } } ],
+      "exit": [ { "journal": "j.ch02.harbour" }, { "discover": "place_vardvik" } ],
+      "incidents": [ "word_boat_vardvik", "gannet_raft_sildargrunn", "kittiwake_stream" ],
+      "par": 240,
+      "next": "b02_hungry"
+    },
+    {
+      "id": "b02_hungry",
+      "type": "custom",
+      "objective": "@ch02.b02.obj",
+      "sub": "@ch02.b02.sub",
+      "enter": [ { "flag": { "fish.recent": 0 } }, { "scene": "ch02_empty_nets" } ],
+      "trigger": { "sceneDone": "ch02_empty_nets" },
+      "next": "b03_eat"
+    },
+    {
+      "id": "b03_eat",
+      "type": "choice",
+      "objective": "@ch02.b03.obj",
+      "sub": "@ch02.b03.sub",
+      "directions": "@ch02.b03.dir",
+      "enter": [
+        { "flag": { "herring.drive": 1 } },
+        { "marker": { "id": "m_racks", "at": "pt:racks", "label": "@ch02.m.racks", "r": 0, "precise": true } },
+        { "marker": { "id": "m_gylta", "at": "pt:gylta_off", "label": "@ch02.m.gylta", "r": 60, "precise": false } }
+      ],
+      "params": {
+        "options": [
+          { "id": "raid", "when": { "all": [ { "near": { "at": "pt:racks", "r": 14 } }, { "grounded": true }, { "interact": true }, { "held": 1.2 } ] }, "goto": "b04a_raid" },
+          { "id": "fish", "when": { "flag": { "name": "fish.recent", "ge": 2 } }, "goto": "b04b_fish" },
+          { "id": "herd", "when": { "flag": { "name": "herring.driven", "ge": 1 } }, "goto": "b04c_herd" }
+        ],
+        "default": "fish"
+      },
+      "autoplay": [ { "flagAdd": { "fish.caught": 2, "fish.recent": 2 } }, { "needs": { "fed": 70, "wet": 1 } } ],
+      "fallback": { "after": 1200, "complete": true },
+      "exit": [ { "unmarker": "m_racks" }, { "unmarker": "m_gylta" }, { "flag": { "herring.drive": 0 } } ],
+      "_note": "par: the default path flies to Síldargrunn and back (31 km, 570 s at cruise) and fishes twice",
+      "par": 780
+    },
+    {
+      "id": "b04a_raid",
+      "type": "custom",
+      "objective": "@ch02.b04a.obj",
+      "sub": "@ch02.b04a.sub",
+      "enter": [ { "regard": { "place": "place_vardvik", "delta": -8 } }, { "say": "d.ch02.raid.1" } ],
+      "trigger": { "said": "d.ch02.raid.1" },
+      "exit": [ { "journal": "j.ch02.raid" } ],
+      "next": "b05_roof_a"
+    },
+    {
+      "id": "b04b_fish",
+      "type": "custom",
+      "objective": "@ch02.b04b.obj",
+      "sub": "@ch02.b04b.sub",
+      "enter": [ { "say": "d.ch02.fish.1" } ],
+      "trigger": { "said": "d.ch02.fish.1" },
+      "exit": [ { "journal": "j.ch02.fish" } ],
+      "next": "b05_roof_a"
+    },
+    {
+      "id": "b04c_herd",
+      "type": "custom",
+      "objective": "@ch02.b04c.obj",
+      "sub": "@ch02.b04c.sub",
+      "enter": [ { "regard": { "place": "place_vardvik", "delta": 12 } }, { "deed": "deed_herring" }, { "scene": "ch02_boats_full" } ],
+      "trigger": { "sceneDone": "ch02_boats_full" },
+      "exit": [ { "journal": "j.ch02.herd" }, { "sketch": "sk_herring_cove" } ],
+      "next": "b05_roof_a"
+    },
+    {
+      "id": "b05_roof_a",
+      "type": "listen",
+      "objective": "@ch02.b05.obj",
+      "sub": "@ch02.b05a.sub",
+      "directions": "@ch02.b05.dir",
+      "params": { "at": "pt:roof_a", "r": 12, "lines": [ "d.ch02.roof_a.1", "d.ch02.roof_a.2", "d.ch02.roof_a.3" ], "still": 1.5, "gap": 0.8 },
+      "trigger": { "perched": true },
+      "autoplay": [ { "perch": "roof_73" } ],
+      "exit": [ { "journal": "j.ch02.roof_a" } ],
+      "par": 90,
+      "next": "b06_roof_b"
+    },
+    {
+      "id": "b06_roof_b",
+      "type": "listen",
+      "objective": "@ch02.b05.obj",
+      "sub": "@ch02.b05b.sub",
+      "params": { "at": "pt:roof_b", "r": 12, "lines": [ "d.ch02.roof_b.1", "d.ch02.roof_b.2", "d.ch02.roof_b.3" ], "still": 1.5, "gap": 0.8 },
+      "trigger": { "perched": true },
+      "autoplay": [ { "perch": "roof_7" } ],
+      "exit": [ { "journal": "lore.summer_guests" } ],
+      "par": 90,
+      "next": "b07_roof_c"
+    },
+    {
+      "id": "b07_roof_c",
+      "type": "listen",
+      "objective": "@ch02.b05.obj",
+      "sub": "@ch02.b05c.sub",
+      "params": { "at": "pt:roof_c", "r": 12, "lines": [ "d.ch02.roof_c.1", "d.ch02.roof_c.2" ], "still": 1.5, "gap": 0.8 },
+      "trigger": { "perched": true },
+      "autoplay": [ { "perch": "roof_47" } ],
+      "exit": [ { "journal": "j.ch02.roofs" } ],
+      "par": 90,
+      "next": "b08_firelight"
+    },
+    {
+      "id": "b08_firelight",
+      "type": "search",
+      "objective": "@ch02.b08.obj",
+      "sub": "@ch02.b08.sub",
+      "directions": "@ch02.b08.dir",
+      "params": { "at": "pt:mor_approach", "r": 120,
+                  "warmth": [ { "r": 600, "word": "@ch02.warm.close" }, { "r": 250, "word": "@ch02.warm.closer" } ] },
+      "enter": [ { "cast": { "id": "npc_mor", "at": "pt:mor_tend", "yaw": 60, "act": "tend", "body": "islander_gaelwoman" } } ],
+      "fallback": { "after": 240, "complete": true },
+      "par": 90,
+      "next": "b09_mor"
+    },
+    {
+      "id": "b09_mor",
+      "type": "approach",
+      "objective": "@ch02.b09.obj",
+      "sub": "@ch02.b09.sub",
+      "directions": "@ch02.b09.dir",
+      "params": { "at": "pt:mor_heat", "r": 16, "speedMax": 3.0, "scareR": 110, "scareSpeed": 18, "onScare": [ { "say": "d.ch02.mor.scare" } ] },
+      "enter": [ { "say": "d.ch02.mor.sing" } ],
+      "_note": "par: approach gently is learnt here; a scare sends her voice up and the slow approach starts over",
+      "par": 420,
+      "next": "b10_heat"
+    },
+    {
+      "id": "b10_heat",
+      "type": "custom",
+      "objective": "@ch02.b10.obj",
+      "sub": "@ch02.b10.sub",
+      "trigger": { "all": [ { "near": { "at": "pt:mor_heat", "r": 14 } }, { "sprawled": true }, { "held": 4 } ] },
+      "autoplay": [ { "needs": { "wet": 0.8 } } ],
+      "fallback": { "after": 300, "complete": true },
+      "par": 90,
+      "next": "b11_verse"
+    },
+    {
+      "id": "b11_verse",
+      "type": "custom",
+      "objective": "@ch02.b11.obj",
+      "enter": [ { "music": "wonder" }, { "scene": "ch02_mor_verse" } ],
+      "trigger": { "sceneDone": "ch02_mor_verse" },
+      "exit": [ { "flag": { "gestr_named": 1 } }, { "regard": { "place": "place_vardvik", "delta": 4 } }, { "hoard": "hoard_tarpot_lid" },
+                { "journal": "j.ch02.named" }, { "journal": "lore.grid" }, { "sketch": "sk_mor_cairn" }, { "toast": { "kind": "hoard", "text": "@toast.hoard_lid" } } ],
+      "next": "b12_hall"
+    },
+    {
+      "id": "b12_hall",
+      "type": "listen",
+      "objective": "@ch02.b12.obj",
+      "sub": "@ch02.b12.sub",
+      "directions": "@ch02.b12.dir",
+      "params": { "at": "pt:hall_ridge", "r": 10, "lines": [ "d.ch02.hall.1", "d.ch02.hall.2", "d.ch02.hall.3", "d.ch02.hall.4", "d.ch02.hall.5", "d.ch02.hall.6", "d.ch02.hall.7" ], "still": 1.5, "gap": 0.9 },
+      "enter": [ { "music": "silence" }, { "uncast": "npc_mor" } ],
+      "autoplay": [ { "perch": "perch_0601" } ],
+      "exit": [ { "journal": "j.ch02.hall" } ],
+      "par": 120,
+      "next": "b13_prints"
+    },
+    {
+      "id": "b13_prints",
+      "type": "custom",
+      "objective": "@ch02.b13.obj",
+      "sub": "@ch02.b13.sub",
+      "enter": [ { "scene": "ch02_hoodman" } ],
+      "trigger": { "sceneDone": "ch02_hoodman" },
+      "exit": [ { "journal": "j.ch02.prints" }, { "sketch": "sk_hoodman_prints" } ],
+      "next": "b14_boat"
+    },
+    {
+      "id": "b14_boat",
+      "type": "custom",
+      "objective": "@ch02.b14.obj",
+      "sub": "@ch02.b14.sub",
+      "enter": [ { "scene": "ch02_night_boat" } ],
+      "trigger": { "sceneDone": "ch02_night_boat" },
+      "exit": [ { "journal": "j.ch02.boat" } ],
+      "next": "b15_deedpost"
+    },
+    {
+      "id": "b15_deedpost",
+      "type": "custom",
+      "objective": "@ch02.b15.obj",
+      "enter": [ { "deed": "deed_guest" }, { "music": "wonder" }, { "scene": "ch02_deedpost" } ],
+      "trigger": { "sceneDone": "ch02_deedpost" },
+      "exit": [ { "uncast": "*" }, { "flag": { "ch02_complete": 1 } }, { "journal": "j.ch02.deedpost" }, { "sketch": "sk_deedpost" } ],
+      "next": [ { "end": "auto" } ]
+    }
+  ]
+}

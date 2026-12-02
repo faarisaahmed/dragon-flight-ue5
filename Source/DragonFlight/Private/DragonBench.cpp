@@ -3,6 +3,7 @@
 // Writes Saved/Bench.txt (Shipping has no log): avg fps, 1% low, worst, and the game / render
 // / GPU thread times, so a drop can be pinned on the CPU or the GPU and on a place.
 
+#include "DragonSettlementDirector.h"
 #include "DragonGameMode.h"
 #include "DragonPawn.h"
 #include "DragonSky.h"
@@ -34,6 +35,7 @@ namespace
 	int32 LegIdx = -1;
 	double LegT = 0.0;
 	TArray<float> FrameMs;
+	TArray<double> VillageMs;   // M5: the vardvik_village leg's settlement-director ticks
 	double GameMs = 0, RenderMs = 0, GpuMs = 0; int32 Samples = 0;
 	float WorstMs = 0, WorstGame = 0, WorstRender = 0, WorstGpu = 0;
 	FString Spikes; int32 NSpikes = 0; float PrevDt = 0; double PrevT = 0;
@@ -93,6 +95,9 @@ void ADragonPlayerController::TickBench(float Dt)
 		Legs.Add({ TEXT("home_rain"), FVector(H.X - 800.0, H.Y, 0), 0.f, 60.f, 14.f, 3, false, 35.f });
 		// M2: hover over the hunt camp with the lag and a bench crowd all roused (hunt GT <= 1.8 ms).
 		{ FVector HP; float HY = 0.f, HA = 0.f, HH = 13.f; if (DragonHuntBench::GetLeg(GetWorld(), HP, HY, HA, HH)) Legs.Add({ TEXT("hunt_camp"), HP, HY, HA, HH, 1, false, 0.f }); }
+		// M5: hovering 25 m over Naust-torg at 13:00 with 16 of Varðvík's people out round the square (skeletal bodies,
+		// the villager pool's actors): villageGT is the settlement director's tick (IMPL_M5 §7). Compare with -NoVillagers.
+		Legs.Add({ TEXT("vardvik_village"), FVector(84.0, -2330.0, 0), 200.f, 25.f, 13.f, 1, false, 0.f });
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("BenchOnly="), Only))
 		{
@@ -142,6 +147,12 @@ void ADragonPlayerController::TickBench(float Dt)
 		ADragonPawn::FDragonScript Sc; Sc.bOn = true; Sc.WalkFwd = L.bGround ? 1.f : 0.f; Sc.Turn = L.bGround ? 0.f : Turn; Sc.Move = L.bGround ? 0.f : 1.f;   // fly, don't hover
 		P->SetScript(Sc);
 		if (L.Name == TEXT("hunt_camp")) { Sc.Move = 0.f; Sc.Turn = 0.f; P->SetScript(Sc); DragonHuntBench::BeginLeg(GetWorld()); }
+		if (L.Name == TEXT("vardvik_village"))
+		{
+			Sc.Move = 0.f; Sc.Turn = 0.f; P->SetScript(Sc);
+			if (UDragonSettlementDirector* Vil = UDragonSettlementDirector::Get(GetWorld())) Vil->StageVillagers(FVector(84.0, -2330.0, 0.0), 45.f, 16, false);
+			VillageMs.Reset();
+		}
 		LegT = 0.0; FrameMs.Reset(); GameMs = RenderMs = GpuMs = 0; Samples = 0; WorstMs = WorstGame = WorstRender = WorstGpu = 0; Spikes.Reset(); NSpikes = 0; PrevDt = 0;
 		return;
 	}
@@ -174,6 +185,8 @@ void ADragonPlayerController::TickBench(float Dt)
 	PrevDt = Dt; PrevT = LegT;
 	++Samples;
 	if (L.Name == TEXT("hunt_camp")) DragonHuntBench::SampleFrame(GetWorld());
+	if (L.Name == TEXT("vardvik_village"))
+		if (const UDragonSettlementDirector* Vil = UDragonSettlementDirector::Get(GetWorld())) VillageMs.Add(Vil->GetLastTickMs());
 	if (LegT < SETTLE + MEASURE) return;
 
 	TArray<float> Sorted = FrameMs; Sorted.Sort();
@@ -185,6 +198,14 @@ void ADragonPlayerController::TickBench(float Dt)
 	Out += Spikes;
 	UE_LOG(LogDragon, Display, TEXT("Bench %s: %.1f fps, 1%% low %.1f"), *L.Name, 1000.0 / Avg, 1000.0 / Low);
 	if (L.Name == TEXT("hunt_camp")) Out += DragonHuntBench::EndLeg(GetWorld());
+	if (L.Name == TEXT("vardvik_village"))
+	{
+		double VSum = 0.0, VMax = 0.0;
+		for (double V : VillageMs) { VSum += V; VMax = FMath::Max(VMax, V); }
+		const UDragonSettlementDirector* Vil = UDragonSettlementDirector::Get(GetWorld());
+		Out += FString::Printf(TEXT("%-22s villageGT avg=%.3f max=%.3f drawn=%d out=%d\n"), TEXT("vardvik_village"), VillageMs.Num() ? VSum / VillageMs.Num() : 0.0, VMax,
+			Vil ? Vil->NumDrawn() : 0, Vil ? Vil->NumOutside() : 0);
+	}
 	++LegIdx; LegT = -1.0;
 	if (LegIdx >= Legs.Num())
 	{

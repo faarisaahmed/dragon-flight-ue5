@@ -10,6 +10,15 @@
 #include "DragonSky.h"
 #include "DragonStoryTypes.h"
 #include "DragonWorldStateSubsystem.h"
+#include "DragonHearths.h"
+#include "DragonLair.h"
+#include "DragonMusicDirector.h"
+#include "DragonNeedsComponent.h"
+#include "DragonPlacesSubsystem.h"
+#include "DragonSettlementDirector.h"
+#include "DragonSketch.h"
+#include "DragonStoryRefs.h"
+#include "Core/DragonPlacesCore.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -207,4 +216,89 @@ void FDragonStoryActionSink::Trace(const std::string& Line)
 	// Without -StoryTrace only errors and chapter start/end reach the log (IMPL §6.10).
 	const bool bAlways = StartsWith(Line, "error") || StartsWith(Line, "start chapter=") || StartsWith(Line, "end chapter=");
 	DragonStoryTrace::Log(DragonBridge::ToF(Line), bAlways);
+}
+
+// =================================================================================================
+// M5 (IMPL_M5 §3.2): the actions the game carries out for the runner
+// =================================================================================================
+
+void FDragonStoryActionSink::Perform(const DragonCore::Action& A)
+{
+	UWorld* W = SinkWorld();
+	if (!W) return;
+	using T = DragonCore::ActionType;
+	switch (A.Type)
+	{
+	case T::Beacon:
+		if (ADragonHearths* H = ADragonHearths::Get(W)) H->SetBeaconLit(DragonBridge::ToName(A.Id), A.bFlag);
+		if (A.Id == "place_austrvarda")
+			if (UDragonWorldStateSubsystem* WS = GetWorldState()) WS->SetFlag(TEXT("austrvarda_lit"), A.bFlag ? 1 : 0);
+		DragonStoryTrace::Log(FString::Printf(TEXT("beacon %s %s"), *DragonBridge::ToF(A.Id), A.bFlag ? TEXT("lit") : TEXT("out")), true);
+		break;
+	case T::ChartInk:
+		// UDragonAtlasSubsystem watches the flag: Mór's ink takes over at the next chart open (its reveal plays).
+		if (UDragonWorldStateSubsystem* WS = GetWorldState()) WS->SetFlag(TEXT("chart_inked"), 1);
+		DragonStoryTrace::Log(TEXT("chart inked: Mór's hand takes over the chart"), true);
+		break;
+	case T::Rest:
+	{
+		const FName Id = DragonStoryRefs::ResolveLairId(W, DragonBridge::ToF(A.Id));
+		ADragonLair* L = ADragonLair::Find(W, Id);
+		ADragonPawn* P = Owner ? Owner->GetPawn() : nullptr;
+		if (!L || !P) { DragonStoryTrace::Log(FString::Printf(TEXT("error: rest: no lair %s"), *Id.ToString()), true); break; }
+		if (L->IsBuilt())
+		{
+			// On the bed, under the lip (PhotoGround's trace from the sky would stand him on the overhang).
+			P->PhotoGround(L->GetBedM(), L->GetBedYawDeg());
+			P->TeleportToM(L->GetBedM() + FVector(0.0, 0.0, 0.05), false);
+		}
+		L->Rest(true);
+		break;
+	}
+	case T::Music:
+		if (UDragonMusicDirector* M = UDragonMusicDirector::Get(W)) M->StoryCue(DragonBridge::ToF(A.Id));
+		break;
+	case T::Cast:
+		if (UDragonSettlementDirector* SD = UDragonSettlementDirector::Get(W))
+			SD->Cast(DragonBridge::ToName(A.Id), DragonBridge::ToFVector(A.At.Literal), static_cast<float>(A.YawDeg), DragonBridge::ToName(A.Text),
+				A.Extra.empty() ? NAME_None : DragonBridge::ToName(A.Extra));
+		break;
+	case T::Uncast:
+		if (UDragonSettlementDirector* SD = UDragonSettlementDirector::Get(W)) SD->Uncast(DragonBridge::ToName(A.Id));
+		break;
+	case T::Deed:
+		// Mór's deed-post (STORY_BIBLE §5.4): one carving per notable deed, kept in the World flags (saved).
+		if (UDragonWorldStateSubsystem* WS = GetWorldState())
+		{
+			const FName F(*(TEXT("deed.") + DragonBridge::ToF(A.Id)));
+			if (WS->GetFlag(F) == 0)
+			{
+				WS->SetFlag(F, WS->AddFlag(TEXT("deed.count"), 1));
+				if (Owner) Owner->AddToast(TEXT("deed"), Owner->ResolveText(TEXT("@toast.deed")), Owner->ResolveText("@deed." + A.Id));
+				DragonStoryTrace::Log(FString::Printf(TEXT("deed-post: carving %d, %s"), WS->GetFlag(TEXT("deed.count")), *DragonBridge::ToF(A.Id)), true);
+			}
+		}
+		break;
+	case T::Sketch:
+		DragonSketch::Capture(W, DragonBridge::ToName(A.Id));
+		if (UDragonWorldStateSubsystem* WS = GetWorldState()) WS->SetFlag(FName(*(TEXT("sketch.") + DragonBridge::ToF(A.Id))), WS->AddFlag(TEXT("sketch.count"), 1));
+		break;
+	case T::Needs:
+		if (ADragonPawn* P = Owner ? Owner->GetPawn() : nullptr)
+			if (UDragonNeedsComponent* N = P->GetNeeds()) N->DebugSet(static_cast<float>(A.Value), -1.f, static_cast<float>(A.Value2), -1.f);
+		break;
+	case T::Perch:
+	{
+		ADragonPawn* P = Owner ? Owner->GetPawn() : nullptr;
+		const UDragonPlacesSubsystem* PS = UDragonPlacesSubsystem::Get(W);
+		if (!P || !PS) break;
+		const DragonCore::Places::Place* Pl = A.Id.empty() ? PS->GetIndex().Nearest(P->GetPosM().X, P->GetPosM().Y, 120.0, DragonCore::Places::KindBit(DragonCore::Places::Kind::Perch))
+			: PS->FindPlace(DragonBridge::ToName(A.Id));
+		if (!Pl) { DragonStoryTrace::Log(FString::Printf(TEXT("error: perch: no perch %s"), *DragonBridge::ToF(A.Id)), true); break; }
+		P->BeginPerch(FVector(Pl->PosM.X, Pl->PosM.Y, Pl->PosM.Z), static_cast<float>(Pl->YawDeg), DragonBridge::ToName(Pl->Id));
+		break;
+	}
+	default:
+		break;
+	}
 }

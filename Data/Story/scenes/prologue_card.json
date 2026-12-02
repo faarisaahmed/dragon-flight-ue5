@@ -1,0 +1,43 @@
+{
+ "_note": "The Prologue ends: a fade to black that carries the story to June (the next chapter's card, 'Chapter I · Herring Year', comes up with ch01's first objective).",
+ "format": 1,
+ "id": "prologue_card",
+ "duration": 7.0,
+ "skipTo": 7.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "dragon",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 7,
+   "static": {
+    "at": [
+     -28,
+     -12,
+     9
+    ]
+   },
+   "lookAt": "dragon",
+   "fov": 50
+  }
+ ],
+ "events": [
+  {
+   "t": 0.5,
+   "fade": {
+    "to": 1,
+    "dur": 2.5
+   }
+  },
+  {
+   "t": 3.5,
+   "log": "prologue card: late March gives way to June"
+  }
+ ]
+}

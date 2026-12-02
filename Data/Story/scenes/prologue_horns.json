@@ -1,0 +1,70 @@
+{
+ "_note": "Prologue beat 3: a shieling herd-horn on Lyngey, then a second answering from Sætrey (islanders' horns: D4 and A4, MUSIC.md §5.4b). Anchor: the shelter's lip, local +X out to sea. The camera holds behind him looking out, then comes round to his head as it comes up.",
+ "format": 1,
+ "id": "prologue_horns",
+ "duration": 16.0,
+ "skipTo": 16.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "lair:shelter_kistan.mouth",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "ground",
+  "at": [
+   0,
+   0,
+   0
+  ],
+  "yaw": 0
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 7,
+   "static": {
+    "at": [
+     25,
+     15,
+     4
+    ]
+   },
+   "lookAt": [
+    0,
+    0,
+    2
+   ],
+   "fov": 45
+  },
+  {
+   "t": 7,
+   "dur": 9,
+   "orbit": {
+    "centre": "dragon",
+    "radius": 20,
+    "height": 3,
+    "from": 30,
+    "to": 60
+   },
+   "fov": 40
+  }
+ ],
+ "events": [
+  {
+   "t": 1.5,
+   "sfx": "horn_lyngey"
+  },
+  {
+   "t": 2.0,
+   "say": "d.ch00.horn1"
+  },
+  {
+   "t": 8.0,
+   "sfx": "horn_saetrey"
+  },
+  {
+   "t": 8.5,
+   "say": "d.ch00.horn2"
+  }
+ ]
+}

@@ -1,0 +1,90 @@
+{
+ "_note": "Ch II's hook: a boat leaves the cove by night with half of Sǫlvi's tally and the clay casts, rowing south-south-east toward Lundr. Sǫlvi watches from the shingle (islander_oldman until M7).",
+ "format": 1,
+ "id": "ch02_night_boat",
+ "duration": 14.0,
+ "skipTo": 14.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_naust_torg",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 6,
+   "static": {
+    "at": [
+     20,
+     10,
+     6
+    ]
+   },
+   "lookAt": [
+    -40,
+    50,
+    1
+   ],
+   "fov": 40
+  },
+  {
+   "t": 6,
+   "dur": 8,
+   "static": {
+    "at": [
+     -30,
+     -20,
+     14
+    ]
+   },
+   "lookAt": [
+    -63,
+    75,
+    0
+   ],
+   "fov": 35
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "cast": {
+    "id": "npc_solvi",
+    "at": [
+     -10,
+     20,
+     0
+    ],
+    "yaw": 100,
+    "act": "stand",
+    "body": "islander_oldman"
+   }
+  },
+  {
+   "t": 0,
+   "cast": {
+    "id": "rower_a",
+    "at": [
+     -60,
+     40,
+     0
+    ],
+    "to": [
+     -85,
+     420,
+     0
+    ],
+    "speed": 3.0,
+    "act": "row",
+    "body": "islander_oldman"
+   }
+  },
+  {
+   "t": 1.0,
+   "say": "d.ch02.boat.1"
+  }
+ ]
+}

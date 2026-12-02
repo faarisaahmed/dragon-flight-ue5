@@ -222,7 +222,7 @@ TEST_CASE("scene: dragon modes and event kinds")
 	REQUIRE_MSG(ParseScene(OneShot(Shot, R"(,"dragon":{"mode":"keep"})"), S, Errors), Join(Errors));
 	CHECK_EQ_STR(S.Dragon.Mode, "keep");
 
-	REQUIRE_MSG(ParseScene(OneShot(Shot, R"(,"events":[{"t":2,"log":"hello"},{"t":1,"letterbox":{"to":0,"dur":0.5}},{"t":1,"fade":{"to":0.5}},{"t":3,"dragon":{"move":1}}])"), S, Errors), Join(Errors));
+	REQUIRE_MSG(ParseScene(OneShot(Shot, R"(,"events":[{"t":2,"log":"hello"},{"t":1,"letterbox":{"to":0,"dur":0.5}},{"t":1,"fade":{"to":0.5}},{"t":3,"dragon":{"mode":"air","at":[0,10,20],"speed":30}}])"), S, Errors), Join(Errors));
 	REQUIRE(S.Events.size() == 4u);
 	CHECK_EQ_STR(S.Events[0].Type, "letterbox");   // equal times keep file order
 	CHECK_NEAR(S.Events[0].Value, 0.0, 0.0);
@@ -232,7 +232,27 @@ TEST_CASE("scene: dragon modes and event kinds")
 	CHECK_EQ_STR(S.Events[2].Type, "log");
 	CHECK_EQ_STR(S.Events[2].Id, "hello");
 	CHECK_EQ_STR(S.Events[3].Type, "dragon");
-	CHECK_NEAR(S.Events[3].Raw["dragon"].Num("move"), 1.0, 0.0);
+	CHECK_NEAR(S.Events[3].Raw["dragon"].Num("speed"), 30.0, 0.0);
+
+	// M5: the story's own events (IMPL_M5 §3.4)
+	REQUIRE_MSG(ParseScene(OneShot(Shot, R"(,"events":[{"t":0.5,"sfx":"horn_lyngey"},{"t":1,"cast":{"id":"npc_mor","at":[3,0,0],"act":"tend","to":[6,0,0],"speed":1.2}},)"
+		R"({"t":2,"beacon":{"id":"place_austrvarda","lit":true}},{"t":3,"music":"wonder"},{"t":4,"uncast":"*"}])"), S, Errors), Join(Errors));
+	REQUIRE(S.Events.size() == 5u);
+	CHECK_EQ_STR(S.Events[0].Type, "sfx");
+	CHECK_EQ_STR(S.Events[0].Id, "horn_lyngey");
+	CHECK_EQ_STR(S.Events[1].Type, "cast");
+	CHECK_EQ_STR(S.Events[1].Id, "npc_mor");
+	CHECK_EQ_STR(S.Events[2].Id, "place_austrvarda");
+	CHECK_NEAR(S.Events[2].Value, 1.0, 0.0);
+	CHECK_EQ_STR(S.Events[3].Id, "wonder");
+	CHECK_EQ_STR(S.Events[4].Id, "*");
+	CHECK(!ParseScene(OneShot(Shot, R"(,"events":[{"t":1,"cast":{"at":[0,0,0]}}])"), S, Errors));          // no id
+	CHECK(!ParseScene(OneShot(Shot, R"(,"events":[{"t":1,"dragon":{"mode":"swim","at":[0,0,0]}}])"), S, Errors));
+	// M5 anchors: lair and place references
+	REQUIRE_MSG(ParseScene(R"({"format":1,"id":"a","duration":5,"anchor":{"at":"lair:shelter_kistan.mouth","yaw":180},"shots":[)" + std::string(Shot) + "]}", S, Errors), Join(Errors));
+	CHECK_EQ_STR(S.AnchorRef, "lair:shelter_kistan.mouth");
+	REQUIRE_MSG(ParseScene(R"({"format":1,"id":"a","duration":5,"anchor":{"at":"place:cairn_vardfell"},"shots":[)" + std::string(Shot) + "]}", S, Errors), Join(Errors));
+	CHECK_EQ_STR(S.AnchorRef, "place:cairn_vardfell");
 }
 
 TEST_CASE("scene: errors are specific and reject the file")

@@ -33,10 +33,22 @@ namespace DragonCore
 	//   {"checkpoint":"why"}                      save now (beat entry checkpoints are automatic)
 	//   {"teleport":{"at":P,"yaw":90,"ground":true,"agl":0}}   test and debug content only
 	//   {"log":"text"}                            a -StoryTrace line
+	// M5 (IMPL_M5 §3.2); the game carries them out through StoryActions::Perform:
+	//   {"beacon":{"id":"place_austrvarda","lit":true}}   light or put out a beacon (Places.json fireH)
+	//   {"chartInk":true}                         Mór's ink takes over the chart (the flag chart_inked)
+	//   {"rest":"home"}                           he sleeps at a lair ("home" = his claimed lair) to dawn or dusk
+	//   {"music":"wonder"}                        the music director: explore | wonder | silence | a cue id
+	//   {"cast":{"id":"npc_mor","at":P,"yaw":90,"act":"tend","body":"islander_gaelwoman"}}   a story person
+	//   {"uncast":"npc_mor"}                      "*" removes every story person
+	//   {"deed":"deed_herring"}                   a carving on Mór's deed-post
+	//   {"sketch":"sk_kistan"}                    an ink sketch of the moment for the Saga page
+	//   {"needs":{"fed":40,"wet":1}}              sets needs meters (autoplay and shots; -1 or absent = keep)
+	//   {"perch":"perch_0601"}                    the perch assist onto a perch ("" = the nearest)
 	enum class ActionType : uint8_t
 	{
 		Say, Scene, Marker, Unmarker, Flag, FlagAdd, Regard, Sky, UnlockWeather,
-		Toast, Journal, Hoard, Discover, Checkpoint, Teleport, Log
+		Toast, Journal, Hoard, Discover, Checkpoint, Teleport, Log,
+		Beacon, ChartInk, Rest, Music, Cast, Uncast, Deed, Sketch, Needs, Perch   // M5
 	};
 	const char* ActionTypeName(ActionType Type);
 
@@ -58,13 +70,16 @@ namespace DragonCore
 		double Value = 0.0;            // flag value / flagAdd delta / regard delta / marker r / teleport agl
 		bool bFlag = false;            // marker precise; teleport ground
 		double YawDeg = 0.0;           // teleport
-		PointRef At;                   // marker, teleport
+		PointRef At;                   // marker, teleport, cast
 		SkySpec Sky;
+		double Value2 = -1.0;          // needs: wet (Value: fed); -1 keep
+		std::string Extra;             // cast: body id ("" = by the id)
 
 		/**
 		 * True for actions that only set up state and may run again when a saved beat is resumed
-		 * (marker, unmarker, sky, unlockWeather). Everything else (say, scene, flag, regard, toast,
-		 * journal, hoard, discover, checkpoint, teleport, log) runs once, on first entry only.
+		 * (marker, unmarker, sky, unlockWeather; M5: beacon, music, cast, uncast). Everything else
+		 * (say, scene, flag, regard, toast, journal, hoard, discover, checkpoint, teleport, log, ...)
+		 * runs once, on first entry only.
 		 */
 		bool IsReplayedOnResume() const;
 
@@ -205,6 +220,10 @@ namespace DragonCore
 		std::vector<NextRule> Next;    // first rule whose If holds; none matching = end of chapter, ending "auto"
 		bool bNoSave = false;          // no checkpoint on entry and no saves during this beat
 		std::vector<std::string> Incidents;   // validator pacing: ambient incidents seeded on the leg here
+		/** M5: run once by autoplay when it takes the beat on (a rest, a perch, the needs a trigger asks for). */
+		std::vector<Action> Autoplay;
+		/** M5: validator only, seconds of player activity it cannot derive (fishing passes, drying, herding). */
+		double ParS = 0.0;
 		int NumCondSlots = 0;          // Held timers across Trigger, Choice options and Next (AssignSlots)
 	};
 

@@ -1,0 +1,100 @@
+{
+ "_note": "Ch I's hook: at dusk, on Varðey's east headland, Austrvarða is burning (the beacon lit by b10's enter). Mór rows back across the harbour. Anchor: the cairn's place (Z = its ground), local +X east.",
+ "format": 1,
+ "id": "ch01_austrvarda",
+ "duration": 16.0,
+ "skipTo": 16.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_austrvarda",
+  "yaw": 0
+ },
+ "sky": {
+  "hour": 21.0,
+  "weather": "fair"
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 8,
+   "static": {
+    "at": [
+     420,
+     520,
+     45
+    ]
+   },
+   "lookAt": [
+    0,
+    0,
+    38
+   ],
+   "fov": 28
+  },
+  {
+   "t": 8,
+   "dur": 8,
+   "orbit": {
+    "centre": [
+     0,
+     0,
+     34
+    ],
+    "radius": 70,
+    "height": 12,
+    "from": 120,
+    "to": 165
+   },
+   "fov": 45
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "beacon": {
+    "id": "place_austrvarda",
+    "lit": true
+   }
+  },
+  {
+   "t": 0,
+   "fade": {
+    "to": 1,
+    "dur": 0
+   }
+  },
+  {
+   "t": 0.2,
+   "fade": {
+    "to": 0,
+    "dur": 2.5
+   }
+  },
+  {
+   "t": 0,
+   "cast": {
+    "id": "npc_mor",
+    "at": [
+     -120,
+     -150,
+     0
+    ],
+    "to": [
+     -260,
+     -430,
+     0
+    ],
+    "speed": 1.4,
+    "act": "row",
+    "body": "islander_gaelwoman"
+   }
+  },
+  {
+   "t": 4.0,
+   "music": "wonder"
+  }
+ ]
+}

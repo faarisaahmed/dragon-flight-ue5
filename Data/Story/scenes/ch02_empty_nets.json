@@ -1,0 +1,72 @@
+{
+ "_note": "Ch II beat 2: boats idling at the harbour mouth with empty nets (the herd option's clue). Anchor: Naust-torg on the shingle, local +X east, +Y south (the mouth is ~800 m south).",
+ "format": 1,
+ "id": "ch02_empty_nets",
+ "duration": 11.0,
+ "skipTo": 11.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_naust_torg",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 11,
+   "static": {
+    "at": [
+     -40,
+     540,
+     25
+    ]
+   },
+   "lookAt": [
+    -90,
+    710,
+    1
+   ],
+   "fov": 35
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "cast": {
+    "id": "fisher_a",
+    "at": [
+     -100,
+     700,
+     0
+    ],
+    "yaw": 30,
+    "act": "sit",
+    "body": "islander_oldman"
+   }
+  },
+  {
+   "t": 0,
+   "cast": {
+    "id": "fisher_b",
+    "at": [
+     -70,
+     722,
+     0
+    ],
+    "yaw": -20,
+    "act": "sit",
+    "body": "islander_oldman"
+   }
+  },
+  {
+   "t": 2.0,
+   "say": "d.ch02.nets.1"
+  },
+  {
+   "t": 6.5,
+   "say": "d.ch02.nets.2"
+  }
+ ]
+}

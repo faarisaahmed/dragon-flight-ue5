@@ -1,0 +1,91 @@
+{
+ "_note": "Prologue beat 4: the drop. From outside the face: him on the lip, then low over the surf as the wings open ~30 m over the water (on the M3 bake the shelter's lip is ~85 m up: local Z -56), then following him out. The HUD comes back as it starts (hud.hidden 0 in b04's exit).",
+ "format": 1,
+ "id": "prologue_drop",
+ "duration": 9.0,
+ "skipTo": 9.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "lair:shelter_kistan.mouth",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "ground",
+  "at": [
+   0,
+   0,
+   0
+  ],
+  "yaw": 0
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 2.6,
+   "static": {
+    "at": [
+     22,
+     24,
+     4
+    ]
+   },
+   "lookAt": "dragon",
+   "fov": 45
+  },
+  {
+   "t": 2.6,
+   "dur": 3.4,
+   "static": {
+    "at": [
+     45,
+     30,
+     -45
+    ]
+   },
+   "lookAt": "dragon",
+   "fov": 50
+  },
+  {
+   "t": 6.0,
+   "dur": 3.0,
+   "rail": {
+    "from": [
+     60,
+     -20,
+     -48
+    ],
+    "to": [
+     80,
+     -30,
+     -46
+    ]
+   },
+   "lookAt": "dragon",
+   "fov": 45,
+   "ease": "inout"
+  }
+ ],
+ "events": [
+  {
+   "t": 0.3,
+   "sfx": "wind_rush"
+  },
+  {
+   "t": 2.6,
+   "dragon": {
+    "mode": "air",
+    "at": [
+     26,
+     0,
+     -56
+    ],
+    "yaw": 0,
+    "speed": 34
+   }
+  },
+  {
+   "t": 2.6,
+   "sfx": "wings_open"
+  }
+ ]
+}

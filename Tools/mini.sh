@@ -5,6 +5,7 @@
 #   Tools/mini.sh assets               rsync the big generated kit (Data/Village/*.glb) and T_Gestr_* textures (M3)
 #   Tools/mini.sh people-assets        rsync the skeletal people (LOD FBX, textures, clips; ~280 MB)
 #   Tools/mini.sh animal-assets        rsync the M4b wildlife and lair kits (Data/Wildlife, Data/LairKit *.glb; ~0.1 MB), then builder X -AnimalKitOnly
+#   Tools/mini.sh music-assets         rsync the composed music's full mixes (intro + loop of mus_x_sea_day, mus_title; ~125 MB) to Data/Audio/Music (M5)
 #   Tools/mini.sh build                sync + compile DragonFlightEditor (prints errors/warnings from our code)
 #   Tools/mini.sh game TAG [args...]   sync is NOT done; run the game (-game, offscreen) with args, log -> Saved/mini/TAG.log
 #   Tools/mini.sh shot ONLY TAG [args] run -AutoShot -AutoShotOnly=ONLY -AutoShotTag=_TAG, fetch PNGs -> Saved/mini/shots/
@@ -82,6 +83,17 @@ case "${1:-}" in
     rsync -t Data/Wildlife/*.glb Data/Wildlife/Species.json "$HOST:$RP/Data/Wildlife/"
     rsync -t Data/LairKit/*.glb "$HOST:$RP/Data/LairKit/"
     echo "animal assets synced" ;;
+  music-assets)
+    # M5 (IMPL_M5 §5.3): the music director plays the composed cues' full mixes (Tools/Music renders, gitignored)
+    cd "$ROOT"
+    $SSH "mkdir -p $RP/Data/Audio/Music"
+    for c in mus_x_sea_day mus_title; do
+      for seg in intro loop; do
+        f=Data/Downloads/MusicRenders/$c/deliver/${c}_${seg}_mix.wav
+        [ -f "$f" ] && rsync -t "$f" "$HOST:$RP/Data/Audio/Music/"
+      done
+    done
+    echo "music assets synced" ;;
   build)
     sync
     lock "\"$UE/Engine/Build/BatchFiles/Mac/Build.sh\" DragonFlightEditor Mac Development -Project=\"\$PWD/DragonFlight.uproject\" > ~/Projects/build.log 2>&1; echo EXIT=\$?" | tail -1
@@ -98,7 +110,7 @@ case "${1:-}" in
     $SSH "touch ~/Projects/.shotstamp_$TAG"
     lock "~/df_quiet.sh true; \"$UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor\" \"\$PWD/DragonFlight.uproject\" /Game/Maps/Archipelago -game $ARGS -ResX=1600 -ResY=900 -Windowed -unattended -nosplash -stdout $EXTRA > ~/Projects/mini_$TAG.log 2>&1 & G=\$!; for s in \$(seq 1 $MAXSEC); do kill -0 \$G 2>/dev/null || break; sleep 1; done; if kill -0 \$G 2>/dev/null; then echo TIMEOUT after ${MAXSEC}s - killing; kill \$G; sleep 5; kill -9 \$G 2>/dev/null; fi; wait \$G; echo EXIT=\$?" | tail -2
     scp -q "$HOST:Projects/mini_$TAG.log" "$OUT/$TAG.log"
-    grep -E "LogDragon|Error:|Fatal|Assertion|ensure|Automation Test|Test Completed|\[(Save|Story|UI|Hunt|Body|Fly)\]" "$OUT/$TAG.log" | cut -c1-300 | tail -60
+    grep -E "LogDragon|Error:|Fatal|Assertion|ensure|Automation Test|Test Completed|\[(Save|Story|UI|Hunt|Body|Fly|Village|Cast|Music|Regard)\]" "$OUT/$TAG.log" | cut -c1-300 | tail -60
     if [ "$MODE" = shot ]; then
       $SSH "cd ~/$RP/Saved/Screenshots/Auto && find . -name '*_$TAG.png' -newer ~/Projects/.shotstamp_$TAG" | while read f; do
         scp -q "$HOST:$RP/Saved/Screenshots/Auto/$f" "$OUT/shots/"; echo "shot: $OUT/shots/$(basename "$f")"; done

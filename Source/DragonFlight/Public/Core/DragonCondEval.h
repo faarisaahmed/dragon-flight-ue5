@@ -25,8 +25,13 @@
 //   {"choice":{"beat":"b05_choice","is":"left"}}
 //   {"discovered":"isle_vardey"}
 //   {"visited":"b02_search"}                      beat entered this chapter
+// M5 (IMPL_M5 §3.1), the animal's state:
+//   {"perched":true}                              on a perch top (DragonPlaces' perch assist or a hand landing)
+//   {"sprawled":true}                             wings out to dry on his feet (the needs' sprawl)
+//   {"need":{"name":"wet","le":0.3}}              a needs meter: fed / wind / wear (0..100), wet (0..1)
 // P (a point) is [x,y] or [x,y,z] in metres on UE axes, or a reference string: "pt:<name>"
-// (the chapter's "points"), "home", "spawn" (World.json), "isle:<id>" (island centre).
+// (the chapter's "points"), "home", "spawn" (World.json), "isle:<id>" (island centre); M5 adds
+// "lair:<id>[.bed|.mouth|.shelf|.seep]" ("lair:home", "lair:near") and "place:<Places.json id>".
 
 #include "Core/DragonCoreTypes.h"
 #include "Core/DragonJson.h"
@@ -78,6 +83,12 @@ namespace DragonCore
 		virtual bool IsLinePlaying() const = 0;         // any story line still on screen or voiced
 		/** "home", "spawn", "isle:<id>". "pt:" references never reach here (the runner owns them). */
 		virtual bool ResolvePoint(const std::string& Ref, Vec3& OutM) const = 0;
+
+		// M5 (the animal's state, IMPL_M5 §3.1). Defaults so a world without the needs (tests, tools) still links.
+		virtual bool IsPerched() const { return false; }
+		virtual bool IsSprawled() const { return false; }
+		/** "fed", "wind", "wear" (0..100) or "wet" (0..1); 0 for an unknown name. */
+		virtual double GetNeed(const std::string& Name) const { (void)Name; return 0.0; }
 	};
 
 	enum class CondType : uint8_t
@@ -85,7 +96,8 @@ namespace DragonCore
 		Always, Never, All, Any, Not,
 		Near, AglMax, AglMin, Grounded, Airborne, Swimming, SpeedMax, SpeedMin,
 		Held, TimeOfDay, Flag, Regard, KinCount, Interact,
-		SceneDone, Said, Elapsed, Choice, Discovered, Visited
+		SceneDone, Said, Elapsed, Choice, Discovered, Visited,
+		Perched, Sprawled, Need     // M5
 	};
 	const char* CondTypeName(CondType Type);
 
@@ -98,11 +110,11 @@ namespace DragonCore
 		CondType Type = CondType::Always;
 		std::vector<Cond> Children;
 		PointRef At;               // Near
-		std::string Id;            // Flag name, Regard place, scene / line / discovery / beat id, Choice beat
+		std::string Id;            // Flag name, Regard place, scene / line / discovery / beat id, Choice beat, Need name
 		std::string Id2;           // Choice option
 		double A = 0.0;            // Near r; Agl*/Speed* limit; Held / Elapsed seconds; TimeOfDay from; Flag/Regard/KinCount value
 		double B = -1.0;           // Near aglMax (-1 none); TimeOfDay to
-		bool bWant = true;         // Grounded/Airborne/Swimming/Interact: false negates
+		bool bWant = true;         // Grounded/Airborne/Swimming/Interact/Perched/Sprawled: false negates
 		CompareOp Op = CompareOp::Ne;   // Flag defaults to "!= 0"; others to Ge when parsed
 		int Slot = -1;             // Held: index into CondState::Timers (AssignSlots)
 

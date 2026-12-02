@@ -1,16 +1,29 @@
 {
-  "_note": "The saga's table of contents (IMPL_M1AB §5.2). M1B ships only the runner's test chapter; the content milestones add the prologue and the acts.",
+  "_note": "The saga's table of contents (IMPL_M1AB §5.2; IMPL_M5 §4). New Saga starts 'start'. M5 ships the Prologue and Act I part 1 (ch00_prologue -> ch01 -> ch02); ch02 ends the saga for now with end_to_be_continued until M6 sets its 'next' to ch03. ch00_test is the runner's test chapter (DragonFlight.Story.Autoplay starts it by id; nothing links to it).",
   "format": 1,
   "id": "gestr",
   "title": "@story.title",
-  "start": "ch00_test",
+  "start": "ch00_prologue",
   "chapters": [
     { "id": "ch00_test", "file": "chapters/ch00_test.json", "act": 0, "number": 0, "title": "@ch00.title",
       "calendar": { "declination": -2.0, "seasonShift": 0.0, "startDay": 0, "label": "@cal.test" },
+      "next": "" },
+    { "id": "ch00_prologue", "file": "chapters/ch00_prologue.json", "act": 0, "number": 0, "title": "@ch00p.title",
+      "calendar": { "declination": -2.0, "seasonShift": 0.0, "startDay": 0, "label": "@cal.prologue" },
+      "next": "ch01" },
+    { "id": "ch01", "file": "chapters/ch01.json", "act": 1, "number": 1, "title": "@ch01.title",
+      "calendar": { "declination": 20.0, "seasonShift": 0.0, "startDay": 80, "label": "@cal.ch01" },
+      "next": "ch02" },
+    { "id": "ch02", "file": "chapters/ch02.json", "act": 1, "number": 2, "title": "@ch02.title",
+      "calendar": { "declination": 20.0, "seasonShift": 0.0, "startDay": 81, "label": "@cal.ch02" },
       "next": "" }
   ],
-  "dialogue": [ "dialogue/{lang}/test.json" ],
-  "scenes": [ "scenes/test_scene.json" ],
+  "dialogue": [ "dialogue/{lang}/test.json", "dialogue/{lang}/ch00.json", "dialogue/{lang}/ch01.json", "dialogue/{lang}/ch02.json" ],
+  "scenes": [ "scenes/test_scene.json",
+              "scenes/prologue_wake.json", "scenes/prologue_horns.json", "scenes/prologue_drop.json", "scenes/prologue_card.json",
+              "scenes/ch01_ice.json", "scenes/ch01_toki.json", "scenes/ch01_austrvarda.json",
+              "scenes/ch02_empty_nets.json", "scenes/ch02_boats_full.json", "scenes/ch02_mor_verse.json", "scenes/ch02_hoodman.json",
+              "scenes/ch02_night_boat.json", "scenes/ch02_deedpost.json" ],
   "endings": "endings.json",
   "pacing": { "cruise": 55, "flatOut": 335 }
 }

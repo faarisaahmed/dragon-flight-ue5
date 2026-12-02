@@ -46,6 +46,10 @@ public:
 	virtual bool IsScenePlaying() const override;
 	virtual bool IsLinePlaying() const override;
 	virtual bool ResolvePoint(const std::string& Ref, DragonCore::Vec3& OutM) const override;
+	// M5 (IMPL_M5 §3.1)
+	virtual bool IsPerched() const override;
+	virtual bool IsSprawled() const override;
+	virtual double GetNeed(const std::string& Name) const override;
 
 	bool bAutoInteract = false;    // set by autoplay
 
@@ -96,6 +100,8 @@ public:
 	virtual void ApplyCalendar(const DragonCore::Calendar::ChapterDate& Date) override;
 	virtual void ChapterEnded(const std::string& ChapterId, const std::string& EndingId) override;
 	virtual void Trace(const std::string& Line) override;
+	/** M5: beacon, chartInk, rest, music, cast, uncast, deed, sketch, needs, perch (IMPL_M5 §3.2). */
+	virtual void Perform(const DragonCore::Action& A) override;
 
 private:
 	UDragonStoryDirector* Owner = nullptr;
@@ -186,6 +192,10 @@ public:
 	FName GetEndingId() const;
 	/** The current beat forbids saving, or a beat change is mid-way, or a scene plays. */
 	bool IsSaveBlocked(FString* OutWhy = nullptr) const;
+	/** M5: a story Listen beat or a scene has the village's voices: perch-and-listen's ambient pool keeps quiet. */
+	bool WantsQuietAmbient() const;
+	/** M5: the Saga and Lore pages: what the saga has written, in order (journal ids "j.*" and "lore.*"), and deeds. */
+	void GetJournal(TArray<FString>& OutSaga, TArray<FString>& OutLore) const;
 
 	// --- view-models (the HUD reads these) -------------------------------------------------------
 	const FDragonObjective& GetObjective() const { return Objective; }
@@ -206,6 +216,11 @@ public:
 	void SkipBeat();
 	/** "chapter=ch00_test beat=b03_recon t=12.3 hint=1 phase=active" for F8 reports and DF.StoryState. */
 	FString DescribeForReport() const;
+	/**
+	 * The ui_saga / ui_lore / ui_hoard shots (not Shipping): fills the saga as if the Prologue to Chapter II had been
+	 * played (the journal and lore entries, two deed-post carvings, the keepsakes), without running a chapter.
+	 */
+	void DebugFillSaga();
 	/** Autoplay's verdict once the chapter ends or stalls: 1 pass, -1 fail, 0 still running. */
 	int32 GetAutoplayResult() const { return AutoplayResult; }
 	FString GetAutoplayReport() const { return AutoplayReport; }
@@ -280,6 +295,9 @@ private:
 	double AutoplayElapsedS = 0.0;         // game seconds since autoplay began (the 600 s limit, "s=")
 	float AutoplaySceneS = 0.f;            // how long the current scene has played under autoplay
 	float AutoplayTeleportCooldown = 0.f;
+	double AutoplayChapterS = 0.0;         // M5: the run limit is per chapter (a saga autoplays three)
+	float AutoplayOffPerchS = 0.f;         // M5: a perch beat with him off the perch this long re-runs the assist
+	FName AutoplayChapter;
 	bool bAutoplayQuit = false;            // -StoryAutoplayQuit
 	bool bScriptOn = false;                // autoplay holds the pawn's scripted input
 };

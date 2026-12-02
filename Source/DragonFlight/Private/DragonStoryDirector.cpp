@@ -260,6 +260,8 @@ FText UDragonStoryDirector::ResolveText(const std::string& KeyOrText, const std:
 FText UDragonStoryDirector::ResolveIdText(const std::string& Id) const
 {
 	if (Dialogue.FindString(Id)) return ResolveText("@" + Id);
+	// M5: Saga and Lore entries carry a title ("j.ch01.ice.title").
+	if (Dialogue.FindString(Id + ".title")) return ResolveText("@" + Id + ".title");
 	const FName N = DragonBridge::ToName(Id);
 	if (FDragonIds::IsKnown(N)) return FDragonIds::Display(N);
 	return FText::FromString(DragonBridge::ToF(Id));
@@ -403,6 +405,57 @@ bool UDragonStoryDirector::IsSaveBlocked(FString* OutWhy) const
 	else if (Runner.IsRunning() && ADragonSceneDirector::IsScenePlaying(ResolveWorld())) Why = TEXT("scene playing");
 	if (OutWhy) *OutWhy = Why;
 	return !Why.IsEmpty();
+}
+
+void UDragonStoryDirector::DebugFillSaga()
+{
+	if (!bLoaded) LoadAll();
+	for (const DragonCore::Chapter& C : Data.Chapters)
+	{
+		if (C.Id == "ch00_test") continue;
+		for (const DragonCore::Beat& B : C.Beats)
+			for (const std::vector<DragonCore::Action>* L : { &B.Enter, &B.Exit })
+				for (const DragonCore::Action& A : *L)
+					if (A.Type == DragonCore::ActionType::Journal) Runner.DebugAddJournal(A.Id);
+	}
+	if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this))
+	{
+		WS->SetFlag(TEXT("deed.deed_herring"), 1);
+		WS->SetFlag(TEXT("deed.deed_guest"), 2);
+		WS->SetFlag(TEXT("deed.count"), 2);
+		WS->SetFlag(TEXT("gestr_named"), 1);
+		for (const TCHAR* H : { TEXT("hoard_tarpot_lid"), TEXT("hoard_egg_basket"), TEXT("hoard_tholepin") }) WS->AddHoard(H);
+	}
+	DragonStoryTrace::Log(TEXT("debug: the saga filled to the end of Chapter II (ui_saga shots)"), true);
+}
+
+bool UDragonStoryDirector::WantsQuietAmbient() const
+{
+	if (!Runner.IsRunning()) return false;
+	const DragonCore::Beat* B = Runner.CurrentBeat();
+	return (B && B->Type == DragonCore::BeatType::Listen) || ADragonSceneDirector::IsScenePlaying(ResolveWorld());
+}
+
+void UDragonStoryDirector::GetJournal(TArray<FString>& OutSaga, TArray<FString>& OutLore) const
+{
+	// The runner's journal set is ordered by id; the Saga reads in the order the story wrote it: the chapters'
+	// beats in order, each beat's journal actions in order (a fixed order, so a load reads the same page).
+	const DragonCore::Save::StoryStateData S = Runner.Snapshot();
+	TSet<FString> Seen;
+	auto Add = [&](const std::string& Id)
+	{
+		if (!S.Journal.count(Id)) return;
+		const FString F = DragonBridge::ToF(Id);
+		if (Seen.Contains(F)) return;
+		Seen.Add(F);
+		(F.StartsWith(TEXT("lore.")) ? OutLore : OutSaga).Add(F);
+	};
+	for (const DragonCore::Chapter& C : Data.Chapters)
+		for (const DragonCore::Beat& B : C.Beats)
+			for (const std::vector<DragonCore::Action>* L : { &B.Enter, &B.Exit, &B.Fall.Actions })
+				for (const DragonCore::Action& A : *L)
+					if (A.Type == DragonCore::ActionType::Journal) Add(A.Id);
+	for (const std::string& Id : S.Journal) Add(Id);   // anything else (older data, debug)
 }
 
 void UDragonStoryDirector::NoteBeat()
@@ -591,6 +644,8 @@ void UDragonStoryDirector::SetAutoplay(bool bOn)
 		AutoplayElapsedS = 0.0;
 		AutoplaySceneS = 0.f;
 		AutoplayTeleportCooldown = 0.f;
+		AutoplayChapterS = 0.0;
+		AutoplayChapter = GetChapterId();
 		DragonStoryTrace::Log(FString::Printf(TEXT("autoplay on chapter=%s"), *GetChapterId().ToString()), true);
 	}
 	else ReleasePawnScript();
@@ -603,9 +658,12 @@ void UDragonStoryDirector::TickAutoplay(float DeltaTime)
 	AutoplayElapsedS += DeltaTime;
 	AutoplayTeleportCooldown = FMath::Max(0.f, AutoplayTeleportCooldown - DeltaTime);
 
-	if (AutoplayElapsedS > AutoplayLimitS)
+	// M5: the limit is per chapter (New Saga autoplays the Prologue, Chapter I and Chapter II in one run).
+	if (GetChapterId() != AutoplayChapter) { AutoplayChapter = GetChapterId(); AutoplayChapterS = 0.0; }
+	AutoplayChapterS += DeltaTime;
+	if (AutoplayChapterS > AutoplayLimitS)
 	{
-		FinishAutoplay(false, FString::Printf(TEXT("%.0f s in total without reaching the end"), AutoplayLimitS));
+		FinishAutoplay(false, FString::Printf(TEXT("%.0f s in chapter %s without reaching its end"), AutoplayLimitS, *AutoplayChapter.ToString()));
 		return;
 	}
 	if (Runner.Phase() == DragonCore::RunPhase::Active && Runner.BeatTime() > AutoplayStallS)
@@ -629,11 +687,30 @@ void UDragonStoryDirector::TickAutoplay(float DeltaTime)
 	}
 	AutoplaySceneS = 0.f;
 
+	// M5: the beat's own "autoplay" actions (a rest, a perch, the needs a trigger asks for), once, 0.3 s in.
+	if (Runner.AutoplayAssist(0.3, WorldAdapter, ActionSink)) AutoplayTeleportCooldown = 1.5f;
 	DragonCore::AutoplayGoal Goal;
 	if (!Runner.GetAutoplayGoal(WorldAdapter, Goal)) return;
 	WorldAdapter.bAutoInteract = Goal.bInteract;
 	ADragonPawn* P = GetPawn();
 	if (!P) return;
+	// A perch arc (or a perch) the assist began is his way onto the roof: never teleport him out of it. A beat
+	// that wants him perched is the assist's job: no ground teleport there (the ground under a roof is the floor
+	// inside); if he slipped off, the assist runs again after a moment.
+	if (P->IsPerchArc() || (P->IsPerched() && Goal.bGround)) { AutoplayOffPerchS = 0.f; return; }
+	bool bPerchBeat = false;
+	if (const DragonCore::Beat* PB = Runner.CurrentBeat(); PB && PB->bHasTrigger)
+	{
+		std::vector<const DragonCore::Cond*> Nodes;
+		PB->Trigger.Collect(Nodes);
+		for (const DragonCore::Cond* N : Nodes) bPerchBeat = bPerchBeat || (N->Type == DragonCore::CondType::Perched && N->bWant);
+	}
+	if (bPerchBeat && Runner.BeatTime() > 1.0)
+	{
+		AutoplayOffPerchS += DeltaTime;
+		if (AutoplayOffPerchS > 3.f) { AutoplayOffPerchS = 0.f; Runner.RearmAutoplayAssist(); DragonStoryTrace::Log(TEXT("autoplay: off the perch, the assist again")); }
+		return;
+	}
 	if (!bScriptOn)
 	{
 		// Scripted input with nothing pressed: stray keys (or a cat on the keyboard) change nothing.
@@ -653,7 +730,13 @@ void UDragonStoryDirector::TickAutoplay(float DeltaTime)
 
 	const double GroundM = GroundZM(World, Goal.PosM.X, Goal.PosM.Y);
 	const float Yaw = static_cast<float>(Goal.YawDeg);
-	if (Goal.bGround) P->PhotoGround(FVector(Goal.PosM.X, Goal.PosM.Y, GroundM), Yaw);
+	if (Goal.bGround)
+	{
+		P->PhotoGround(FVector(Goal.PosM.X, Goal.PosM.Y, GroundM), Yaw);
+		// Under an overhang (a lair's lip, Kistan's roof) PhotoGround's trace from the sky stands him on the rock
+		// above: put him back on the floor, as the lair shots do (M5 fix: the shelter and the cleft beds).
+		if (P->GetPosM().Z > GroundM + 2.5) P->TeleportToM(FVector(Goal.PosM.X, Goal.PosM.Y, GroundM + 0.05), false);
+	}
 	else
 	{
 		P->PhotoPose(FVector(Goal.PosM.X, Goal.PosM.Y, GroundM + Goal.AglM), Yaw);

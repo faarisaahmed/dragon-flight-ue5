@@ -19,6 +19,13 @@
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "DragonHoard.h"
+#include "DragonCoreBridge.h"
+#include "DragonSketch.h"
+#include "DragonStoryDirector.h"
+#include "DragonWorldStateSubsystem.h"
+#include "Engine/Texture2D.h"
+#include "Styling/SlateBrush.h"
+#include "Widgets/Images/SImage.h"
 
 // SDragonCodexPage is declared in SDragonChartPage.h beside the chart page (both are Codex-register tabs).
 
@@ -122,8 +129,44 @@ void SDragonCodexPage::OnShown(FName Page)
 	// Entries arrive with the codex systems (SYS_UI P5); until then every leaf is honestly empty. M4b: the Hoard's
 	// leaf lists the keepsakes on his shelf, each with its three-line memory (STORY_BIBLE §3.6 item 4).
 	TArray<DragonHoard::FItem> Items;
-	if (Tab == EDragonHubTab::Hoard)
-		if (UWorld* World = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWorld() : nullptr) DragonHoard::GetHeld(World, Items);
+	UWorld* PageWorld = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWorld() : nullptr;
+	if (Tab == EDragonHubTab::Hoard && PageWorld) DragonHoard::GetHeld(PageWorld, Items);
+	// M5 (IMPL_M5 §5.5): the Saga leaf is the story so far (the journal's "j.*" entries, each a title and a
+	// paragraph), Mór's deed-post, and the ink sketches; the Lore leaf the "lore.*" entries.
+	TArray<FName> Sketches;
+	FText DeedLine;
+	if ((Tab == EDragonHubTab::Saga || Tab == EDragonHubTab::Lore) && PageWorld)
+		if (const UDragonStoryDirector* SD = UDragonStoryDirector::Get(PageWorld))
+		{
+			TArray<FString> Saga, Lore;
+			SD->GetJournal(Saga, Lore);
+			for (const FString& Id : Tab == EDragonHubTab::Saga ? Saga : Lore)
+			{
+				DragonHoard::FItem I;
+				I.Id = FName(*Id);
+				I.Name = SD->ResolveText(TEXT("@") + Id + TEXT(".title"));
+				I.Lines[0] = SD->ResolveText(TEXT("@") + Id + TEXT(".text"));
+				Items.Add(I);
+			}
+			const UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(PageWorld);
+			if (Tab == EDragonHubTab::Saga && WS)
+			{
+				TArray<FString> Deeds;
+				for (const auto& KV : WS->GetData().Flags)
+				{
+					const FString K = DragonBridge::ToF(KV.first);
+					if (K.StartsWith(TEXT("deed.")) && K != TEXT("deed.count") && KV.second > 0) Deeds.Add(SD->ResolveText(TEXT("@") + K).ToString());
+					if (K.StartsWith(TEXT("sketch.")) && K != TEXT("sketch.count") && KV.second > 0) Sketches.Add(FName(*K.Mid(7)));
+				}
+				if (Deeds.Num())
+				{
+					FFormatNamedArguments Args;
+					Args.Add(TEXT("n"), FText::AsNumber(Deeds.Num()));
+					Args.Add(TEXT("deeds"), FText::FromString(FString::Join(Deeds, TEXT("; "))));
+					DeedLine = FDragonStrings::Format(TEXT("ui.codex.saga.deeds"), Args);
+				}
+			}
+		}
 	FText Count = FDragonStrings::Get(TEXT("ui.codex.count.none"));
 	if (Items.Num() == 1) Count = FDragonStrings::Get(TEXT("ui.codex.count.one"));
 	else if (Items.Num() > 1)
@@ -151,6 +194,30 @@ void SDragonCodexPage::OnShown(FName Page)
 					]
 				];
 	}
+	if (!DeedLine.IsEmpty())
+		List->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0.f, Mg * 1.25f, 0.f, 0.f)
+		[
+			SNew(SBox).MaxDesiredWidth(760.f)
+			[
+				SNew(SDragonText).Text(DeedLine).Type(EDragonType::ProseItalic).Color(EDragonColor::MadderInk).Justify(ETextJustify::Center).AutoWrap(true)
+			]
+		];
+	SketchBrushes.Reset();
+	if (Sketches.Num())
+	{
+		TSharedRef<SHorizontalBox> Row = SNew(SHorizontalBox);
+		for (int32 k = FMath::Max(0, Sketches.Num() - 3); k < Sketches.Num(); ++k)
+		{
+			UTexture2D* T = DragonSketch::InkTexture(PageWorld, Sketches[k]);
+			if (!T) continue;
+			TSharedPtr<FSlateBrush> B = MakeShared<FSlateBrush>();
+			B->SetResourceObject(T);
+			B->ImageSize = FVector2D(240.f, 135.f);
+			SketchBrushes.Add(B);
+			Row->AddSlot().AutoWidth().Padding(Mg * 0.5f, 0.f)[ SNew(SImage).Image(B.Get()) ];
+		}
+		if (SketchBrushes.Num()) List->InsertSlot(0).AutoHeight().HAlign(HAlign_Center).Padding(0.f, 0.f, 0.f, Mg)[ Row ];
+	}
 	const FName IconName(*FString::Printf(TEXT("codex.%s"), CodexId(Tab)));
 	const float M = FDragonUIStyle::Space(EDragonSpace::M);
 
@@ -173,7 +240,7 @@ void SDragonCodexPage::OnShown(FName Page)
 				[
 					SAssignNew(Focusable, SDragonCodexSeal)
 					.Icon(IconName)
-					.Px(176.f)
+					.Px(Items.Num() ? 64.f : 176.f)   // M5: a written leaf gives the seal's room to its entries
 				]
 				+ SVerticalBox::Slot()
 				.AutoHeight()

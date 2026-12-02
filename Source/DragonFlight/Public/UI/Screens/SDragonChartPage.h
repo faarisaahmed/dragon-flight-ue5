@@ -58,4 +58,6 @@ public:
 private:
 	EDragonHubTab Tab = EDragonHubTab::Saga;
 	TSharedPtr<SWidget> Focusable;      // the leaf itself (a page must take focus for Back to work)
+	/** M5: the Saga leaf's ink sketches (DragonSketch), their brushes kept alive while the page shows. */
+	TArray<TSharedPtr<struct FSlateBrush>> SketchBrushes;
 };

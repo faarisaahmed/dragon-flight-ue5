@@ -221,6 +221,95 @@ namespace DragonCore
 				Out.push_back(std::move(A));
 				return true;
 			}
+			// --- M5 (IMPL_M5 §3.2) ---------------------------------------------------------
+			if (Key == "rest" || Key == "music" || Key == "uncast" || Key == "deed" || Key == "sketch" || Key == "perch")
+			{
+				A.Type = Key == "rest" ? ActionType::Rest : Key == "music" ? ActionType::Music : Key == "uncast" ? ActionType::Uncast
+					: Key == "deed" ? ActionType::Deed : Key == "sketch" ? ActionType::Sketch : ActionType::Perch;
+				if (A.Type == ActionType::Perch)
+				{
+					if (!V.IsString()) return SetError(OutError, "perch: must be a perch id (\"\" = the nearest)");
+					A.Id = V.AsString();
+				}
+				else if (!ReadIdString(V, Key.c_str(), A.Id, OutError)) return false;
+				Out.push_back(std::move(A));
+				return true;
+			}
+			if (Key == "chartInk")
+			{
+				if (!V.IsBool() || !V.AsBool()) return SetError(OutError, "chartInk: must be true");
+				A.Type = ActionType::ChartInk;
+				Out.push_back(std::move(A));
+				return true;
+			}
+			if (Key == "beacon")
+			{
+				if (!V.IsObject()) return SetError(OutError, "beacon: must be {\"id\":place,\"lit\":true|false}");
+				const std::string U = FirstUnknown(V, { "id", "lit" });
+				if (!U.empty()) return SetError(OutError, "beacon: unknown key '" + U + "'");
+				A.Type = ActionType::Beacon;
+				if (!ReadIdString(V.Get("id"), "beacon: 'id'", A.Id, OutError)) return false;
+				if (!V.Get("lit").IsBool()) return SetError(OutError, "beacon: 'lit' must be true or false");
+				A.bFlag = V.Get("lit").AsBool();
+				Out.push_back(std::move(A));
+				return true;
+			}
+			if (Key == "cast")
+			{
+				if (!V.IsObject()) return SetError(OutError, "cast: must be an object");
+				const std::string U = FirstUnknown(V, { "id", "at", "yaw", "act", "body" });
+				if (!U.empty()) return SetError(OutError, "cast: unknown key '" + U + "'");
+				A.Type = ActionType::Cast;
+				if (!ReadIdString(V.Get("id"), "cast: 'id'", A.Id, OutError)) return false;
+				if (A.Id == "*") return SetError(OutError, "cast: 'id' may not be '*'");
+				std::string Err;
+				if (!ReadPoint(V, "at", A.At, &Err)) return SetError(OutError, "cast: " + Err);
+				if (const Json* Y = V.Find("yaw"))
+				{
+					if (!Y->IsNumber()) return SetError(OutError, "cast: 'yaw' must be a number");
+					A.YawDeg = Y->AsNumber();
+				}
+				A.Text = "idle";
+				if (const Json* Ac = V.Find("act"))
+				{
+					static const char* const Acts[] = { "idle", "walk", "tend", "sit", "work", "kneel", "point", "chat", "row", "stand" };
+					bool bOk = Ac->IsString();
+					if (bOk)
+					{
+						bOk = false;
+						for (const char* N : Acts) bOk = bOk || Ac->AsString() == N;
+					}
+					if (!bOk) return SetError(OutError, "cast: 'act' must be one of idle, walk, tend, sit, work, kneel, point, chat, row, stand");
+					A.Text = Ac->AsString();
+				}
+				if (const Json* B = V.Find("body"))
+				{
+					if (!B->IsString()) return SetError(OutError, "cast: 'body' must be a string");
+					A.Extra = B->AsString();
+				}
+				Out.push_back(std::move(A));
+				return true;
+			}
+			if (Key == "needs")
+			{
+				if (!V.IsObject()) return SetError(OutError, "needs: must be {\"fed\":0..100,\"wet\":0..1}");
+				const std::string U = FirstUnknown(V, { "fed", "wet" });
+				if (!U.empty()) return SetError(OutError, "needs: unknown key '" + U + "'");
+				A.Type = ActionType::Needs;
+				A.Value = -1.0;
+				if (const Json* F = V.Find("fed"))
+				{
+					if (!F->IsNumber() || F->AsNumber() < 0.0 || F->AsNumber() > 100.0) return SetError(OutError, "needs: 'fed' must be 0..100");
+					A.Value = F->AsNumber();
+				}
+				if (const Json* W = V.Find("wet"))
+				{
+					if (!W->IsNumber() || W->AsNumber() < 0.0 || W->AsNumber() > 1.0) return SetError(OutError, "needs: 'wet' must be 0..1");
+					A.Value2 = W->AsNumber();
+				}
+				Out.push_back(std::move(A));
+				return true;
+			}
 			return SetError(OutError, "unknown action '" + Key + "'");
 		}
 
@@ -525,7 +614,7 @@ namespace DragonCore
 			auto Actions = [&Out](const std::vector<Action>& L)
 			{
 				for (const Action& A : L)
-					if (A.Type == ActionType::Marker || A.Type == ActionType::Teleport) Out.push_back(&A.At);
+					if (A.Type == ActionType::Marker || A.Type == ActionType::Teleport || A.Type == ActionType::Cast) Out.push_back(&A.At);
 			};
 			auto Conds = [&Out](const Cond& C)
 			{
@@ -543,6 +632,7 @@ namespace DragonCore
 			Actions(B.Enter);
 			Actions(B.Exit);
 			Actions(B.Fall.Actions);
+			Actions(B.Autoplay);
 			if (B.bHasTrigger) Conds(B.Trigger);
 			for (const ChoiceOption& O : P.Options) Conds(O.When);
 			for (const NextRule& R : B.Next)
@@ -572,6 +662,16 @@ namespace DragonCore
 		case ActionType::Checkpoint: return "checkpoint";
 		case ActionType::Teleport: return "teleport";
 		case ActionType::Log: return "log";
+		case ActionType::Beacon: return "beacon";
+		case ActionType::ChartInk: return "chartInk";
+		case ActionType::Rest: return "rest";
+		case ActionType::Music: return "music";
+		case ActionType::Cast: return "cast";
+		case ActionType::Uncast: return "uncast";
+		case ActionType::Deed: return "deed";
+		case ActionType::Sketch: return "sketch";
+		case ActionType::Needs: return "needs";
+		case ActionType::Perch: return "perch";
 		}
 		return "?";
 	}
@@ -608,7 +708,8 @@ namespace DragonCore
 
 	bool Action::IsReplayedOnResume() const
 	{
-		return Type == ActionType::Marker || Type == ActionType::Unmarker || Type == ActionType::Sky || Type == ActionType::UnlockWeather;
+		return Type == ActionType::Marker || Type == ActionType::Unmarker || Type == ActionType::Sky || Type == ActionType::UnlockWeather
+			|| Type == ActionType::Beacon || Type == ActionType::Music || Type == ActionType::Cast || Type == ActionType::Uncast;
 	}
 
 	bool Action::ParseList(const Json& J, std::vector<Action>& Out, std::string* OutError)
@@ -652,7 +753,7 @@ namespace DragonCore
 		if (Out.Id.empty()) E.Add("'id' (a string) is required");
 
 		const std::string U = FirstUnknown(J, { "id", "type", "objective", "sub", "directions", "sky", "params", "enter", "trigger",
-			"hold", "advance", "hints", "fallback", "exit", "next", "noSave", "incidents" });
+			"hold", "advance", "hints", "fallback", "exit", "next", "noSave", "incidents", "autoplay", "par" });
 		if (!U.empty()) E.Add("unknown key '" + U + "'");
 
 		const std::string TypeName = J.Str("type", "custom");
@@ -720,6 +821,13 @@ namespace DragonCore
 				if (!I[i].IsString()) E.Add("incidents[" + std::to_string(i) + "] must be a string");
 				else Out.Incidents.push_back(I[i].AsString());
 			}
+		}
+
+		if (J.Has("autoplay") && !Action::ParseList(J["autoplay"], Out.Autoplay, &Err)) E.Add("autoplay: " + Err);
+		if (J.Has("par"))
+		{
+			if (!J["par"].IsNumber() || J["par"].AsNumber() < 0.0) E.Add("'par' must be seconds >= 0");
+			else Out.ParS = J["par"].AsNumber();
 		}
 
 		CheckArchetype(Out, J["params"], E);

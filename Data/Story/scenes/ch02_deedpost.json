@@ -1,0 +1,89 @@
+{
+ "_note": "Ch II ends: at dawn Mór cuts the first carving into her deed-post on Varðfell, beside fifty notches.",
+ "format": 1,
+ "id": "ch02_deedpost",
+ "duration": 16.0,
+ "skipTo": 16.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_deed_post",
+  "yaw": 0
+ },
+ "sky": {
+  "hour": 4.2,
+  "weather": "overcast"
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 8,
+   "static": {
+    "at": [
+     4,
+     3,
+     1.6
+    ]
+   },
+   "lookAt": [
+    0,
+    0,
+    1.2
+   ],
+   "fov": 35
+  },
+  {
+   "t": 8,
+   "dur": 8,
+   "rail": {
+    "from": [
+     -6,
+     6,
+     3
+    ],
+    "to": [
+     -8,
+     8,
+     4
+    ]
+   },
+   "lookAt": [
+    0,
+    0,
+    1
+   ],
+   "fov": 45,
+   "ease": "inout"
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "uncast": "*"
+  },
+  {
+   "t": 0,
+   "cast": {
+    "id": "npc_mor",
+    "at": [
+     1.2,
+     0.5,
+     0
+    ],
+    "yaw": 200,
+    "act": "kneel",
+    "body": "islander_gaelwoman"
+   }
+  },
+  {
+   "t": 1.5,
+   "say": "d.ch02.post.1"
+  },
+  {
+   "t": 8.0,
+   "say": "d.ch02.post.2"
+  }
+ ]
+}

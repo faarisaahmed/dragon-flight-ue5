@@ -299,6 +299,7 @@ bool ADragonLair::Rest(bool bForce)
 	if (UDragonRestraintComponent* R = P->GetRestraint()) R->AfterCollapse();
 	const DragonCore::Lair::LairDef* Def = DragonCore::Lair::Find(DragonBridge::ToStd(LairId));
 	UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this);
+	if (WS) WS->AddFlag(TEXT("lair.slept"), 1);   // M5: the story's "first sleep" (IMPL_M5 §3.5)
 	if (Def && Def->bClaimable && WS && WS->GetFlag(HomeFlag) != Def->FlagIndex)
 	{
 		WS->SetFlag(HomeFlag, Def->FlagIndex);

@@ -1,4 +1,5 @@
 #include "DragonPlaces.h"
+#include "DragonStoryDirector.h"
 #include "DragonFlight.h"
 #include "DragonCoreBridge.h"
 #include "DragonDialogue.h"
@@ -155,7 +156,10 @@ void UDragonPlacesComponent::TickPlaces(float Dt)
 		F.Islanders = RoofThumpS > 0.f ? DAp::Level::Flee : Islanders.Get();
 		std::string Key;
 		const DPe::Listener::Event E = Listener.Tick(F, Key);
-		if (E == DPe::Listener::Event::Line)
+		// M5: a story Listen beat (or a scene) has the house's voices: the ambient pool waits (IMPL_M5 §5.6).
+		const UDragonStoryDirector* SDir = UDragonStoryDirector::Get(this);
+		if (E == DPe::Listener::Event::Line && SDir && SDir->WantsQuietAmbient()) { /* the story's lines play instead */ }
+		else if (E == DPe::Listener::Event::Line)
 		{
 			++ListenLines;
 			Say(Key, 6.0f, *FString::Printf(TEXT("[Listen] %s %s"), *DragonBridge::ToF(On->Id), *DragonBridge::ToF(Listener.GetPool())));

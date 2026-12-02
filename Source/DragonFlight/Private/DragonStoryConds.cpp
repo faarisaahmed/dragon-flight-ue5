@@ -6,6 +6,8 @@
 #include "DragonPawn.h"
 #include "DragonSceneDirector.h"
 #include "DragonSky.h"
+#include "DragonNeedsComponent.h"
+#include "DragonStoryRefs.h"
 #include "DragonWorldStateSubsystem.h"
 #include "DragonWorldSubsystem.h"
 #include "Engine/GameInstance.h"
@@ -151,5 +153,38 @@ bool FDragonStoryWorld::ResolvePoint(const std::string& Ref, DragonCore::Vec3& O
 			return true;
 		}
 	}
+	// M5: "lair:<id>[.part]" and "place:<id>" (DragonStoryRefs).
+	if (Ref.compare(0, 5, "lair:") == 0 || Ref.compare(0, 6, "place:") == 0)
+	{
+		FVector P;
+		const UObject* Ctx = W ? static_cast<const UObject*>(W) : static_cast<const UObject*>(Owner);
+		if (!DragonStoryRefs::Resolve(Ctx, DragonBridge::ToF(Ref), P)) return false;
+		OutM = DragonBridge::ToVec3(P);
+		return true;
+	}
 	return false;
+}
+
+bool FDragonStoryWorld::IsPerched() const
+{
+	const ADragonPawn* P = GetPawn();
+	return P && P->IsPerched();
+}
+
+bool FDragonStoryWorld::IsSprawled() const
+{
+	const ADragonPawn* P = GetPawn();
+	return P && P->IsSprawled();
+}
+
+double FDragonStoryWorld::GetNeed(const std::string& Name) const
+{
+	const ADragonPawn* P = GetPawn();
+	const UDragonNeedsComponent* N = P ? P->GetNeeds() : nullptr;
+	if (!N) return 0.0;
+	if (Name == "fed") return N->GetFed01() * 100.0;
+	if (Name == "wind") return N->GetWind01() * 100.0;
+	if (Name == "wear") return N->GetWeariness01() * 100.0;
+	if (Name == "wet") return N->GetWet01();
+	return 0.0;
 }

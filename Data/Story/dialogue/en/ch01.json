@@ -1,0 +1,82 @@
+{
+ "_note": "English text for Chapter I, Herring Year (ch01) and its scenes. Tóki is seen, not met: he talks to himself from his færing at the edge of the boil. Nobody narrates the dragon.",
+ "format": 1,
+ "lang": "en",
+ "speakers": {
+  "npc_toki": {
+   "colour": 3,
+   "role": "@role.toki"
+  }
+ },
+ "strings": {
+  "ch01.title": "Herring Year",
+  "cal.ch01": "June, the white nights",
+  "role.toki": "Fowler of Skarfasker",
+  "ch01.b01.obj": "Thread the ice.",
+  "ch01.b01.sub": "Fly the east fjord of Hvítserkr to its head, then out past the ice front.",
+  "ch01.b01.dir": "The fjord opens east. Knife-edge and slip where it narrows.",
+  "ch01.b02.obj": "Follow the birds.",
+  "ch01.b02.sub": "A white flicker on the eastern sea.",
+  "ch01.b02.hint": "The birds are diving somewhere {dir}.",
+  "ch01.warm.far": "Far off, birds turning white in the sun.",
+  "ch01.warm.near": "Gannets, and a stream of kittiwakes beyond them.",
+  "ch01.warm.here": "The streams pick you up here.",
+  "ch01.b03.obj": "Follow the birds in.",
+  "ch01.b03.sub": "Where the gannets fold and drop.",
+  "ch01.b04.obj": "The herring.",
+  "ch01.b04.sub": "Fold your wings and drop on the boil.",
+  "ch01.b04.dir": "Steep and fast into the white water where the gannets are diving.",
+  "ch01.b05.obj": "A sail.",
+  "ch01.b05.sub": "Someone is fishing the edge of the boil.",
+  "ch01.b06.obj": "Dry your wings.",
+  "ch01.b06.sub": "Warm sand at Kerlingin's foot. Stand still and spread them.",
+  "ch01.b06.dir": "Kerlingin, the old woman: the low skerry west of Lundr.",
+  "ch01.m.kerl": "Kerlingin's foot",
+  "ch01.b07.obj": "Up, and off the sand.",
+  "ch01.b07.sub": "Open your wings and lift.",
+  "ch01.b08.obj": "Somewhere high, near fish, out of the westerly.",
+  "ch01.b08.sub": "Mávastakkr, Snælda or Steðji. Land in the cleft you choose.",
+  "ch01.b08.dir": "Mávastakkr, the wooded stack by the Shoal; Snælda, the needle off Skarfasker; Steðji, the anvil over the Kettle lane.",
+  "ch01.m.mav": "Mávastakkr",
+  "ch01.m.sne": "Snælda",
+  "ch01.m.ste": "Steðji",
+  "ch01.b09.obj": "Sleep.",
+  "ch01.b09.sub": "Hold R on the bracken bed.",
+  "ch01.b09.dir": "The bed is at the back of the cleft, out of the wind.",
+  "ch01.b10.obj": "Look west.",
+  "ch01.b10.sub": "On Varðey's headland, a fire.",
+  "ch01.b11.obj": "Someone has answered.",
+  "ch01.b11.sub": "Open the chart (M).",
+  "j.ch01.ice.title": "The ice slot",
+  "j.ch01.ice.text": "Through the east fjord of Hvítserkr in the morning fog. The ice front calved behind him like a thunderclap.",
+  "j.ch01.herring.title": "Herring year",
+  "j.ch01.herring.text": "He followed the gannets in to Síldargrunn and dropped on the boil. Herring, the first in months.",
+  "j.ch01.toki.title": "A sail at the boil",
+  "j.ch01.toki.text": "A young man in a sail-færing stood up at the edge of the boil and stared. Then he sailed hard for home.",
+  "j.ch01.dry.title": "Kerlingin's foot",
+  "j.ch01.dry.text": "Heavy with the sea, he dried on the sand at the old woman's foot, wings out like a cormorant.",
+  "j.ch01.marks.title": "Marks on the sand",
+  "j.ch01.marks.text": "When he lifted off, his wet wingtips drew two long lines on the sand, tip to tip. The tide had not reached them by evening.",
+  "j.ch01.lair.title": "A cleft of his own",
+  "j.ch01.lair.text": "High, near fish, out of the westerly. He turned three times on the old bracken and slept.",
+  "j.ch01.hook.title": "Austrvarða",
+  "j.ch01.hook.text": "At dusk, on Varðey's east headland, the great cairn was burning. It had been cold for a hundred years."
+ },
+ "lines": {
+  "d.ch01.toki.1": {
+   "speaker": "npc_toki",
+   "text": "Oh. Oh, no. That's no gannet.",
+   "mood": "awed, to himself"
+  },
+  "d.ch01.toki.2": {
+   "speaker": "npc_toki",
+   "text": "Look at the size of— Hoi! HOI!",
+   "mood": "shouting"
+  },
+  "d.ch01.toki.3": {
+   "speaker": "npc_toki",
+   "text": "Nobody's going to believe a word of this.",
+   "mood": "laughing, frightened"
+  }
+ }
+}

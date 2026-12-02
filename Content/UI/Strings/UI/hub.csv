@@ -98,6 +98,7 @@ ui.codex.wildlife.empty,Nothing watched yet. What he sees of the isles' creature
 ui.codex.lore.title,Lore,codex leaf title
 ui.codex.lore.epigraph,"Older than the Tithe, older than the cairns:\nwhat the stones still say, to those who stop.",codex epigraph
 ui.codex.lore.empty,"No stones read. Cairns, carvings and old tellings gather here.",codex empty line
+ui.codex.saga.deeds,"Mór's deed-post, {n} carved: {deeds}.","M5: the Saga leaf's deed-post line ({n} carvings, {deeds} their names joined by semicolons)"
 ui.codex.count.none,No entries yet,codex count line (Eyebrow)
 ui.codex.count.one,1 entry,codex count line (for SYS_UI P5)
 ui.codex.count.n,{n} entries,codex count line (for SYS_UI P5)

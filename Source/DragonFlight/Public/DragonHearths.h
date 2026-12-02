@@ -51,6 +51,12 @@ public:
 	 * to 0 at RadiusCm horizontally (and nothing more than 40 m above or below the fire). 0 when none is lit near.
 	 */
 	float WarmthAt(const FVector& PosCm, float RadiusCm = 2500.f) const;
+	/**
+	 * M5 (IMPL_M5 §5.1): a frightened household bars its door; the lamp beside it goes dark until unbarred. NearM is
+	 * the door (metres): the house plot nearest it within 15 m. UDragonSettlementDirector calls it.
+	 */
+	void SetBarred(const FVector& NearM, bool bBarred);
+	int32 NumBarred() const { return BarredCm.Num(); }
 
 private:
 	struct FChimney { FVector TopCm = FVector::ZeroVector; float NextPuffS = 0.f; };
@@ -69,5 +75,6 @@ private:
 	TArray<FBeacon> Beacons;
 	float Clock = 0.f;
 	float ReselectClock = 0.f;
+	TArray<FVector> BarredCm;   // M5: barred doors (their plots' lamps stay dark)
 	bool bGathered = false;
 };

@@ -1,0 +1,131 @@
+{
+ "_note": "Ch II beat 4: at Mór's small cairn on Varðfell. He came for the fire, not for her; she does not move toward him. The guest-verse (Hávamál 2, public domain) in Old Norse, a Gaelic line, the English, then the naming. She goes back down to her hut, leaving the tar-pot lid. Anchor: cairn_vardfell (Z = its top, 511 m); its turf mound is ~12 m across, so she kneels 17 m off it and he lies at the heat 18 m off the other side.",
+ "format": 1,
+ "id": "ch02_mor_verse",
+ "duration": 40.0,
+ "skipTo": 40.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:cairn_vardfell",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "ground",
+  "at": [
+   15,
+   10,
+   0
+  ],
+  "yaw": 205
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 12,
+   "static": {
+    "at": [
+     -30,
+     14,
+     4
+    ]
+   },
+   "lookAt": [
+    0,
+    0,
+    -1
+   ],
+   "fov": 45
+  },
+  {
+   "t": 12,
+   "dur": 14,
+   "static": {
+    "at": [
+     -20,
+     -20,
+     -2
+    ]
+   },
+   "lookAt": [
+    -12.6,
+    -11,
+    -3
+   ],
+   "fov": 30
+  },
+  {
+   "t": 26,
+   "dur": 14,
+   "rail": {
+    "from": [
+     32,
+     24,
+     1
+    ],
+    "to": [
+     28,
+     30,
+     2
+    ]
+   },
+   "lookAt": [
+    13,
+    9,
+    -1
+   ],
+   "fov": 35,
+   "ease": "inout"
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "cast": {
+    "id": "npc_mor",
+    "at": [
+     -12.6,
+     -11,
+     0
+    ],
+    "yaw": 40,
+    "act": "tend",
+    "body": "islander_gaelwoman"
+   }
+  },
+  {
+   "t": 1.0,
+   "say": "d.ch02.verse.1"
+  },
+  {
+   "t": 9.0,
+   "say": "d.ch02.verse.2"
+  },
+  {
+   "t": 15.0,
+   "say": "d.ch02.verse.3"
+  },
+  {
+   "t": 24.0,
+   "say": "d.ch02.verse.4"
+  },
+  {
+   "t": 35.0,
+   "cast": {
+    "id": "npc_mor",
+    "at": [
+     -12.6,
+     -11,
+     0
+    ],
+    "to": [
+     -30,
+     -22,
+     0
+    ],
+    "speed": 0.8,
+    "act": "walk",
+    "body": "islander_gaelwoman"
+   }
+  }
+ ]
+}

@@ -1,0 +1,268 @@
+{
+ "_note": "English text for Chapter II, The Lit Cairn (ch02) and its scenes. The unnamed islanders speak as roles (npc_fisher, npc_elder ...: Places.csv), the speaker shown on the card. Mór's verse is Hávamál stanza 2 (public domain), then a short Gaelic line of our own ('A guest has come. Where will he sit?'), then the naming from STORY_BIBLE §8 II.4.",
+ "format": 1,
+ "lang": "en",
+ "speakers": {
+  "npc_solvi": {
+   "colour": 4,
+   "role": "@role.solvi"
+  },
+  "npc_fisher": {
+   "colour": 1
+  },
+  "npc_fisher2": {
+   "colour": 1
+  },
+  "npc_elder": {
+   "colour": 5
+  },
+  "npc_elder2": {
+   "colour": 5
+  },
+  "npc_mother": {
+   "colour": 1
+  },
+  "npc_child": {
+   "colour": 3
+  },
+  "npc_boy": {
+   "colour": 3
+  },
+  "npc_brother": {
+   "colour": 3
+  },
+  "npc_villager": {
+   "colour": 0
+  },
+  "npc_hoodman": {
+   "colour": 4
+  }
+ },
+ "strings": {
+  "ch02.title": "The Lit Cairn",
+  "cal.ch02": "June, the short bright night",
+  "role.solvi": "Headman of Varðvík",
+  "ch02.b01.obj": "Austrvarða is burning.",
+  "ch02.b01.sub": "Low past the fire, over Vestrnaust's skerry and into the cove.",
+  "ch02.b01.dir": "Varðvík: the harbour on Varðey's south coast. Low and slow wakes fewer of them.",
+  "ch02.b02.obj": "The harbour mouth.",
+  "ch02.b02.sub": "Boats idling, nets empty.",
+  "ch02.b03.obj": "Eat.",
+  "ch02.b03.sub": "The racks on Klakkr, the Shoal, or the herring off Gylta.",
+  "ch02.b03.dir": "Racks are quick and they will hate you for it. The Shoal is far. The herring off Gylta could be driven into the cove with low passes behind them.",
+  "ch02.m.racks": "Drying racks",
+  "ch02.m.gylta": "Herring off Gylta",
+  "ch02.b04a.obj": "Full, and seen.",
+  "ch02.b04a.sub": "Doors are closing.",
+  "ch02.b04b.obj": "Full.",
+  "ch02.b04b.sub": "Back to the harbour.",
+  "ch02.b04c.obj": "The cove is full.",
+  "ch02.b04c.sub": "Morning comes early in June.",
+  "ch02.b05.obj": "Listen.",
+  "ch02.b05.dir": "Land on a turf roof, soft, and keep still.",
+  "ch02.b05a.sub": "A roof above the shingle, where the fishermen live.",
+  "ch02.b05b.sub": "A turf roof by the shore path.",
+  "ch02.b05c.sub": "A roof on the east side, by the boat-nausts.",
+  "ch02.b08.obj": "Firelight on the fell.",
+  "ch02.b08.sub": "Wet through. There is a fire up on Varðfell.",
+  "ch02.b08.dir": "Varðfell, the mountain behind the village. A small cairn on its shoulder.",
+  "ch02.warm.close": "Smoke, and tar.",
+  "ch02.warm.closer": "The fire, and somebody singing.",
+  "ch02.b09.obj": "Approach gently.",
+  "ch02.b09.sub": "Land well off, then walk. Slowly. Neck low.",
+  "ch02.b09.dir": "No spark, no rushing. She is old and deaf in one ear, not blind.",
+  "ch02.b10.obj": "The heat of the cairn.",
+  "ch02.b10.sub": "Close to the fire. Spread your wings.",
+  "ch02.b11.obj": "The guest.",
+  "ch02.b12.obj": "The hall.",
+  "ch02.b12.sub": "Fjallskáli's ridge. Land on it and listen.",
+  "ch02.b12.dir": "The hall stands west of the village, on the slope under Varðfell.",
+  "ch02.b13.obj": "The shingle.",
+  "ch02.b13.sub": "Someone is out with a lantern.",
+  "ch02.b14.obj": "A boat in the night.",
+  "ch02.b14.sub": "Rowing out of the cove.",
+  "ch02.b15.obj": "Dawn on Varðfell.",
+  "j.ch02.harbour.title": "Varðvík",
+  "j.ch02.harbour.text": "He came in low past the burning cairn and over the harbour in the drizzle. Doors opened, and some of them shut again.",
+  "j.ch02.raid.title": "The racks",
+  "j.ch02.raid.text": "He ate from the drying racks on Klakkr. A woman saw him from her door and screamed for the whole village.",
+  "j.ch02.fish.title": "The long way",
+  "j.ch02.fish.text": "He flew to the Shoal and back to eat, and nobody in Varðvík knew he had been hungry.",
+  "j.ch02.herd.title": "Herring in the cove",
+  "j.ch02.herd.text": "He drove the herring off Gylta into the cove with low passes behind them. In the morning the boats came back full.",
+  "j.ch02.roof_a.title": "Empty years",
+  "j.ch02.roof_a.text": "Under a turf roof, the fishermen argued about the second failed herring year.",
+  "j.ch02.roofs.title": "Roofs",
+  "j.ch02.roofs.text": "A mother told a child about summer-guests. Two boys dared each other to row round Mjóstakkr.",
+  "j.ch02.named.title": "Gestr",
+  "j.ch02.named.text": "He came for the fire on Varðfell, not for her. The old woman sang the guest-verse into the dark and gave him a name. She left the lid of her tar-pot behind.",
+  "j.ch02.hall.title": "Watch",
+  "j.ch02.hall.text": "On Fjallskáli's ridge he heard the headman and the elders. A stranger in a hood-stamped cloak will pay the King's tax, for watch. Sǫlvi did not say no.",
+  "j.ch02.prints.title": "Clay",
+  "j.ch02.prints.text": "A hood-man knelt on the shingle with a lantern, pressing clay into the prints of his feet.",
+  "j.ch02.boat.title": "Half a tally",
+  "j.ch02.boat.text": "A boat left the cove by night with half of Sǫlvi's tally and the clay casts, rowing south-south-east toward Lundr.",
+  "j.ch02.deedpost.title": "The deed-post",
+  "j.ch02.deedpost.text": "At dawn the old woman cut a new mark into her beacon post, beside fifty notches for fifty springs.",
+  "end.to_be_continued": "The Lit Cairn"
+ },
+ "lines": {
+  "d.ch02.nets.1": {
+   "speaker": "npc_fisher",
+   "text": "Nothing again. Not a scale in the whole sound.",
+   "mood": "flat"
+  },
+  "d.ch02.nets.2": {
+   "speaker": "npc_fisher2",
+   "text": "Another night of this and we'll be eating the nets.",
+   "mood": "dry"
+  },
+  "d.ch02.raid.1": {
+   "speaker": "npc_villager",
+   "text": "The racks! Something's at the racks!",
+   "mood": "shrieking"
+  },
+  "d.ch02.fish.1": {
+   "speaker": "npc_fisher",
+   "text": "Something big's been at the Shoal. The gulls won't settle.",
+   "mood": "uneasy"
+  },
+  "d.ch02.full.1": {
+   "speaker": "npc_fisher",
+   "text": "Look at it! The cove's thick with them!",
+   "mood": "joy"
+  },
+  "d.ch02.full.2": {
+   "speaker": "npc_fisher2",
+   "text": "Something drove them in. Something big.",
+   "mood": "quiet"
+  },
+  "d.ch02.roof_a.1": {
+   "speaker": "npc_fisher",
+   "text": "Second year running. The shoals have gone somewhere else.",
+   "mood": "tired"
+  },
+  "d.ch02.roof_a.2": {
+   "speaker": "npc_fisher2",
+   "text": "Or something's eating them before they get here.",
+   "mood": "dark"
+  },
+  "d.ch02.roof_a.3": {
+   "speaker": "npc_fisher",
+   "text": "Don't. My father said that about the seals, and look at him.",
+   "mood": "dry"
+  },
+  "d.ch02.roof_b.1": {
+   "speaker": "npc_child",
+   "text": "Are they real? The summer-guests?",
+   "mood": "sleepy"
+  },
+  "d.ch02.roof_b.2": {
+   "speaker": "npc_mother",
+   "text": "They came with the herring, when your grandmother was small. Then they stopped.",
+   "mood": "soft"
+  },
+  "d.ch02.roof_b.3": {
+   "speaker": "npc_mother",
+   "text": "Nobody knows why. Go to sleep.",
+   "mood": "soft"
+  },
+  "d.ch02.roof_c.1": {
+   "speaker": "npc_boy",
+   "text": "I'll row round Mjóstakkr tomorrow. Round the back, too.",
+   "mood": "boasting"
+  },
+  "d.ch02.roof_c.2": {
+   "speaker": "npc_brother",
+   "text": "You won't. You'll be sick before the skerry.",
+   "mood": "scornful"
+  },
+  "d.ch02.mor.sing": {
+   "speaker": "npc_mor",
+   "text": "(Singing to the fire, low, in Gaelic.)",
+   "mood": "singing",
+   "ambient": true
+  },
+  "d.ch02.mor.scare": {
+   "speaker": "npc_mor",
+   "text": "Easy, now. I'm old and half deaf. I'm not daft.",
+   "mood": "steady",
+   "interrupt": true
+  },
+  "d.ch02.verse.1": {
+   "speaker": "npc_mor",
+   "text": "Gefendr heilir! Gestr er inn kominn, hvar skal sitja sjá?",
+   "mood": "reciting"
+  },
+  "d.ch02.verse.2": {
+   "speaker": "npc_mor",
+   "text": "Thàinig aoigh. Càit an suidh e?",
+   "mood": "reciting, Gaelic"
+  },
+  "d.ch02.verse.3": {
+   "speaker": "npc_mor",
+   "text": "Hail to the givers. A guest has come in. Where shall he sit?",
+   "mood": "quiet"
+  },
+  "d.ch02.verse.4": {
+   "speaker": "npc_mor",
+   "text": "Gestr. That's what you are, and that's what I'll call you.",
+   "mood": "loud, fond"
+  },
+  "d.ch02.hall.1": {
+   "speaker": "npc_elder",
+   "text": "The hide-tax is due at summer's end. Paid with what?",
+   "mood": "bitter"
+  },
+  "d.ch02.hall.2": {
+   "speaker": "npc_elder2",
+   "text": "Two empty herring years. Kaupangr holds half our boats already.",
+   "mood": "tired"
+  },
+  "d.ch02.hall.3": {
+   "speaker": "npc_solvi",
+   "text": "There's a stranger off the Kaupangr boat. A hood stamped on his cloak.",
+   "mood": "slow"
+  },
+  "d.ch02.hall.4": {
+   "speaker": "npc_solvi",
+   "text": "He'll pay the tax. All of it. This year.",
+   "mood": "slow"
+  },
+  "d.ch02.hall.5": {
+   "speaker": "npc_elder",
+   "text": "Nobody pays a village's tax for nothing.",
+   "mood": "sharp"
+  },
+  "d.ch02.hall.6": {
+   "speaker": "npc_solvi",
+   "text": "For watch. Austrvarða lit for his people whenever we see the beast.",
+   "mood": "counting"
+  },
+  "d.ch02.hall.7": {
+   "speaker": "npc_solvi",
+   "text": "I haven't said no.",
+   "mood": "after a long quiet"
+  },
+  "d.ch02.hood.1": {
+   "speaker": "npc_hoodman",
+   "text": "Four toes, and a heel like a ram's. Hold the light still.",
+   "mood": "muttering"
+  },
+  "d.ch02.boat.1": {
+   "speaker": "npc_solvi",
+   "text": "Half the tally, and the casts. Row for Lundr.",
+   "mood": "low"
+  },
+  "d.ch02.post.1": {
+   "speaker": "npc_mor",
+   "text": "Fifty notches for fifty springs. And now this one.",
+   "mood": "quiet"
+  },
+  "d.ch02.post.2": {
+   "speaker": "npc_mor",
+   "text": "A guest at my cairn, in the rain. That's the first.",
+   "mood": "fond"
+  }
+ }
+}

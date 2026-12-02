@@ -68,7 +68,9 @@ ARCHETYPE_PARAMS = {
 PARAM_DEFAULTS = {"r": 30.0, "hold": 1.0, "dwell": 1.5, "rest": 3.0, "distance": 500.0, "gap": 0.6, "need": 0}
 
 BEAT_KEYS = ("id", "type", "objective", "sub", "directions", "sky", "params", "enter", "trigger",
-             "hold", "advance", "hints", "fallback", "exit", "next", "noSave", "incidents")
+             "hold", "advance", "hints", "fallback", "exit", "next", "noSave", "incidents", "autoplay", "par")
+CAST_ACTS = ("idle", "walk", "tend", "sit", "work", "kneel", "point", "chat", "row", "stand")
+STORY_SFX = ("horn_lyngey", "horn_saetrey", "horn_vardvik", "calving", "bell", "bark", "wind_rush", "wings_open")
 
 # The keys the code itself reads from DragonUI.csv (IMPL §5.7).
 UI_REQUIRED_KEYS = (["warm.lower", "warm.close", "warm.closer", "warm.here"]
@@ -208,7 +210,9 @@ def real_keys(obj):
 
 
 def valid_ref(s):
-    return s in ("home", "spawn") or (s.startswith("pt:") and len(s) > 3) or (s.startswith("isle:") and len(s) > 5)
+    # M5: "lair:<id>[.part]" and "place:<Places.json id>" are resolved by the game (IMPL_M5 §3.3).
+    return (s in ("home", "spawn") or (s.startswith("pt:") and len(s) > 3) or (s.startswith("isle:") and len(s) > 5)
+            or (s.startswith("lair:") and len(s) > 5) or (s.startswith("place:") and len(s) > 6))
 
 
 def point_error(v):
@@ -300,8 +304,23 @@ def check_cond(c, where, rep, uses):
         return None
     if k in ("aglMax", "aglMin", "speedMax", "speedMin", "elapsed"):
         return None if is_num(v) else "%s: must be a number" % k
-    if k in ("grounded", "airborne", "swimming", "interact"):
+    if k in ("grounded", "airborne", "swimming", "interact", "perched", "sprawled"):
         return None if isinstance(v, bool) else "%s: must be true or false" % k
+    if k == "need":
+        if not isinstance(v, dict):
+            return "need: must be {\"name\":fed|wind|wear|wet,\"<op>\":value}"
+        if v.get("name") not in ("fed", "wind", "wear", "wet"):
+            return "need: 'name' must be fed, wind, wear or wet"
+        found = 0
+        for kk in real_keys(v):
+            if kk == "name":
+                continue
+            if kk not in COMPARE_KEYS:
+                return "need: unknown key '%s'" % kk
+            if not is_num(v[kk]):
+                return "need: '%s' must be a number" % kk
+            found += 1
+        return None if found == 1 else "need: needs exactly one of eq, ne, ge, le, gt, lt"
     if k == "held":
         if is_num(v):
             return "held: a bare number is only allowed inside \"all\" (use {\"s\":..,\"cond\":..})"
@@ -510,6 +529,58 @@ def check_actions(lst, where, rep, uses):
                 return w + "teleport: 'ground' must be true or false"
             if "agl" in v and (not is_num(v["agl"]) or v["agl"] < 0):
                 return w + "teleport: 'agl' must be a number >= 0"
+        # --- M5 (IMPL_M5 §3.2) ---
+        elif k in ("rest", "music", "uncast", "deed", "sketch"):
+            if not is_str(v, True):
+                return w + "%s: must be a non-empty string" % k
+            if k == "music" and v not in ("explore", "wonder", "silence") and not v.startswith("mus_"):
+                return w + "music: must be explore, wonder, silence or a cue id (mus_...)"
+            if k == "deed":
+                uses.keys.append(("deed." + v, where))
+            if k == "sketch":
+                uses.keys.append((v, where))
+        elif k == "perch":
+            if not isinstance(v, str):
+                return w + "perch: must be a perch id (\"\" = the nearest)"
+        elif k == "chartInk":
+            if v is not True:
+                return w + "chartInk: must be true"
+        elif k == "beacon":
+            if not isinstance(v, dict):
+                return w + "beacon: must be {\"id\":place,\"lit\":bool}"
+            u = unknown_keys(v, ("id", "lit"))
+            if u:
+                return w + "beacon: unknown key '%s'" % u[0]
+            if not is_str(v.get("id"), True) or not isinstance(v.get("lit"), bool):
+                return w + "beacon: 'id' (a string) and 'lit' (true/false) are required"
+        elif k == "cast":
+            if not isinstance(v, dict):
+                return w + "cast: must be an object"
+            u = unknown_keys(v, ("id", "at", "yaw", "act", "body"))
+            if u:
+                return w + "cast: unknown key '%s'" % u[0]
+            if not is_str(v.get("id"), True) or v["id"] == "*":
+                return w + "cast: 'id' must be a non-empty string other than '*'"
+            pe = point_error(v.get("at"))
+            if pe:
+                return w + "cast: 'at': " + pe
+            uses.points.append((v["at"], where))
+            if "act" in v and v["act"] not in CAST_ACTS:
+                return w + "cast: 'act' must be one of " + ", ".join(CAST_ACTS)
+            if "yaw" in v and not is_num(v["yaw"]):
+                return w + "cast: 'yaw' must be a number"
+            if "body" in v and not is_str(v["body"]):
+                return w + "cast: 'body' must be a string"
+        elif k == "needs":
+            if not isinstance(v, dict):
+                return w + "needs: must be {\"fed\":0..100,\"wet\":0..1}"
+            u = unknown_keys(v, ("fed", "wet"))
+            if u:
+                return w + "needs: unknown key '%s'" % u[0]
+            if "fed" in v and (not is_num(v["fed"]) or not 0 <= v["fed"] <= 100):
+                return w + "needs: 'fed' must be 0..100"
+            if "wet" in v and (not is_num(v["wet"]) or not 0 <= v["wet"] <= 1):
+                return w + "needs: 'wet' must be 0..1"
         else:
             return w + "unknown action '%s'" % k
     return None
@@ -773,6 +844,13 @@ def check_beat(b, where_file, rep, uses):
         rep.error("schema", where, "'noSave' must be true or false")
     if "incidents" in b and (not isinstance(b["incidents"], list) or not all(is_str(i) for i in b["incidents"])):
         rep.error("schema", where, "'incidents' must be an array of ids")
+    # M5: actions autoplay runs when it takes the beat on, and the player-activity par for the estimate.
+    if "autoplay" in b:
+        e = check_actions(b["autoplay"], where, rep, uses)
+        if e:
+            rep.error("schema", where, "autoplay: " + e)
+    if "par" in b and (not is_num(b["par"]) or b["par"] < 0):
+        rep.error("schema", where, "'par' must be seconds >= 0")
 
     # Check 6, fallbacks (the never-soft-lock rules).
     if btype == "search":
@@ -1141,8 +1219,9 @@ def check_scenes(s, rep, uses):
                 for k in unknown_keys(a, ("at", "yaw")):
                     rep.error("schema", where, "anchor: unknown key '%s'" % k)
                 at = a.get("at")
-                if at is not None and not (isinstance(at, str) and (at in ("dragon", "home", "spawn") or (at.startswith("isle:") and len(at) > 5))) and not vec_ok(at):
-                    rep.error("schema", where, "anchor: 'at' must be \"dragon\", \"home\", \"spawn\", \"isle:<id>\" or [x, y, z]")
+                if at is not None and not (isinstance(at, str) and (at in ("dragon", "home", "spawn") or (at.startswith("isle:") and len(at) > 5)
+                                                                   or (at.startswith("lair:") and len(at) > 5) or (at.startswith("place:") and len(at) > 6))) and not vec_ok(at):
+                    rep.error("schema", where, "anchor: 'at' must be \"dragon\", \"home\", \"spawn\", \"isle:<id>\", \"lair:<id>\", \"place:<id>\" or [x, y, z]")
                 elif vec_ok(at):
                     uses.points.append((at, where + ": anchor"))
                 elif isinstance(at, str) and at.startswith("isle:"):
@@ -1233,13 +1312,13 @@ def check_scenes(s, rep, uses):
             if not isinstance(ev, dict):
                 rep.error("schema", ew, "must be an object")
                 continue
-            for k in unknown_keys(ev, ("t", "say", "fade", "letterbox", "log", "dragon")):
+            for k in unknown_keys(ev, ("t", "say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music")):
                 rep.error("schema", ew, "unknown key '%s'" % k)
             if not is_num(ev.get("t")) or not 0 <= ev["t"] <= dur:
                 rep.error("schema", ew, "'t' must be a number 0..duration")
-            kinds = [k for k in ("say", "fade", "letterbox", "log", "dragon") if k in ev]
+            kinds = [k for k in ("say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music") if k in ev]
             if len(kinds) != 1:
-                rep.error("schema", ew, "needs exactly one of 'say', 'fade', 'letterbox', 'log', 'dragon'")
+                rep.error("schema", ew, "needs exactly one of 'say', 'fade', 'letterbox', 'log', 'dragon', 'sfx', 'cast', 'uncast', 'beacon', 'music'")
                 continue
             k = kinds[0]
             v = ev[k]
@@ -1256,8 +1335,28 @@ def check_scenes(s, rep, uses):
                         rep.error("schema", ew, "%s: 'to' must be a number 0..1" % k)
                     if "dur" in v and (not is_num(v["dur"]) or not 0 <= v["dur"] <= 600):
                         rep.error("schema", ew, "%s: 'dur' must be 0..600 s" % k)
-            elif k == "dragon" and not isinstance(v, dict):
-                rep.error("schema", ew, "dragon must be an object")
+            elif k == "dragon":
+                # M5: re-pose him mid-scene (IMPL_M5 §3.4)
+                if not isinstance(v, dict) or unknown_keys(v, ("mode", "at", "yaw", "speed")) or not vec_ok(v.get("at")):
+                    rep.error("schema", ew, "dragon must be {mode: air|ground, at: [x,y,z], yaw, speed}")
+                elif v.get("mode", "air") not in ("air", "ground"):
+                    rep.error("schema", ew, "dragon: 'mode' must be \"air\" or \"ground\"")
+            elif k == "sfx":
+                if v not in STORY_SFX:
+                    rep.error("schema", ew, "sfx must be one of " + ", ".join(STORY_SFX))
+            elif k in ("uncast", "music"):
+                if not is_str(v, True):
+                    rep.error("schema", ew, "%s must be a non-empty string" % k)
+            elif k == "beacon":
+                if not isinstance(v, dict) or unknown_keys(v, ("id", "lit")) or not is_str(v.get("id"), True) or not isinstance(v.get("lit"), bool):
+                    rep.error("schema", ew, "beacon must be {id: place, lit: bool}")
+            elif k == "cast":
+                if not isinstance(v, dict) or unknown_keys(v, ("id", "at", "yaw", "act", "body", "to", "speed")):
+                    rep.error("schema", ew, "cast must be {id, at, yaw, act, body, to, speed}")
+                elif not is_str(v.get("id"), True) or not vec_ok(v.get("at")) or ("to" in v and not vec_ok(v["to"])):
+                    rep.error("schema", ew, "cast: 'id' and 'at' ([x,y,z], anchor-local) are required; 'to' is [x,y,z]")
+                elif "act" in v and v["act"] not in CAST_ACTS:
+                    rep.error("schema", ew, "cast: 'act' must be one of " + ", ".join(CAST_ACTS))
         sc["_where"] = where
         scenes[sid] = sc
     return scenes
@@ -1285,6 +1384,19 @@ class World:
         for row in worldkeys or []:
             if row.get("world_key") in by_name:
                 self.isles[row.get("id")] = by_name[row["world_key"]]
+        # M5: "place:<id>" from Places.json; "lair:<id>[.part]" from the lair table (DragonLairCore.cpp: the story
+        # lairs stand at their Places.json story_lair places, Kistan's shelter at its fixed spot). The game fits each
+        # lair within 140 m of its place, so pacing here is good to a few seconds.
+        self.places = {}
+        pj = os.path.join(ROOT, "Data", "World", "Places.json")
+        if os.path.isfile(pj):
+            pl = load_json(pj, rep, check="world")
+            for x in (pl or {}).get("places", []) if isinstance(pl, dict) else []:
+                if isinstance(x, dict) and is_str(x.get("id")):
+                    self.places[x["id"]] = (float(x.get("x", 0)), float(x.get("z", 0)))
+        self.lairs = {"lair_mavastakkr": self.places.get("isle_mavastakkr_lair"), "lair_snaelda": self.places.get("stack_snaelda_lair"),
+                      "lair_stedji": self.places.get("stack_stedji_lair"), "shelter_kistan": (-17890.0, 10955.0)}
+        self.lairs["home"] = self.lairs["near"] = self.lairs["lair_mavastakkr"]
 
     def resolve(self, ref):
         if ref == "home":
@@ -1293,6 +1405,10 @@ class World:
             return self.spawn
         if ref.startswith("isle:"):
             return self.isles.get(ref[5:])
+        if ref.startswith("place:"):
+            return self.places.get(ref[6:])
+        if ref.startswith("lair:"):
+            return self.lairs.get(ref[5:].split(".")[0])
         return None
 
 
@@ -1444,7 +1560,7 @@ def beat_fixed_seconds(b, tables, scenes):
     t = b.get("type", "custom")
     p = b.get("params", {}) if isinstance(b.get("params"), dict) else {}
     s = {"hold": float(b.get("hold", DEFAULT_HOLD_S)), "advance": float(b.get("advance", DEFAULT_ADVANCE_S)),
-         "wait": 0.0, "lines": 0.0, "scenes": 0.0}
+         "wait": 0.0, "lines": 0.0, "scenes": 0.0, "par": float(b.get("par", 0.0) or 0.0)}
     pts = p.get("points", []) if isinstance(p.get("points"), list) else []
     need = int(p.get("need", 0) or 0) or len(pts)
     if t == "recon":
@@ -1689,7 +1805,7 @@ def print_estimate(ch, auto, ending, start, start_from, world, tables, scenes, c
     beats = {b["id"]: b for b in ch["_beats"]}
     pts = ch.get("points", {}) if isinstance(ch.get("points"), dict) else {}
     legs = walk_legs(auto, beats, pts, world, start)
-    total = {"travel": 0.0, "hold": 0.0, "advance": 0.0, "wait": 0.0, "lines": 0.0, "scenes": 0.0}
+    total = {"travel": 0.0, "hold": 0.0, "advance": 0.0, "wait": 0.0, "lines": 0.0, "scenes": 0.0, "par": 0.0}
     metres = 0.0
     rows = []
     for (bid, leg, inner, _), (_, option) in zip(legs, auto):
@@ -1709,9 +1825,10 @@ def print_estimate(ch, auto, ending, start, start_from, world, tables, scenes, c
         for bid, t, option, m, ts, other in rows:
             print("  %-20s %-9s %8.0f %8.1f %8.1f" % (bid, t, m, ts, other))
     print("  minimum-path estimate: %.0f s (%.1f min): travel %.0f s over %.1f km at %g m/s (%.0f s flat out at %g), "
-          "holds %.1f, advances %.1f, waits %.1f, lines %.1f, scenes %.1f"
+          "holds %.1f, advances %.1f, waits %.1f, lines %.1f, scenes %.1f, par %.0f"
           % (s, s / 60.0, total["travel"], metres / 1000.0, cruise, metres / flat_out, flat_out,
-             total["hold"], total["advance"], total["wait"], total["lines"], total["scenes"]))
+             total["hold"], total["advance"], total["wait"], total["lines"], total["scenes"], total["par"]))
+    return s, legs[-1][3][-1] if legs and legs[-1][3] else start
 
 
 # --- keys, sites, bounds, IP ----------------------------------------------------------------
@@ -1924,10 +2041,32 @@ def main():
         auto, ending = autoplay_path(ch, endings)
         outputs.append((ch, g, auto, ending, start, start_from))
 
+    per = {}
     for ch, g, auto, ending, start, start_from in outputs:
         dot = write_dot(ch, g, auto, args.dot)
-        print_estimate(ch, auto, ending, start, start_from, world, tables, scenes, cruise, flat_out, args.quiet)
+        per[ch.get("id")] = print_estimate(ch, auto, ending, start, start_from, world, tables, scenes, cruise, flat_out, args.quiet)
         print("  graph: %s" % rel(dot) if dot.startswith(ROOT) else "  graph: %s" % dot)
+
+    # M5: the saga's minimum path from New Saga (story.json "start", chapter by chapter along "next"), with the
+    # flight between one chapter's last stop and the next chapter's first (unless a scene poses him there).
+    if isinstance(s, dict) and is_str(s.get("start"), True):
+        by_id = {c.get("id"): c for c in s.get("chapters", []) if isinstance(c, dict)}
+        by_ch = {ch.get("id"): (ch, auto, start, start_from) for ch, g, auto, ending, start, start_from in outputs}
+        cur, seen, total, prev_end, parts = s["start"], set(), 0.0, None, []
+        while cur in by_id and cur not in seen and cur in per:
+            seen.add(cur)
+            secs, end = per[cur]
+            ch, auto, start, start_from = by_ch[cur]
+            link = 0.0
+            if prev_end and start and not start_from.startswith("scene"):
+                beats = {b["id"]: b for b in ch["_beats"]}
+                legs = walk_legs(auto, beats, ch.get("points", {}) if isinstance(ch.get("points"), dict) else {}, world, prev_end)
+                link = (legs[0][1] - walk_legs(auto, beats, ch.get("points", {}) if isinstance(ch.get("points"), dict) else {}, world, start)[0][1]) / cruise if legs else 0.0
+            total += secs + max(0.0, link)
+            parts.append("%s %.1f" % (cur, (secs + max(0.0, link)) / 60.0))
+            prev_end = end
+            cur = by_id[cur].get("next")
+        print("saga from New Saga (%s): minimum-path estimate %.0f s (%.1f min): %s" % (s["start"], total, total / 60.0, ", ".join(parts)))
 
     for w in rep.warnings:
         print("warning: " + w)

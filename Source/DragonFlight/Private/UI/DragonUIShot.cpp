@@ -1,4 +1,5 @@
 #include "UI/DragonUIShot.h"
+#include "DragonStoryDirector.h"
 #include "DragonFlight.h"
 #include "DragonIds.h"
 #include "UI/DragonAtlasFake.h"
@@ -52,6 +53,7 @@ namespace
 		float CreditsScroll = -1.f;
 		bool bRebind = false;       // start a key capture on the first key-bind row
 		bool bSkies = false;        // fake Open Skies (Journey without the saga)
+		bool bSaga = false;         // M5: the saga filled to the end of Chapter II (UDragonStoryDirector::DebugFillSaga)
 	};
 
 	struct FCapture
@@ -238,6 +240,10 @@ namespace
 			S.AtlasScene = (uint8)EDragonAtlasScene::Minimap;
 		}
 		Hub(TEXT("ui_codex"), EDragonHubTab::Saga, nullptr);
+		// M5: the Saga, Lore and Hoard leaves with the first two hours written in them (IMPL_M5 §8)
+		Posts.FindOrAdd(Hub(TEXT("ui_saga"), EDragonHubTab::Saga, nullptr).Base).bSaga = true;
+		Posts.FindOrAdd(Hub(TEXT("ui_lore"), EDragonHubTab::Lore, nullptr).Base).bSaga = true;
+		Posts.FindOrAdd(Hub(TEXT("ui_hoard"), EDragonHubTab::Hoard, nullptr).Base).bSaga = true;
 		struct FCat { const TCHAR* Name; EDragonSettingsCategory Cat; };
 		const FCat Cats[] = {
 			{ TEXT("gameplay"), EDragonSettingsCategory::Gameplay }, { TEXT("hud"), EDragonSettingsCategory::Hud },
@@ -277,6 +283,12 @@ namespace
 			S.Hud = H.Scene;
 			// the arrival banner runs on its own clock (600 ms in, 3.2 s held): catch it held
 			if (H.Scene == EUiFakeScene::Arrival) S.SettleS = 0.3f;
+		}
+		{
+			// M5: the chapter card (FHudBanners, 4.2 s from the objective's first show) caught while it holds
+			FDragonUIShotSpec& S = Add(TEXT("ui_chapter_card"), EDragonScreen::None);
+			S.Hud = EUiFakeScene::Objective;
+			S.SettleS = 0.2f;
 		}
 		{
 			FDragonUIShotSpec& S = Add(TEXT("ui_hud_pad"), EDragonScreen::None);
@@ -659,6 +671,8 @@ bool FDragonUIShots::Apply(UWorld* World, const FDragonUIShotSpec& Spec)
 	// 1. data and clocks: fake on, the scene frozen so every frame is repeatable
 	FDragonUIFake::SetOn(true);
 	FDragonUIFake::SetSagaMode(!S.Post.bSkies);
+	if (S.Post.bSaga)
+		if (UDragonStoryDirector* SD = UDragonStoryDirector::Get(World)) SD->DebugFillSaga();
 	FDragonUIFake::SetScene(Spec.Hud);
 	FDragonUIFake::SetFrozenTime(Spec.FakeTime);
 	UI->SetShotMode(true);

@@ -1,52 +1,65 @@
 {
- "format": 1,
- "_note": "Read by FDragonUIData::Credits (SYS_UI §3.8). A string starting with @ is a key in Content/UI/Strings (ui.credits.*); anything else is shown as written (names are not translated). Font licences and hashes: Content/UI/Fonts/FONTS.md.",
- "sections": [
-  {
-   "heading": "@ui.credits.heading.model",
-   "lines": [
-    "@ui.credits.line.model",
-    "@ui.credits.line.model_link"
-   ]
-  },
-  {
-   "heading": "@ui.credits.heading.assets",
-   "lines": [
-    "@ui.credits.line.polyhaven",
-    "@ui.credits.line.cc0"
-   ]
-  },
-  {
-   "heading": "@ui.credits.heading.people",
-   "lines": [
-    "@ui.credits.line.makehuman",
-    "@ui.credits.line.cmu",
-    "@ui.credits.line.style100",
-    "@ui.credits.line.accad"
-   ]
-  },
-  {
-   "heading": "@ui.credits.heading.fonts",
-   "lines": [
-    "@ui.credits.line.marcellus",
-    "@ui.credits.line.barlow",
-    "@ui.credits.line.garamond",
-    "@ui.credits.line.noto",
-    "@ui.credits.line.ofl"
-   ]
-  },
-  {
-   "heading": "@ui.credits.heading.engine",
-   "lines": [
-    "@ui.credits.line.unreal"
-   ]
-  },
-  {
-   "heading": "@ui.credits.heading.thanks",
-   "lines": [
-    "@ui.credits.line.havamal",
-    "@ui.credits.line.players"
-   ]
-  }
- ]
+  "format": 1,
+  "_note": "Read by FDragonUIData::Credits (SYS_UI §3.8). A string starting with @ is a key in Content/UI/Strings (ui.credits.*); anything else is shown as written (names are not translated). Font licences and hashes: Content/UI/Fonts/FONTS.md.",
+  "sections": [
+    {
+      "heading": "@ui.credits.heading.model",
+      "lines": [
+        "@ui.credits.line.model",
+        "@ui.credits.line.model_link"
+      ]
+    },
+    {
+      "heading": "@ui.credits.heading.assets",
+      "lines": [
+        "@ui.credits.line.polyhaven",
+        "@ui.credits.line.cc0"
+      ]
+    },
+    {
+      "heading": "@ui.credits.heading.people",
+      "lines": [
+        "@ui.credits.line.makehuman",
+        "@ui.credits.line.cmu",
+        "@ui.credits.line.style100",
+        "@ui.credits.line.accad"
+      ]
+    },
+    {
+      "heading": "@ui.credits.heading.fonts",
+      "lines": [
+        "@ui.credits.line.marcellus",
+        "@ui.credits.line.barlow",
+        "@ui.credits.line.garamond",
+        "@ui.credits.line.noto",
+        "@ui.credits.line.ofl"
+      ]
+    },
+    {
+      "heading": "@ui.credits.heading.engine",
+      "lines": [
+        "@ui.credits.line.unreal"
+      ]
+    },
+    {
+      "heading": "@ui.credits.heading.music",
+      "lines": [
+        "Score composed for this game; rendered from samples (Docs/Design/MUSIC_CREDITS.md):",
+        "Etherealwinds Harp II: Community Edition by Versilian Studios, CC BY 4.0",
+        "VocalSet: A Singing Voice Dataset, J. Wilkins, P. Seetharaman, A. Wahl, B. Pardo (ISMIR 2018), CC BY 4.0",
+        "Uses samples from Sonatina Symphonic Orchestra by Mattias Westlund, maintained by Peter Eastman (CC Sampling Plus 1.0)",
+        "Acoustic impulse responses from the OpenAIR library, Audiolab, University of York (www.openairlib.net), CC BY 4.0",
+        "VS Chamber Orchestra 2 CE and Versilian Community Sample Library by Versilian Studios (Sam Gossner) and Ivy Audio (Simon Dalzell), CC0",
+        "Karoryfer x bigcat cello (Kamila Borowiak), Horse Pulse: Karoryfer Samples, CC0",
+        "Musical Instrument Samples courtesy of the University of Iowa Electronic Music Studios"
+      ]
+    },
+    {
+      "heading": "@ui.credits.heading.thanks",
+      "lines": [
+        "@ui.credits.line.havamal",
+        "@ui.credits.line.players"
+      ]
+    }
+  ]
 }

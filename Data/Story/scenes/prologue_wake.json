@@ -1,0 +1,90 @@
+{
+ "_note": "Prologue beat 1 (STORY_BIBLE §8): he wakes from winter torpor under the overhang on Kistan, the cold blue light past the lip. Anchor: the shelter's bracken bed, local +X toward the mouth (out over the sea). The coffer's overhang is low and its rocks fill the shelter, so the cameras stay outside: the shelter high on the east face at dawn, then closing on the mouth. No HUD (hud.hidden), no lines.",
+ "format": 1,
+ "id": "prologue_wake",
+ "duration": 14.0,
+ "skipTo": 14.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "lair:shelter_kistan.bed",
+  "yaw": 0
+ },
+ "sky": {
+  "hour": 6.3,
+  "weather": "fair"
+ },
+ "dragon": {
+  "mode": "ground",
+  "at": [
+   0,
+   0,
+   0
+  ],
+  "yaw": 0
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 6,
+   "static": {
+    "at": [
+     70,
+     28,
+     22
+    ]
+   },
+   "lookAt": [
+    2,
+    0,
+    2
+   ],
+   "fov": [
+    30,
+    26
+   ]
+  },
+  {
+   "t": 6,
+   "dur": 8,
+   "rail": {
+    "from": [
+     40,
+     16,
+     10
+    ],
+    "to": [
+     28,
+     10,
+     6
+    ]
+   },
+   "lookAt": [
+    0,
+    0,
+    1.2
+   ],
+   "fov": 45,
+   "ease": "inout"
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "fade": {
+    "to": 1,
+    "dur": 0
+   }
+  },
+  {
+   "t": 0.2,
+   "fade": {
+    "to": 0,
+    "dur": 3.5
+   }
+  },
+  {
+   "t": 9,
+   "log": "prologue: awake under the overhang"
+  }
+ ]
+}

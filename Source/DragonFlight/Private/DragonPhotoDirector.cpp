@@ -1,4 +1,9 @@
 #include "DragonPhotoDirector.h"
+#include "DragonDialogue.h"
+#include "DragonHearths.h"
+#include "DragonStoryRefs.h"
+#include "DragonPlacesSubsystem.h"
+#include "DragonSettlementDirector.h"
 #include "UI/DragonUIShot.h"
 #include "UI/DragonUISubsystem.h"
 #include "HAL/IConsoleManager.h"
@@ -730,6 +735,99 @@ void ADragonPhotoDirector::PlanShots()
 			Shots.Add(Sc);
 		}
 	}
+	// M5: the story gallery (IMPL_M5 §8), only when asked for (-AutoShotOnly=story_...): scenes held at a moment
+	// (deterministic framing, as scene_test_), the hall roof played live by autoplay, and Varðvík's people staged.
+	// Run with -Saga=9 so a chapter may start (Tools/mini.sh shot story_ TAG -Saga=9).
+	{
+		FString OnlyS;
+		bool bStory = false;
+		if (FParse::Value(FCommandLine::Get(), TEXT("AutoShotOnly="), OnlyS))
+		{
+			TArray<FString> Keep; OnlyS.ParseIntoArray(Keep, TEXT("+"));
+			for (const FString& K : Keep) bStory |= K.StartsWith(TEXT("story"));
+		}
+		if (bStory)
+		{
+			struct FStoryShot { const TCHAR* Name; const TCHAR* Scene; float T; float Hours; uint8 Weather; bool bPanel; };
+			const FStoryShot List[] = {
+				{ TEXT("story_prologue_horns"), TEXT("prologue_horns"), 11.0f, 6.3f, 1, true },
+				{ TEXT("story_ch01_ice"), TEXT("ch01_ice"), 7.5f, 5.5f, 5, false },
+				{ TEXT("story_ch01_boil_toki"), TEXT("ch01_toki"), 9.0f, 7.5f, 1, true },
+				{ TEXT("story_ch01_austrvarda_hook"), TEXT("ch01_austrvarda"), 5.5f, 21.f, 1, false },
+				{ TEXT("story_ch02_empty_nets"), TEXT("ch02_empty_nets"), 7.0f, 22.f, 3, true },
+				{ TEXT("story_ch02_hoodman"), TEXT("ch02_hoodman"), 9.5f, 22.4f, 3, true },
+				{ TEXT("story_ch02_night_boat"), TEXT("ch02_night_boat"), 10.f, 22.6f, 3, false },
+				{ TEXT("story_ch02_deedpost"), TEXT("ch02_deedpost"), 4.0f, 4.2f, 2, true } };
+			for (const FStoryShot& L : List)
+			{
+				FShot Sc; Sc.Name = L.Name;
+				Sc.SceneId = L.Scene; Sc.SceneT = L.T; Sc.bPanel = L.bPanel; Sc.SettleS = 8.f; Sc.Hours = L.Hours; Sc.Weather = L.Weather;
+				Shots.Add(Sc);
+			}
+			// The Prologue with the game's own camera (the coffer's rocks crowd any scene camera inside the shelter): him
+			// on Kistan's lip at dawn, turned back toward the shelter (the camera out over the drop), and just after the
+			// drop, low over the surf with the wings open, flying out (the camera behind him, the face behind it).
+			{
+				FVector Mouth;
+				float OpenYaw = 0.f;
+				if (DragonStoryRefs::Resolve(GetWorld(), TEXT("lair:shelter_kistan.mouth"), Mouth, &OpenYaw))
+				{
+					FShot Wk = Chase; Wk.Name = TEXT("story_prologue_wake"); Wk.bPanel = false; Wk.Hours = 6.4f; Wk.Weather = 1;
+					Wk.bPose = true; Wk.bPoseGround = true; Wk.PoseM = Mouth - FRotator(0.f, OpenYaw, 0.f).RotateVector(FVector(2.0, 0.0, 0.0)); Wk.PoseYaw = OpenYaw + 180.f;
+					Wk.SettleS = 6.f;
+					ADragonPawn::FDragonScript Still; Still.bOn = true; Wk.Script = Still;
+					Shots.Add(Wk);
+					FShot D = Chase; D.Name = TEXT("story_prologue_drop"); D.bPanel = false; D.Hours = 6.6f; D.Weather = 1;
+					D.bPose = true; D.PoseM = Mouth + FRotator(0.f, OpenYaw, 0.f).RotateVector(FVector(30.0, 0.0, 0.0)); D.PoseM.Z = 30.0; D.PoseYaw = OpenYaw; D.PoseSpeed = 30.f;
+					D.SettleS = 3.f;
+					ADragonPawn::FDragonScript Fly; Fly.bOn = true; Fly.Move = 1.f; D.Script = Fly;
+					Shots.Add(D);
+				}
+			}
+			// Mór at her cairn (Ch II beat 4): her (the gaelwoman body) tending the fire, him at the heat beside it, the
+			// verse's naming line in the subtitles; a fixed camera 9 m off her, at eye height.
+			{
+				const UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+				const UDragonWorldSubsystem* WSub = GI ? GI->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
+				if (WSub && WSub->IsLoaded())
+				{
+					const FVector MorM(-47.0, -3458.0, WSub->HeightAt(-4700.0, -345800.0) / 100.0);
+					const FVector HeatM(-19.0, -3437.0, WSub->HeightAt(-1900.0, -343700.0) / 100.0);
+					// from above her on the fell's steep shoulder (south-west, 8 m up), her below the cairn's mound and its fire
+					const FVector CamM = MorM + FVector(-7.0, 6.0, 7.5);
+					const FVector AtM = MorM + FVector(1.5, -1.0, 0.6);
+					FShot M = Chase; M.Name = TEXT("story_ch02_mor_cairn"); M.bChase = false; M.bPanel = true; M.Hours = 22.3f; M.Weather = 3;
+					M.Location = CamM * 100.0; M.Rotation = (AtM - CamM).Rotation();
+					M.StoryStage = TEXT("mor"); M.SettleS = 8.f;
+					Shots.Add(M);
+				}
+			}
+			// The hall roof: Chapter II's beat 12 with him gliding onto Fjallskáli's ridge by the perch assist (as M4b's
+			// perch_roof_listen: 16 m off and 7 m up at 12 m/s, holding Land), the hall's story lines in the subtitles.
+			if (const UDragonPlacesSubsystem* PS = UDragonPlacesSubsystem::Get(GetWorld()))
+				if (const DragonCore::Places::Place* Pr = PS->FindPlace(TEXT("perch_0601")))
+				{
+					const FVector Top(Pr->PosM.X, Pr->PosM.Y, Pr->PosM.Z);
+					FShot Hr = Chase; Hr.Name = TEXT("story_ch02_hall_roof"); Hr.bPanel = true; Hr.Hours = 22.2f; Hr.Weather = 3;
+					Hr.StoryChapter = TEXT("ch02"); Hr.StoryBeat = TEXT("b12_hall"); Hr.SettleS = 16.f;
+					Hr.bPose = true; Hr.PoseYaw = 225.f; Hr.PoseSpeed = 12.f;
+					Hr.PoseM = Top - FRotator(0.f, 225.f, 0.f).RotateVector(FVector(16.0, 0.0, 0.0)) + FVector(0.0, 0.0, 7.0);
+					Hr.bSide = true; Hr.SideOffset = FVector(700.0, -2100.0, 80.0); Hr.SideAim = FVector(-200.0, 0.0, -150.0); Hr.SideFov = 55.f;
+					ADragonPawn::FDragonScript Ld; Ld.bOn = true; Ld.bLand = true; Hr.Script = Ld;
+					Shots.Add(Hr);
+				}
+			// Varðvík's people awake and staring at him low over Naust-torg (the real skeletal islanders).
+			{
+				FShot V = Chase; V.Name = TEXT("story_ch02_village"); V.bPanel = false; V.Hours = 22.6f; V.Weather = 2;
+				V.bPose = true; V.PoseM = FVector(100.0, -2350.0, 28.0); V.PoseYaw = 270.f; V.PoseSpeed = 0.f;   // hovering over the square
+				// a long lens from over the cove water 150 m off (-50, -2250, 6 m), the staring people on the square, him above them (dragon yaw 270: forward (0, -1), right (1, 0))
+				V.bSide = true; V.SideOffset = FVector(-10000.0, -15000.0, -2200.0); V.SideAim = FVector(-2000.0, -1600.0, -1950.0); V.SideFov = 22.f;
+				V.StoryStage = TEXT("village"); V.SettleS = 6.f;
+				ADragonPawn::FDragonScript Hold; Hold.bOn = true; V.Script = Hold;
+				Shots.Add(V);
+			}
+		}
+	}
 	// M1C: the interface gallery, only when asked for (-AutoShotOnly=ui_... or -UiShots), so the
 	// ordinary gallery and 40-44 never change.
 	if (FDragonUIShots::IsRequested())
@@ -859,7 +957,28 @@ void ADragonPhotoDirector::Frame(const FShot& S)
 		return;   // the scene owns the camera, the sky and the dragon
 	}
 	if (!S.StoryChapter.IsNone())
-		if (UDragonStoryDirector* SD = UDragonStoryDirector::Get(this); SD && SD->StartChapter(S.StoryChapter) && !S.StoryBeat.IsNone()) SD->JumpToBeat(S.StoryBeat);
+		if (UDragonStoryDirector* SD = UDragonStoryDirector::Get(this); SD && SD->StartChapter(S.StoryChapter) && !S.StoryBeat.IsNone())
+		{
+			SD->JumpToBeat(S.StoryBeat);
+			if (S.bStoryAutoplay) SD->SetAutoplay(true);
+		}
+	if (S.StoryStage == FName(TEXT("mor")))
+	{
+		const UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+		const UDragonWorldSubsystem* WSub = GI ? GI->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
+		if (UDragonSettlementDirector* Vil = UDragonSettlementDirector::Get(this); Vil && WSub)
+			Vil->Cast(TEXT("npc_mor"), FVector(-47.0, -3458.0, 0.0), 40.f, TEXT("tend"), TEXT("islander_gaelwoman"));
+		if (ADragonPawn* DP = Cast<ADragonPawn>(UGameplayStatics::GetPlayerPawn(this, 0)); DP && WSub)
+		{
+			DP->PhotoGround(FVector(-19.0, -3437.0, WSub->HeightAt(-1900.0, -343700.0) / 100.0), 215.f);
+			ADragonPawn::FDragonScript Still; Still.bOn = true; DP->SetScript(Still);
+			if (UDragonNeedsComponent* N = DP->GetNeeds()) N->DebugSet(-1.f, -1.f, 0.8f, -1.f);   // wet from the drizzle: he sprawls at the heat
+		}
+		if (ADragonHearths* H = ADragonHearths::Get(this)) H->SetBeaconLit(TEXT("cairn_vardfell"), true);
+		if (UDragonDialogueSubsystem* Dlg = UDragonDialogueSubsystem::Get(this)) Dlg->Say(TEXT("d.ch02.verse.4"));
+	}
+	if (S.StoryStage == FName(TEXT("village")))
+		if (UDragonSettlementDirector* Vil = UDragonSettlementDirector::Get(this)) Vil->StageVillagers(FVector(84.0, -2330.0, 0.0), 22.f, 9, true);
 	bFired = false;
 	if (S.bDragonClose && Camera)
 	{

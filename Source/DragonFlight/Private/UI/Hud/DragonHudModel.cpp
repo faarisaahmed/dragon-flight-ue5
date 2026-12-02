@@ -391,7 +391,10 @@ void FDragonHudModelBuilder::BuildRegion(UWorld* World, ADragonPawn* Pawn, doubl
 		const FName Place = SettlementOnIsland(Id);
 		if (!Place.IsNone())
 		{
-			const int32 Tier = (int32)WSS->GetTier(Place);
+			// M5: "Gestr" is his name only once Mór has given it (Ch II, the flag gestr_named); Kin before that
+			// still call him the Summer-guest.
+			int32 Tier = (int32)WSS->GetTier(Place);
+			if (Tier == 3 && WSS->GetFlag(TEXT("gestr_named")) == 0) Tier = 2;
 			if (Id != LastTellIsland || Tier != LastTellTier)
 			{
 				static const TCHAR* TierKeys[] = { TEXT("ui.hud.tell.fear"), TEXT("ui.hud.tell.wary"), TEXT("ui.hud.tell.tolerant"), TEXT("ui.hud.tell.kin") };

@@ -1,0 +1,68 @@
+{
+ "_note": "English text for the Prologue (ch00_prologue) and its scenes, plus the saga-wide strings M5 adds (Saga and Lore entries, sketches, deeds, chart toasts). Nobody speaks to him in the Prologue: the only 'lines' are the two horns, captioned as sounds (speaker snd_far). Every card fits 2 x 42 characters.",
+ "format": 1,
+ "lang": "en",
+ "speakers": {
+  "snd_far": {
+   "colour": 0
+  }
+ },
+ "strings": {
+  "ch00p.title": "The Coffer",
+  "cal.prologue": "Late March, the end of winter",
+  "ch00p.b01.obj": "Winter is over.",
+  "ch00p.b01.sub": "Wake.",
+  "ch00p.b02.obj": "Shake off the winter.",
+  "ch00p.b02.sub": "The seep by the mouth, the stone on the ledge, then the lip.",
+  "ch00p.b02.dir": "Everything is close: the shelter is only a few lengths deep.",
+  "ch00p.b03.obj": "Listen.",
+  "ch00p.b03.sub": "Something is sounding over the water.",
+  "ch00p.b04.obj": "Go.",
+  "ch00p.b04.sub": "Off the lip.",
+  "ch00p.b04.dir": "Step off and open your wings before the surf.",
+  "ch00p.b05.obj": "Out over the grey sea.",
+  "ch00p.b05.sub": "Toward the far white ice.",
+  "ch00p.b06.obj": "The year turns.",
+  "toast.chart_charcoal": "The chart: bare hide. Your track, in charcoal.",
+  "toast.chart_inked": "Someone's ink is on the chart now.",
+  "toast.hoard_lid": "On your shelf: the lid of a tar-pot.",
+  "j.prologue.wake.title": "The Coffer",
+  "j.prologue.wake.text": "He woke thin under the overhang on Kistan, frost on his back, and drank from the seep. On the ledge, half-buried, a stone with wings cut on it.",
+  "j.prologue.horns.title": "Two horns",
+  "j.prologue.horns.text": "A herd-horn on Lyngey, far off. Then a second answered it from another island. In all his winters he had heard one at a time.",
+  "j.prologue.drop.title": "Off the lip",
+  "j.prologue.drop.text": "He stepped off the coffer's face and opened his wings above the surf, and went west over a grey sea toward the ice.",
+  "lore.stone_kistan.title": "The stone in the shelter",
+  "lore.stone_kistan.text": "A fallen picture stone, weathered past reading: a ring of barred wings over a boat, and a cairn with fire on it. Older than anyone who could tell you what it means.",
+  "lore.mor_chart.title": "Mór's chart",
+  "lore.mor_chart.text": "An old calfskin chart of the cairn chain. Until now only his own charcoal track was on it. Now somebody's ink.",
+  "lore.summer_guests.title": "Summer-guests",
+  "lore.summer_guests.text": "The islanders' word for his kind. They came in with the herring each spring and left with the autumn gales. Then, one generation, they stopped coming.",
+  "lore.grid.title": "Grið",
+  "lore.grid.text": "Peace and sanctuary, an old law. No net, no rope and no iron on a guest. The oldest law still remembered on the islands, and the least obeyed.",
+  "sk_kistan_stone": "The stone in the shelter",
+  "sk_prologue_drop": "Off the coffer",
+  "sk_toki_boil": "A sail at the edge of the boil",
+  "sk_first_sleep": "The first sleep",
+  "sk_austrvarda_lit": "Austrvarða, lit",
+  "sk_herring_cove": "The cove full of herring",
+  "sk_mor_cairn": "At Mór's cairn",
+  "sk_hoodman_prints": "Clay in the prints",
+  "sk_deedpost": "The first carving",
+  "deed.deed_herring": "The herring driven into the cove",
+  "deed.deed_guest": "A guest at the cairn, in the rain",
+  "toast.deed": "A new carving on Mór's deed-post."
+ },
+ "lines": {
+  "d.ch00.horn1": {
+   "speaker": "snd_far",
+   "text": "A herd-horn, long and low, off to the east.",
+   "mood": "sound"
+  },
+  "d.ch00.horn2": {
+   "speaker": "snd_far",
+   "text": "Another horn answers it. From another island.",
+   "mood": "sound"
+  }
+ }
+}

@@ -1,0 +1,77 @@
+{
+  "_note": "PROLOGUE: The Coffer (STORY_BIBLE §8; ROADMAP M5; IMPL_M5 §4.1). Late March, declination -2. He wakes in the winter shelter under the overhang on Kistan's east face (DragonCore::Lair 'shelter_kistan', built by ADragonLair from LairKit's coffer variant; 'lair:shelter_kistan.<part>' is resolved by the game from the built shelter: bed, shelf = the ledge with the fallen picture stone, seep = the wet rock by the mouth, mouth = the lip). On the M3 bake the shelter sits about 85 m above the surf (the bible's 260 m wall is Kistan's summit, which slopes down to the east face here). No person appears: the relationship is none, which is the point. The HUD stays hidden (world flag hud.hidden) until the wings open.",
+  "id": "ch00_prologue",
+  "title": "@ch00p.title",
+  "start": "b01_wake",
+  "points": {
+    "_note": "ice_far: open sea south of Hvítserkr (-60 m), 4.8 km north of the shelter: the glide out toward the far white ice.",
+    "ice_far": [-17200, 6200]
+  },
+  "beats": [
+    {
+      "id": "b01_wake",
+      "type": "custom",
+      "objective": "@ch00p.b01.obj",
+      "sub": "@ch00p.b01.sub",
+      "sky": { "hour": 6.3, "weather": "fair", "lockWeather": true },
+      "enter": [ { "flag": { "hud.hidden": 1 } }, { "music": "silence" }, { "scene": "prologue_wake" } ],
+      "trigger": { "sceneDone": "prologue_wake" },
+      "hold": 0.2,
+      "next": "b02_shelter"
+    },
+    {
+      "id": "b02_shelter",
+      "type": "inspect",
+      "objective": "@ch00p.b02.obj",
+      "sub": "@ch00p.b02.sub",
+      "directions": "@ch00p.b02.dir",
+      "params": { "points": [ "lair:shelter_kistan.seep", "lair:shelter_kistan.shelf" ], "r": 5, "restAt": "lair:shelter_kistan.mouth", "restR": 7, "rest": 3 },
+      "exit": [ { "journal": "j.prologue.wake" }, { "journal": "lore.stone_kistan" }, { "sketch": "sk_kistan_stone" } ],
+      "par": 300,
+      "next": "b03_horns"
+    },
+    {
+      "id": "b03_horns",
+      "type": "custom",
+      "objective": "@ch00p.b03.obj",
+      "sub": "@ch00p.b03.sub",
+      "enter": [ { "scene": "prologue_horns" } ],
+      "trigger": { "sceneDone": "prologue_horns" },
+      "exit": [ { "journal": "j.prologue.horns" } ],
+      "next": "b04_drop"
+    },
+    {
+      "id": "b04_drop",
+      "type": "custom",
+      "objective": "@ch00p.b04.obj",
+      "sub": "@ch00p.b04.sub",
+      "directions": "@ch00p.b04.dir",
+      "trigger": { "all": [ { "airborne": true }, { "near": { "at": "lair:shelter_kistan.mouth", "r": 600 } } ] },
+      "hold": 0.1,
+      "advance": 0.2,
+      "exit": [ { "scene": "prologue_drop" }, { "flag": { "hud.hidden": 0 } } ],
+      "par": 90,
+      "next": "b05_glide"
+    },
+    {
+      "id": "b05_glide",
+      "type": "deliver",
+      "objective": "@ch00p.b05.obj",
+      "sub": "@ch00p.b05.sub",
+      "params": { "at": "pt:ice_far", "r": 1200 },
+      "enter": [ { "music": "wonder" }, { "toast": { "kind": "chart", "text": "@toast.chart_charcoal" } } ],
+      "exit": [ { "journal": "j.prologue.drop" }, { "sketch": "sk_prologue_drop" }, { "unlockWeather": true } ],
+      "par": 200,
+      "next": "b06_card"
+    },
+    {
+      "id": "b06_card",
+      "type": "custom",
+      "objective": "@ch00p.b06.obj",
+      "enter": [ { "scene": "prologue_card" } ],
+      "trigger": { "sceneDone": "prologue_card" },
+      "advance": 0.5,
+      "next": [ { "end": "" } ]
+    }
+  ]
+}

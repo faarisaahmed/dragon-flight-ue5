@@ -1,5 +1,6 @@
 #include "UI/Hud/SDragonHudLayer.h"
 
+#include "DragonWorldStateSubsystem.h"
 #include "DragonFlight.h"
 #include "DragonGameMode.h"
 #include "DragonStoryTypes.h"
@@ -206,7 +207,12 @@ void SDragonHudLayer::FeedMachine(const FUiHudFrame& Frame, float Dt)
 
 	const FDragonUISettings& S = FDragonUISettings::Get();
 	// F6 (and the old "Show the flight display" toggle) is the Off mode: prompts and subtitles stay.
-	const Hud::Mode M = S.bShowHud ? ToCoreMode(S.HudMode) : Hud::Mode::Off;
+	// M5: the Prologue wakes him with no HUD (STORY_BIBLE §8: "There is no HUD" until the wings open): the story's
+	// world flag hud.hidden is the Off mode while it is set (prompts and subtitles stay, as for F6).
+	const UDragonUISubsystem* HudUI = Owner.Get();
+	const UDragonWorldStateSubsystem* WSH = HudUI ? UDragonWorldStateSubsystem::Get(HudUI) : nullptr;
+	const bool bStoryHidden = WSH && WSH->GetFlag(TEXT("hud.hidden")) != 0;
+	const Hud::Mode M = (S.bShowHud && !bStoryHidden) ? ToCoreMode(S.HudMode) : Hud::Mode::Off;
 	Hud::Rule Rules[Hud::NumElements];
 	for (int32 i = 0; i < Hud::NumElements; ++i) Rules[i] = ToCoreRule(S.Rule((EHudElement)i));
 
