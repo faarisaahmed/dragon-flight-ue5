@@ -135,6 +135,13 @@ void FHudBanners::PaintArrival(FDragonPainter& P, const FHudCtx& Ctx) const
 		P.Diamond(CX + (float)DS.X * 0.5f + 14.f, DY, 2.6f, Woad, true);
 	}
 
+	// (M3 round 2) a soft dark scrim behind the name and its epithet: white italic over bright sky or
+	// sunlit turf was unreadable (radial, ~35 %, no edge)
+	{
+		const float NameW = (float)P.Measure(Arrival.Name.ToString(), EDragonType::Banner, Px).X;
+		const float SR = FMath::Max(NameW * 0.5f + 90.f, RuleW.Get() * (bFirstVisit ? 0.5f : 0.35f) + 40.f);
+		P.SoftEllipse(CX, Y + Px * (bFirstVisit ? 0.95f : 0.6f), SR, Px * (bFirstVisit ? 1.7f : 1.2f), FDragonUIStyle::Color(EDragonColor::Shadow, 0.35f));
+	}
 	const FVector2D NameSz = P.Txt(Arrival.Name.ToString(), CX, Y + Rise, EDragonType::Banner, FDragonUIStyle::Color(EDragonColor::Frost), 0.5f, EDragonTextFx::Outline, Px);
 
 	// The knotted rule inks outward from its knot under the name (the knot leads by 60 ms).
@@ -147,7 +154,7 @@ void FHudBanners::PaintArrival(FDragonPainter& P, const FHudCtx& Ctx) const
 	if (bFirstVisit && !Arrival.Gloss.IsEmpty())
 	{
 		const float GlossA = bReduced ? 1.f : DragonEase::Out((float)((T - 0.3) / FMath::Max(In, 1e-3f)));
-		P.Txt(Arrival.Gloss.ToString(), CX, RuleTop + RW / 16.f + 4.f, EDragonType::ProseItalic, FDragonUIStyle::Color(EDragonColor::Mist, GlossA), 0.5f, EDragonTextFx::Outline, 24.f);   // >= 22 px italic (round 2, item 3)
+		P.Txt(Arrival.Gloss.ToString(), CX, RuleTop + RW / 16.f + 4.f, EDragonType::ProseItalic, FDragonUIStyle::Color(EDragonColor::Frost, 0.95f * GlossA), 0.5f, EDragonTextFx::Outline, 24.f);   // >= 22 px italic (round 2, item 3)
 	}
 	P.PopAlpha();
 }

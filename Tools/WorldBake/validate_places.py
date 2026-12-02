@@ -43,7 +43,7 @@ KINDS = {"perch", "viewpoint", "picture_stone", "lair_candidate", "story_lair", 
 FLAGS = {"roof", "authored", "wind", "listen", "lit", "tithe", "gaelic"}
 TAGS = {"door", "byre", "rack", "boat", "square", "gate", "cairn", "path"}
 ROLES = {"house", "hall", "byre", "boatshed", "workshop", "rack", "wall", "cairn", "square", "hut", "mew", "sling",
-         "post", "landmark", "depot"}
+         "post", "landmark", "depot", "jetty", "boat"}   # (M3 round 2) the shore band
 BANK_RISE = 6.5
 
 
@@ -231,12 +231,20 @@ def check_ground(T, kit, village, rep):
                 rep.fail(f"{where}: naust off the shore (front {hf:.1f} m, back {hb:.1f} m)")
                 bad_slope += 1
             continue
+        if p.get("role") == "jetty":
+            continue                       # (M3 round 2) a jetty stands in the sea by design (its plot is its root on the shore)
         if float(T.height(b[0], b[1])) < T.sea_level:
             rep.fail(f"{where}: in the sea")
             bad_water += 1
             continue
-        if p.get("stilt") or p.get("role") == "post":
-            continue                       # stilts stand on slopes by design; a post is a pole
+        if p.get("stilt") or p.get("role") in ("post", "boat"):
+            continue                       # stilts stand on slopes by design; a post is a pole; a færing lies on the shingle
+        if p.get("role") == "landmark":
+            # (M3 round 1) a round landmark (Austrvarða's 30 m cone on its 23 m plinth) is judged on the disc
+            # it stands on, not its square box, whose corners lie off the plinth by design
+            a = np.linspace(0.0, 2 * np.pi, 16, endpoint=False)
+            rr = 0.75 * max(b[4], b[5])
+            hs = T.height(b[0] + np.cos(a) * rr, b[1] + np.sin(a) * rr)
         diag = 2.0 * max(b[4], b[5])
         rise = float(hs.max() - hs.min()) / max(diag, 1.0)
         if rise > 0.35:

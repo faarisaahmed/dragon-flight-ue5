@@ -1787,6 +1787,211 @@ TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>> FDragonArchipelagoBuilder::Impo
 // ===========================================================================
 // Dragon
 // ===========================================================================
+// (M3 round 2) The village kit's own shading path. Interchange's glTF material instances left the kit pale and
+// hard to reason about (turf roofs read as oatmeal, stone as pillows); every slot now hangs off a project
+// master: BaseColorTex x Tint (UseBaseTex 0 = Tint alone: the -VillageSlotColours debug), Specular 0.2,
+// roughness from the ARM map's G clamped to >= RoughMin (0.75, ~0.85 on the scans), AO from its R.
+namespace
+{
+	UMaterial* VillageMaster(bool bTwoSided)
+	{
+		static UMaterial* Made[2] = { nullptr, nullptr };
+		if (Made[bTwoSided ? 1 : 0]) return Made[bTwoSided ? 1 : 0];
+		UMaterial* M = NewMaterial(bTwoSided ? TEXT("M_VillageSurface2S") : TEXT("M_VillageSurface"));
+		if (!M) return nullptr;
+		M->SetUsageByFlag(MATUSAGE_InstancedStaticMeshes, true);
+		M->SetUsageByFlag(MATUSAGE_Nanite, true);
+		M->TwoSided = bTwoSided;
+		UMaterialExpressionTextureSampleParameter2D* D = TexParam(M, TEXT("BaseColorTex"), nullptr, SAMPLERTYPE_Color, -700, -250);
+		UMaterialExpressionTextureSampleParameter2D* N = TexParam(M, TEXT("NormalTex"), nullptr, SAMPLERTYPE_Normal, -700, 0);
+		UMaterialExpressionTextureSampleParameter2D* A = TexParam(M, TEXT("ArmTex"), nullptr, SAMPLERTYPE_Masks, -700, 250);
+		UMaterialExpressionCustom* C = Expr<UMaterialExpressionCustom>(M, -300, 0);
+		C->Description = TEXT("Village surface");
+		C->OutputType = CMOT_Float3;
+		C->Inputs.Reset();
+		for (const TCHAR* In : { TEXT("Dt"), TEXT("At"), TEXT("Tint"), TEXT("UseTex"), TEXT("RS"), TEXT("RMin"), TEXT("AOS") }) { FCustomInput I; I.InputName = In; C->Inputs.Add(I); }
+		C->AdditionalOutputs.Reset();
+		{ FCustomOutput O; O.OutputName = TEXT("RoughOut"); O.OutputType = CMOT_Float1; C->AdditionalOutputs.Add(O); }
+		{ FCustomOutput O; O.OutputName = TEXT("AOOut"); O.OutputType = CMOT_Float1; C->AdditionalOutputs.Add(O); }
+		C->Code = TEXT(
+			"RoughOut = clamp(At.g * RS, RMin, 1.0);\n"
+			"AOOut = lerp(1.0, At.r, AOS);\n"
+			"return lerp(Tint, Dt.rgb * Tint, UseTex);\n");
+		C->RebuildOutputs();
+		C->PostEditChange();
+		auto Sc = [&](const TCHAR* Nm, float V, int32 Y) { auto* E = Expr<UMaterialExpressionScalarParameter>(M, -700, Y); E->ParameterName = Nm; E->DefaultValue = V; return E; };
+		UMaterialExpressionVectorParameter* Tint = Expr<UMaterialExpressionVectorParameter>(M, -700, 500);
+		Tint->ParameterName = TEXT("Tint"); Tint->DefaultValue = FLinearColor::White;
+		UMaterialEditingLibrary::ConnectMaterialExpressions(D, TEXT(""), C, TEXT("Dt"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(A, TEXT(""), C, TEXT("At"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Tint, TEXT(""), C, TEXT("Tint"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Sc(TEXT("UseBaseTex"), 1.f, 580), TEXT(""), C, TEXT("UseTex"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Sc(TEXT("RoughScale"), 1.f, 640), TEXT(""), C, TEXT("RS"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Sc(TEXT("RoughMin"), 0.75f, 700), TEXT(""), C, TEXT("RMin"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(Sc(TEXT("AOStrength"), 1.f, 760), TEXT(""), C, TEXT("AOS"));
+		UMaterialEditingLibrary::ConnectMaterialProperty(C, TEXT(""), MP_BaseColor);
+		UMaterialEditingLibrary::ConnectMaterialProperty(C, TEXT("RoughOut"), MP_Roughness);
+		UMaterialEditingLibrary::ConnectMaterialProperty(C, TEXT("AOOut"), MP_AmbientOcclusion);
+		UMaterialEditingLibrary::ConnectMaterialProperty(N, TEXT("RGB"), MP_Normal);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Sc(TEXT("Specular"), 0.2f, 820), TEXT(""), MP_Specular);
+		UMaterialEditingLibrary::ConnectMaterialProperty(Sc(TEXT("Metallic"), 0.f, 880), TEXT(""), MP_Metallic);
+		Finish(M);
+		Made[bTwoSided ? 1 : 0] = M;
+		return M;
+	}
+
+	/**
+	 * A glTF slot's own factors, from the Interchange instance (MI_Default_Opaque*: BaseColorFactor,
+	 * MetallicFactor, RoughnessFactor). An untextured slot (kit_norse.py flat_material: M_Norse_Iron's dark
+	 * metal) lives only in these; fix round 2: they were dropped and the iron came out white and non-metallic.
+	 */
+	struct FVillageSlotFactors
+	{
+		FLinearColor Base = FLinearColor::White;
+		float Metallic = 0.f;
+		float Roughness = -1.f;     // < 0: none given
+		bool bFound = false;
+	};
+
+	FVillageSlotFactors ReadVillageSlotFactors(const UMaterialInterface* Src)
+	{
+		FVillageSlotFactors F;
+		if (!Src) return F;
+		FLinearColor C;
+		if (Src->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColorFactor")), C)) { F.Base = FLinearColor(C.R, C.G, C.B, 1.f); F.bFound = true; }
+		float V = 0.f;
+		if (Src->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("MetallicFactor")), V)) { F.Metallic = FMath::Clamp(V, 0.f, 1.f); F.bFound = true; }
+		if (Src->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("RoughnessFactor")), V)) { F.Roughness = FMath::Clamp(V, 0.f, 1.f); F.bFound = true; }
+		return F;
+	}
+
+	/** The Interchange instance a slot was imported with (<mesh folder>/../Materials/<slot>), for a slot an earlier run moved already. */
+	const UMaterialInterface* FindImportedVillageSlot(const UStaticMesh* Mesh, const FString& Slot)
+	{
+		if (!Mesh || Slot.IsEmpty()) return nullptr;
+		const FString MeshDir = FPaths::GetPath(Mesh->GetPackage()->GetName());
+		for (const FString& Dir : { FPaths::GetPath(MeshDir) / TEXT("Materials"), MeshDir / TEXT("Materials") })
+		{
+			const FString Obj = Dir / Slot + TEXT(".") + Slot;
+			if (const UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Obj, nullptr, LOAD_NoWarn | LOAD_Quiet)) return M;
+		}
+		return nullptr;
+	}
+
+	/**
+	 * The master's parameters for a slot without an ARM texture: its glTF metal and roughness (RoughScale 0 makes
+	 * RoughOut = RoughMin), no AO from the default texture. Returns true when anything was changed.
+	 */
+	bool ApplyVillageFlatFactors(UMaterialInstanceConstant* Mi, const FVillageSlotFactors& F)
+	{
+		bool bChanged = false;
+		auto SetScalar = [&](const TCHAR* Name, float Want)
+		{
+			float Cur = 0.f;
+			const bool bHave = Mi->GetScalarParameterValue(FHashedMaterialParameterInfo(Name), Cur);
+			if (bHave && FMath::IsNearlyEqual(Cur, Want, 1e-4f)) return;
+			UMaterialEditingLibrary::SetMaterialInstanceScalarParameterValue(Mi, Name, Want);
+			bChanged = true;
+		};
+		SetScalar(TEXT("Metallic"), F.Metallic);
+		if (F.Roughness >= 0.f)
+		{
+			SetScalar(TEXT("RoughScale"), 0.f);
+			SetScalar(TEXT("RoughMin"), F.Roughness);
+		}
+		SetScalar(TEXT("AOStrength"), 0.f);
+		return bChanged;
+	}
+
+	/** Every slot of a kit mesh onto the village master (idempotent: a slot already on it is left). Returns the slots changed. */
+	int32 ReparentVillageMesh(UStaticMesh* Mesh, const FString& Dest)
+	{
+		if (!Mesh) return 0;
+		int32 Changed = 0;
+		for (FStaticMaterial& SM : Mesh->GetStaticMaterials())
+		{
+			UMaterialInterface* Src = SM.MaterialInterface;
+			if (!Src) continue;
+			const UMaterial* Base = Src->GetMaterial();
+			// the slot's grade on the master: the thatch scan, even at a linear mean of ~0.035, read as pale oatmeal
+			// under the high sun (round 2): it is held down a further 0.6
+			FString SlotName = SM.ImportedMaterialSlotName.ToString();
+			if (SlotName.IsEmpty()) SlotName = SM.MaterialSlotName.ToString();
+			const FLinearColor SlotTint = SlotName.Contains(TEXT("Thatch")) ? FLinearColor(0.6f, 0.58f, 0.55f) : FLinearColor::White;
+			if (Base && Base->GetName().StartsWith(TEXT("M_VillageSurface")))
+			{
+				if (UMaterialInstanceConstant* Have = Cast<UMaterialInstanceConstant>(Src))
+				{
+					// An untextured slot moved by an earlier run kept the master's white: take its glTF factors now.
+					float UseTex = 1.f;
+					Have->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("UseBaseTex")), UseTex);
+					UTexture* HaveArm = nullptr;
+					Have->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("ArmTex")), HaveArm, true);
+					const FVillageSlotFactors F = ReadVillageSlotFactors(FindImportedVillageSlot(Mesh, SlotName));
+					const FLinearColor Want = UseTex < 0.5f && F.bFound ? SlotTint * F.Base : SlotTint;
+					bool bChanged = false;
+					FLinearColor Cur = FLinearColor::White;
+					Have->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("Tint")), Cur);
+					if (!Cur.Equals(Want, 1e-3f))
+					{
+						UMaterialEditingLibrary::SetMaterialInstanceVectorParameterValue(Have, TEXT("Tint"), Want);
+						bChanged = true;
+					}
+					if (!HaveArm && F.bFound) bChanged |= ApplyVillageFlatFactors(Have, F);
+					if (bChanged)
+					{
+						UMaterialEditingLibrary::UpdateMaterialInstance(Have);
+						UEditorAssetLibrary::SaveLoadedAsset(Have, false);
+						Log(FString::Printf(TEXT("  village slot %s: tint %s metallic %.2f roughness %.2f"), *SlotName, *Want.ToString(), F.Metallic, F.Roughness));
+					}
+				}
+				continue;
+			}
+			UTexture* D = nullptr; UTexture* N = nullptr; UTexture* A = nullptr;
+			if (const UMaterialInstance* MI = Cast<UMaterialInstance>(Src))
+				for (const FTextureParameterValue& T : MI->TextureParameterValues)
+				{
+					const FString P = T.ParameterInfo.Name.ToString().ToLower();
+					if (!T.ParameterValue) continue;
+					if (P.Contains(TEXT("basecolor")) || P.Contains(TEXT("diffuse")) || P.Contains(TEXT("albedo"))) D = T.ParameterValue;
+					else if (P.Contains(TEXT("normal"))) N = T.ParameterValue;
+					else if (P.Contains(TEXT("metallicroughness")) || P.Contains(TEXT("roughness")) || P.Contains(TEXT("occlusion"))) { if (!A) A = T.ParameterValue; }
+				}
+			UMaterial* Parent = VillageMaster(Src->IsTwoSided());
+			if (!Parent) continue;
+			FString Slot = SM.ImportedMaterialSlotName.ToString();
+			if (Slot.IsEmpty()) Slot = SM.MaterialSlotName.ToString();
+			if (Slot.IsEmpty()) Slot = Src->GetName();
+			const FString MiName = FString::Printf(TEXT("MIV_%s"), *Slot.Replace(TEXT("."), TEXT("_")));
+			UMaterialInstanceConstant* Out = CreateOrLoad<UMaterialInstanceConstant, UMaterialInstanceConstantFactoryNew>(Dest, MiName,
+				[Parent](UMaterialInstanceConstantFactoryNew* F) { F->InitialParent = Parent; });
+			if (!Out) continue;
+			Out->SetParentEditorOnly(Parent);
+			if (UTexture2D* T = Cast<UTexture2D>(D)) { if (!T->SRGB) { T->SRGB = true; T->PostEditChange(); UEditorAssetLibrary::SaveLoadedAsset(T, false); } UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(Out, TEXT("BaseColorTex"), T); }
+			else UMaterialEditingLibrary::SetMaterialInstanceScalarParameterValue(Out, TEXT("UseBaseTex"), 0.f);
+			if (UTexture2D* T = Cast<UTexture2D>(N)) UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(Out, TEXT("NormalTex"), T);
+			if (UTexture2D* T = Cast<UTexture2D>(A)) UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(Out, TEXT("ArmTex"), T);
+			// An untextured slot is its glTF factors (M_Norse_Iron: near-black metal), never the master's white.
+			const FVillageSlotFactors Factors = ReadVillageSlotFactors(Src);
+			const FLinearColor Tint = !D && Factors.bFound ? SlotTint * Factors.Base : SlotTint;
+			if (!Tint.Equals(FLinearColor::White)) UMaterialEditingLibrary::SetMaterialInstanceVectorParameterValue(Out, TEXT("Tint"), Tint);
+			if (!A && Factors.bFound) ApplyVillageFlatFactors(Out, Factors);
+			UMaterialEditingLibrary::UpdateMaterialInstance(Out);
+			UEditorAssetLibrary::SaveLoadedAsset(Out, false);
+			Log(FString::Printf(TEXT("  village slot %s -> %s (base %s, normal %s, arm %s%s)"), *Slot, *MiName, D ? *D->GetName() : TEXT("-"),
+				N ? *N->GetName() : TEXT("-"), A ? *A->GetName() : TEXT("-"), Src->IsTwoSided() ? TEXT(", two-sided") : TEXT("")));
+			SM.MaterialInterface = Out;
+			++Changed;
+		}
+		if (Changed)
+		{
+			Mesh->PostEditChange();
+			UEditorAssetLibrary::SaveLoadedAsset(Mesh, false);
+		}
+		return Changed;
+	}
+}
+
 int32 FDragonArchipelagoBuilder::ImportVillage(bool bMissingOnly)
 {
 	const FString Src = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/Village"));
@@ -1802,6 +2007,16 @@ int32 FDragonArchipelagoBuilder::ImportVillage(bool bMissingOnly)
 		const FString Dest = TEXT("/Game/World/Village/") + Base;
 		// M3: -VillageMissingOnly leaves the already-imported kit alone (re-importing 16 Nanite meshes costs ~10 min).
 		if (bMissingOnly && UEditorAssetLibrary::DoesDirectoryExist(Dest)) continue;
+		// M3 round 1: -VillageMeshes=a,b,c re-imports just those (a regenerated part of the kit), the rest stays.
+		{
+			FString Only;
+			if (FParse::Value(FCommandLine::Get(), TEXT("VillageMeshes="), Only, false) && !Only.IsEmpty())
+			{
+				TArray<FString> Names;
+				Only.ParseIntoArray(Names, TEXT(","));
+				if (!Names.Contains(Base) && UEditorAssetLibrary::DoesDirectoryExist(Dest)) continue;   // not named and already there
+			}
+		}
 		// Fresh each run, so a regenerated kit replaces the old one completely.
 		if (UEditorAssetLibrary::DoesDirectoryExist(Dest)) UEditorAssetLibrary::DeleteDirectory(Dest);
 		UAutomatedAssetImportData* Data = NewObject<UAutomatedAssetImportData>();
@@ -1814,6 +2029,22 @@ int32 FDragonArchipelagoBuilder::ImportVillage(bool bMissingOnly)
 		Registry.GetAssetsByPath(FName(*Dest), Found, true);
 		TArray<UStaticMesh*> Meshes;
 		for (const FAssetData& A : Found) if (UStaticMesh* M = Cast<UStaticMesh>(A.GetAsset())) Meshes.Add(M);
+		// (M3 round 1) The kit's colour maps are sRGB-encoded JPEGs: make sure the import reads them as colour
+		// (the stone and thatch read pale, as if their encoded values were linear albedo). Logged when changed.
+		for (const FAssetData& A : Found)
+		{
+			UTexture2D* T = Cast<UTexture2D>(A.GetAsset());
+			if (!T) continue;
+			const FString N = T->GetName();
+			const bool bColour = N.EndsWith(TEXT("_D")) || N.Contains(TEXT("_D_")) || N.Contains(TEXT("_diff"));
+			if (bColour && !T->SRGB)
+			{
+				T->SRGB = true;
+				T->PostEditChange();
+				UEditorAssetLibrary::SaveLoadedAsset(T, false);
+				Log(FString::Printf(TEXT("  %s: colour map was linear, now sRGB"), *N));
+			}
+		}
 		for (UStaticMesh* Mesh : Meshes)
 		{
 			for (FStaticMaterial& SM : Mesh->GetStaticMaterials())
@@ -1844,6 +2075,25 @@ int32 FDragonArchipelagoBuilder::ImportVillage(bool bMissingOnly)
 		Log(FString::Printf(TEXT("village %s: %d mesh(es)"), *Base, Meshes.Num()));
 		Count += Meshes.Num() > 0;
 	}
+	// (M3 round 2) every kit mesh, new or kept, on the village master (a pass over the whole kit: cheap,
+	// idempotent, and it brings the meshes imported before this change across without a re-import)
+	{
+		TArray<FAssetData> All;
+		Registry.ScanPathsSynchronous({ TEXT("/Game/World/Village") }, true);
+		Registry.GetAssetsByPath(FName(TEXT("/Game/World/Village")), All, true);
+		int32 Slots = 0, MeshesN = 0;
+		for (const FAssetData& A : All)
+		{
+			if (A.AssetClassPath != UStaticMesh::StaticClass()->GetClassPathName()) continue;
+			UStaticMesh* M = Cast<UStaticMesh>(A.GetAsset());
+			if (!M) continue;
+			const int32 C = ReparentVillageMesh(M, FPaths::GetPath(A.PackageName.ToString()) / TEXT("MaterialsV"));
+			Slots += C;
+			MeshesN += C > 0;
+		}
+		Log(FString::Printf(TEXT("village materials: %d slots on %d meshes moved to M_VillageSurface"), Slots, MeshesN));
+		Count += Slots > 0 ? 1 : 0;
+	}
 	return Count;
 }
 
@@ -1861,7 +2111,13 @@ int32 FDragonArchipelagoBuilder::ImportUiArt()
 	for (const FArt& A : Arts)
 	{
 		const FString Pkg = FString(TEXT("/Game/UI/")) + A.Asset;
-		if (UEditorAssetLibrary::DoesAssetExist(Pkg)) UEditorAssetLibrary::DeleteAsset(Pkg);
+		// (M3 round 1) The .uasset goes from disk before anything loads it: DeleteAsset loaded the old texture
+		// first, ImportTexture then found that object in memory and saved the old sheet again.
+		{
+			const FString File = FPaths::ProjectContentDir() / TEXT("UI") / (FString(A.Asset) + TEXT(".uasset"));
+			if (!FindObject<UTexture2D>(nullptr, *(Pkg + TEXT(".") + A.Asset))) IFileManager::Get().Delete(*File, false, true, true);
+			else if (UEditorAssetLibrary::DoesAssetExist(Pkg)) UEditorAssetLibrary::DeleteAsset(Pkg);
+		}
 		UTexture2D* T = ImportTexture(Src / A.File, TEXT("/Game/UI"), A.Asset, false, false);
 		if (!T) { Log(FString::Printf(TEXT("! ui art %s missing"), A.File)); continue; }
 		T->LODGroup = TEXTUREGROUP_UI;
@@ -1910,6 +2166,22 @@ int32 FDragonArchipelagoBuilder::ImportHuntKit()
 		Registry.GetAssetsByPath(FName(*Dest), Found, true);
 		TArray<UStaticMesh*> Meshes;
 		for (const FAssetData& A : Found) if (UStaticMesh* M = Cast<UStaticMesh>(A.GetAsset())) Meshes.Add(M);
+		// (M3 round 1) The kit's colour maps are sRGB-encoded JPEGs: make sure the import reads them as colour
+		// (the stone and thatch read pale, as if their encoded values were linear albedo). Logged when changed.
+		for (const FAssetData& A : Found)
+		{
+			UTexture2D* T = Cast<UTexture2D>(A.GetAsset());
+			if (!T) continue;
+			const FString N = T->GetName();
+			const bool bColour = N.EndsWith(TEXT("_D")) || N.Contains(TEXT("_D_")) || N.Contains(TEXT("_diff"));
+			if (bColour && !T->SRGB)
+			{
+				T->SRGB = true;
+				T->PostEditChange();
+				UEditorAssetLibrary::SaveLoadedAsset(T, false);
+				Log(FString::Printf(TEXT("  %s: colour map was linear, now sRGB"), *N));
+			}
+		}
 		// Every texture in the kit is a base colour (build_kit bakes sRGB PNGs): keep them sRGB. (Checked in
 		// playtest round 1: Interchange already imports these sRGB, unlike the dragon's shared images; the
 		// guard stays so a pipeline change cannot wash the kit out.)
@@ -2459,9 +2731,18 @@ bool FDragonArchipelagoBuilder::ImportDragonFulo()
 	for (const TCHAR* Fin : { TEXT("Black"), TEXT("Red"), TEXT("Brown"), TEXT("Blue"), TEXT("Purple"), TEXT("GreenFlames"), TEXT("StrikeClass") })
 		Tex(*FString::Printf(TEXT("T_Fulo_Fin_%s"), Fin), false, false);
 	// M3: the brimdreki look (Tools/DragonModel/gestr_look.py; FDragonLook applies them at runtime).
-	for (const TCHAR* G : { TEXT("T_Gestr_Body_D"), TEXT("T_Gestr_Eye_D"), TEXT("T_Gestr_Fin_Basalt"), TEXT("T_Gestr_Fin_Tideworn"), TEXT("T_Gestr_Fin_Storm") }) Tex(G, false, false);
-	Tex(TEXT("T_Gestr_Body_Glow"), false, false);
-	UTexture2D* FinRed = LoadObject<UTexture2D>(nullptr, *(TexPkg / TEXT("T_Fulo_Fin_Red.T_Fulo_Fin_Red")));
+	// ImportTexture keeps an existing asset, so a re-bake needs -ReimportGestr (or -ReimportFulo) to land.
+	// The .uasset files go from disk before anything loads them (DeleteAsset loads the old texture first,
+	// and ImportTexture then finds that object in memory and saves the old pixels again).
+	const TCHAR* GestrTex[] = { TEXT("T_Gestr_Body_D"), TEXT("T_Gestr_Eye_D"), TEXT("T_Gestr_Fin_Basalt"), TEXT("T_Gestr_Fin_Tideworn"), TEXT("T_Gestr_Fin_Storm"), TEXT("T_Gestr_Body_Glow"), TEXT("T_Gestr_Throat_Glow") };
+	if (FParse::Param(FCommandLine::Get(), TEXT("ReimportGestr")) || FParse::Param(FCommandLine::Get(), TEXT("ReimportFulo")))
+		for (const TCHAR* G : GestrTex)
+		{
+			const FString File = FPaths::ProjectContentDir() / TEXT("DragonFulo/Textures") / (FString(G) + TEXT(".uasset"));
+			if (!FindObject<UTexture2D>(nullptr, *(TexPkg / G + TEXT(".") + G)) && IFileManager::Get().Delete(*File, false, true, true))
+				Log(FString::Printf(TEXT("  re-import %s"), G));
+		}
+	for (const TCHAR* G : GestrTex) Tex(G, false, false);
 
 	// --- master surface
 	UMaterial* Surf = NewMaterial(TEXT("M_FuloSurface"));
@@ -2579,7 +2860,9 @@ bool FDragonArchipelagoBuilder::ImportDragonFulo()
 		// (A/B test in the game: the lavender cast was specular and metallic sky reflection, not the colour)
 		{ TEXT("Body"),     BodyD,  BodyN,   BodyC,   1.f, FLinearColor(0.65f, 0.65f, 0.65f),    1.0f, 0.207f, 0.44f, 0.85f, 0.55f, 0.55f, 1.f, 0.0f, 0.22f, 0.25f, 0.08f },
 		{ TEXT("Claws"),    BodyD,  BodyN,   BodyC,   1.f, FLinearColor(1.2f, 1.15f, 1.1f),      1.5f, 0.207f, 0.44f, 0.8f, 0.45f, 0.45f, 1.f, 0.05f, 0.4f, 0.10f, 0.05f },
-		{ TEXT("Fin"),      FinRed, LeatherN, LeatherR, 1.f, W,                                   0.5f, 0.436f, 0.931f, 1.f, 0.f, 0.35f, 3.f, 0.0f, 0.33f, 0.20f, 0.05f },
+		// M3: the Fin section is the natural right fin and its mirror (Tools/DragonModel/gestr_fin.py), on
+		// Body's UVs: Body's maps and numbers (the prosthetic's cloth, leather and metal are gone from the mesh)
+		{ TEXT("Fin"),      BodyD,  BodyN,   BodyC,   1.f, FLinearColor(0.65f, 0.65f, 0.65f),    1.0f, 0.207f, 0.44f, 0.85f, 0.55f, 0.55f, 1.f, 0.0f, 0.22f, 0.25f, 0.08f },
 		{ TEXT("Main.001"), nullptr, LeatherN, LeatherR, 0.f, FLinearColor(0.005f, 0.002f, 0.001f), 0.65f, 0.236f, 0.662f, 0.f, 1.f, 0.35f, 4.f, 0.f, 0.5f, 0.f, 0.f },
 		{ TEXT("Main.002"), nullptr, LeatherN, LeatherR, 0.f, FLinearColor(0.004f, 0.003f, 0.002f), 1.0f, 0.236f, 0.662f, 0.f, 1.f, 0.35f, 8.f, 0.f, 0.5f, 0.f, 0.f },
 		{ TEXT("Main.005"), nullptr, LeatherN, LeatherR, 0.f, FLinearColor(0.015f, 0.01f, 0.008f), 0.65f, 0.236f, 0.662f, 0.f, 1.f, 0.35f, 1.f, 0.f, 0.5f, 0.f, 0.f },
@@ -2617,7 +2900,7 @@ bool FDragonArchipelagoBuilder::ImportDragonFulo()
 		SetS(TEXT("SubsurfaceAmount"), Def->Sss); SetS(TEXT("Sheen"), Def->Sheen);
 		// the colour maps are blue-black; under sun and sky that read purple: mostly neutral
 		if (FString(Def->Slot) == TEXT("Eyes")) SetS(TEXT("Saturation"), 1.35f);
-		if (FString(Def->Slot) == TEXT("Body") || FString(Def->Slot) == TEXT("Claws") || FString(Def->Slot) == TEXT("EarBumps")) SetS(TEXT("Saturation"), 0.4f);
+		if (FString(Def->Slot) == TEXT("Body") || FString(Def->Slot) == TEXT("Fin") || FString(Def->Slot) == TEXT("Claws") || FString(Def->Slot) == TEXT("EarBumps")) SetS(TEXT("Saturation"), 0.4f);
 		if (!Def->R) { SetS(TEXT("RoughA"), 0.f); SetS(TEXT("RoughB"), 1.f); }
 		UMaterialEditingLibrary::UpdateMaterialInstance(MI);
 		UEditorAssetLibrary::SaveLoadedAsset(MI, false);

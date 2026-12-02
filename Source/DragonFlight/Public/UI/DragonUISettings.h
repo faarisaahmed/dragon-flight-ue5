@@ -26,7 +26,7 @@ enum class EDragonDifficulty : uint8 { Gentle, Watchful, Relentless, Custom };
 enum class EDragonGuidance : uint8 { Marked, Told };
 enum class EDragonStruggle : uint8 { Alternate, HoldAssist, Auto };
 enum class EDragonAimAssist : uint8 { Off, Light, Strong };
-/** MphMetres is today's mix (MPH, altitude in metres) and stays the default until ROADMAP Q5 is answered. */
+/** MphMetres is the old mix (MPH, altitude in metres). (M3 round 2) Metric (km/h, metres) is the default: "0 MPH" beside metres read as a mistake. */
 enum class EDragonUnits : uint8 { MphMetres, Metric, Imperial };
 enum class EDragonReticle : uint8 { AimOnly, Always, Dot };
 enum class EDragonUltrawide : uint8 { FullWidth, Clamp16x9 };
@@ -65,7 +65,7 @@ struct DRAGONFLIGHT_API FDragonUISettings
 	EDragonAimAssist AimAssist = EDragonAimAssist::Light;
 	float CamTrailDelayS = 0.7f;        // 0.3-3
 	float CamDistance = 1.f;            // 0.7-1.4
-	EDragonUnits Units = EDragonUnits::MphMetres;
+	EDragonUnits Units = EDragonUnits::Metric;
 	bool bClock24 = true;
 
 	// --- HUD ------------------------------------------------------------------------------------

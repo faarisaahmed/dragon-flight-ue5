@@ -389,7 +389,14 @@ void FDragonUIFake::FillHud(FUiHudFrame& Frame, double RealTime)
 	Frame.Region.Gloss = FDragonIds::Gloss(Frame.Region.IslandId);
 	Frame.Region.bOver = true;
 	Frame.Region.DistanceKm = 0.f;
-	Frame.Region.Tell = S.bSaga ? Str(TEXT("ui.fake.tell")) : FText::GetEmpty();
+	// The tell goes through the model's own sentence format, so the gallery shows what a saga shows.
+	if (S.bSaga)
+	{
+		FFormatNamedArguments TellArgs;
+		TellArgs.Add(TEXT("name"), Str(TEXT("ui.fake.tell")));
+		Frame.Region.Tell = FDragonStrings::Format(TEXT("ui.hud.tell.format"), TellArgs);
+	}
+	else Frame.Region.Tell = FText::GetEmpty();
 	Frame.Clock.bSaga = S.bSaga;
 	Frame.Clock.Day = S.bSaga ? 6 : 0;
 	Frame.Clock.WindFromDeg = 250.f;
@@ -417,7 +424,7 @@ void FDragonUIFake::FillHud(FUiHudFrame& Frame, double RealTime)
 		O.Objective.bHasTarget = true;
 		O.Objective.bDone = false;
 		O.Objective.Serial = Serial + 1;
-		O.DistanceM = 2400.f;
+		O.DistanceM = ObjectiveDistanceM;
 		O.BearingDeg = FMath::Fmod(Frame.Flight.HeadingDeg + 18.f + 360.f, 360.f);
 		O.DeltaHeightM = -60.f;
 		O.bTold = false;
@@ -429,7 +436,7 @@ void FDragonUIFake::FillHud(FUiHudFrame& Frame, double RealTime)
 		Camp.Label = Str(TEXT("ui.fake.marker.camp"));
 		Camp.ScreenPos = FVector2D(V.X * 0.585, V.Y * 0.47);
 		Camp.bOnScreen = true;
-		Camp.DistanceM = 2400.f;
+		Camp.DistanceM = ObjectiveDistanceM;
 		Camp.BearingDeg = O.BearingDeg;
 		Camp.CompassOffsetDeg = 18.f;
 		Camp.Alpha = 1.f;

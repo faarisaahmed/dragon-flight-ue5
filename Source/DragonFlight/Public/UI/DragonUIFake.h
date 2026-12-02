@@ -24,6 +24,8 @@
 struct DRAGONFLIGHT_API FDragonUIFake
 {
 	static bool IsOn();
+	/** The faked objective's distance (the compass, the world marker, the minimap's rim and the chart's readout all use it). */
+	static constexpr float ObjectiveDistanceM = 2400.f;
 	static void SetOn(bool bOn);
 	static EUiFakeScene GetScene();
 	static void SetScene(EUiFakeScene Scene);

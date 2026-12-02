@@ -164,6 +164,10 @@ void ADragonSea::Tick(float DeltaSeconds)
 	}
 }
 
+// (M3 round 2) Lake planes sit 0.3 m under the lake's level: where a quad overhung a shore lower than the level,
+// its straight, stair-stepped edge stood above the ground; the gameplay level (IsInLake, LakeLevelAt) is unchanged.
+static constexpr double LakeDropCm = 30.0;
+
 bool ADragonSea::BuildLake(const UDragonWorldSubsystem& W, const FDragonLake& L, int32 Index)
 {
 	if (L.Wet.Num() == L.W * L.H && L.W > 0)
@@ -213,7 +217,7 @@ bool ADragonSea::BuildLake(const UDragonWorldSubsystem& W, const FDragonLake& L,
 		Cm->SetAbsolute(true, true, true);
 		Cm->SetupAttachment(RootComponent);
 		Cm->RegisterComponent();
-		Cm->SetWorldLocationAndRotation(FVector(0, 0, L.Level), FRotator::ZeroRotator);
+		Cm->SetWorldLocationAndRotation(FVector(0, 0, L.Level - LakeDropCm), FRotator::ZeroRotator);
 		Cm->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		Cm->CreateMeshSection(0, V, T, Nm, UV, Col, Tan, false);
 		Cm->SetCastShadow(false);
@@ -271,7 +275,7 @@ bool ADragonSea::BuildLake(const UDragonWorldSubsystem& W, const FDragonLake& L,
 	C->SetAbsolute(true, true, true);
 	C->SetupAttachment(RootComponent);
 	C->RegisterComponent();
-	C->SetWorldLocationAndRotation(FVector(0, 0, L.Level), FRotator::ZeroRotator);
+	C->SetWorldLocationAndRotation(FVector(0, 0, L.Level - LakeDropCm), FRotator::ZeroRotator);
 	C->SetWorldScale3D(FVector::OneVector);
 	C->CreateMeshSection(0, V, T, Nm, UV, Col, Tan, false);
 	C->SetCastShadow(false);

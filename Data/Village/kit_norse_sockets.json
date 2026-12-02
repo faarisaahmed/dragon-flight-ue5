@@ -3,15 +3,15 @@
   "fire": [
    0.0,
    0.0,
-   41.5
+   38.52
   ],
   "smoke": null,
   "door": [
-   15.96,
-   -4.93,
+   27.42,
+   -8.47,
    0.0
   ],
-  "ridgeH": 40.0
+  "ridgeH": 37.0
  },
  "blackhouse_a": {
   "fire": null,
@@ -91,6 +91,12 @@
   "door": null,
   "ridgeH": 2.2
  },
+ "faering_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 1.1
+ },
  "garth_a": {
   "fire": null,
   "smoke": null,
@@ -106,6 +112,12 @@
    0.0
   ],
   "ridgeH": 1.92
+ },
+ "jetty_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 2.2
  },
  "mew_a": {
   "fire": null,
@@ -188,5 +200,33 @@
    0.0
   ],
   "ridgeH": 7.02
+ },
+ "turfhouse_a": {
+  "fire": null,
+  "smoke": [
+   0.0,
+   1.0,
+   4.3
+  ],
+  "door": [
+   3.72,
+   -1.2,
+   0.0
+  ],
+  "ridgeH": 4.3
+ },
+ "turfhouse_b": {
+  "fire": null,
+  "smoke": [
+   0.0,
+   1.0,
+   4.6
+  ],
+  "door": [
+   4.12,
+   1.63,
+   0.0
+  ],
+  "ridgeH": 4.6
  }
 }

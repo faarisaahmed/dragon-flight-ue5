@@ -127,7 +127,19 @@ public:
 	void ClearTrack();
 	/** Called by the story director when its objective changes: takes the track unless the player's hold applies. */
 	void OnStoryObjectiveChanged(FName MarkerId, const FVector& PosM);
+	/** Called by the story director when its objective has no target (a talk beat, the chapter's end): a track the story set lets go. */
+	void OnStoryObjectiveLost();
 	const DragonCore::Atlas::Track& GetTrack() const { return State.Tracked; }
+	/**
+	 * What the track reads as on the HUD ("Tracking: ...") and on its world marker: a pin's label, or a
+	 * place named the way the chart names it (its NameId, else a known id, else its kind: "Viewpoint";
+	 * an unscouted camp is only "A camp?"). Never the raw id. Resolved when the track changes.
+	 */
+	const FText& GetTrackLabel() const { return TrackLabel; }
+	/** The clock the trail and the track are laid on (saga playtime, or this session's seconds in free flight). */
+	double GetClockS() const { return NowS(); }
+	/** Islands discovered by flight wait a tick before reaching the world state; a save takes them now. */
+	void FlushPendingMirror();
 	/** The tracked waypoint as an Ember marker: UDragonMarkerSubsystem id "atlas_track", kind Pin, source "atlas". */
 	static FName TrackMarkerId();
 
@@ -162,6 +174,8 @@ private:
 	void TickHeat(ADragonPawn* Pawn, float Dt);
 	void TickInk();
 	void ApplyTrackMarker();
+	FText ResolvePlaceLabel(FName Id);
+	void SyncStoryTrack();
 	void EnsureTextures();
 	void UploadVeil(const DragonCore::Atlas::Rect& R);
 	void RebuildVeilAll();
@@ -204,6 +218,7 @@ private:
 	int32 RefsIslandSource = -1;            // source counts the refs were built from (rebuilt when they change)
 	int32 RefsPlaceSource = -1;
 	TArray<FName> PendingMirror;            // islands discovered by flight, mirrored into the world state a tick later
+	FText TrackLabel;                       // GetTrackLabel (ApplyTrackMarker resolves it)
 	double SessionClockS = 0.0;             // unpaused game seconds (free flight's clock for the trail and the track)
 	double StampMsSum = 0.0;                // telemetry window
 	int32 StampCount = 0;

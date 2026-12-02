@@ -294,6 +294,15 @@ void FDragonUISettings::Load()
 			else if (FMath::IsNearlyEqual(L, 120.f, 1.f)) S.FrameLimit = EDragonFrameLimit::Fps120;
 		}
 	}
+	// (M3 round 2) Metric became the default. A file written before that holds MphMetres because it was the
+	// default then, not because anyone chose it: move it once (the key marks the file as seen).
+	bool bUnitsSeen = false;
+	if (!GConfig->GetBool(Section, TEXT("UnitsDefaultMetric"), bUnitsSeen, GGameUserSettingsIni) || !bUnitsSeen)
+	{
+		if (S.Units == EDragonUnits::MphMetres) S.Units = EDragonUnits::Metric;
+		GConfig->SetBool(Section, TEXT("UnitsDefaultMetric"), true, GGameUserSettingsIni);
+		GConfig->SetString(Section, TEXT("Units"), NUnits[(int32)S.Units], GGameUserSettingsIni);
+	}
 	S.Sanitize();
 	FDragonUIStyle::Invalidate();
 	UE_LOG(LogDragon, Log, TEXT("[UI] settings: text %.0f %%, ui %.0f %%, hud %s, units %s, clock %s%s%s"),

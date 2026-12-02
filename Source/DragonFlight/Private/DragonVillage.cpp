@@ -5,6 +5,9 @@
 #include "Dom/JsonObject.h"
 #include "Engine/GameInstance.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 ADragonVillage::ADragonVillage()
 {
@@ -22,7 +25,11 @@ TMap<FString, TArray<UStaticMesh*>> ADragonVillage::LoadKit(TMap<FString, UStati
 	static const TCHAR* Kinds[] = { TEXT("cottage"), TEXT("turf"), TEXT("longhouse"), TEXT("hallhouse"), TEXT("tall"), TEXT("shed"), TEXT("stilt"), TEXT("square"),
 		// M3: the Norse kit (Tools/VillageKit/kit_norse.py)
 		TEXT("cairn"), TEXT("blackhouse"), TEXT("bothy"), TEXT("ropewalk"), TEXT("netrack"), TEXT("mew"), TEXT("slingframe"), TEXT("stickhall"),
-		TEXT("naust"), TEXT("austrvarda"), TEXT("garth"), TEXT("deedpost") };
+		TEXT("naust"), TEXT("austrvarda"), TEXT("garth"), TEXT("deedpost"),
+		// M3 round 1: the turf longhouse (bow-sided, drystone and turf) that replaces the old log cabins
+		TEXT("turfhouse"),
+		// M3 round 2: the harbour's shore band (beached færings, the stone jetty)
+		TEXT("faering"), TEXT("jetty") };
 	static const TCHAR* Variants[] = { TEXT("a"), TEXT("b"), TEXT("c"), TEXT("d") };
 	for (const TCHAR* K : Kinds)
 		for (const TCHAR* V : Variants)
@@ -53,7 +60,7 @@ void ADragonVillage::BeginPlay()
 			{ TEXT("stilt"), { TEXT("cottage") } }, { TEXT("tall"), { TEXT("cottage") } }, { TEXT("turf"), { TEXT("cottage") } },
 			{ TEXT("hallhouse"), { TEXT("longhouse") } }, { TEXT("longhouse"), { TEXT("hallhouse"), TEXT("cottage") } },
 			{ TEXT("shed"), { TEXT("cottage") } }, { TEXT("cottage"), { TEXT("turf"), TEXT("longhouse") } },
-			{ TEXT("blackhouse"), { TEXT("turf") } }, { TEXT("bothy"), { TEXT("turf") } }, { TEXT("naust"), { TEXT("shed") } } };
+			{ TEXT("blackhouse"), { TEXT("turf") } }, { TEXT("turfhouse"), { TEXT("blackhouse"), TEXT("turf") } }, { TEXT("bothy"), { TEXT("turf") } }, { TEXT("naust"), { TEXT("shed") } } };
 		if (const TArray<UStaticMesh*>* M = Kit.Find(Kind)) return M;
 		if (const TArray<FString>* F = Fallback.Find(Kind))
 			for (const FString& K : *F) if (const TArray<UStaticMesh*>* M = Kit.Find(K)) return M;
@@ -95,6 +102,36 @@ void ADragonVillage::BeginPlay()
 		C->AddInstances(It.Value, false, true);
 		Parts.Add(C);
 		Placed += It.Value.Num();
+	}
+	// (M3 round 2) -VillageSlotColours: every material slot a flat colour by its index (M_VillageSurface's
+	// UseBaseTex 0 + Tint), to see which slot is which on the kit; the slot names go to the log once.
+	if (FParse::Param(FCommandLine::Get(), TEXT("VillageSlotColours")))
+	{
+		static const FLinearColor Palette[] = { FLinearColor(0.8f, 0.1f, 0.1f), FLinearColor(0.1f, 0.7f, 0.1f), FLinearColor(0.1f, 0.2f, 0.9f),
+			FLinearColor(0.9f, 0.8f, 0.1f), FLinearColor(0.8f, 0.1f, 0.8f), FLinearColor(0.1f, 0.8f, 0.8f), FLinearColor(0.9f, 0.5f, 0.1f),
+			FLinearColor(0.5f, 0.5f, 0.5f), FLinearColor(0.95f, 0.95f, 0.95f), FLinearColor(0.05f, 0.05f, 0.05f), FLinearColor(0.4f, 0.2f, 0.05f) };
+		TSet<FString> Logged;
+		for (UInstancedStaticMeshComponent* C : Parts)
+		{
+			UStaticMesh* SM = C ? C->GetStaticMesh() : nullptr;
+			if (!SM) continue;
+			for (int32 m = 0; m < C->GetNumMaterials(); ++m)
+			{
+				UMaterialInstanceDynamic* MID = C->CreateDynamicMaterialInstance(m);
+				if (!MID) continue;
+				MID->SetScalarParameterValue(TEXT("UseBaseTex"), 0.f);
+				MID->SetVectorParameterValue(TEXT("Tint"), Palette[m % UE_ARRAY_COUNT(Palette)]);
+				const FString Key = SM->GetName() + TEXT(":") + FString::FromInt(m);
+				if (!Logged.Contains(Key))
+				{
+					Logged.Add(Key);
+					const TArray<FStaticMaterial>& Mats = SM->GetStaticMaterials();
+					UE_LOG(LogDragon, Display, TEXT("Village slot colours: %s slot %d %s -> colour %d (%s)"), *SM->GetName(), m,
+						Mats.IsValidIndex(m) ? *Mats[m].MaterialSlotName.ToString() : TEXT("?"), m % (int32)UE_ARRAY_COUNT(Palette),
+						C->GetMaterial(m) && C->GetMaterial(m)->GetMaterial() ? *C->GetMaterial(m)->GetMaterial()->GetName() : TEXT("-"));
+				}
+			}
+		}
 	}
 	UE_LOG(LogDragon, Display, TEXT("Village: %d buildings from %d plots, %d kinds in the kit"), Placed, Plots->Num(), Kit.Num());
 }

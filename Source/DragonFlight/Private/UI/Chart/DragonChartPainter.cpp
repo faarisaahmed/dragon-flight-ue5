@@ -71,16 +71,27 @@ namespace
 		return Out;
 	}
 
+	/** An island's name size by its radius on screen: 15-30 px; (M3 round 2) an unknown isle's quieter 12-17 px. */
+	float LabelPxFor(const FDragonChartLabel& L, double TerrainSizeM, double PxPerUV)
+	{
+		const float Px = (float)(L.Priority / FMath::Max(TerrainSizeM, 1.0) * PxPerUV) * 0.2f;
+		return L.bUnknown ? FMath::Clamp(Px * 0.6f, 12.f, 17.f) : FMath::Clamp(Px, 15.f, 30.f);
+	}
+
 	/** Label fonts by face and half-pixel size, rebuilt when the style changes (fonts are not free to make every frame). */
 	FSlateFontInfo LabelFont(EDragonFace Face, float Px)
 	{
 		struct FEntry { EDragonFace Face; int32 HalfPx; FSlateFontInfo Font; };
 		static TArray<FEntry> Cache;
 		static uint32 Serial = MAX_uint32;
-		if (Serial != FDragonUIStyle::GetSerial() || Cache.Num() > 96)
+		static float Scale = -1.f;
+		// The sheet's text follows the Text scale setting (80-150 %, SYS_UI): FaceFont alone does not apply it.
+		const float TextScale = FDragonUIStyle::TextScale();
+		if (Serial != FDragonUIStyle::GetSerial() || Scale != TextScale || Cache.Num() > 96)
 		{
 			Cache.Reset();
 			Serial = FDragonUIStyle::GetSerial();
+			Scale = TextScale;
 		}
 		const int32 Half = FMath::Max(2, FMath::RoundToInt(Px * 2.f));
 		for (const FEntry& E : Cache)
@@ -88,7 +99,7 @@ namespace
 		FEntry& E = Cache.AddDefaulted_GetRef();
 		E.Face = Face;
 		E.HalfPx = Half;
-		E.Font = FDragonUIStyle::FaceFont(Face, Half * 0.5f);
+		E.Font = FDragonUIStyle::FaceFont(Face, Half * 0.5f * TextScale);
 		return E.Font;
 	}
 
@@ -190,7 +201,7 @@ namespace
 
 	// --- the breadcrumb ------------------------------------------------------------------------
 
-	enum class ETrailLook : uint8 { Dashed, Soft };
+	enum class ETrailLook : uint8 { Dashed, Soft, Charcoal };
 
 	/**
 	 * The trail as a handful of elements: each segment becomes quads (dashed on Ink/Eagle, a soft
@@ -233,6 +244,32 @@ namespace
 			{
 				AddQuad(Quads[Bk], A, B, Nrm * Half);
 				AddQuad(Feather[Bk], A, B, Nrm * FeatherHalf);
+				continue;
+			}
+			if (Look == ETrailLook::Charcoal)
+			{
+				// (M3 round 2: the soft stroke read as a wide grey ruled bar) a stick of charcoal dragged along:
+				// 2-3 px, wandering a pixel or so either side, its width breathing, the vellum's tooth
+				// breaking it here and there, and a lighter second pass a little off the first.
+				auto Hash = [](uint32 X) { X ^= X >> 16; X *= 0x7feb352dU; X ^= X >> 15; X *= 0x846ca68bU; X ^= X >> 16; return (X & 0xFFFF) / 65535.f; };
+				const int32 Pieces = FMath::Max(1, (int32)(Len / 5.0));
+				for (int32 k = 0; k < Pieces; ++k)
+				{
+					const double D0 = Phase + Len * k / Pieces, D1 = Phase + Len * (k + 1) / Pieces;
+					auto Jit = [](double D, double Ph) { return (float)(0.9 * FMath::Sin(D * 0.21 + Ph) + 0.55 * FMath::Sin(D * 0.057 + 1.3 + Ph)); };
+					const float G = Hash((uint32)(i * 131 + k * 7 + 17));
+					if (G < 0.10f) continue;                      // the tooth: a skipped grain
+					const FVector2D P0 = A + Dir * (D0 - Phase) + Nrm * Jit(D0, 0.0), P1 = A + Dir * (D1 - Phase) + Nrm * Jit(D1, 0.0);
+					const float Wk = Half * (0.65f + 0.55f * Hash((uint32)(i * 977 + k * 3 + 5)));
+					const int32 Bg = FMath::Clamp(Bk - (G < 0.30f ? 1 : 0), 0, TrailBuckets - 1);
+					AddQuad(Quads[Bg], P0, P1, Nrm * Wk);
+					if (Hash((uint32)(i * 59 + k * 11 + 3)) < 0.55f)
+					{
+						const FVector2D Q0 = A + Dir * (D0 - Phase) + Nrm * (1.4f + Jit(D0, 2.1)), Q1 = A + Dir * (D1 - Phase) + Nrm * (1.4f + Jit(D1, 2.1));
+						AddQuad(Feather[Bk], Q0, Q1, Nrm * (Half * 0.55f));
+					}
+				}
+				Phase += Len;
 				continue;
 			}
 			// Dashes run on along the line, so the pattern never restarts at every point.
@@ -495,6 +532,8 @@ void FDragonChartPainter::Gather(UWorld* World, EDragonChartStyle Style, const b
 					|| Heat.HeldSources().count(DragonBridge::ToStd(TEXT("camp_") + IdStr)) > 0;
 				const bool bDisrupted = WState && WState->GetFlag(FName(*(IdStr + TEXT("_disrupted")))) != 0;
 				if (bScouted) ++Out.Count[(int32)M.Layer];
+				// A "?" camp is not his to name yet: its card reads "A camp?" (fix round 2: it carried the name).
+				else M.Label.Reset();
 				M.Icon = !bScouted ? FName(TEXT("chart.camp_unknown")) : bDisrupted ? FName(TEXT("chart.camp_disrupted")) : FName(TEXT("chart.camp"));
 				M.Tint = MarkTint(Out.Sheet, EDragonColor::MadderInk);
 				LabelTier = bScouted && bNamed ? 1 : -1;
@@ -505,6 +544,8 @@ void FDragonChartPainter::Gather(UWorld* World, EDragonChartStyle Style, const b
 				++Out.Total[(int32)M.Layer];
 				if (bFound) ++Out.Count[(int32)M.Layer];
 				if (!bSeen) continue;
+				// (M3 round 2: a fresh start read "Places 0 of 109" over a dozen glyphs) a glyph once found
+				if (!bFound) continue;
 				M.Icon = FName(TEXT("chart.settlement"));
 				M.Tint = MarkTint(Out.Sheet, EDragonColor::Ink);
 				LabelTier = bFound && bNamed ? 1 : -1;
@@ -523,7 +564,7 @@ void FDragonChartPainter::Gather(UWorld* World, EDragonChartStyle Style, const b
 				switch (K)
 				{
 				case PlacesNs::Kind::Viewpoint:
-					if (!bSeen) continue;
+					if (!bFound) continue;
 					M.Icon = FName(TEXT("chart.viewpoint"));
 					M.Tint = MarkTint(Out.Sheet, EDragonColor::WoadInk);
 					break;
@@ -545,7 +586,8 @@ void FDragonChartPainter::Gather(UWorld* World, EDragonChartStyle Style, const b
 				case PlacesNs::Kind::Cairn:
 				case PlacesNs::Kind::Landmark:
 				default:
-					if (!bSeen) continue;
+					// (round 2) only what he has found, but Austrvarða: the harbour's beacon is seen from the sea
+					if (!bFound && !(bSeen && IdStr == TEXT("place_austrvarda"))) continue;
 					if (K == PlacesNs::Kind::Cairn || bFire)
 					{
 						M.Icon = bLit ? FName(TEXT("chart.cairn_lit")) : FName(TEXT("chart.cairn"));
@@ -640,10 +682,12 @@ void FDragonChartPainter::Gather(UWorld* World, EDragonChartStyle Style, const b
 		const std::vector<Atlas::TrailPoint> Pts = AtlasSys->GetData().Breadcrumbs.Points();
 		if (!Pts.empty())
 		{
-			// The trail is laid on playtime seconds (UDragonWorldStateSubsystem); a clock behind the newest
-			// point (a shot's fixed trail) counts from that point instead.
+			// The trail is aged on the clock that laid it (the saga's playtime, or this session's seconds in
+			// free flight: fix round 2, a saga's leftover playtime aged a new free-flight trail by hours);
+			// a clock behind the newest point (a shot's fixed trail) counts from that point instead.
 			double Now = Pts.back().T;
-			if (WState && WState->GetPlaytimeSeconds() >= Now) Now = WState->GetPlaytimeSeconds();
+			const double Clock = AtlasSys->GetClockS();
+			if (Clock >= Now) Now = Clock;
 			const size_t First = bForMinimap && Pts.size() > (size_t)MinimapTrailTail ? Pts.size() - MinimapTrailTail : 0;
 			Out.TrailUV.Reserve((int32)(Pts.size() - First));
 			Out.TrailAlpha.Reserve((int32)(Pts.size() - First));
@@ -738,7 +782,24 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 	P.NextLayer();
 
 	// 2. The veil: blank vellum over what he has not seen (A from the atlas: Explored-only in charcoal).
-	if (HasResource(F.FogBrush)) P.ImgBrush(F.FogBrush, MX, MY, Sz, Sz, FLinearColor::White, UV0, UV1);
+	// (round 1) On Eagle the veil is dark cloud and sea haze over the relief, not vellum: the same alpha, tinted.
+	// (round 2: on Eagle the explored sea read as a hard-edged navy tube through flat grey fog) Eagle's veil is
+	// cloud-white, and its edge softened by a ring of faint offset copies (display only)
+	if (HasResource(F.FogBrush))
+	{
+		const FLinearColor Cloud(0.80f, 0.83f, 0.86f, 1.f);
+		P.ImgBrush(F.FogBrush, MX, MY, Sz, Sz, bEagle ? Cloud : FLinearColor::White, UV0, UV1);
+		if (bEagle)
+		{
+			const float Soft = FMath::Clamp(0.010f * ZoomSide, 4.f, 28.f);
+			for (int32 k = 0; k < 8; ++k)
+			{
+				const float Ang = k * UE_PI * 0.25f + 0.39f;
+				for (float Ring : { 0.5f, 1.f })
+					P.ImgBrush(F.FogBrush, MX + FMath::Cos(Ang) * Soft * Ring, MY + FMath::Sin(Ang) * Soft * Ring, Sz, Sz, FLinearColor(Cloud.R, Cloud.G, Cloud.B, 0.09f), UV0, UV1);
+			}
+		}
+	}
 
 	// 3. Hunter-activity heat, as ink hatching (never in charcoal: Mór has not inked it).
 	if (!bCharcoal && F.LayerOn(EDragonChartLayer::Hunters) && HasResource(F.HeatBrush))
@@ -775,7 +836,7 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 	if (F.LayerOn(EDragonChartLayer::Trail))
 	{
 		auto ToLocal = [&V](const FVector2D& UV) { return V.UVToLocal(UV); };
-		if (bCharcoal) PaintTrail(P, F, ToLocal, Shown, FDragonUIStyle::Color(EDragonColor::Ink, 0.35f), 3.f, ETrailLook::Soft);
+		if (bCharcoal) PaintTrail(P, F, ToLocal, Shown, FDragonUIStyle::Color(EDragonColor::Ink, 0.62f), 2.6f, ETrailLook::Charcoal);   // (round 2) a grained, jittered 2-3 px charcoal line, not a ruled bar
 		else if (bEagle) PaintTrail(P, F, ToLocal, Shown, FDragonUIStyle::Color(EDragonColor::Frost, 0.9f), 2.f, ETrailLook::Dashed);
 		else PaintTrail(P, F, ToLocal, Shown, FDragonUIStyle::Color(EDragonColor::MadderInk, 0.9f), 2.f, ETrailLook::Dashed);
 		P.NextLayer();
@@ -808,21 +869,86 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 		if (M.bTracked) Icon(P, FName(TEXT("chart.track")), (float)Pt.X, (float)Pt.Y, IconPx * 1.7f, FDragonPainter::WithA(Ember, FMath::Lerp(0.75f, 1.f, Breath)));
 	}
 	P.NextLayer();
+	// (round 1: at z1 a settlement was a black tower of overlapping glyphs, and every minor landmark's
+	// glyph showed.) Which glyphs draw: below zoom 2 the minor landmarks (stacks, squares, posts) wait for
+	// zoom, and glyphs within ~1 icon of an earlier, more important one fold into it with a count.
+	static TArray<int32> GlyphIdx, GlyphCount;
+	GlyphIdx.Reset();
+	GlyphCount.Reset();
+	{
+		auto Rank = [](const FDragonChartMark& M) -> int32
+		{
+			if (M.bObjective) return 0;
+			if (M.Layer == EDragonChartLayer::Pins || M.bTracked) return 1;
+			if (M.Icon == FName(TEXT("chart.settlement"))) return 2;
+			if (M.Icon == FName(TEXT("chart.camp")) || M.Icon == FName(TEXT("chart.camp_disrupted")) || M.Icon == FName(TEXT("chart.camp_unknown"))) return 3;
+			if (M.Icon == FName(TEXT("chart.cairn_lit")) || M.Icon == FName(TEXT("chart.lair_story"))) return 4;
+			return 5;
+		};
+		static TArray<int32> Cand;
+		Cand.Reset();
+		for (int32 i = 0; i < F.Marks.Num(); ++i)
+		{
+			const FDragonChartMark& M = F.Marks[i];
+			if (!MarkOn(M) || !Shown(V.UVToLocal(M.UV))) continue;
+			// (round 2: a dozen identical landmark glyphs piled into ~100 px at Varðvík) minor landmarks from zoom 4
+			if (V.Zoom < 4.f - 1e-3f && Rank(M) >= 5 && M.Icon == FName(TEXT("chart.landmark"))) continue;
+			// nothing minor under the live rose (it is in the collision pass too)
+			if (Rank(M) >= 2 && V.Reserved.Right > V.Reserved.Left)
+			{
+				const FVector2D Pt = V.UVToLocal(M.UV);
+				if (Pt.X > V.Reserved.Left - IconPx * 0.4f && Pt.X < V.Reserved.Right + IconPx * 0.4f && Pt.Y > V.Reserved.Top - IconPx * 0.4f && Pt.Y < V.Reserved.Bottom + IconPx * 0.4f) continue;
+			}
+			Cand.Add(i);
+		}
+		Cand.StableSort([&](int32 A, int32 B) { return Rank(F.Marks[A]) < Rank(F.Marks[B]); });
+		const float Merge = V.Zoom < 2.f - 1e-3f ? IconPx * 0.95f : IconPx * 0.45f;
+		for (int32 i : Cand)
+		{
+			const FDragonChartMark& M = F.Marks[i];
+			const FVector2D Pt = V.UVToLocal(M.UV);
+			int32 Into = INDEX_NONE;
+			if (Rank(M) >= 2)
+				for (int32 k = 0; k < GlyphIdx.Num(); ++k)
+				{
+					const FDragonChartMark& G = F.Marks[GlyphIdx[k]];
+					if (Rank(G) >= 2 && FVector2D::Distance(Pt, V.UVToLocal(G.UV)) < Merge) { Into = k; break; }
+				}
+			if (Into != INDEX_NONE) { ++GlyphCount[Into]; continue; }
+			// (round 2: the "nest?" pin was overdrawn by a glyph) pins and the objective keep their room:
+			// a lesser glyph on one of them (or on a pin's words) folds into it
+			if (Rank(M) >= 2)
+				for (int32 k = 0; k < GlyphIdx.Num() && Into == INDEX_NONE; ++k)
+				{
+					const FDragonChartMark& G = F.Marks[GlyphIdx[k]];
+					if (Rank(G) >= 2) continue;
+					const FVector2D Gp = V.UVToLocal(G.UV);
+					const bool bOnGlyph = FVector2D::Distance(Pt, Gp) < IconPx * 0.9f;
+					const bool bOnWords = G.Layer == EDragonChartLayer::Pins && !G.Label.IsEmpty() && Pt.Y > Gp.Y - 16.f && Pt.Y < Gp.Y + 14.f
+						&& Pt.X > Gp.X + IconPx * 0.3f && Pt.X < Gp.X + IconPx * 0.55f + 8.f * G.Label.Len() + IconPx * 0.4f;
+					if (bOnGlyph || bOnWords) Into = k;
+				}
+			if (Into != INDEX_NONE) { ++GlyphCount[Into]; continue; }
+			GlyphIdx.Add(i);
+			GlyphCount.Add(0);
+		}
+	}
 	if (bEagle)
 	{
-		for (const FDragonChartMark& M : F.Marks)
+		for (int32 i : GlyphIdx)
 		{
-			if (!MarkOn(M) || M.bObjective) continue;
+			const FDragonChartMark& M = F.Marks[i];
+			if (M.bObjective) continue;
 			const FVector2D Pt = V.UVToLocal(M.UV);
-			if (Shown(Pt)) IconOutline(P, M.Icon, (float)Pt.X, (float)Pt.Y, IconPx, 1.f);
+			IconOutline(P, M.Icon, (float)Pt.X, (float)Pt.Y, IconPx, 1.f);
 		}
 		P.NextLayer();
 	}
-	for (const FDragonChartMark& M : F.Marks)
+	const FSlateFontInfo CountFont = LabelFont(EDragonFace::Garamond, 12.f);
+	for (int32 g = 0; g < GlyphIdx.Num(); ++g)
 	{
-		if (!MarkOn(M)) continue;
+		const FDragonChartMark& M = F.Marks[GlyphIdx[g]];
 		const FVector2D Pt = V.UVToLocal(M.UV);
-		if (!Shown(Pt)) continue;
 		if (M.bObjective)
 		{
 			if (M.RadiusUV <= 0.f) P.Diamond((float)Pt.X, (float)Pt.Y, 4.f, Ember, true);
@@ -830,6 +956,13 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 			continue;
 		}
 		Icon(P, M.Icon, (float)Pt.X, (float)Pt.Y, IconPx, M.Tint);
+		if (GlyphCount[g] > 0)
+		{
+			// "+3": the glyphs folded into this one (zoom in to part them)
+			const FString N = FString::Printf(TEXT("+%d"), GlyphCount[g]);
+			P.TxtFont(N, (float)Pt.X + IconPx * 0.42f, (float)Pt.Y - IconPx * 0.62f, CountFont,
+				bEagle ? FDragonUIStyle::Color(EDragonColor::Frost) : FDragonUIStyle::Color(EDragonColor::InkFaded), 0.f, EDragonTextFx::None);
+		}
 	}
 	P.NextLayer();
 
@@ -845,7 +978,14 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 				if (M.Layer != EDragonChartLayer::Pins || M.Label.IsEmpty()) continue;
 				const FVector2D Pt = V.UVToLocal(M.UV);
 				if (!Shown(Pt)) continue;
-				const float X = (float)Pt.X + IconPx * 0.55f, Y = (float)Pt.Y - 10.f;
+				float X = (float)Pt.X + IconPx * 0.55f;
+				const float Y = (float)Pt.Y - 10.f;
+				if (V.Reserved.Right > V.Reserved.Left)
+				{
+					// (round 2: on 21:9 the rose covered "fish") words that would run under the rose go left of the pin
+					const float Wd = (float)P.Measure(M.Label, PinFont).X;
+					if (X + Wd > V.Reserved.Left && X < V.Reserved.Right && Y + 16.f > V.Reserved.Top && Y < V.Reserved.Bottom) X = (float)Pt.X - IconPx * 0.55f - Wd;
+				}
 				if (Pass == 0)
 				{
 					for (int32 o = 0; o < 4; ++o)
@@ -871,6 +1011,23 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 		Order.Reset();
 		Taken.Reset();
 		const double PxPerUV = ZoomSide;
+		// (round 1) Labels keep clear of the drawn glyphs and the live rose: a label that lands on a glyph tries
+		// below it, then above; an island's name that finds no clear spot keeps its own (it never disappears).
+		static TArray<FSlateRect> GlyphBoxes;
+		GlyphBoxes.Reset();
+		for (int32 g = 0; g < GlyphIdx.Num(); ++g)
+		{
+			const FVector2D Pt = V.UVToLocal(F.Marks[GlyphIdx[g]].UV);
+			GlyphBoxes.Add(FSlateRect((float)Pt.X - IconPx * 0.4f, (float)Pt.Y - IconPx * 0.4f, (float)Pt.X + IconPx * 0.4f, (float)Pt.Y + IconPx * 0.4f));
+		}
+		if (V.Reserved.Right > V.Reserved.Left) Taken.Add(V.Reserved);
+		// (round 1: ~20 "Unknown isle" captions floated on empty vellum at z1 and read as debug) below zoom 2 a
+		// sighted isle is a small inked "?"; from zoom 2 only the six nearest the view's centre are named.
+		static TArray<int32> UnknownNear;
+		static TArray<FVector2D> UnknownQ;
+		UnknownNear.Reset();
+		UnknownQ.Reset();
+		const FVector2D ViewC((R.Left + R.Right) * 0.5, (R.Top + R.Bottom) * 0.5);
 		for (int32 i = 0; i < F.Labels.Num(); ++i)
 		{
 			const FDragonChartLabel& L = F.Labels[i];
@@ -878,16 +1035,30 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 			if ((L.Tier == 1 && V.Zoom < 2.f - 1e-3f) || (L.Tier == 2 && V.Zoom < 4.f - 1e-3f)) continue;
 			const FVector2D At = V.UVToLocal(L.UV);
 			if (!Shown(At)) continue;
+			if (L.Tier == 0 && L.bUnknown)
+			{
+				// (round 2: ~20 "?" littered blank sea) nothing below zoom 2: the ghost coast under the veil says it
+				if (V.Zoom < 2.f - 1e-3f) continue;
+				UnknownNear.Add(i);
+			}
 			float Px = L.Px;
-			if (L.Tier == 0) Px = FMath::Clamp((float)(L.Priority / F.TerrainSizeM * PxPerUV) * 0.2f, 15.f, 30.f);
+			if (L.Tier == 0) Px = LabelPxFor(L, F.TerrainSizeM, PxPerUV);
 			const bool bUpper = L.Tier == 0 && !L.bUnknown && Px > 17.f;
 			const FSlateFontInfo Font = LabelFont(L.Tier == 0 && !L.bUnknown ? EDragonFace::Marcellus : EDragonFace::GaramondItalic, Px);
 			const FVector2D Size = P.Measure(bUpper ? L.Upper : L.Text, Font);
 			L.SizeLocal = Size;
 			// Islands centre on their anchor; settlements and minor places sit under their glyph.
 			const float Y = L.Tier == 0 ? (float)At.Y - (float)Size.Y * 0.6f : (float)At.Y + IconPx * 0.45f;
-			L.Local = FVector2D(At.X - Size.X * 0.5, Y);
+			// (round 2: "nknown isle" clipped at the 21:9 sheet's edge) kept inside the visible sheet
+			const double Lx = FMath::Clamp(At.X - Size.X * 0.5, (double)R.Left + 4.0, FMath::Max((double)R.Left + 4.0, (double)R.Right - Size.X - 4.0));
+			const double Ly = FMath::Clamp((double)Y, (double)R.Top + 2.0, FMath::Max((double)R.Top + 2.0, (double)R.Bottom - Size.Y - 2.0));
+			L.Local = FVector2D(Lx, Ly);
 			Order.Add(i);
+		}
+		if (UnknownNear.Num() > 6)
+		{
+			UnknownNear.Sort([&](int32 A, int32 B) { return FVector2D::DistSquared(V.UVToLocal(F.Labels[A].UV), ViewC) < FVector2D::DistSquared(V.UVToLocal(F.Labels[B].UV), ViewC); });
+			for (int32 k = 6; k < UnknownNear.Num(); ++k) Order.Remove(UnknownNear[k]);
 		}
 		Order.Sort([&F](int32 A, int32 B)
 		{
@@ -896,22 +1067,38 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 			if (La.Tier != Lb.Tier) return La.Tier < Lb.Tier;
 			return La.Priority > Lb.Priority;
 		});
+		auto Hits = [](const FSlateRect& Box, const TArray<FSlateRect>& In)
+		{
+			for (const FSlateRect& T : In)
+				if (Box.Left < T.Right && Box.Right > T.Left && Box.Top < T.Bottom && Box.Bottom > T.Top) return true;
+			return false;
+		};
 		for (int32 i : Order)
 		{
 			const FDragonChartLabel& L = F.Labels[i];
-			const FSlateRect Box((float)L.Local.X - 3.f, (float)L.Local.Y - 1.f, (float)(L.Local.X + L.SizeLocal.X) + 3.f, (float)(L.Local.Y + L.SizeLocal.Y) + 1.f);
-			bool bHit = false;
-			for (const FSlateRect& T : Taken)
+			const float Shifts[3] = { 0.f, IconPx * 0.75f, -(IconPx * 0.75f + (float)L.SizeLocal.Y * 0.5f) };
+			bool bPlaced = false;
+			for (int32 k = 0; k < 3 && !bPlaced; ++k)
 			{
-				if (Box.Left < T.Right && Box.Right > T.Left && Box.Top < T.Bottom && Box.Bottom > T.Top) { bHit = true; break; }
+				const float Y0 = (float)L.Local.Y + Shifts[k];
+				const FSlateRect Box((float)L.Local.X - 3.f, Y0 - 1.f, (float)(L.Local.X + L.SizeLocal.X) + 3.f, Y0 + (float)L.SizeLocal.Y + 1.f);
+				if (Hits(Box, Taken) || Hits(Box, GlyphBoxes)) continue;
+				L.Local.Y = Y0;
+				Taken.Add(Box);
+				bPlaced = true;
 			}
-			if (bHit) continue;
-			Taken.Add(Box);
-			L.bShown = true;
+			if (!bPlaced && L.Tier == 0 && !L.bUnknown)
+			{
+				const FSlateRect Box((float)L.Local.X - 3.f, (float)L.Local.Y - 1.f, (float)(L.Local.X + L.SizeLocal.X) + 3.f, (float)(L.Local.Y + L.SizeLocal.Y) + 1.f);
+				if (!Hits(Box, Taken)) { Taken.Add(Box); bPlaced = true; }
+			}
+			L.bShown = bPlaced;
 		}
+		Taken.Append(GlyphBoxes);
 
 		// Ink: dark names on a vellum halo; Eagle: Frost names on M1C's dark halo.
-		const FLinearColor HaloC = bEagle ? FLinearColor(0.f, 0.02f, 0.04f, 0.55f) : FDragonUIStyle::Color(EDragonColor::Vellum, 0.75f);
+		// (round 1: the Eagle halo was a heavy blue blur) Eagle: Frost names with a 1 px Night outline (SYS_UI §8.2)
+		const FLinearColor HaloC = bEagle ? FDragonUIStyle::Color(EDragonColor::Night, 0.9f) : FDragonUIStyle::Color(EDragonColor::Vellum, 0.9f);
 		const FLinearColor NameC = bEagle ? FDragonUIStyle::Color(EDragonColor::Frost) : FDragonUIStyle::Color(EDragonColor::Ink);
 		const FLinearColor FadedC = bEagle ? FDragonUIStyle::Color(EDragonColor::Mist) : FDragonUIStyle::Color(EDragonColor::InkFaded);
 		const double RevealUV = F.InkReveal01 * 1.5;
@@ -928,17 +1115,20 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 				if (!L.bShown) continue;
 				const float A = LabelAlpha(L);
 				if (A <= 0.01f) continue;
-				const float Px = L.Tier == 0 ? FMath::Clamp((float)(L.Priority / F.TerrainSizeM * PxPerUV) * 0.2f, 15.f, 30.f) : L.Px;
+				const float Px = L.Tier == 0 ? LabelPxFor(L, F.TerrainSizeM, PxPerUV) : L.Px;
 				const bool bUpper = L.Tier == 0 && !L.bUnknown && Px > 17.f;
 				const FString& Text = bUpper ? L.Upper : L.Text;
 				const FSlateFontInfo Font = LabelFont(L.Tier == 0 && !L.bUnknown ? EDragonFace::Marcellus : EDragonFace::GaramondItalic, Px);
 				const float X = (float)L.Local.X, Y = (float)L.Local.Y;
 				if (Pass == 0)
 				{
-					for (int32 o = 0; o < 8; ++o)
+					// (round 2: the Lundr name drowned in the red hatch) a 2 px vellum halo, drawn over the hatch
+					const int32 Ways = bEagle ? 4 : 12;
+					const float Off = bEagle ? 1.f : 2.f;
+					for (int32 o = 0; o < Ways; ++o)
 					{
-						const float Ang = o * UE_PI / 4.f;
-						P.TxtFont(Text, X + FMath::Cos(Ang) * 1.5f, Y + FMath::Sin(Ang) * 1.5f, Font, FDragonPainter::WithA(HaloC, A), 0.f, EDragonTextFx::None);
+						const float Ang = o * 2.f * UE_PI / Ways;
+						P.TxtFont(Text, X + FMath::Cos(Ang) * Off, Y + FMath::Sin(Ang) * Off, Font, FDragonPainter::WithA(HaloC, A), 0.f, EDragonTextFx::None);
 					}
 				}
 				else
@@ -948,6 +1138,7 @@ void FDragonChartPainter::PaintSheet(FDragonPainter& P, const FDragonChartFrame&
 			}
 			P.NextLayer();
 		}
+		(void)UnknownQ;
 	}
 
 	// 8. The dragon (clamped to the sheet's edge when off it, so he is never lost).
@@ -990,39 +1181,66 @@ void FDragonChartPainter::PaintDisc(FDragonPainter& P, const FDragonChartFrame& 
 		const FVector2D O = (L - CentreLocal) / PxPerM;
 		// The inverse rotation (by -Phi).
 		const FVector2D D(O.X * CosP + O.Y * SinP, -O.X * SinP + O.Y * CosP);
-		const FVector2D UV = MToUV(CentreM + D, S);
-		return FVector2D(FMath::Clamp(UV.X, 0.0, 1.0), FMath::Clamp(UV.Y, 0.0, 1.0));
+		return MToUV(CentreM + D, S);
 	};
 
-	// The fan: one centre vertex and 64 on the rim, sampling the sheet, then the fog, at the turned UVs.
-	static TArray<FVector2D> Pts, UVs;
+	// The disc as a convex 64-gon, clipped to the sheet's UV square [0,1]² (fix round 2: clamping each rim
+	// vertex's UV squashed every wedge that left the world along its whole length, so near the world's
+	// edge the coast was drawn up to ~2x out of place under the trail and the marks). UV is affine in the
+	// disc's local space, so clipping in UV and mapping back is exact; past the edge the bare disc shows.
+	static TArray<FVector2D> Pts, UVs, ClipA, ClipB;
 	static TArray<uint16> Idx;
-	if (Idx.Num() != DiscSegments * 3)
-	{
-		Idx.Reset();
-		for (int32 i = 0; i < DiscSegments; ++i)
-		{
-			Idx.Add(0);
-			Idx.Add((uint16)(1 + i));
-			Idx.Add((uint16)(1 + (i + 1) % DiscSegments));
-		}
-	}
-	Pts.Reset();
-	UVs.Reset();
-	Pts.Add(CentreLocal);
-	UVs.Add(LocalToUV(CentreLocal));
+	ClipA.Reset();
 	for (int32 i = 0; i < DiscSegments; ++i)
 	{
 		const float A = 2.f * UE_PI * i / DiscSegments;
-		const FVector2D L = CentreLocal + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R;
-		Pts.Add(L);
-		UVs.Add(LocalToUV(L));
+		ClipA.Add(LocalToUV(CentreLocal + FVector2D(FMath::Cos(A), FMath::Sin(A)) * R));
+	}
+	for (int32 Edge = 0; Edge < 4 && ClipA.Num() >= 3; ++Edge)
+	{
+		// Keep Value(UV) >= 0: U >= 0, U <= 1, V >= 0, V <= 1.
+		auto Value = [Edge](const FVector2D& UV)
+		{
+			switch (Edge) { case 0: return UV.X; case 1: return 1.0 - UV.X; case 2: return UV.Y; default: return 1.0 - UV.Y; }
+		};
+		ClipB.Reset();
+		for (int32 i = 0; i < ClipA.Num(); ++i)
+		{
+			const FVector2D& Cur = ClipA[i];
+			const FVector2D& Nxt = ClipA[(i + 1) % ClipA.Num()];
+			const double VC = Value(Cur), VN = Value(Nxt);
+			if (VC >= 0.0) ClipB.Add(Cur);
+			if ((VC >= 0.0) != (VN >= 0.0)) ClipB.Add(Cur + (Nxt - Cur) * (VC / (VC - VN)));
+		}
+		Swap(ClipA, ClipB);
+	}
+	Pts.Reset();
+	UVs.Reset();
+	Idx.Reset();
+	if (ClipA.Num() >= 3)
+	{
+		for (const FVector2D& UV : ClipA)
+		{
+			UVs.Add(UV);
+			Pts.Add(UVToLocal(UV));
+		}
+		// Convex: a fan from the first vertex.
+		for (int32 i = 1; i + 1 < ClipA.Num(); ++i)
+		{
+			Idx.Add(0);
+			Idx.Add((uint16)i);
+			Idx.Add((uint16)(i + 1));
+		}
 	}
 	P.Disc(CX, CY, R, FDragonUIStyle::Color(bEagle ? EDragonColor::Night : EDragonColor::VellumShade, 0.9f));
 	P.NextLayer();
-	if (HasResource(F.SheetBrush)) P.TexturedMesh(F.SheetBrush, Pts, UVs, Idx, FLinearColor::White);
+	// (round 1: the cream disc was the brightest thing in the top-right over a dark sea) the vellum at x0.8,
+	// the disc at 85 %
+	const FLinearColor DiscTint = bEagle ? FLinearColor(0.9f, 0.9f, 0.9f, 0.85f) : FLinearColor(0.8f, 0.78f, 0.74f, 0.85f);
+	if (HasResource(F.SheetBrush)) P.TexturedMesh(F.SheetBrush, Pts, UVs, Idx, DiscTint);
 	P.NextLayer();
-	if (HasResource(F.FogBrush)) P.TexturedMesh(F.FogBrush, Pts, UVs, Idx, FLinearColor::White);
+	if (HasResource(F.FogBrush))
+		P.TexturedMesh(F.FogBrush, Pts, UVs, Idx, bEagle ? FLinearColor(0.80f, 0.83f, 0.86f, 1.f) : FLinearColor(0.8f, 0.78f, 0.74f, 1.f));   // (round 2) Eagle: cloud-white, as on the sheet
 	P.NextLayer();
 
 	const float Inner = R - 3.f;
@@ -1031,7 +1249,7 @@ void FDragonChartPainter::PaintDisc(FDragonPainter& P, const FDragonChartFrame& 
 	// The trail's tail.
 	if (F.LayerOn(EDragonChartLayer::Trail))
 	{
-		if (bCharcoal) PaintTrail(P, F, UVToLocal, Inside, FDragonUIStyle::Color(EDragonColor::Ink, 0.35f), 2.5f, ETrailLook::Soft);
+		if (bCharcoal) PaintTrail(P, F, UVToLocal, Inside, FDragonUIStyle::Color(EDragonColor::Ink, 0.55f), 2.2f, ETrailLook::Charcoal);
 		else PaintTrail(P, F, UVToLocal, Inside, bEagle ? FDragonUIStyle::Color(EDragonColor::Frost, 0.9f) : FDragonUIStyle::Color(EDragonColor::MadderInk, 0.9f), 1.6f, ETrailLook::Dashed);
 		P.NextLayer();
 	}
@@ -1044,9 +1262,16 @@ void FDragonChartPainter::PaintDisc(FDragonPainter& P, const FDragonChartFrame& 
 		for (const FDragonChartMark& M : F.Marks)
 		{
 			if (!F.LayerOn(M.Layer) || (bCharcoal && M.Layer != EDragonChartLayer::Pins)) continue;
+			// (M3 round 2: four landmark glyphs cluttered a 200 px disc) the disc shows only the settlements,
+			// the camps, the objective and what he tracks; the HUD pins an off-disc objective as a chevron
+			if (!M.bObjective && !M.bTracked)
+			{
+				if (M.Layer == EDragonChartLayer::Pins || M.Layer == EDragonChartLayer::Story) continue;
+				if (M.Layer == EDragonChartLayer::Places && M.Icon != FName(TEXT("chart.settlement"))) continue;
+			}
 			FVector2D L = UVToLocal(M.UV);
 			const bool bIn = Inside(L);
-			const bool bRim = M.bObjective || M.bTracked;
+			const bool bRim = M.bTracked && !M.bObjective;
 			if (!bIn && !bRim) continue;
 			if (!bIn)
 			{
@@ -1079,7 +1304,8 @@ void FDragonChartPainter::PaintDisc(FDragonPainter& P, const FDragonChartFrame& 
 	// The Night ring with a hairline, then the turning letters on it (N in Bronze).
 	static FDragonTuned RingPx(TEXT("Minimap.Ring"), 3.f);
 	P.Ring(CX, CY, R + RingPx.Get() * 0.5f, FDragonUIStyle::Color(EDragonColor::Night, 0.85f), RingPx.Get());
-	P.Ring(CX, CY, R + RingPx.Get() + 1.f, FDragonUIStyle::Color(EDragonColor::Hairline), 1.f);
+	// a bronze bezel (round 1)
+	P.Ring(CX, CY, R + RingPx.Get() + 1.5f, FDragonUIStyle::Color(EDragonColor::Bronze, 0.9f), 2.f);
 	P.NextLayer();
 	for (int32 k = 0; k < 4; ++k)
 	{

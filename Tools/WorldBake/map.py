@@ -128,14 +128,16 @@ def main():
     # lakes (inland water below the local ground but above the sea) - keep them clear blue
     # (they come out of the heightmap as low land; World.json lakes are drawn by name only)
 
-    # --- graticule: faint lines every 2 km, with a hint of a vignette -----------------------
-    g = np.zeros((M, M), np.float32)
-    step = 2000.0 / px
-    for k in np.arange(0, M, step):
-        i = int(round(k))
-        g[:, max(0, i - 1):i + 1] = 1.0
-        g[max(0, i - 1):i + 1, :] = 1.0
-    img = lerp(img, rgb(200, 215, 225), g * np.where(land, 0.05, 0.08))
+    # --- graticule: faint lines every 2 km (M3 round 2: off unless --graticule; the chart draws its own
+    # 5 km grid as a layer, and baked lines showed with Grid off), with a hint of a vignette -------------
+    if "--graticule" in sys.argv:
+        g = np.zeros((M, M), np.float32)
+        step = 2000.0 / px
+        for k in np.arange(0, M, step):
+            i = int(round(k))
+            g[:, max(0, i - 1):i + 1] = 1.0
+            g[max(0, i - 1):i + 1, :] = 1.0
+        img = lerp(img, rgb(200, 215, 225), g * np.where(land, 0.05, 0.08))
     yy, xx = np.mgrid[0:M, 0:M] / M - 0.5
     vig = 1.0 - 0.28 * smooth(np.hypot(xx, yy), 0.32, 0.72)
     img *= vig[..., None]

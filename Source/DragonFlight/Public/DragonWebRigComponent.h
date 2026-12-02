@@ -231,6 +231,10 @@ private:
 	int32 FuloWingRoot[2] = { INDEX_NONE, INDEX_NONE }, FuloWingElbow[2] = { INDEX_NONE, INDEX_NONE }, FuloWingArm[2] = { INDEX_NONE, INDEX_NONE };
 	float FuloDroop[5] = { 45.f, 0.f, 18.f, 15.f, -10.f };   // [4]: sweep back at the root (deg)   // folded wings: roll down over the flanks, pitch, then more roll at the elbow and the forearm so the folded wing curves round him (deg) (-FuloDroop=)
 	int32 UENeutral = INDEX_NONE, UEHead = INDEX_NONE, UELipTop = INDEX_NONE, UELipBot = INDEX_NONE;
+	/** (M3 round 1, round 2) The ear-fins' root bones, drawn at 0.35 scale (the stand-in's big ear flaps read as the film species). */
+	TArray<int32> EarRoots;
+	TArray<int32> HipFinRoots;   // (M3 round 2) the small scalloped fins at the hips, drawn at 0.3
+	bool bEarRootsFound = false;
 	double FuloFootZ = 0.0;   // the claws' height in the Fulo armature (its ground)
 	TFunction<float(float, float)> FuloGround;   // this frame's ground (web groundAt), for the feet
 	float FuloAirK = 0.f;   // 0 on the ground, 1 in the air (the Night Fury's own leg poses; SFlightReady picks tuck or hang)

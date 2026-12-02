@@ -88,7 +88,7 @@ bool FDragonPlacesLoadTest::RunTest(const FString& Parameters)
 	// Varðvík's square (Naust-torg, the plot vardvik_layout.py tags; else any of its squares) is in Varðvík
 	std::vector<const P::Plot*> Plots;
 	Idx.PlotsOf("place_vardvik", Plots);
-	TestTrue(TEXT("Vardvik has its plots"), Plots.size() >= 300u);
+	TestTrue(TEXT("Vardvik has its plots"), Plots.size() >= 200u);   // (M3 round 2: ~250 after the ledge clearance)
 	const P::Plot* Square = nullptr;
 	for (const P::Plot* Pl : Plots)
 	{

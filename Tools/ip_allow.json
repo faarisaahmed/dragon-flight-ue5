@@ -10,5 +10,7 @@
   {"path": "Tools/WorldBake/bake.mjs", "term": "*", "reason": "web source input of the terrain bake; its RENAME reads rename.json (IMPL_M3 §8 T1); comments re-keyed at the full re-bake (M11)"},
   {"path": "Source/**", "term": "*", "literal": "/Game/DragonFulo/", "reason": "asset paths of the fan stand-in mesh (attribution; the mesh leaves at M11)"},
   {"path": "Source/DragonFlight/Private/DragonPawn.cpp", "term": "Night Fury", "literal": "Fulonimation Studios", "reason": "the credit literal naming the fan stand-in mesh's authors (attribution; the mesh leaves at M11)"},
-  {"path": "Docs/Design/**", "term": "*", "reason": "design docs quote the banned list and the name table"}
+  {"path": "Docs/Design/**", "term": "*", "reason": "design docs quote the banned list and the name table"},
+  {"path": "README.md", "term": "Toothless", "literal": "toothless-sim-remaster", "reason": "the URL of the web prototype this port started from (attribution; the repository's own name, not shipped text)"},
+  {"path": "Data/Dragon/Fulo/**", "term": "*", "reason": "the fan stand-in mesh's attribution metadata (source file names of the downloaded rig); never shipped as text, leaves with the mesh at M11"}
 ]

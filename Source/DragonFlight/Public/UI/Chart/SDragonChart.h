@@ -130,6 +130,7 @@ private:
 	void ClampView();
 	void UpdateHover(const FDragonChartPainter::FView& V, double Now);
 	void BuildCard();
+	void UpdateInspect();
 	void PaintPanel(class FDragonPainter& P, const FSlateRect& Panel, double Now) const;
 	void PaintPicker(class FDragonPainter& P, const FDragonChartPainter::FView& V) const;
 	void CommitPicker();
@@ -152,6 +153,7 @@ private:
 	uint32 FrameSerial = MAX_uint32;
 	double OpenedAt = 0.0;
 	double RevealStartedAt = -1.0;
+	void MaybeStartInkReveal();
 
 	// view
 	FVector2D Centre = FVector2D(0.5, 0.5);
@@ -179,6 +181,9 @@ private:
 
 	FPicker Picker;
 	FHover Hover;
+	/** (M3 round 1) The panel's inspector when nothing is hovered: the isle he is over, or the nearest known one. */
+	FHover Inspect;
+	uint32 InspectKey = 0;
 	FName LastHoverId;
 	int32 LastHoverPin = 0;
 
@@ -198,7 +203,8 @@ private:
 	struct FChartStrings
 	{
 		FString Shapes[8], Inks[4], Presets[8], PickerTitle[3];
-		FString TypeHint, PadHint, CharcoalNote, Legend, StyleHint, Me, InkReveal;
+		FString TypeHint, PadHint, CharcoalNote, Legend, StyleHint, Me, InkReveal, Unfinished;
+		FString MorNote[3];   // (M3 round 2) Mór's note card in charcoal's empty panel
 		FString Track, Untrack, Pin, Unpin, Inspect, Choose, SetPin, Cancel, Toggle;
 	} Str;
 };

@@ -120,6 +120,7 @@ void BuildMinimapView(UWorld* World, bool bSettingOn, float RealDt, FUiMinimapVi
 	const bool bCharcoal = InOut.Chart.Sheet == EDragonChartSheet::Charcoal;
 
 	// The rim pin: the tracked waypoint, else the story's objective (in charcoal only his own tracked pin).
+	// (Under -UiFake, UDragonUISubsystem then lays the fake objective over it, relative to the disc's heading.)
 	if (AtlasSys)
 	{
 		const Atlas::Track& T = AtlasSys->GetTrack();
@@ -218,16 +219,26 @@ void FHudMinimap::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 		P.Line((float)L.X, (float)L.Y, (float)(L.X + Dir.X * 7.0), (float)(L.Y + Dir.Y * 7.0), Col, 1.5f);
 	}
 
-	// The objective's distance beside its rim pin, when it lies beyond the disc.
-	if (M.bHasObjective && !ObjectiveDistStr.IsEmpty())
+	// The objective beyond the disc: an Ember chevron on the rim pointing at it, its distance OUTSIDE the
+	// bezel (M3 round 2: "2.4 km" floated inside the disc with no glyph and read as a place name).
+	if (M.bHasObjective)
 	{
 		const FVector2D L = DiscPoint(M, M.ObjectiveM, C, R);
 		const FVector2D D = L - C;
 		if (D.Size() > R - 9.f)
 		{
-			const FVector2D Dir = D.GetSafeNormal();
-			const FVector2D At = C + Dir * (R - 30.f);
-			P.Digits(ObjectiveDistStr, (float)At.X, (float)At.Y - 8.f, EDragonType::Numeral, FDragonUIStyle::Color(EDragonColor::Ember), 0.5f, 14.f);
+			const FVector2D Dir = D.GetSafeNormal(), Nrm(-Dir.Y, Dir.X);
+			const FVector2D Tip = C + Dir * (R + 7.f), Back = C + Dir * (R - 6.f);
+			const FVector2D Tri[3] = { Tip, Back + Nrm * 7.f, Back - Nrm * 7.f };
+			const FVector2D Halo[3] = { Tip + Dir * 1.5f, Back + Nrm * 9.f - Dir * 1.5f, Back - Nrm * 9.f - Dir * 1.5f };
+			P.Tris(TArrayView<const FVector2D>(Halo, 3), FDragonUIStyle::Color(EDragonColor::Night, 0.6f));
+			P.Tris(TArrayView<const FVector2D>(Tri, 3), FDragonUIStyle::Color(EDragonColor::Ember));
+			if (!ObjectiveDistStr.IsEmpty())
+			{
+				const FVector2D At = C + Dir * (R + 26.f);
+				P.SoftEllipse((float)At.X, (float)At.Y, 30.f, 14.f, FDragonUIStyle::Color(EDragonColor::Shadow, 0.45f));
+				P.Digits(ObjectiveDistStr, (float)At.X, (float)At.Y - 8.f, EDragonType::Numeral, FDragonUIStyle::Color(EDragonColor::Ember), 0.5f, 14.f);
+			}
 		}
 	}
 	P.PopAlpha();

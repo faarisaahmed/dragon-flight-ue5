@@ -537,9 +537,15 @@ void UDragonWebRigComponent::WriteFulo()
 		}
 	}
 	{
-		// eyeball size (test switch -FuloEyeScale=)
+		// eyeball size (test switch -FuloEyeScale=). (M3 round 2) 0.85 by default: the stand-in's big eyes
+		// are half its cartoon read; visual only (-OldLook keeps the fan's 1.0)
 		static const int32 E[2] = { R.Find(TEXT("Eye.L")), R.Find(TEXT("Eye.R")) };
-		static const float S = [] { float V = 1.f; FParse::Value(FCommandLine::Get(), TEXT("FuloEyeScale="), V); return V; }();
+		static const float S = []
+		{
+			float V = FParse::Param(FCommandLine::Get(), TEXT("OldLook")) ? 1.f : 0.85f;
+			FParse::Value(FCommandLine::Get(), TEXT("FuloEyeScale="), V);
+			return V;
+		}();
 		for (int32 e : E) if (e >= 0) R.Scale[e] = FVector(S);
 	}
 	const float FoldK = FMath::Clamp(Fold, 0.f, 1.f);
@@ -770,6 +776,24 @@ void UDragonWebRigComponent::WriteFulo()
 			if (Flare >= 0) R.Scale[Flare] = FVector(1.f, 1.f, 1.f + 0.35f * Gape);
 			R.Rot[FJaw] = Q;
 		}
+		// (M3 round 2) the charge cue is the THROAT, never the spine (STORY_BIBLE §3.3: the heat shows where
+		// the tide-mark is): the patch's ember swells in the 45 ms before the bolt leaves, flutters with the
+		// gular pulse (~11 Hz) and fades over half a second; the throat's skin flutters with it (visual only)
+		{
+			const float Age = TimeS - FuloFireAt;
+			float Heat = 0.f;
+			if (Age >= -0.05f && Age < 0.6f)
+			{
+				const float Rise = FMath::Clamp((Age + 0.05f) / 0.09f, 0.f, 1.f);
+				const float Fall = Age < 0.08f ? 1.f : FMath::Square(1.f - FMath::Clamp((Age - 0.08f) / 0.52f, 0.f, 1.f));
+				Heat = Rise * Fall;
+			}
+			if (FParse::Param(FCommandLine::Get(), TEXT("FuloHeatTest"))) Heat = 1.f;
+			const float Flutter = 0.5f + 0.5f * FMath::Sin(TimeS * 2.f * PI * 11.f);
+			FDragonLook::SetHeat(Mesh, Heat * (0.7f + 0.3f * Flutter));
+			static const int32 Gular = R.Find(TEXT("ThroatFull.1"));
+			if (Gular >= 0) R.Scale[Gular] = FVector(1.f, 1.f, 1.f + 0.05f * Heat * (Flutter - 0.3f));
+		}
 	}
 	R.Evaluate();
 	R.PreBone = nullptr;
@@ -826,6 +850,55 @@ void UDragonWebRigComponent::WriteFulo()
 		const int32 u = UENeutral, Par = UEParent[u];
 		UEAnimCS[u] = UERefCS[u].GetRelativeTransform(UERefCS[UEHead]) * UEAnimCS[UEHead];
 		Mesh->BoneSpaceTransforms[u] = Par == INDEX_NONE ? UEAnimCS[u] : UEAnimCS[u].GetRelativeTransform(UEAnimCS[Par]);
+	}
+	// (M3 round 1) The ear-fins at 0.6, (round 2) 0.35: the stand-in's big ear flaps are one of the film animal's
+	// tells. (round 2) The second, smaller pair of scalloped fins at the hips is another: 0.3. Visual only (the
+	// chains' root bones' local scale; UEAnimCS, which the mouth and feet read, is left as posed).
+	static const bool bFullEars = FParse::Param(FCommandLine::Get(), TEXT("OldLook"));
+	if (!bFullEars)
+	{
+		if (!bEarRootsFound)
+		{
+			bEarRootsFound = true;
+			EarRoots.Reset();
+			if (const USkinnedAsset* Asset = Mesh->GetSkinnedAsset())
+			{
+				const FReferenceSkeleton& Ref = Asset->GetRefSkeleton();
+				auto IsEar = [&Ref](int32 b)
+				{
+					const FString N = Ref.GetBoneName(b).ToString();
+					return N.StartsWith(TEXT("BigEar")) || N.StartsWith(TEXT("SideEar")) || N.StartsWith(TEXT("TopEar")) || N.StartsWith(TEXT("SmallEar"));
+				};
+				for (int32 b = 0; b < Ref.GetNum() && b < NU; ++b)
+					if (IsEar(b) && (Ref.GetParentIndex(b) == INDEX_NONE || !IsEar(Ref.GetParentIndex(b)))) EarRoots.Add(b);
+				// the hip fins: the chains under the hips' Bone.007 (m1-m3.L/R, mFin1*.L/R; their skin is all fin)
+				for (int32 b = 0; b < Ref.GetNum() && b < NU; ++b)
+				{
+					// (the import may turn the glb's '.' into '_': compare with '.' put back)
+					const int32 P = Ref.GetParentIndex(b);
+					if (P == INDEX_NONE || Ref.GetBoneName(P).ToString().Replace(TEXT("_"), TEXT(".")) != TEXT("Bone.007")) continue;
+					const FString N = Ref.GetBoneName(b).ToString().Replace(TEXT("_"), TEXT("."));
+					if (N.StartsWith(TEXT("mFin1")) || N.MatchesWildcard(TEXT("m?.L")) || N.MatchesWildcard(TEXT("m?.R"))) HipFinRoots.Add(b);
+				}
+			}
+			UE_LOG(LogDragon, Log, TEXT("[Look] ear-fins at 0.35: %d root bones; hip fins at 0.3: %d root bones"), EarRoots.Num(), HipFinRoots.Num());
+			if (HipFinRoots.Num() == 0)
+				if (const USkinnedAsset* Asset = Mesh->GetSkinnedAsset())
+				{
+					// tell why: the bones whose names start with m and the parent they hang from
+					const FReferenceSkeleton& Ref = Asset->GetRefSkeleton();
+					FString Seen;
+					for (int32 b = 0; b < Ref.GetNum() && Seen.Len() < 600; ++b)
+					{
+						const FString N = Ref.GetBoneName(b).ToString();
+						if (N.StartsWith(TEXT("mFin")) || N.StartsWith(TEXT("m1")) || N.StartsWith(TEXT("m2")))
+							Seen += FString::Printf(TEXT("%s<-%s "), *N, Ref.GetParentIndex(b) >= 0 ? *Ref.GetBoneName(Ref.GetParentIndex(b)).ToString() : TEXT("-"));
+					}
+					UE_LOG(LogDragon, Warning, TEXT("[Look] no hip-fin roots found; candidates: %s"), *Seen);
+				}
+		}
+		for (int32 b : EarRoots) Mesh->BoneSpaceTransforms[b].SetScale3D(Mesh->BoneSpaceTransforms[b].GetScale3D() * 0.35f);
+		for (int32 b : HipFinRoots) Mesh->BoneSpaceTransforms[b].SetScale3D(Mesh->BoneSpaceTransforms[b].GetScale3D() * 0.3f);
 	}
 	Mesh->MarkRefreshTransformDirty();
 }

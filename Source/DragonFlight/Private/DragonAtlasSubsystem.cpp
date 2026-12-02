@@ -10,6 +10,7 @@
 #include "DragonPlacesSubsystem.h"
 #include "DragonSceneDirector.h"
 #include "DragonSky.h"
+#include "DragonStoryDirector.h"
 #include "DragonWorldStateSubsystem.h"
 #include "DragonWorldSubsystem.h"
 #include "Core/DragonAtlasCore.h"
@@ -377,13 +378,7 @@ void UDragonAtlasSubsystem::Tick(float DeltaTime)
 		SlowClock = FMath::Fmod(SlowClock, AtlasSlowStepS);
 		// Islands discovered a second ago go to the world state now: the HUD has had its frame to
 		// call the arrival a first visit (it asks the world state, and runs after this tick).
-		if (PendingMirror.Num() > 0)
-		{
-			if (bSaga)
-				if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this))
-					for (const FName& Id : PendingMirror) WS->AddDiscovery(Id);
-			PendingMirror.Reset();
-		}
+		FlushPendingMirror();
 		TickInk();
 		if (!bHeld)
 		{
@@ -395,6 +390,9 @@ void UDragonAtlasSubsystem::Tick(float DeltaTime)
 		if (K == At::TrackKind::Pin || K == At::TrackKind::Place)
 			if (const UDragonMarkerSubsystem* M = UDragonMarkerSubsystem::Get(World))
 				if (!M->Find(TrackMarkerId())) ApplyTrackMarker();
+		// A tracked place's name can change under it: a "?" camp is scouted, the places load after a save's track.
+		if (K == At::TrackKind::Place && !ResolvePlaceLabel(DragonBridge::ToName(State.Tracked.Id)).EqualTo(TrackLabel)) ApplyTrackMarker();
+		SyncStoryTrack();
 	}
 	if (bHeld) return;
 
@@ -598,6 +596,17 @@ void UDragonAtlasSubsystem::TickDiscovery(ADragonPawn* Pawn)
 		}
 	}
 	if (bChanged) Touch();
+}
+
+void UDragonAtlasSubsystem::FlushPendingMirror()
+{
+	// (fix round 2) Also called by the save: the atlas does not tick while the hub pauses the game, and an
+	// island still waiting here would be saved as Discovered in the Atlas blob but missing from the World blob.
+	if (PendingMirror.Num() == 0) return;
+	if (IsSagaMode())
+		if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this))
+			for (const FName& Id : PendingMirror) WS->AddDiscovery(Id);
+	PendingMirror.Reset();
 }
 
 void UDragonAtlasSubsystem::DiscoverInternal(FName Id, bool bDeferMirror)
@@ -922,15 +931,88 @@ void UDragonAtlasSubsystem::OnStoryObjectiveChanged(FName MarkerId, const FVecto
 	T.SetAtS = -1.0;
 	if (T == State.Tracked) return;
 	State.Tracked = T;
+	SyncStoryTrack();           // the story's own marker id, when it is already set
 	ApplyTrackMarker();
 	Touch();
 }
 
+void UDragonAtlasSubsystem::OnStoryObjectiveLost()
+{
+	// (fix round 2) The track the story set points at a finished objective once the beat has no target:
+	// the minimap's rim pin and the chart's readout would follow it until some later beat had one.
+	// A story marker the player chose himself is his (it goes when its marker goes, SyncStoryTrack).
+	if (State.Tracked.Kind == At::TrackKind::Story && State.Tracked.SetAtS < 0.0) ClearTrack();
+}
+
+void UDragonAtlasSubsystem::SyncStoryTrack()
+{
+	At::Track& T = State.Tracked;
+	if (T.Kind != At::TrackKind::Story) return;
+	bool bChanged = false;
+	if (T.SetAtS < 0.0)
+	{
+		// The story set it: it follows the director's objective (a load restores this track whatever beat
+		// the story is now on), and lets go when there is none.
+		const UDragonStoryDirector* SD = UDragonStoryDirector::Get(this);
+		if (!SD || !SD->GetObjective().bHasTarget)
+		{
+			ClearTrack();
+			return;
+		}
+		const FVector& Tgt = SD->GetObjective().TargetM;
+		if (FMath::Abs(Tgt.X - T.X) > 1.0 || FMath::Abs(Tgt.Y - T.Y) > 1.0)
+		{
+			T.X = Tgt.X;
+			T.Y = Tgt.Y;
+			bChanged = true;
+		}
+	}
+	// Take the story marker's own id (the director names the objective "story_objective"), so the chart's
+	// tracked ring, its untrack key and the minimap's off-disc rule match the marker that is drawn.
+	if (const UDragonMarkerSubsystem* MS = UDragonMarkerSubsystem::Get(GetTickableGameObjectWorld()))
+	{
+		const FName Cur = DragonBridge::ToName(T.Id);
+		const FDragonMarker* Mine = MS->Find(Cur);
+		if (!Mine || Mine->Kind != EDragonMarkerKind::Story)
+		{
+			const FDragonMarker* Best = nullptr;
+			double BestD = 4.0;     // metres: the objective's target is the marker's own point
+			for (const FDragonMarker& Mk : MS->GetAll())
+			{
+				if (Mk.Kind != EDragonMarkerKind::Story || !Mk.bVisible) continue;
+				const double D = FVector2D::Distance(FVector2D(Mk.PosM.X, Mk.PosM.Y), FVector2D(T.X, T.Y));
+				if (D < BestD) { BestD = D; Best = &Mk; }
+			}
+			if (Best)
+			{
+				T.Id = DragonBridge::ToStd(Best->Id);
+				bChanged = true;
+			}
+			else if (T.SetAtS >= 0.0 && Mine == nullptr && UDragonStoryDirector::Get(this) && UDragonStoryDirector::Get(this)->IsLoaded())
+			{
+				// The player's chosen story marker is gone (its beat is done) and nothing stands at its point.
+				ClearTrack();
+				return;
+			}
+		}
+	}
+	if (bChanged) Touch();
+}
+
 void UDragonAtlasSubsystem::ApplyTrackMarker()
 {
+	const At::Track& T = State.Tracked;
+	// The label first: the HUD reads it even when no world has a marker subsystem yet (a load).
+	if (T.Kind == At::TrackKind::Pin)
+	{
+		const At::Pin* P = State.Pins.Find(FCString::Atoi(*DragonBridge::ToF(T.Id)));
+		TrackLabel = FText::FromString(P && !P->Label.empty() ? DragonBridge::ToF(P->Label) : FString());
+	}
+	else if (T.Kind == At::TrackKind::Place) TrackLabel = ResolvePlaceLabel(DragonBridge::ToName(T.Id));
+	else TrackLabel = FText::GetEmpty();
+
 	UDragonMarkerSubsystem* Markers = UDragonMarkerSubsystem::Get(GetTickableGameObjectWorld());
 	if (!Markers) return;
-	const At::Track& T = State.Tracked;
 	// A story track is the story's own marker already (in the world and on the compass): no second one.
 	if (T.Kind != At::TrackKind::Pin && T.Kind != At::TrackKind::Place)
 	{
@@ -945,17 +1027,54 @@ void UDragonAtlasSubsystem::ApplyTrackMarker()
 	const UDragonWorldSubsystem* WorldSub = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
 	const double Ground = WorldSub ? FMath::Max(WorldSub->HeightAt(T.X * DragonUnits::M, T.Y * DragonUnits::M) / DragonUnits::M, 0.0) : 0.0;
 	M.PosM = FVector(T.X, T.Y, Ground + 2.0);
-	if (T.Kind == At::TrackKind::Pin)
-	{
-		const At::Pin* P = State.Pins.Find(FCString::Atoi(*DragonBridge::ToF(T.Id)));
-		M.Label = FText::FromString(P && !P->Label.empty() ? DragonBridge::ToF(P->Label) : FString());
-	}
-	else
-	{
-		const FName Id = DragonBridge::ToName(T.Id);
-		M.Label = FDragonIds::IsKnown(Id) ? FDragonIds::Display(Id) : FText::FromName(Id);
-	}
+	M.Label = TrackLabel;
 	Markers->Set(M);
+}
+
+FText UDragonAtlasSubsystem::ResolvePlaceLabel(FName Id)
+{
+	// (fix round 2: "Tracking: view_vardey") named exactly as the chart's card names it (DragonChartPainter
+	// NameFor, then ChartView's kind line): Places.csv has no rows for viewpoints, picture stones, most
+	// cairns or the story lairs' own ids, and an unknown id would show itself (and warn) if displayed.
+	auto Known = [](FName N) { return !N.IsNone() && FDragonIds::IsKnown(N); };
+	auto Generic = [](const TCHAR* Key) { return FDragonStrings::Get(Key); };
+	EnsureRefs();
+	const FDragonChartPlace* R = nullptr;
+	for (const FDragonChartPlace& C : PlaceRefs) if (C.Id == Id) { R = &C; break; }
+	if (!R) for (const FDragonChartPlace& C : IslandRefs) if (C.Id == Id) { R = &C; break; }
+	if (!R) return Known(Id) ? FDragonIds::Display(Id) : Generic(TEXT("ui.chart.kind.landmark"));
+
+	FText Name;
+	bool bNamed = false;
+	if (Known(R->NameId)) { Name = FDragonIds::Display(R->NameId); bNamed = true; }
+	else if (Known(Id)) { Name = FDragonIds::Display(Id); bNamed = true; }
+	const std::string IdStd = DragonBridge::ToStd(Id);
+	const bool bFound = State.Places.IsDiscovered(IdStd);
+
+	if (R->Kind == 255) return bFound && bNamed ? Name : Generic(TEXT("ui.chart.unknown_isle"));
+	if (R->bSettlement)
+	{
+		const FString IdStr = Id.ToString();
+		if (IdStr.StartsWith(TEXT("camp_")) || IdStr.StartsWith(TEXT("works_")))
+		{
+			// A camp only sighted is a "?" on the chart: its name is not his to know yet.
+			const auto& Held = State.Heat.HeldSources();
+			const bool bScouted = bFound || Held.count(IdStd) > 0 || Held.count("camp_" + IdStd) > 0;
+			if (!bScouted) return Generic(TEXT("ui.chart.kind.camp_unknown"));
+			return bNamed ? Name : Generic(TEXT("ui.chart.kind.camp"));
+		}
+		return bNamed ? Name : Generic(TEXT("ui.chart.kind.settlement"));
+	}
+	if (bNamed) return Name;
+	switch ((DragonCore::Places::Kind)R->Kind)
+	{
+	case DragonCore::Places::Kind::Viewpoint: return Generic(TEXT("ui.chart.kind.viewpoint"));
+	case DragonCore::Places::Kind::PictureStone: return Generic(TEXT("ui.chart.kind.stone"));
+	case DragonCore::Places::Kind::LairCandidate:
+	case DragonCore::Places::Kind::StoryLair: return Generic(TEXT("ui.chart.kind.lair"));
+	case DragonCore::Places::Kind::Cairn: return Generic(TEXT("ui.chart.kind.cairn"));
+	default: return Generic(TEXT("ui.chart.kind.landmark"));
+	}
 }
 
 // --- heat ------------------------------------------------------------------------------------------
@@ -969,13 +1088,83 @@ void UDragonAtlasSubsystem::ReportSign(const FVector& PosM)
 
 // --- rendering -----------------------------------------------------------------------------------------
 
+namespace
+{
+	/**
+	 * (M3 round 1: the fog cleared in perfect circles and a sausage along his trail, like a paint brush.)
+	 * A fixed, tileable ink-bleed noise over the veil's soft edge only: alpha where the veil changes is
+	 * pushed by up to ~+-70 so the edge wanders and feathers like ink taken up by vellum; flat veil (fully
+	 * veiled, fully clear, and the Sighted and viewpoint plateaus in between) is untouched (the atlas's own
+	 * alpha, VeilAlpha, is not changed: display only).
+	 */
+	const TArray<int8>& AtlasBleedNoise(int32 N)
+	{
+		static TArray<int8> Noise;
+		if (Noise.Num() == N * N) return Noise;
+		Noise.SetNumUninitialized(N * N);
+		auto Hash = [](int32 X, int32 Y, int32 Seed)
+		{
+			uint32 H = (uint32)X * 73856093u ^ (uint32)Y * 19349663u ^ (uint32)Seed * 83492791u;
+			H = (H ^ (H >> 13)) * 1274126177u;
+			return (float)((H ^ (H >> 16)) & 0xFFFF) / 65535.f;
+		};
+		auto Value = [&](float X, float Y, int32 Cells, int32 Seed)
+		{
+			const float FX = X * Cells, FY = Y * Cells;
+			const int32 X0 = FMath::FloorToInt(FX), Y0 = FMath::FloorToInt(FY);
+			float TX = FX - X0, TY = FY - Y0;
+			TX = TX * TX * (3.f - 2.f * TX); TY = TY * TY * (3.f - 2.f * TY);
+			auto G = [&](int32 I, int32 J) { return Hash(((I % Cells) + Cells) % Cells, ((J % Cells) + Cells) % Cells, Seed); };
+			return FMath::Lerp(FMath::Lerp(G(X0, Y0), G(X0 + 1, Y0), TX), FMath::Lerp(G(X0, Y0 + 1), G(X0 + 1, Y0 + 1), TX), TY);
+		};
+		const int32 C0 = FMath::Max(N / 40, 4), C1 = FMath::Max(N / 12, 8), C2 = FMath::Max(N / 4, 16);
+		for (int32 J = 0; J < N; ++J)
+			for (int32 I = 0; I < N; ++I)
+			{
+				const float U = (I + 0.5f) / N, V = (J + 0.5f) / N;
+				const float V3 = 0.5f * Value(U, V, C0, 11) + 0.32f * Value(U, V, C1, 23) + 0.18f * Value(U, V, C2, 37);
+				Noise[J * N + I] = (int8)FMath::Clamp(FMath::RoundToInt((V3 - 0.5f) * 254.f), -127, 127);
+			}
+		return Noise;
+	}
+
+	// The edge is where the veil changes: the alpha range over a 4-texel (~175 m) cross. (Fix round 2: an
+	// edge weight of 4a(1-a) also mottled the whole flat Sighted wash (alpha 183) and viewpoint discs (55),
+	// so land only sighted read as nearly explored in patches.)
+	constexpr int32 BleedReach = 4;
+	constexpr float BleedFullRange = 64.f;
+
+	uint8 AtlasBleed(const uint8* A, int32 N, int32 I, int32 J, int8 Noise)
+	{
+		const uint8 C = A[J * N + I];
+		uint8 Lo = C, Hi = C;
+		auto Take = [&](int32 X, int32 Y)
+		{
+			const uint8 V = A[FMath::Clamp(Y, 0, N - 1) * N + FMath::Clamp(X, 0, N - 1)];
+			Lo = FMath::Min(Lo, V);
+			Hi = FMath::Max(Hi, V);
+		};
+		Take(I - BleedReach, J);
+		Take(I + BleedReach, J);
+		Take(I, J - BleedReach);
+		Take(I, J + BleedReach);
+		if (Hi == Lo) return C;
+		const float Edge = FMath::Min((Hi - Lo) / BleedFullRange, 1.f);
+		return (uint8)FMath::Clamp(FMath::RoundToInt(C + Noise * 1.15f * Edge), 0, 255);
+	}
+}
+
 void UDragonAtlasSubsystem::EnsureTextures()
 {
 	if (FogTex || !FApp::CanEverRender()) return;
 	const double T0 = FPlatformTime::Seconds();
 	AtlasLoadVellum(FogPixels);
 	const int32 Count = At::ExploredRes * At::ExploredRes;
-	for (int32 K = 0; K < Count; ++K) FogPixels[K].A = VeilAlpha[K];
+	const TArray<int8>& Bleed = AtlasBleedNoise(At::ExploredRes);
+	const int32 N = At::ExploredRes;
+	if (VeilAlpha.Num() == Count)
+		for (int32 J = 0; J < N; ++J)
+			for (int32 I = 0; I < N; ++I) FogPixels[J * N + I].A = AtlasBleed(VeilAlpha.GetData(), N, I, J, Bleed[J * N + I]);
 	FogTex = AtlasMakeTexture(FogPixels, TEXT("AtlasFog"));
 	AtlasFillBrush(FogBrush, FogTex);
 	UE_LOG(LogDragon, Log, TEXT("[Atlas] fog texture %s in %.1f ms"), FogTex ? TEXT("made") : TEXT("FAILED"), (FPlatformTime::Seconds() - T0) * 1000.0);
@@ -985,9 +1174,13 @@ void UDragonAtlasSubsystem::UploadVeil(const DragonCore::Atlas::Rect& R)
 {
 	if (!FogTex || R.IsEmpty() || FogPixels.Num() != At::ExploredRes * At::ExploredRes) return;
 	const int32 N = At::ExploredRes;
-	for (int32 J = R.Y0; J < R.Y1; ++J)
-		for (int32 I = R.X0; I < R.X1; ++I) FogPixels[J * N + I].A = VeilAlpha[J * N + I];
-	AtlasUploadRect(FogTex, FogPixels, R);
+	if (VeilAlpha.Num() != N * N) return;
+	// The bleed reads a cross of BleedReach around each texel: texels that far outside the change move too.
+	const At::Rect E = R.Expanded(BleedReach, N);
+	const TArray<int8>& Bleed = AtlasBleedNoise(N);
+	for (int32 J = E.Y0; J < E.Y1; ++J)
+		for (int32 I = E.X0; I < E.X1; ++I) FogPixels[J * N + I].A = AtlasBleed(VeilAlpha.GetData(), N, I, J, Bleed[J * N + I]);
+	AtlasUploadRect(FogTex, FogPixels, E);
 }
 
 void UDragonAtlasSubsystem::RebuildVeilAll()
@@ -1141,8 +1334,15 @@ void UDragonAtlasSubsystem::RestoreData(const DragonCore::Json& Blob)
 	LastStage = 0;
 	LastHornBusy = 0.f;
 	// Older saves knew discoveries only in the World blob (islands): take them in.
-	if (const UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this))
+	if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this))
+	{
 		for (const std::string& Id : WS->GetData().Discovered) State.Places.Discover(Id, -1);
+		// (fix round 2) and the other way: a save made while an island waited in PendingMirror (the hub
+		// pauses the atlas) has it only here; DiscoverInternal would never mirror it again in this saga.
+		if (IsSagaMode())
+			for (const auto& KV : State.Places.All())
+				if (KV.second.State == At::Seen::Discovered) WS->AddDiscovery(DragonBridge::ToName(KV.first));
+	}
 	if (AtlasRevealSwitch()) At::RevealAll(State);
 	RebuildVeilAll();
 	bHeatDirty = true;

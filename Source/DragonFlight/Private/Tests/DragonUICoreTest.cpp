@@ -73,7 +73,7 @@ bool FDragonUICoreTest::RunTest(const FString& Parameters)
 		for (int32 i = 0; i < 6; ++i)
 		{
 			const FColor Sp = FDragonUIStyle::SpeakerColor(i).ToFColor(true);
-			TestFalse(TEXT("a speaker colour is not Plasma"), Sp.R == 0x8F && Sp.G == 0xB3 && Sp.B == 0xFF);
+			TestFalse(TEXT("a speaker colour is not the spark colour"), Sp.R == 0x8F && Sp.G == 0xB3 && Sp.B == 0xFF);
 			TestFalse(TEXT("a speaker colour is not near Moss"), FMath::Abs(Sp.R - 0x9C) < 12 && FMath::Abs(Sp.G - 0xC4) < 12 && FMath::Abs(Sp.B - 0x8A) < 12);
 		}
 		TestTrue(TEXT("a bad hex is loud magenta, not black"), FDragonUIStyle::Token(TEXT("XYZ123")).Equals(FLinearColor(1.f, 0.f, 1.f, 1.f)));
@@ -144,7 +144,7 @@ bool FDragonUICoreTest::RunTest(const FString& Parameters)
 		S.Difficulty = EDragonDifficulty::Custom;
 		S.HuntAim = 1.4f;
 		TestEqual(TEXT("Custom uses the sliders"), S.HuntMultiplier(1), 1.4f);
-		TestTrue(TEXT("Defaults: MPH & metres, Contextual"), FDragonUISettings::Defaults().Units == EDragonUnits::MphMetres && FDragonUISettings::Defaults().HudMode == EDragonHudMode::Contextual);
+		TestTrue(TEXT("Defaults: metric, Contextual"), FDragonUISettings::Defaults().Units == EDragonUnits::Metric && FDragonUISettings::Defaults().HudMode == EDragonHudMode::Contextual);
 	}
 
 	// --- Tune.json reload from a temporary file ------------------------------------------------

@@ -26,7 +26,7 @@
 namespace
 {
 	const TCHAR* const ShotNames[] = {
-		TEXT("vardvik_harbour_dusk"), TEXT("vardvik_austrvarda_lit"), TEXT("vardvik_hall"), TEXT("world_skarfasker"),
+		TEXT("vardvik_harbour_dusk"), TEXT("vardvik_approach"), TEXT("vardvik_austrvarda_lit"), TEXT("vardvik_hall"), TEXT("world_skarfasker"),
 		TEXT("world_hagey"), TEXT("ketill_pit"), TEXT("dragon_close_eyes"), TEXT("dragon_spark") };
 
 	const FName AustrvardaFlag(TEXT("austrvarda_lit"));
@@ -195,6 +195,13 @@ void DragonWorldShots::Plan(UWorld* World, TArray<FDragonWorldShotSpec>& Out)
 		S.CamFov = 50.f;
 	}
 	{
+		// (M3 round 2) The hero approach by day: 70 m over the sea 1 km south of the bay, looking north up it to the
+		// shore band at Naust-torg (the critique's 60:-950:70:0:11 spot, without the dragon and the HUD).
+		FDragonWorldShotSpec& S = Add(TEXT("vardvik_approach"), 11.f, WeatherFair, 8.f);
+		WorldShots_Orbit(S, W, FVector(60.0, -1950.0, 30.0), 180.f, 1000.0, 40.0);
+		S.CamFov = 55.f;
+	}
+	{
 		// The east headland at 23:24 with the fire-basket burning; 10 s for the fire's smoke to stand up.
 		FVector At(145.0, -1480.0, 18.4);
 		double FireH = 41.5;
@@ -265,12 +272,17 @@ void DragonWorldShots::Plan(UWorld* World, TArray<FDragonWorldShotSpec>& Out)
 		S.PoseM = Over + FVector(0.0, 0.0, WorldShots_Surface(W, Over.X, Over.Y) + 60.0);
 		S.PoseYawDeg = 90.f;
 		S.PoseSpeed = 0.f;
-		// (Integration: a side camera never caught the 600 m/s bolt; the chase view from behind him, as the
-		// gallery's 31b_bolt, sees it leave and fly ~60 m ahead at the shutter.)
-		S.bSide = false;
+		// (Critique round 1: from behind, the bolt was never seen as a bolt. A wide side camera abeam of the
+		// first ~120 m of the shot (him at the left), the shutter 0.14 s after the press (the bolt leaves
+		// 0.045 s after it): the white-hot core ~60 m out with its ~30 m streak back toward the mouth. Flight 266.8 m / 600 m/s = 0.445 s.)
+		S.bSide = true;
+		// (the AutoShot runs at ~18 fps, so the bolt moves ~33 m a frame: the frame takes in -10 .. 120 m)
+		S.SideOffset = FVector(5500.0, 7500.0, 500.0);
+		S.SideAim = FVector(5500.0, 0.0, -1000.0);
+		S.SideFov = 80.f;
 		S.bFire = true;
 		S.TargetM = FVector(Over.X, Over.Y + 260.0, 0.0);
-		S.FireLead = -0.3f;
+		S.FireLead = -(266.8f / 600.f - 0.14f);
 	}
 	for (const FDragonWorldShotSpec& S : Out)
 		UE_LOG(LogDragon, Display, TEXT("[WorldShots] plan %s %.1fh cam=(%.0f, %.0f, %.0f) m%s"), *S.Name, S.Hours, S.CamM.X, S.CamM.Y, S.CamM.Z,

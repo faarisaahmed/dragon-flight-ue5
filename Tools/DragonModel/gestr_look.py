@@ -19,7 +19,8 @@ Options (after the "--"):
 Reads   Data/Dragon/Fulo/SK_DragonFulo.glb, Data/Dragon/Fulo/Textures/T_Fulo_*.png, Data/Dragon/look.json
 Writes  Data/Dragon/Fulo/Textures/ (gitignored)
           T_Gestr_Body_D.png         2048²  the hide re-graded to wet basalt, stroke-bars, the tide-mark throat
-          T_Gestr_Body_Glow.png      2048²  the spine glow white-gold at the core, copper at the falloff
+          T_Gestr_Body_Glow.png      2048²  the fan's spine glow re-coloured (unused since round 2: no spine glows)
+          T_Gestr_Throat_Glow.png    2048²  the charge cue: the tide-mark throat's ember (round 2)
           T_Gestr_Eye_D.png          1024²  peat-amber iris, dark limbal ring, FIXED ROUND pupil
           T_Gestr_Fin_Basalt.png     2048²  the fin cloth as natural hide, no emblem
           T_Gestr_Fin_Tideworn.png   2048²  paler, salt-weathered edges
@@ -78,19 +79,40 @@ BODY_SIZE = 2048
 EYE_SIZE = 1024
 FIN_SIZE = 2048
 
-BONE_GREY = (168, 162, 150)          # sRGB, the stroke-bars
-BARS = 9                             # per wing
-BAR_W = 0.06                         # m along the edge
-BAR_GAP = 0.09                       # m between bars
-BAR_DEPTH = 0.08                     # m from the leading edge
-TIDE = (150, 146, 134)               # sRGB, the throat's tide-mark
+# (critique round 1: the first bars were 6 cm near-white blotches that read as zebra stripes or teeth; a
+# tally stick's notches are narrow, many, bone-grey and soft-edged, with the hide's grain through them)
+BONE_GREY = (150, 147, 140)          # sRGB, the stroke-bars' hue (pale bone-grey, not white); its level is BAR_ALBEDO
+# The marks' levels are set as the ALBEDO the game draws (texture x the Body slot's look.json tint), so a tint
+# change keeps them where they belong: the hide itself is near-black (~0.002), and the auto-exposure of a sunlit
+# frame lifts an albedo of 0.1 to near-white, so pale bone-grey is ~0.035 and the throat's mottle as much.
+# (critique round 2: at 0.02 the bars were not there at all in any flight shot; 0.12 is 3-4x the hide's ~0.03,
+# which reads under auto-exposure without going white. Each notch must be >= 3 px at chase distance in 1080p:
+# 4-5 cm wide and 15-20 cm deep, on the TOP of the leading edge, where the chase camera sees it.)
+BAR_ALBEDO = 0.085                   # (the 0.12 the critique asked for read white on the folded wing in shade: 0.085)
+TIDE_ALBEDO = 0.035
+BARS = 10                            # per wing (10-14 notches)
+BAR_W = 0.045                        # m along the edge
+BAR_GAP = 0.09                       # m between notches (the run stays ~1.26 m, centred on the forearm)
+BAR_DEPTH = 0.19                     # m back from the leading edge; each notch 80-100 % of it (15-19 cm)
+BAR_DEPTH_MIN = 0.80
+BAR_SOFT = 0.006                     # m, the notch edges' soft width
+BAR_TOP_NZ = (-0.25, 0.05)           # the notches fade out on the underside (normal z below this ramp)
+TIDE = (136, 145, 128)               # sRGB, the throat's tide-mark: a pale grey-green mottle (not salmon)
 TIDE_BACK = 0.25                     # m back from the jaw hinge along the neck
 TIDE_HEIGHT = 0.085                  # m above the throat's keel, the mean "high-water" line
+BROW_DARK = 0.45                     # the hide's value under each brow ridge (a hooded, raptor look)
 
-IRIS_IN = (176, 112, 38)             # sRGB at the pupil
-IRIS_OUT = (120, 66, 18)             # sRGB at the ring
-LIMBAL = (30, 20, 12)                # sRGB, the dark ring, 6 % of the iris radius
-PUPIL_OF_IRIS = 0.30                 # pupil radius / iris radius
+# (critique round 1: the first iris was neon orange and the small pupil in a huge iris read as a cartoon)
+# (round 2: still a vivid orange with a large, sky-grey pupil, the "dilated, cute" look: a darker peat iris,
+# a smaller pupil and a hooded upper lid's shadow over the top quarter, a raptor's brow)
+IRIS_IN = (122, 78, 28)              # sRGB at the pupil (#7A4E1C)
+IRIS_OUT = (58, 34, 8)               # sRGB at the rim (#3A2208)
+LID_SHADOW = 0.25                    # the top quarter of the iris under the hooded lid
+LID_DARK = 0.35                      # its value there
+LIMBAL = (18, 12, 8)                 # sRGB, the dark ring, 14 % of the iris radius (thick)
+LIMBAL_W = 0.14
+PUPIL_OF_IRIS = 0.28                 # pupil radius / iris radius
+IRIS_SHRINK = 0.82                   # the iris against the stand-in's (the pupil grows, the iris shrinks)
 
 # the hide's cast: linear gains on luma (grey-green, cool; R < B < G, all near 1 so the luma stays)
 HIDE_CAST = (0.93, 1.04, 0.99)
@@ -307,7 +329,7 @@ def tally_bars(u_s, d, starts, bar_w, depth, seed, aa):
     rng = np.random.RandomState(seed)
     m = np.zeros_like(u_s)
     for s0 in starts:
-        dk = depth * (0.85 + 0.15 * rng.rand())
+        dk = depth * (BAR_DEPTH_MIN + (1.0 - BAR_DEPTH_MIN) * rng.rand())     # notches of uneven length, as cut by hand
         lean = (rng.rand() - 0.5) * 0.25 * bar_w      # a hand-cut notch is never quite square to the edge
         c = s0 + bar_w * 0.5 + lean * np.clip(d / dk, 0, 1)
         taper = np.clip((dk - d) / dk, 0.0, 1.0) ** 0.7
@@ -324,7 +346,9 @@ def bake_body(mesh, look):
     bones = json.loads(str(mesh['bones']))
     S = BODY_SIZE
     body_i = mats.index('Body')
-    tris = np.where(tm == body_i)[0]
+    # gestr_fin.py's Fin section (both tail fins) is on Body's UVs: it is part of the hide's map
+    fin_i = mats.index('Fin') if ('Fin' in mats and 'Metal' not in mats) else -1
+    tris = np.where((tm == body_i) | (tm == fin_i))[0]
     uvp = np.stack([uv[tl[tris], 0] * S, (1.0 - uv[tl[tris], 1]) * S], -1)       # (n, 3, 2), y down
     cov = coverage(uvp, S)
 
@@ -332,11 +356,13 @@ def bake_body(mesh, look):
     rgb_lin = srgb_to_lin(src[..., :3])
     luma = rgb_lin @ np.array([0.2126, 0.7152, 0.0722])
     # Wet basalt: the stand-in's paint keeps its value (scales, spots, cavities) but loses its blue: a cool
-    # grey-green cast on the luma. Texels of other colour (the gums' pink, the teeth) keep theirs.
+    # grey-green cast on the luma. Warm texels (the gums' pink) go dark slate-mauve.
     chroma = rgb_lin.max(-1) - rgb_lin.min(-1)
     warm = (rgb_lin[..., 0] > rgb_lin[..., 2] * 1.15) & (chroma > 0.02)
     hide = luma[..., None] * np.array(HIDE_CAST)[None, None, :]
-    hide = np.where(warm[..., None], rgb_lin, hide)
+    # (round 1: the gums' pink inside the lips was a film tell too: a dark slate-mauve, like the mouth slot)
+    gum = luma[..., None] * 0.75 * np.array([1.08, 0.94, 1.0])[None, None, :]
+    hide = np.where(warm[..., None], gum, hide)
     # the scale detail, 0..1 around its local mean, for modulating the marks so they sit IN the hide
     from scipy import ndimage
     lo = ndimage.gaussian_filter(luma, 12)
@@ -369,27 +395,32 @@ def bake_body(mesh, look):
     s0 = 0.5 * (s_el + s_wr) - run * 0.5
     starts = [s0 + k * (BAR_W + BAR_GAP) for k in range(BARS)]
     log('stroke-bars: edge %.2f m, elbow s=%.2f wrist s=%.2f, run %.2f m from s=%.2f' % (s_curve[-1], s_el, s_wr, run, s0))
-    near = arm[tv[tris]].max(1) > 0.2
+    near = arm[tv[tris]].max(1) > 0.05
     near &= q[tv[tris], 0].max(1) > 0.25
     sel = tris[near]
     uvs = np.stack([uv[tl[sel], 0] * S, (1.0 - uv[tl[sel], 1]) * S], -1)
-    at = np.concatenate([q[tv[sel]], arm[tv[sel]][..., None]], -1)
+    at = np.concatenate([q[tv[sel]], arm[tv[sel]][..., None], no[tv[sel]][..., 2:3]], -1)
     ys, xs, val = raster(uvs, at, S)
     d, j = plane.query(val[:, :2])
     u_s = s_curve[j]
     texel_m = 0.004
-    m = tally_bars(u_s, d, starts, BAR_W, BAR_DEPTH, 11, texel_m)
-    m *= smoothstep(0.35, 0.55, val[:, 3])        # on the arm chain only, not the membrane or the flank
+    m = tally_bars(u_s, d, starts, BAR_W, BAR_DEPTH, 11, max(texel_m, BAR_SOFT))
+    # (round 2) the notches run 15-19 cm back, past the arm's own skin onto the membrane's edge: the arm
+    # chain's weight only bounds the run (not the flank), and the underside is left plain
+    m *= smoothstep(0.04, 0.15, val[:, 3])
+    m *= smoothstep(BAR_TOP_NZ[0], BAR_TOP_NZ[1], val[:, 4])
     bar_mask = np.zeros((S, S))
     np.maximum.at(bar_mask, (ys, xs), m)
+    body_tint = float(np.mean(look_slot(look, 'Body').get('tint', [0.62, 0.64, 0.62])))
     bone = srgb_to_lin(np.array(BONE_GREY) / 255.0)
+    bone = bone / bone.mean() * BAR_ALBEDO / max(body_tint, 1e-3)
     # natural, not painted: the scales show through, and the pigment is a touch uneven
     grain = fbm3(val[:, :3], 40.0, 2, seed=5)
     tone = np.zeros((S, S))
-    tone[ys, xs] = 0.82 + 0.22 * grain
-    bar_rgb = bone[None, None, :] * (tone * (0.80 + 0.30 * detail))[..., None]
+    tone[ys, xs] = 0.78 + 0.30 * grain
+    bar_rgb = bone[None, None, :] * (tone * (0.50 + 0.75 * detail))[..., None]   # the scales' grain multiplied through
     overlay = np.where(bar_mask[..., None] > alpha[..., None], bar_rgb, overlay)
-    alpha = np.maximum(alpha, bar_mask)
+    alpha = np.maximum(alpha, bar_mask * 0.9)
     masks['bars'] = bar_mask
 
     # ---- the tide-mark throat --------------------------------------------------------------------------
@@ -417,8 +448,8 @@ def bake_body(mesh, look):
     # the high-water line: ragged (two octaves), lower at the ends of the patch
     rag = fbm3(p * np.array([1.0, 1.0, 0.6]), 18.0, 2, seed=23) - 0.5
     along = smoothstep(y_front, y_front + 0.07, p[:, 1]) * (1.0 - smoothstep(y_back - 0.08, y_back + 0.02, p[:, 1]))
-    line = TIDE_HEIGHT * (0.55 + 0.45 * along) + 0.045 * rag
-    m = np.clip((line - h) / 0.006 + 0.5, 0.0, 1.0)
+    line = TIDE_HEIGHT * (0.55 + 0.45 * along) + 0.030 * rag
+    m = np.clip((line - h) / 0.0025 + 0.5, 0.0, 1.0)     # a crisp "high-water" line, like a salt line on rock
     m *= smoothstep(y_front - 0.02, y_front + 0.04, p[:, 1] + 0.03 * rag)
     m *= 1.0 - smoothstep(y_back - 0.04, y_back + 0.03, p[:, 1] + 0.05 * rag)
     m *= smoothstep(0.30, 0.55, val[:, 6]) * (1.0 - smoothstep(0.15, 0.35, val[:, 7]))
@@ -426,18 +457,47 @@ def bake_body(mesh, look):
     # mottled: two octaves of blotches and a scatter of darker flecks; the patch thins towards its edge
     mot = fbm3(p, 26.0, 2, seed=31)
     fleck = (vnoise3(p, 140.0, seed=37) > 0.78).astype(np.float64)
-    edge_thin = np.clip((line - h) / 0.03, 0.0, 1.0)
-    m *= 0.55 + 0.45 * edge_thin
+    # the line itself is the palest (salt dried at the edge); below it the mottle, a little darker
+    edge_line = np.exp(-np.clip(line - h, 0, None) / 0.008)
     tide_mask = np.zeros((S, S))
     np.maximum.at(tide_mask, (ys, xs), m)
     tone = np.zeros((S, S))
-    tone[ys, xs] = (0.72 + 0.42 * mot) * (1.0 - 0.45 * fleck)
+    tone[ys, xs] = (0.62 + 0.50 * mot) * (1.0 - 0.45 * fleck) * (1.0 + 0.18 * edge_line)
     tide = srgb_to_lin(np.array(TIDE) / 255.0)
+    tide = tide / tide.mean() * TIDE_ALBEDO / max(body_tint, 1e-3)
     tide_rgb = tide[None, None, :] * (tone * (0.85 + 0.25 * detail))[..., None]
     overlay = np.where(tide_mask[..., None] > alpha[..., None], tide_rgb, overlay)
     alpha = np.maximum(alpha, tide_mask * 0.92)
     masks['tide'] = tide_mask
+    masks['tide_tone'] = tone
     log('tide-mark: hinge y=%.3f, patch y %.3f .. %.3f, %d texels' % (hinge[1], y_front, y_back, int((tide_mask > 0.5).sum())))
+
+    # ---- the brow: a darker band over each eye (hooded, a raptor's brow rather than a cartoon's big eye)
+    shade = np.ones((S, S))
+    if 'Eyes' in mats:
+        ev = np.unique(tv[tm == mats.index('Eyes')].ravel())
+        for side in (1.0, -1.0):
+            e = ev[co[ev, 0] * side > 0.02]
+            if len(e) == 0:
+                continue
+            c = co[e].mean(0)
+            er = float(np.linalg.norm(co[e] - c, axis=1).max())
+            brow_c = c + np.array([0.0, 0.004, 0.55 * er + 0.012])
+            rad = np.array([1.25 * er + 0.02, 1.5 * er + 0.03, 0.7 * er + 0.015])
+            near = tris[(np.abs((co[tv[tris]] - brow_c) / rad) < 1.6).all(2).any(1)]
+            if len(near) == 0:
+                continue
+            uvs = np.stack([uv[tl[near], 0] * S, (1.0 - uv[tl[near], 1]) * S], -1)
+            ys, xs, val = raster(uvs, np.concatenate([co[tv[near]], no[tv[near]]], -1), S)
+            q = (val[:, :3] - brow_c) / rad
+            r = np.sqrt((q ** 2).sum(1))
+            nz = val[:, 5] / np.maximum(np.linalg.norm(val[:, 3:6], axis=1), 1e-6)
+            k = (1.0 - smoothstep(0.55, 1.15, r)) * smoothstep(-0.15, 0.25, nz)
+            k *= 0.85 + 0.3 * fbm3(val[:, :3], 60.0, 2, seed=61)
+            dark = 1.0 - (1.0 - BROW_DARK) * np.clip(k, 0, 1)
+            np.minimum.at(shade, (ys, xs), dark)
+            log('brow (%s): eye centre %s r=%.3f, %d texels' % ('left' if side > 0 else 'right', np.round(c, 3), er, int((dark < 0.9).sum())))
+    hide = hide * shade[..., None]
 
     overlay, alpha = bleed(overlay, alpha, cov, 6)
     out = hide * (1.0 - alpha[..., None]) + overlay * alpha[..., None]
@@ -463,7 +523,56 @@ def bake_glow():
     _save(np.concatenate([lin_to_srgb(out), src[..., 3:4]], -1), os.path.join(TEX, 'T_Gestr_Body_Glow.png'))
 
 
-def bake_eye():
+def bake_throat_glow(masks):
+    """
+    (critique round 2) The charge cue: glowing dorsal plates before the shot are the film species' signature,
+    so no spine ever glows (look.json's glow texture is this one). The heat shows in the THROAT instead
+    (STORY_BIBLE §3.3): the tide-mark patch, a warm ember under the pale mottle, which FDragonLook::SetHeat
+    pulses with the gular flutter as he looses a spark.
+    """
+    from scipy import ndimage
+    m = ndimage.gaussian_filter(np.clip(masks['tide'], 0, 1), 2.0)
+    tone = masks.get('tide_tone', np.ones_like(m))
+    t = np.clip(m * (0.65 + 0.45 * np.clip(tone, 0, 1.5) / 1.2), 0, 1)
+    ember = srgb_to_lin(np.array([255, 178, 112]) / 255.0)     # times GlowColor (the spark's white-gold) at runtime
+    out = ember[None, None, :] * t[..., None]
+    _save(np.concatenate([lin_to_srgb(out), np.ones_like(m)[..., None]], -1), os.path.join(TEX, 'T_Gestr_Throat_Glow.png'))
+    log('throat glow: %d texels' % int((m > 0.3).sum()))
+
+
+def eye_up_uv(mesh):
+    """The direction 'up' (+z, Blender) runs in the eye texture's pixels (x right, y down), from the eyeballs'
+    own UVs: a least-squares fit of z against (u, v) over the front of each eye. None if it cannot be told."""
+    co, uv, tl, tv, tm = (mesh[k] for k in ('co', 'uv', 'tl', 'tv', 'tm'))
+    mats = [str(m) for m in mesh['mats']]
+    if 'Eyes' not in mats:
+        return None
+    t = np.where(tm == mats.index('Eyes'))[0]
+    ups = []
+    for side in (1.0, -1.0):
+        ts = t[(co[tv[t], 0] * side > 0.02).all(1)]
+        if len(ts) < 20:
+            continue
+        P = co[tv[ts]].reshape(-1, 3)
+        U = uv[tl[ts]].reshape(-1, 2)
+        c = P.mean(0)
+        front = (P[:, 1] - c[1]) < 0.0          # the half facing forward (nose is -y): the visible cornea
+        A = np.concatenate([U[front], np.ones((front.sum(), 1))], 1)
+        g, *_ = np.linalg.lstsq(A, P[front, 2], rcond=None)
+        d = np.array([g[0], -g[1]])            # texture y runs down (v up)
+        if np.linalg.norm(d) > 1e-6:
+            ups.append(d / np.linalg.norm(d))
+    if not ups:
+        return None
+    u = np.mean(ups, 0)
+    log('eye: up in the texture = (%.2f, %.2f) from %d eyes%s' % (u[0], u[1], len(ups),
+        '' if len(ups) < 2 or float(np.dot(ups[0], ups[1])) > 0.7 else ' (the eyes disagree: no lid shadow)'))
+    if len(ups) == 2 and float(np.dot(ups[0], ups[1])) <= 0.7:
+        return None
+    return u / max(np.linalg.norm(u), 1e-9)
+
+
+def bake_eye(mesh=None):
     """Peat-amber, a dark limbal ring, and a round pupil at the stand-in pupil's centre and scale."""
     from scipy import ndimage
     ref = _img(os.path.join(TEX, 'T_Fulo_Eye_D.png'), 'RGB')
@@ -486,7 +595,9 @@ def bake_eye():
         yy, xx = np.where(lab == best)
         cx, cy = xx.mean() + 0.5, yy.mean() + 0.5
         pr = math.sqrt(len(xx) / math.pi)     # equal area: the round pupil is as big as the oval it replaces
-    R = pr / PUPIL_OF_IRIS
+    R0 = pr / 0.30                        # the stand-in's iris (its pupil was 30 % of it)
+    R = R0 * IRIS_SHRINK
+    pr = R * PUPIL_OF_IRIS
     log('eye: pupil centre (%.1f, %.1f) radius %.1f px, iris radius %.1f px' % (cx, cy, pr, R))
     yy, xx = np.mgrid[0:N, 0:N].astype(np.float64)
     dx, dy = xx + 0.5 - cx, yy + 0.5 - cy
@@ -515,7 +626,7 @@ def bake_eye():
     iris = iris * shade[..., None]
     # the dark limbal ring (6 % of the radius) and the dark outside the iris
     ring = srgb_to_lin(np.array(LIMBAL) / 255.0)
-    rw = 0.06 * R
+    rw = LIMBAL_W * R
     to_ring = smoothstep(R - rw * 1.6, R - rw * 0.4, r)
     col = iris * (1 - to_ring[..., None]) + ring * to_ring[..., None]
     outside = smoothstep(R, R + 0.25 * R, r)
@@ -524,108 +635,61 @@ def bake_eye():
     # the pupil: black, round, a soft 1.5 px edge
     pup = 1.0 - np.clip((r - pr) / 1.5 + 0.5, 0.0, 1.0)
     col = col * (1 - pup[..., None]) + np.array([0.002, 0.0015, 0.001]) * pup[..., None]
+    # the hooded upper lid's shadow over the top quarter of the iris (and the pupil under it)
+    up = eye_up_uv(mesh) if mesh is not None else None
+    if up is not None:
+        along = (dx * up[0] + dy * up[1]) / R          # +1 at the iris's top edge
+        k = smoothstep(1.0 - 2.0 * LID_SHADOW - 0.12, 1.0 - 2.0 * LID_SHADOW + 0.12, along) * (r < R * 1.3)
+        col = col * (1.0 - (1.0 - LID_DARK) * k[..., None])
     rgba = np.concatenate([lin_to_srgb(col), np.ones((N, N, 1))], -1)
     _save(rgba, os.path.join(TEX, 'T_Gestr_Eye_D.png'))
 
 
 def bake_fins(mesh, look):
     """
-    The fin cloth (the 'Fin' slot) as natural hide: its shape from T_Fulo_Fin_Red (every texel that is not
-    black; the file's alpha is opaque), filled with the hide's own scale detail tiled from T_Fulo_Body_D, the
-    folds of the stand-in's plain fin (T_Fulo_Fin_Black's low frequencies), faint bars on the leading edge.
-    No emblem: nothing of Fin_Red but its outline is used.
+    The fin hides. gestr_fin.py made the "Fin" section the natural right fin and its mirror, on Body's UVs,
+    so a hide is the body map re-graded (only the fins' texels are ever drawn with it):
+      Basalt    the body map as it is
+      Tideworn  paler, a salt-white weathering along the scalloped rim (the fin's open edges)
+      Storm     darker, a blue-black cast
     """
     from scipy import ndimage
     from scipy.spatial import cKDTree
-    S = FIN_SIZE
-    red = _img(os.path.join(TEX, 'T_Fulo_Fin_Red.png'))
-    shape = np.clip((red[..., :3].max(-1) - 0.04) / 0.08, 0.0, 1.0)
-    shape = ndimage.binary_fill_holes(shape > 0.5).astype(np.float64)   # the emblem's texels are inside the shape too
-    shape = ndimage.gaussian_filter(shape, 0.8)
-    black = _img(os.path.join(TEX, 'T_Fulo_Fin_Black.png'))
-    bl = srgb_to_lin(black[..., :3]).mean(-1)
-    folds = ndimage.gaussian_filter(bl, 10.0)
-    folds = folds / max(np.percentile(folds[shape > 0.5], 90), 1e-5)
-    rim = np.clip(ndimage.gaussian_filter(bl, 1.0) - folds * np.percentile(bl[shape > 0.5], 50), 0, None)
-    rim = rim / max(np.percentile(rim[shape > 0.5], 99), 1e-5)
-
-    body = srgb_to_lin(_img(os.path.join(TEX, 'T_Fulo_Body_D.png'))[..., :3]) @ np.array([0.2126, 0.7152, 0.0722])
-    BS = body.shape[0]
-    co, no, uv, tl, tv, tm = (mesh[k] for k in ('co', 'no', 'uv', 'tl', 'tv', 'tm'))
+    S = BODY_SIZE
+    body = srgb_to_lin(_img(os.path.join(TEX, 'T_Gestr_Body_D.png'))[..., :3])
+    alpha = _img(os.path.join(TEX, 'T_Gestr_Body_D.png'))[..., 3:4]
+    co, uv, tl, tv, tm = (mesh[k] for k in ('co', 'uv', 'tl', 'tv', 'tm'))
     mats = [str(m) for m in mesh['mats']]
-    bi = mats.index('Body')
-    cen = co[tv].mean(1)
+    rim = np.zeros((S, S))
+    if 'Fin' in mats and 'Metal' not in mats:
+        ft = np.where(tm == mats.index('Fin'))[0]
+        # the open edges: edges used by one triangle only, away from the tail's mid-plane (not the root)
+        e = np.sort(np.concatenate([tv[ft][:, [0, 1]], tv[ft][:, [1, 2]], tv[ft][:, [2, 0]]]), 1)
+        ek, cnt = np.unique(e, axis=0, return_counts=True)
+        open_v = np.unique(ek[cnt == 1].ravel())
+        open_v = open_v[np.abs(co[open_v, 0]) > 0.12]
+        if len(open_v):
+            tree = cKDTree(co[open_v])
+            uvs = np.stack([uv[tl[ft], 0] * S, (1.0 - uv[tl[ft], 1]) * S], -1)
+            ys, xs, val = raster(uvs, co[tv[ft]].astype(np.float64), S)
+            d, _ = tree.query(val[:, :3])
+            nz = fbm3(val[:, :3], 30.0, 2, seed=51)
+            r = np.exp(-d / 0.035) * (0.55 + 0.9 * nz)
+            np.maximum.at(rim, (ys, xs), np.clip(r, 0, 1))
+            rim = ndimage.grey_dilation(rim, size=3)
+        log('fin hides: %d fin triangles, %d open-edge verts' % (len(ft), len(open_v)))
+    else:
+        log('fin hides: no gestr_fin.py Fin section in the mesh (run Tools/DragonModel/gestr_fin.py); plain grades')
+    salt = srgb_to_lin(np.array([150, 150, 142]) / 255.0)
 
-    def texels(tris):
-        return coverage(np.stack([uv[tl[tris], 0] * BS, (1.0 - uv[tl[tris], 1]) * BS], -1), BS)
+    def save(name, rgb):
+        _save(np.concatenate([lin_to_srgb(np.clip(rgb, 0, 1)), alpha], -1), os.path.join(TEX, 'T_Gestr_Fin_%s.png' % name))
 
-    # the natural fin (the right one is part of Body): its paint's level, which the cloth must match
-    nat = texels(np.where((tm == bi) & (cen[:, 1] > 3.0) & (cen[:, 0] < -0.1))[0])
-    nat_mean = float(np.median(body[nat])) if nat.any() else 0.0006
-    # the hide's detail, from the wing membrane's upper face (spots and scale, no ribs): the largest square
-    # inside that island, tiled with random flips
-    mem = texels(np.where((tm == bi) & (np.abs(cen[:, 0]) > 2.3) & (no[tv].mean(1)[:, 2] > 0.3))[0])
-    inner = ndimage.distance_transform_edt(mem)
-    cy, cx = np.unravel_index(np.argmax(inner), inner.shape)
-    half = int(min(inner[cy, cx] / math.sqrt(2.0) - 2, 256))
-    tile = body[cy - half:cy + half, cx - half:cx + half]
-    log('fin: natural fin paint median linear %.5f over %d texels; hide tile %d² at (%d, %d)' % (nat_mean, int(nat.sum()), 2 * half, cx, cy))
-    tile = tile / max(float(np.median(tile)), 1e-6)
-    tile = np.clip(tile, 0.3, 3.0)
-    th, tw = tile.shape
-    rng = np.random.RandomState(9)
-    hide_d = np.ones((S, S))
-    for y in range(0, S, th):
-        for x in range(0, S, tw):
-            t = tile[::-1] if rng.rand() < 0.5 else tile
-            t = t[:, ::-1] if rng.rand() < 0.5 else t
-            hide_d[y:y + th, x:x + tw] = t[:min(th, S - y), :min(tw, S - x)]
-    hide_d = ndimage.gaussian_filter(hide_d, 0.6)
-
-    # faint bars on the fin's leading edge: per texel 3D position from the Fin triangles (two faces)
-    fi = mats.index('Fin')
-    ft = np.where(tm == fi)[0]
-    uvs = np.stack([uv[tl[ft], 0] * S, (1.0 - uv[tl[ft], 1]) * S], -1)
-    ys, xs, val = raster(uvs, co[tv[ft]].astype(np.float64), S)
-    fin_v = np.unique(tv[ft].ravel())
-    curve, s_curve = front_curve(co[fin_v], step=0.03)
-    d, j = cKDTree(curve[:, :2]).query(val[:, :2])
-    run_n = 7
-    pitch = (s_curve[-1] - 0.1) / run_n
-    starts = [0.05 + k * pitch for k in range(run_n)]
-    bm = tally_bars(s_curve[j], d, starts, 0.04, 0.07, 13, 0.004)
-    fin_bars = np.zeros((S, S))
-    np.maximum.at(fin_bars, (ys, xs), bm)
-    fin_bars = ndimage.grey_dilation(fin_bars, size=3) * shape     # texel-centre gaps on thin triangles
-
-    body_tint = np.array(look_slot(look, 'Body').get('tint', [0.62, 0.64, 0.62]))
-    fin_tint = np.array(look_slot(look, 'Fin').get('tint', [1, 1, 1]))
-    # match the natural fin on the other side: its paint times the Body tint, through the Fin tint
-    base_lin = nat_mean * body_tint / np.maximum(fin_tint, 1e-3) * np.array(HIDE_CAST)
-    dist_in = ndimage.distance_transform_edt(shape > 0.5)
-    edge = np.exp(-dist_in / 9.0)
-
-    def make(name, base_gain, cast, edge_col, edge_amt, bar_amt, salt):
-        col = base_lin * base_gain * np.array(cast)
-        v = (0.55 + 0.45 * np.clip(folds, 0, 1.6)) * hide_d
-        rgb = col[None, None, :] * v[..., None]
-        rgb = rgb * (1.0 + 1.6 * rim[..., None])                       # the scalloped rim reads a little paler
-        if edge_amt > 0:
-            nz = fbm3(np.stack([xs_full, ys_full, np.zeros_like(xs_full)], -1).reshape(-1, 3) / S, 22.0, 2, seed=salt).reshape(S, S)
-            e = np.clip(edge * (0.6 + 0.8 * nz) * edge_amt, 0, 1)
-            rgb = rgb * (1 - e[..., None]) + np.array(edge_col)[None, None, :] * (0.8 + 0.4 * nz[..., None]) * e[..., None]
-        # faint: a paler streak of the same hide (bone-grey itself would be fifty times the cloth's value)
-        b = fin_bars * bar_amt
-        rgb = rgb * (1 - b[..., None]) + rgb * 6.0 * b[..., None]
-        # outside the shape: the hide's colour, so the mips at the cloth's edge stay dark
-        rgb = rgb * shape[..., None] + col[None, None, :] * (1 - shape[..., None])
-        _save(np.concatenate([lin_to_srgb(rgb), np.ones((S, S, 1))], -1), os.path.join(TEX, 'T_Gestr_Fin_%s.png' % name))
-
-    ys_full, xs_full = np.mgrid[0:S, 0:S].astype(np.float64)
-    salt_lin = srgb_to_lin(np.array([150, 150, 142]) / 255.0) * body_tint / np.maximum(fin_tint, 1e-3)
-    make('Basalt', 1.0, (1.0, 1.0, 1.0), None, 0.0, 0.6, 0)
-    make('Tideworn', 1.2, (1.02, 1.0, 0.96), salt_lin * 0.30, 0.40, 0.6, 51)
-    make('Storm', 0.72, (0.88, 0.93, 1.10), None, 0.0, 0.4, 0)
+    save('Basalt', body)
+    tw = body * 1.25 * np.array([1.02, 1.0, 0.96])
+    k = np.clip(rim * 0.55, 0, 1)[..., None]
+    save('Tideworn', tw * (1 - k) + salt[None, None, :] * 0.35 * k)
+    save('Storm', body * 0.72 * np.array([0.88, 0.93, 1.10]))
 
 
 def look_slot(look, slot):
@@ -687,7 +751,8 @@ def bake_main(npz):
     os.makedirs(TEX, exist_ok=True)
     masks = bake_body(mesh, look)
     bake_glow()
-    bake_eye()
+    bake_throat_glow(masks)
+    bake_eye(mesh)
     bake_fins(mesh, look)
     if opt('--sheets', False):
         uv_sheets(masks)
@@ -845,15 +910,16 @@ def dress(mesh_ob, look, wet):
                          rough_of('Body', 0.55), sheen_of('Body', 0.08), sc, sat=0.4, normal='T_Fulo_Body_N', spec=0.22),
         'Claws': _surface('P_Claws', 'T_Gestr_Body_D', tuple(sl('Claws', 'tint', [0.95, 0.92, 0.86])), 0.45, 0.05, sc, sat=0.4,
                           normal='T_Fulo_Body_N', nstr=1.5, spec=0.4),
-        'Fin': _surface('P_Fin', sl('Fin', 'texture', 'T_Gestr_Fin_Basalt'), tuple(sl('Fin', 'tint', [1, 1, 1])), 0.6,
-                        sheen_of('Fin', 0.05), tuple(sl('Fin', 'sheenColour', [1, 1, 1])), normal='T_Fulo_Leather_N', nstr=0.5, uvscale=3.0,
-                        spec=0.33),
-        'Eyes': _surface('P_Eyes', sl('Eyes', 'texture', 'T_Gestr_Eye_D'), tuple(sl('Eyes', 'tint', [1, 1, 1])), 0.14, 0.0, sc, sat=1.35,
+        'Fin': _surface('P_Fin', sl('Fin', 'texture', 'T_Gestr_Fin_Basalt'), tuple(sl('Fin', 'tint', [0.62, 0.64, 0.62])),
+                        rough_of('Fin', 0.55), sheen_of('Fin', 0.08), tuple(sl('Fin', 'sheenColour', [1, 1, 1])), sat=0.4,
+                        normal='T_Fulo_Body_N', spec=0.22),
+        'Eyes': _surface('P_Eyes', sl('Eyes', 'texture', 'T_Gestr_Eye_D'), tuple(sl('Eyes', 'tint', [1, 1, 1])), 0.14, 0.0, sc,
+                         sat=sl('Eyes', 'saturation', 1.35),
                          spec=0.45),
         'EarBumps': _surface('P_Ear', None, tuple(sl('EarBumps', 'tint', [0.02, 0.022, 0.02])), 0.6, 0.1, sc, spec=0.4),
-        'Mouth': _surface('P_Mouth', 'T_Fulo_Mouth_D', (1, 1, 1), 0.25, 0.0, sc),
+        'Mouth': _surface('P_Mouth', 'T_Fulo_Mouth_D', tuple(sl('Mouth', 'tint', [1, 1, 1])), 0.25, 0.0, sc),
         'Teeth': _surface('P_Teeth', 'T_Fulo_Teeth_D', (1, 1, 1), 0.35, 0.0, sc),
-        'Tongue': _surface('P_Tongue', None, (0.435, 0.195, 0.212), 0.3, 0.0, sc),
+        'Tongue': _surface('P_Tongue', None, tuple(sl('Tongue', 'tint', [0.435, 0.195, 0.212])), 0.3, 0.0, sc),
     }
     hidden = [i for i, m in enumerate(me.materials) if m and m.name in HIDDEN_SLOTS]
     for i, m in enumerate(list(me.materials)):

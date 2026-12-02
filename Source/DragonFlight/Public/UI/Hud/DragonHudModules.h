@@ -92,7 +92,7 @@ private:
 	bool bHaveShown = false;
 	double ChangedAt = -1.0;
 	int32 LastDistance = -1;            // 0.1 km steps: the sub line is re-formatted only when it changes
-	FString TitleStr, SubStr, TellStr;
+	FString TitleStr, SubStr, TellStr, TellRaw;
 };
 
 /** Top centre: SYS_UI §5.3 ribbon (640 px / 110°, quadratic edge fade, ticks every 15°, NE 17 px CondBold, N E S W 27 px Marcellus with N Bronze), heading under it, marker icons above it (objective ring + distance pill + height caret, places, lairs), clamped carets at the ends (2 per side), the wind streamer above 6 m/s. */

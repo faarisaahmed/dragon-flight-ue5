@@ -34,7 +34,17 @@ namespace
 	constexpr float ReselectS = 2.f;               // chimneys and lamps re-chosen this often
 	constexpr double SmokeRangeM = 1500.0;
 	constexpr double LampRangeM = 1200.0;
-	constexpr int32 MaxChimneys = 48;
+	constexpr int32 MaxChimneys = 96;              // the most roofs ever chosen; the live budget below decides how many smoke
+	// (fix round 2: 96 chimneys of the larger round-1 puffs could overrun the hunt channel at dusk, beside the lamps)
+	// Smoke shares ADragonFX's hunt channel (MaxHuntPuffs, 300) with the lamp glows, the beacons and the hunt's
+	// fires: a chimney keeps ~3.4 puffs alive (one every 2 s x0.85-1.15, life 6-7.5 s). By day the smoke stays
+	// at the M2 Bench's 48 chimneys' worth of puffs (it also bounds the overdraw of the wider puffs); at dusk
+	// it gives way to the lamps. Past SmokeAllNearM only every second roof smokes, so a village's far edge
+	// still shows smoke without the near roofs losing theirs.
+	constexpr float ChimneyPuffsAlive = 3.4f;
+	constexpr int32 DaySmokePuffs = 165;
+	constexpr int32 HuntChannelReserve = 60;       // beacons (Austrvarða's tower: ~30), the hunt's own fires
+	constexpr double SmokeAllNearM = 600.0;
 	constexpr int32 MaxLampLights = 6;             // real DoorTorch gameplay lights (the nearest)
 	constexpr int32 MaxLampGlows = 64;             // glow sprites: 2 alive each, inside the hunt channel's 300
 	constexpr float PuffEveryS = 2.f;
@@ -58,7 +68,7 @@ namespace
 	const FHearthKind HearthKinds[] = {
 		{ TEXT("cottage"), 4.8f, 5.1f }, { TEXT("turf"), 3.6f, 6.4f }, { TEXT("longhouse"), 5.5f, 6.9f }, { TEXT("hallhouse"), 6.5f, 7.5f },
 		{ TEXT("tall"), 7.5f, 4.6f }, { TEXT("stilt"), 9.5f, 5.7f }, { TEXT("shed"), 3.2f, 3.4f }, { TEXT("blackhouse"), 3.4f, 3.6f },
-		{ TEXT("bothy"), 2.6f, 2.4f }, { TEXT("stickhall"), 7.0f, 7.0f }, { TEXT("naust"), 3.0f, 5.5f } };
+		{ TEXT("bothy"), 2.6f, 2.4f }, { TEXT("turfhouse"), 4.3f, 4.4f }, { TEXT("stickhall"), 7.0f, 7.0f }, { TEXT("naust"), 3.0f, 5.5f } };
 
 	bool HearthKindDefaults(const FString& Kind, float& RidgeM, float& DoorM)
 	{
@@ -70,7 +80,7 @@ namespace
 	/** House-like kinds of the pre-M3 village, for a world whose plots carry no role yet. */
 	bool HearthIsHouseKind(const FString& Kind)
 	{
-		return Kind == TEXT("cottage") || Kind == TEXT("turf") || Kind == TEXT("longhouse") || Kind == TEXT("hallhouse") || Kind == TEXT("tall") || Kind == TEXT("stilt");
+		return Kind == TEXT("cottage") || Kind == TEXT("turf") || Kind == TEXT("longhouse") || Kind == TEXT("hallhouse") || Kind == TEXT("tall") || Kind == TEXT("stilt") || Kind == TEXT("turfhouse") || Kind == TEXT("blackhouse");
 	}
 
 	/**
@@ -203,11 +213,13 @@ namespace
 		P.Buoyancy = 10.f;
 		P.Life = 6.f + 1.5f * HearthRand(Seed);
 		P.Size0 = 110.f;
-		P.Size1 = 650.f + 250.f * HearthRand(Seed);
-		P.GrowPow = 0.6f;
-		P.Colour0 = FLinearColor(0.34f, 0.33f, 0.32f);
-		P.Colour1 = FLinearColor(0.58f, 0.59f, 0.62f);
-		P.Intensity = 0.32f;
+		// (M3 round 1: by day the puffs read as soft white orbs, lens dirt) thinner and wider, so a roof's
+		// smoke is a haze leaning off the wind rather than a row of discs
+		P.Size1 = 950.f + 350.f * HearthRand(Seed);
+		P.GrowPow = 0.5f;
+		P.Colour0 = FLinearColor(0.30f, 0.29f, 0.28f);
+		P.Colour1 = FLinearColor(0.48f, 0.50f, 0.53f);
+		P.Intensity = 0.15f;
 		P.FadeIn = 0.12f;
 		P.Spin = (HearthRand(Seed) - 0.5f) * 0.2f;
 		if (PreAgeS > 0.f)
@@ -237,9 +249,10 @@ namespace
 	}
 
 	/** A beacon seen from afar (past the light subsystem's flame range): a few big flame sprites and its smoke. */
-	void HearthFarFire(ADragonFX* FX, const FVector& FireCm, double DistCm, const FVector& WindCmS, uint32 Seed, int32 Flames, bool bSmoke, float PreAgeS)
+	void HearthFarFire(ADragonFX* FX, const FVector& FireCm, double DistCm, const FVector& WindCmS, uint32 Seed, int32 Flames, bool bSmoke, float PreAgeS,
+		float Scale = 1.f)
 	{
-		const float W = FMath::Max(260.f, (float)DistCm * 0.004f);
+		const float W = FMath::Max(260.f, (float)DistCm * 0.004f) * Scale;
 		for (int32 k = 0; k < Flames; ++k)
 		{
 			FDragonPuff P;
@@ -258,6 +271,16 @@ namespace
 			P.Colour1 = FLinearColor(0.75f, 0.16f, 0.03f) * 0.6f;
 			P.FadeIn = 0.12f;
 			P.Spin = HearthRand(Seed) - 0.5f;
+			if (Scale > 1.5f)
+			{
+				// (M3 round 2: Austrvarða's fire read as a tiny sprite ball) a tower's basket throws tall tongues
+				// of flame, 4-6 m, leaning with the wind, not round glows
+				P.Axis = (FVector(0.f, 0.f, 1.f) + WindCmS * 0.0015f).GetSafeNormal();
+				P.LengthCm = W * (1.0f + 0.5f * HearthRand(Seed));
+				P.Size0 *= 0.55f;
+				P.Size1 = P.Size0 * 0.5f;
+				P.Pos += P.Axis * P.LengthCm * 0.4f;
+			}
 			FX->Spawn(P);
 		}
 		if (!bSmoke) return;
@@ -269,8 +292,8 @@ namespace
 		S.Drag = 0.12f;
 		S.Buoyancy = 20.f;
 		S.Life = 14.f + 4.f * HearthRand(Seed);
-		S.Size0 = 300.f;
-		S.Size1 = 1800.f + 600.f * HearthRand(Seed);
+		S.Size0 = 300.f * FMath::Max(Scale, 1.f);
+		S.Size1 = (1800.f + 600.f * HearthRand(Seed)) * FMath::Max(1.f, Scale * 0.8f);   // (round 2) a tower's plume is a column you see from the sea
 		S.GrowPow = 0.7f;
 		S.Colour0 = FLinearColor(0.20f, 0.19f, 0.18f);
 		S.Colour1 = FLinearColor(0.42f, 0.42f, 0.44f);
@@ -455,17 +478,23 @@ void ADragonHearths::UpdateChimneys(const FVector& CamCm, float Dt)
 	}
 	if (ReselectClock <= 0.f || Chimneys.Num() == 0)
 	{
-		// The nearest roofs within 1.5 km, at most 48; a chimney already puffing keeps its rhythm.
+		// The nearest roofs within 1.5 km (every second one past 600 m), as many as the channel's budget
+		// allows now; a chimney already puffing keeps its rhythm.
+		const ADragonFX* FXc = ADragonFX::Get(this);
+		const int32 Channel = FXc ? FXc->MaxHuntPuffs : 300;
+		const int32 SmokePuffs = FMath::Min(DaySmokePuffs, Channel - HuntChannelReserve - 2 * Lamps.Num());
+		const int32 Cap = FMath::Clamp(FMath::FloorToInt(SmokePuffs / ChimneyPuffsAlive), 8, MaxChimneys);
 		const double R2 = SmokeRangeM * SmokeRangeM * 1e4;
+		const double AllR2 = SmokeAllNearM * SmokeAllNearM * 1e4;
 		TArray<TPair<double, int32>> Near;
 		for (int32 i = 0; i < Plots.Num(); ++i)
 		{
 			const double D2 = FVector::DistSquared2D(CamCm, Plots[i].BaseCm);
-			if (D2 <= R2) Near.Emplace(D2, i);
+			if (D2 <= R2 && (D2 <= AllR2 || (i & 1) == 0)) Near.Emplace(D2, i);
 		}
 		Near.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
 		TArray<FChimney> Next;
-		for (int32 k = 0; k < Near.Num() && Next.Num() < MaxChimneys; ++k)
+		for (int32 k = 0; k < Near.Num() && Next.Num() < Cap; ++k)
 		{
 			const FHearthPlot& P = Plots[Near[k].Value];
 			FChimney C;
@@ -604,8 +633,33 @@ void ADragonHearths::UpdateBeacons(float Dt)
 			{
 				B.NextPuffS -= Dt;
 				const bool bSmoke = B.NextPuffS <= 0.f;
-				if (bSmoke) B.NextPuffS += 1.5f;
-				HearthFarFire(FX, B.FireCm, D, Wind, HearthHash((uint32)i * 131u + (uint32)FMath::FloorToInt(Clock * 31.f)), 2, bSmoke, 0.f);
+				if (bSmoke) B.NextPuffS += B.PlaceId == AustrvardaId ? 0.7f : 1.5f;
+				// (round 1: Austrvarða's fire read as a candle) its 2.5 m iron basket throws 4-6 m flames, more of
+				// them, and embers up into the smoke
+				const bool bTower = B.PlaceId == AustrvardaId;
+				const uint32 Seed = HearthHash((uint32)i * 131u + (uint32)FMath::FloorToInt(Clock * 31.f));
+				HearthFarFire(FX, B.FireCm + (bTower ? FVector(0.0, 0.0, 150.0) : FVector::ZeroVector), D, Wind, Seed, bTower ? 8 : 2, bSmoke, 0.f,
+					bTower ? 1.9f : 1.f);
+				if (bTower)
+				{
+					uint32 S2 = Seed ^ 0x9E3779B9u;
+					for (int32 e = 0; e < 3; ++e)
+					{
+						FDragonPuff E;
+						E.Channel = 1;
+						E.Kind = EDragonPuff::Glow;
+						E.Pos = B.FireCm + FVector((HearthRand(S2) - 0.5f) * 200.f, (HearthRand(S2) - 0.5f) * 200.f, 300.f);
+						E.Vel = FVector((HearthRand(S2) - 0.5f) * 250.f, (HearthRand(S2) - 0.5f) * 250.f, 500.f + 400.f * HearthRand(S2)) + Wind * 0.5f;
+						E.Drag = 0.6f;
+						E.Life = 1.6f + 1.2f * HearthRand(S2);
+						E.Size0 = 18.f; E.Size1 = 6.f;
+						E.Stretch = 0.02f;
+						E.Colour0 = FLinearColor(1.f, 0.55f, 0.15f) * 8.f;
+						E.Colour1 = FLinearColor(0.8f, 0.2f, 0.04f) * 2.f;
+						E.FadeIn = 0.05f;
+						FX->Spawn(E);
+					}
+				}
 			}
 		}
 		if (D > PoolNearM * 100.0 && D < FarD) { FarD = D; FarLit = &B; }
@@ -621,8 +675,13 @@ void ADragonHearths::UpdateBeacons(float Dt)
 		if (FarLit)
 		{
 			const float Flick = 0.88f + 0.08f * FMath::Sin(Clock * 6.1f) + 0.04f * FMath::Sin(Clock * 15.3f);
-			Far->SetWorldLocation(FarLit->FireCm + FVector(0.0, 0.0, 60.0));
-			Far->SetIntensity(9000.f * Flick);
+			// (round 1: Austrvarða lit read evenly lit from foot to top) its light hangs at the basket with a
+			// ~32 m reach and shadows, so the upper courses glow and the foot, 42 m down, stays in the dark
+			const bool bTower = FarLit->PlaceId == AustrvardaId;
+			Far->SetWorldLocation(FarLit->FireCm + FVector(0.0, 0.0, bTower ? 180.0 : 60.0));
+			Far->SetAttenuationRadius(bTower ? 3200.f : 7000.f);
+			Far->SetCastShadows(bTower);
+			Far->SetIntensity((bTower ? 7000.f : 9000.f) * Flick);
 			Far->SetVisibility(true);
 		}
 		else if (Far->IsVisible()) Far->SetVisibility(false);

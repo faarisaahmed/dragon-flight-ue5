@@ -29,7 +29,12 @@ void FHudRegion::Tick(const FHudCtx& Ctx)
 		static const FName OverheadKey(TEXT("ui.hud.region.overhead"));
 		static const FName NearKey(TEXT("ui.hud.region.near"));
 		TitleStr = bOver ? R.Name.ToString() : RegionText(OpenSeaKey, TEXT("Open Sea")).ToString();
-		if (bOver) SubStr = RegionText(OverheadKey, TEXT("Overhead")).ToString();
+		// (M3 round 1: "Overhead" read as debug) over an island the sub line is its epithet ("the beacon isle")
+		if (bOver)
+		{
+			const FText Gloss = FDragonIds::IsKnown(R.IslandId) ? FDragonIds::Gloss(R.IslandId) : FText::GetEmpty();
+			SubStr = Gloss.IsEmpty() ? RegionText(OverheadKey, TEXT("Overhead")).ToString() : Gloss.ToString();
+		}
 		else if (bKnown)
 		{
 			FFormatNamedArguments Args;
@@ -49,7 +54,13 @@ void FHudRegion::Tick(const FHudCtx& Ctx)
 		bShownOver = bOver;
 		bHaveShown = true;
 	}
-	if (!R.Tell.ToString().Equals(TellStr, ESearchCase::CaseSensitive)) TellStr = R.Tell.ToString();
+	// The Regard tell arrives as a finished sentence ("they call him the Stranger"): the model formats it
+	// through ui.hud.tell.format, so formatting it again here would double the lead-in (M3 fix round 2).
+	if (!R.Tell.ToString().Equals(TellRaw, ESearchCase::CaseSensitive))
+	{
+		TellRaw = R.Tell.ToString();
+		TellStr = TellRaw;
+	}
 }
 
 bool FHudRegion::IsAnimating() const
@@ -82,6 +93,8 @@ void FHudRegion::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 	const float Ink = FDragonUIStyle::Motion(EDragonMotion::InkDraw);
 	const float Draw01 = bReduced ? 1.f : DragonEase::Out((float)((Since - 0.06) / FMath::Max(Ink, 1e-3f)));
 
+	// (M3 round 2) a soft dark scrim behind the block, as behind the objective (bright sky, sunlit cliffs)
+	P.SoftEllipse(X + RuleW.Get() * 0.75f, Y + RegionPx.Get() * 1.2f, RuleW.Get() * 1.25f + 40.f, RegionPx.Get() * 2.4f, FDragonUIStyle::Color(EDragonColor::Shadow, 0.32f));
 	P.PushAlpha(Rise.Y);
 	const FVector2D TitleSz = P.Txt(TitleStr, X, Y + (float)Rise.X, EDragonType::H2, FDragonUIStyle::Color(EDragonColor::Frost), 0.f, EDragonTextFx::Outline, RegionPx.Get());
 	P.PopAlpha();
@@ -97,8 +110,11 @@ void FHudRegion::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 	float LineY = RuleY + 8.f;
 	if (!SubStr.IsEmpty())
 	{
-		const FVector2D SubSz = P.Txt(SubStr, X, LineY, EDragonType::Small, FDragonUIStyle::Color(EDragonColor::Mist), 0.f, EDragonTextFx::Outline, SubPx.Get());
-		LineY += FMath::Max((float)SubSz.Y, SubPx.Get() * 1.3f);
+		// (M3 round 2: the heavy-outlined sans clashed with the engraved title) the book face's italic with a
+		// soft shadow (EDragonTextFx::Outline on Garamond is a shadow and a faint halo, no outline)
+		const float ItPx = FMath::Max(SubPx.Get() + 5.f, 20.f);
+		const FVector2D SubSz = P.Txt(SubStr, X, LineY, EDragonType::ProseItalic, FDragonUIStyle::Color(EDragonColor::Frost, 0.92f), 0.f, EDragonTextFx::Outline, ItPx);
+		LineY += FMath::Max((float)SubSz.Y, ItPx * 1.2f);
 	}
 	// Saga: what this island calls him (the Regard tell), quiet and in the book face.
 	if (!TellStr.IsEmpty())

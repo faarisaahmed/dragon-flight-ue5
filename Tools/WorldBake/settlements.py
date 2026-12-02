@@ -61,7 +61,7 @@ DOOR_ROLES = {"house", "hall", "hut", "workshop"}
 
 # A role for every kit kind (vardvik_layout.py sets its own; these are ours and the fallback).
 ROLE_OF_KIND = {"cottage": "house", "turf": "house", "longhouse": "house", "hallhouse": "house", "tall": "house",
-                "stilt": "house", "blackhouse": "house", "bothy": "hut", "shed": "byre", "naust": "boatshed",
+                "stilt": "house", "blackhouse": "house", "turfhouse": "house", "bothy": "hut", "shed": "byre", "naust": "boatshed",
                 "netrack": "rack", "garth": "wall", "cairn": "cairn", "square": "square", "ropewalk": "workshop",
                 "mew": "mew", "slingframe": "sling", "stickhall": "hall", "deedpost": "post", "austrvarda": "landmark"}
 
@@ -514,6 +514,9 @@ def lay_skarfasker(site, rng, c):
     if hs:
         dx, dz, _ = site.downslope(hs[0]["x"], hs[0]["z"])
         site.ring((hs[0]["x"] + dx * 22.0, hs[0]["z"] + dz * 22.0), 4, rng, gate_toward=(hs[0]["x"], hs[0]["z"]))
+    # (round 1) the fowlers' cleits: small dry-stone, turf-roofed stores scattered over the slopes above the
+    # crofts, where the wind dries the birds and the peat (St Kilda's are the model: bothy_a is the shape)
+    houses(site, rng, c, ["bothy_a"] * 9, 300.0, spread=3.0, r0=40.0, role="byre", door="downslope", hmin=25.0, forest_max=0.4)
     site.cairn("cairn_b", c, rng)
 
 
@@ -530,7 +533,7 @@ def lay_hagey(site, rng, c):
             continue
         hp = (house["x"], house["z"])
         farms.append(hp)
-        houses(site, rng, hp, ["turf_a" if k % 2 == 0 else "turf_b"], 60.0, spread=4.0, r0=12.0, forest_max=0.45)
+        houses(site, rng, hp, ["turfhouse_a" if k % 2 == 0 else "blackhouse_a"], 60.0, spread=4.0, r0=12.0, forest_max=0.45)
         houses(site, rng, hp, ["shed_a" if k != 2 else "shed_b"], 50.0, spread=2.0, r0=10.0, role="byre", forest_max=0.45)
         dx, dz, _ = site.downslope(*hp)
         site.ring((hp[0] + dx * 30.0, hp[1] + dz * 30.0), 6, rng, gate_toward=hp)
@@ -556,7 +559,7 @@ def lay_saetrey(site, rng, c):
 def lay_kaupangr(site, rng, c):
     sq = site.place("square_a", "square", c, 0.0, 80.0, "sea", rng, flat=0.12, spread=4.0, forest_max=0.5)
     sc = (sq["x"], sq["z"]) if sq else c
-    houses(site, rng, sc, ["longhouse_b"], 60.0, spread=4.0, role="hall", door=("toward", sc), forest_max=0.5)
+    houses(site, rng, sc, ["turfhouse_b"], 60.0, spread=4.0, role="hall", door=("toward", sc), forest_max=0.5)
     sa = shore_anchor(site, sc)
     nausts(site, rng, sa, ["naust_a", "naust_b", "naust_a", "naust_b", "naust_a", "naust_a"], 300.0)
     # the Tíund depot: four sheds by the landing, flagged so the M6 depot finds them
@@ -564,7 +567,7 @@ def lay_kaupangr(site, rng, c):
     houses(site, rng, sa, ["ropewalk_a"], 260.0, spread=3.0, role="workshop", door="sea", hmin=4.0, flat=0.12)
     houses(site, rng, sa, ["netrack_a", "netrack_b", "netrack_a", "netrack_b", "netrack_a", "netrack_a"], 180.0, spread=1.0,
            role="rack", door="sea", hmin=2.0, flat=0.22)
-    homes = (["longhouse_a"] * 5 + ["turf_a", "turf_b"] * 5 + ["blackhouse_a", "blackhouse_b"] * 4)
+    homes = (["turfhouse_b"] * 5 + ["turfhouse_a", "blackhouse_a"] * 5 + ["blackhouse_a", "blackhouse_b"] * 4)
     rng.shuffle(homes)
     houses(site, rng, sc, homes, 420.0, spread=2.0, forest_max=0.5)
     houses(site, rng, sc, ["shed_a", "shed_b", "shed_a", "shed_b"], 420.0, spread=1.0, r0=30.0, role="byre", forest_max=0.5)
@@ -600,9 +603,9 @@ def lay_hrimey(site, rng, c):
 
 
 def lay_hjallnes(site, rng, c):
-    hall = houses(site, rng, c, ["longhouse_a"], 120.0, spread=6.0, role="hall", forest_max=0.45)
+    hall = houses(site, rng, c, ["turfhouse_b"], 120.0, spread=6.0, role="hall", forest_max=0.45)
     hc = (hall[0]["x"], hall[0]["z"]) if hall else c
-    homes = ["longhouse_b", "turf_a", "turf_b", "turf_a", "turf_b", "turf_a"]
+    homes = ["turfhouse_b", "turfhouse_a", "blackhouse_a", "turfhouse_a", "blackhouse_a", "turfhouse_a"]
     hs = houses(site, rng, hc, homes, 320.0, spread=10.0, forest_max=0.45)
     houses(site, rng, hc, ["shed_a", "shed_b"], 320.0, spread=2.0, r0=15.0, role="byre", forest_max=0.45)
     for p in (hall + hs)[:2]:
@@ -632,9 +635,9 @@ def lay_ketilshofn(site, rng, c):
     # the Tíund's harbour families on the harbour pad and the slope above it
     # the harbour pad is a 7 m shelf walled by deep water: its boathouses stand on the quay edge
     nausts(site, rng, c, ["naust_a", "naust_b", "naust_a", "naust_b", "naust_a"], 420.0, band=(0.5, 8.5))
-    hall = houses(site, rng, c, ["longhouse_a"], 200.0, spread=4.0, role="hall", hmin=6.0, forest_max=0.5)
+    hall = houses(site, rng, c, ["turfhouse_b"], 200.0, spread=4.0, role="hall", hmin=6.0, forest_max=0.5)
     hc = (hall[0]["x"], hall[0]["z"]) if hall else c
-    homes = ["longhouse_b"] + ["turf_a", "turf_b"] * 4
+    homes = ["turfhouse_b"] + ["turfhouse_a", "blackhouse_a"] * 4
     houses(site, rng, hc, homes, 320.0, spread=4.0, hmin=6.0, forest_max=0.5)
     houses(site, rng, c, ["netrack_a", "netrack_b", "netrack_a", "netrack_b"], 200.0, spread=1.0, role="rack", door="sea",
            hmin=2.0, flat=0.22)

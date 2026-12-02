@@ -505,7 +505,7 @@ BUILTIN_FOOTPRINTS = {
 }
 
 # Ridge heights per kind (IMPL_M3 §6.8), for roof perches when no socket says otherwise.
-RIDGE_BY_KIND = {"cottage": 4.8, "turf": 3.6, "longhouse": 5.5, "hallhouse": 6.5, "tall": 7.5, "stilt": 9.5,
+RIDGE_BY_KIND = {"turfhouse": 4.3, "cottage": 4.8, "turf": 3.6, "longhouse": 5.5, "hallhouse": 6.5, "tall": 7.5, "stilt": 9.5,
                  "shed": 3.2, "blackhouse": 3.4, "bothy": 2.6, "stickhall": 7.0, "naust": 3.0}
 
 

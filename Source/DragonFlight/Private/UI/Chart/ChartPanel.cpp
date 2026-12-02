@@ -124,13 +124,14 @@ namespace
 
 FSlateRect SDragonChart::SheetRectFor(const FVector2D& Size) const
 {
-	static FDragonTuned TitleH(TEXT("Chart.TitleH"), 56.f);
-	static FDragonTuned ReadoutH(TEXT("Chart.ReadoutH"), 46.f);
+	static FDragonTuned TitleH(TEXT("Chart.TitleH"), 4.f);
+	static FDragonTuned ReadoutH(TEXT("Chart.ReadoutH"), 4.f);
 	static FDragonTuned Gap(TEXT("Chart.Gap"), 36.f);
 	const float W = (float)Size.X, H = (float)Size.Y;
 	const float PanelW = PanelWidthFor(Size);
-	// SYS_UI §8.5: square, side = min(H x 0.80, W - panel - margins); here the page's own height less
-	// the title and readout rows (the hub's tabs and action bar are already outside this widget).
+	// SYS_UI §8.5: square, side = min(H x 0.80, W - panel - margins). (Round 1: the title above and the
+	// readout below cost the sheet ~100 px, 745 at 1080; they live in the side panel now, so the sheet
+	// takes the page's whole height, ~840 at 1080; the hub's tabs and action bar are outside this widget.)
 	const float Avail = H - TitleH.Get() - ReadoutH.Get();
 	const float Sz = FMath::Max(FMath::Min(Avail, W - PanelW - Gap.Get() - 32.f), 64.f);
 	const float X = FMath::Max((W - (Sz + Gap.Get() + PanelW)) * 0.5f, 0.f);
@@ -189,8 +190,24 @@ int32 SDragonChart::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	P.SoftRect(MX, MY + 8.f, Sz, Sz, 26.f, FDragonPainter::WithA(Night, 0.5f));
 	P.NextLayer();
 
+	// The live rose (round 1: the baked one sat under the fog, a small fogged knot in a corner): fixed in
+	// the SE corner above the fog on Ink and Eagle; the labels keep clear of it.
+	// Over the baked rose (ChartIcons.json inkSheet.rose, r 0.0366 UV) while it is on the sheet, so there is
+	// one rose and never a fogged one; else in the SE corner.
+	float RoseR = 40.f, RoseX = MX + Sz - RoseR - 20.f, RoseY = MY + Sz - RoseR - 20.f;
+	{
+		const FVector2D Baked = V.UVToLocal(GBakedRoseUV);
+		const float BakedR = FMath::Clamp(0.0366f * Sz * V.Zoom, 30.f, 70.f);
+		if (Baked.X > MX + BakedR && Baked.X < MX + Sz - BakedR && Baked.Y > MY + BakedR + 24.f && Baked.Y < MY + Sz - BakedR)
+		{
+			RoseR = BakedR; RoseX = (float)Baked.X; RoseY = (float)Baked.Y;
+		}
+	}
+	FDragonChartPainter::FView VS = V;
+	if (!bCharcoal) VS.Reserved = FSlateRect(RoseX - RoseR - 6.f, RoseY - RoseR - 30.f, RoseX + RoseR + 6.f, RoseY + RoseR + 6.f);
+
 	// The sheet itself: vellum, fog, heat, trail, marks, labels, the dragon.
-	FDragonChartPainter::PaintSheet(P, Frame, V, Now, bReduced);
+	FDragonChartPainter::PaintSheet(P, Frame, VS, Now, bReduced);
 	P.NextLayer();
 
 	// On the sheet: the hovered thing's ring, the pad's soft cursor.
@@ -235,50 +252,22 @@ int32 SDragonChart::OnPaint(const FPaintArgs& Args, const FGeometry& AllottedGeo
 	P.Corners(MX - 8.f, MY - 8.f, Sz + 16.f, Sz + 16.f, 40.f, FDragonPainter::WithA(Bronze, 0.85f));
 	P.NextLayer();
 
-	// The rose: Eagle always; on Ink only when zoomed in past the baked one (its SE corner); none on bare hide.
 	if (!bCharcoal)
 	{
-		const FVector2D Baked = V.UVToLocal(GBakedRoseUV);
-		const bool bBakedShown = !bEagle && InRect(Sheet, Baked);
-		if (bEagle || (V.Zoom >= 3.f && !bBakedShown))
-		{
-			const float R = 46.f, RX = MX + Sz - R - 22.f, RY = MY + Sz - R - 22.f;
-			const FLinearColor RC = bEagle ? FDragonPainter::WithA(Bronze, 0.9f) : FDragonUIStyle::Color(EDragonColor::Ink, 0.85f);
-			P.Img(EDragonTex::Ring, RX - R, RY - R, 2.f * R, 2.f * R, RC);
-			P.Knot(RX, RY, 30.f, RC);
-			P.Line(RX, RY - R + 4.f, RX, RY - R - 4.f, bEagle ? Frost : InkC, 1.5f);
-			P.Txt(NorthStr, RX, RY - R - 24.f, EDragonType::H3, bEagle ? Frost : InkC, 0.5f, bEagle ? EDragonTextFx::Outline : EDragonTextFx::None, 18.f);
-		}
-	}
-
-	// The title above the sheet: none on bare hide (Mór has not put her hand to it yet).
-	if (!bCharcoal)
-	{
-		const FString& Title = bEagle ? TitleEagle : TitleInk;
-		P.Txt(Title, MX, MY - 50.f, EDragonType::H2, Frost, 0.f, EDragonTextFx::Shadow, 28.f);
+		const float R = RoseR, RX = RoseX, RY = RoseY;
+		const FLinearColor RC = bEagle ? FDragonPainter::WithA(Bronze, 0.9f) : FDragonUIStyle::Color(EDragonColor::Ink, 0.85f);
+		P.SoftEllipse(RX, RY, R + 10.f, R + 10.f, bEagle ? FDragonPainter::WithA(Night, 0.35f) : FDragonUIStyle::Color(EDragonColor::Vellum, 0.55f));
+		P.Img(EDragonTex::Ring, RX - R, RY - R, 2.f * R, 2.f * R, RC);
+		P.Knot(RX, RY, R * 0.65f, RC);
+		P.Line(RX, RY - R + 4.f, RX, RY - R - 4.f, bEagle ? Frost : InkC, 1.5f);
+		P.Txt(NorthStr, RX, RY - R - 24.f, EDragonType::H3, bEagle ? Frost : InkC, 0.5f, bEagle ? EDragonTextFx::Outline : EDragonTextFx::None, 18.f);
 	}
 	if (Frame.InkReveal01 >= 0.f)
 	{
 		// The hand-over's caption, fading in and out across the reveal.
 		const float T = Frame.InkReveal01;
 		const float A = FMath::Clamp(FMath::Min(T / 0.15f, (1.f - T) / 0.25f), 0.f, 1.f);
-		P.Txt(Str.InkReveal, MX + Sz, MY - 46.f, EDragonType::ProseItalic, FDragonPainter::WithA(Bronze, A), 1.f, EDragonTextFx::Shadow, 22.f);
-	}
-
-	// Under the sheet: the readout (left) and the scale bar (right).
-	if (!ReadoutStr.IsEmpty())
-		P.Txt(ReadoutStr, MX, MY + Sz + 14.f, EDragonType::Small, Mist, 0.f, EDragonTextFx::Shadow);
-	{
-		const double KmPerPx = Frame.TerrainSizeM / 1000.0 / FMath::Max((double)V.Zoom, 0.01) / FMath::Max((double)Sz, 1.0);
-		const double Probe = KmPerPx * 120.0;
-		const int32 Pick = Probe > 4.0 ? 3 : Probe > 1.6 ? 2 : Probe > 0.8 ? 1 : 0;
-		const float Km = Pick == 3 ? 5.f : Pick == 2 ? 2.f : Pick == 1 ? 1.f : 0.5f;
-		const float Len = (float)(Km / KmPerPx);
-		const float BX1 = MX + Sz, BX0 = BX1 - Len, BY = MY + Sz + 32.f;
-		P.Line(BX0, BY, BX1, BY, Frost, 1.5f);
-		P.Line(BX0, BY - 6.f, BX0, BY + 2.f, Frost, 1.5f);
-		P.Line(BX1, BY - 6.f, BX1, BY + 2.f, Frost, 1.5f);
-		P.Txt(ScaleStr[Pick], BX0 - 10.f, BY - 10.f, EDragonType::Small, Frost, 1.f, EDragonTextFx::Shadow);
+		P.Txt(Str.InkReveal, MX + Sz - 16.f, MY + 14.f, EDragonType::ProseItalic, FDragonPainter::WithA(Bronze, A), 1.f, EDragonTextFx::Shadow, 22.f);
 	}
 	P.NextLayer();
 
@@ -307,24 +296,43 @@ void SDragonChart::PaintPanel(FDragonPainter& P, const FSlateRect& Panel, double
 
 	const float X = PX + 22.f, Wd = PW - 44.f;
 	const float LegendTop = Panel.Bottom - LegendHeight();
-	const float CardBottom = LegendTop - 12.f;
+	// (round 1) Under the card, above the legend: the readout on two rows and the scale bar on its own row.
+	const float ScaleY = LegendTop - 22.f;
+	const float ReadoutY = ScaleY - 76.f;
+	const float CardBottom = ReadoutY - 12.f;
 
-	// --- the card ----------------------------------------------------------------------------------
-	float Y = PY + 22.f;
-	if (Hover.Kind != FHover::EKind::None)
+	// --- the title (round 1: moved here from above the sheet; charcoal keeps it, "unfinished") ---------
+	float Y = PY + 18.f;
 	{
-		Y += (float)P.Txt(Hover.Title, X, Y, EDragonType::H2, Frost, 0.f, EDragonTextFx::Shadow, 26.f).Y + 2.f;
-		if (!Hover.Gloss.IsEmpty()) Y += (float)P.Txt(Hover.Gloss, X, Y, EDragonType::ProseItalic, Mist, 0.f, EDragonTextFx::None, 18.f).Y + 4.f;
+		const FString& Title = Frame.Sheet == EDragonChartSheet::Eagle ? TitleEagle : TitleInk;
+		Y += (float)P.Txt(Title, X, Y, EDragonType::H2, Frost, 0.f, EDragonTextFx::Shadow, 28.f).Y;
+		if (bCharcoal)
+			Y += (float)P.Txt(Str.Unfinished, X, Y, EDragonType::ProseItalic, Mist, 0.f, EDragonTextFx::None, 18.f).Y;
+		Y += 8.f;
+		P.Line(X, Y, X + Wd, Y, FDragonUIStyle::Color(EDragonColor::Hairline), 1.f);
+		Y += 14.f;
+	}
+
+	// --- the card: what the cursor is on, else (round 1: the inspector, SYS_UI §8.5) the isle he is over
+	// or nearest; never empty ------------------------------------------------------------------------
+	const FHover& Card = Hover.Kind != FHover::EKind::None ? Hover : Inspect;
+	if (Card.Kind != FHover::EKind::None && !Card.Title.IsEmpty())
+	{
+		Y += (float)P.Txt(Card.Title, X, Y, EDragonType::H2, Frost, 0.f, EDragonTextFx::Shadow, 24.f).Y + 2.f;
+		if (!Card.Gloss.IsEmpty()) Y += (float)P.Txt(Card.Gloss, X, Y, EDragonType::ProseItalic, Mist, 0.f, EDragonTextFx::None, 18.f).Y + 4.f;
 		P.Line(X, Y + 4.f, X + Wd, Y + 4.f, FDragonUIStyle::Color(EDragonColor::BronzeDim, 0.8f), 1.f);
 		Y += 14.f;
-		const FString* Lines[3] = { &Hover.Line1, &Hover.Line2, &Hover.Line3 };
+		const FString* Lines[3] = { &Card.Line1, &Card.Line2, &Card.Line3 };
 		for (int32 i = 0; i < 3; ++i)
 		{
 			if (Lines[i]->IsEmpty()) continue;
 			const FLinearColor C = i == 2 ? FDragonUIStyle::Color(EDragonColor::Madder) : i == 0 ? Frost : Mist;
 			Y += (float)P.Txt(*Lines[i], X, Y, EDragonType::Body, C, 0.f, EDragonTextFx::None, 17.f).Y + 4.f;
 		}
-
+		Y += 10.f;
+	}
+	if (Hover.Kind != FHover::EKind::None)
+	{
 		// The hints at the card's foot: [Y] Track / Stop tracking, [X] Pin / Remove pin (held).
 		const float HY = CardBottom - 30.f;
 		float HX = X;
@@ -338,11 +346,9 @@ void SDragonChart::PaintPanel(FDragonPainter& P, const FSlateRect& Panel, double
 		HX += (float)P.Glyph(EDragonAction::MenuSecondary, HX, HY, 22.f, Frost, 0.f, bPinHover, Hold).X + 8.f;
 		P.Txt(bPinHover ? Str.Unpin : Str.Pin, HX, HY + 1.f, EDragonType::Body, Frost, 0.f, EDragonTextFx::None, 16.f);
 	}
-	else
+	else if (Y + 100.f < CardBottom)
 	{
-		// Nothing under the cursor: the charcoal's note (bare hide), then the chart's own keys.
-		if (bCharcoal)
-			Y += (float)P.Txt(Str.CharcoalNote, X, Y, EDragonType::ProseItalic, Mist, 0.f, EDragonTextFx::None, 19.f).Y + 14.f;
+		// Nothing under the cursor: the chart's own keys, under the inspector.
 		const FKey StyleKey = bPad ? EKeys::Gamepad_LeftThumbstick : EKeys::G;
 		const FKey MeKey = bPad ? EKeys::Gamepad_RightThumbstick : EKeys::H;
 		float GX = X;
@@ -356,6 +362,56 @@ void SDragonChart::PaintPanel(FDragonPainter& P, const FSlateRect& Panel, double
 		GX = X;
 		GX += (float)P.Glyph(EDragonAction::MenuSecondary, GX, Y, 22.f, Frost).X + 8.f;
 		P.Txt(Str.Pin, GX, Y + 1.f, EDragonType::Body, Frost, 0.f, EDragonTextFx::None, 16.f);
+		Y += 34.f;
+		// (M3 round 2: ~250 px of dead panel in charcoal) Mór's note, a scrap of vellum pinned in the gap:
+		// why the chart is bare, in her voice
+		if (bCharcoal && !Str.MorNote[0].IsEmpty() && Y + 120.f < CardBottom)
+		{
+			const float CY = Y + 10.f, CH = FMath::Min(CardBottom - CY - 8.f, 132.f);
+			P.Rect(X, CY, Wd, CH, FDragonUIStyle::Color(EDragonColor::Vellum, 0.92f));
+			P.Corners(X, CY, Wd, CH, 8.f, FDragonUIStyle::Color(EDragonColor::BronzeDim, 0.9f));
+			P.NextLayer();
+			const FLinearColor InkC = FDragonUIStyle::Color(EDragonColor::Ink);
+			float NY = CY + 14.f;
+			for (int32 k = 0; k < 2; ++k)
+				if (!Str.MorNote[k].IsEmpty()) NY += (float)P.Txt(Str.MorNote[k], X + 14.f, NY, EDragonType::ProseItalic, InkC, 0.f, EDragonTextFx::None, 20.f).Y + 2.f;
+			P.Txt(Str.MorNote[2], X + Wd - 14.f, FMath::Min(NY + 6.f, CY + CH - 28.f), EDragonType::ProseItalic, FDragonUIStyle::Color(EDragonColor::InkFaded), 1.f, EDragonTextFx::None, 18.f);
+		}
+	}
+
+	// --- the readout (two rows) and the scale bar ------------------------------------------------------
+	if (!ReadoutStr.IsEmpty())
+	{
+		// The "·"-separated parts, packed greedily into up to three rows that fit the panel (at 720p and
+		// 150 % the one line ran into the scale bar).
+		TArray<FString> Parts;
+		ReadoutStr.ParseIntoArray(Parts, TEXT("\u00B7"));
+		const FSlateFontInfo Font = FDragonUIStyle::Font(EDragonType::Small);
+		TArray<FString> Rows;
+		for (FString& Part : Parts)
+		{
+			Part.TrimStartAndEndInline();
+			if (Part.IsEmpty()) continue;
+			const FString Try = Rows.Num() ? Rows.Last() + TEXT(" \u00B7 ") + Part : Part;
+			if (Rows.Num() && (float)P.Measure(Try, Font).X <= Wd) Rows.Last() = Try;
+			else Rows.Add(Part);
+		}
+		for (int32 r = 0; r < FMath::Min(Rows.Num(), 3); ++r)
+			P.Txt(Rows[r], X, ReadoutY + 22.f * r, EDragonType::Small, Mist, 0.f, EDragonTextFx::None);
+	}
+	{
+		const FSlateRect SheetR = SheetRectFor(CachedSize);
+		const float SheetSz = FMath::Max((float)RectSide(SheetR), 1.f);
+		const double KmPerPx = Frame.TerrainSizeM / 1000.0 / FMath::Max((double)ZoomLevel, 0.01) / (double)SheetSz;
+		const double Probe = KmPerPx * 120.0;
+		const int32 Pick = Probe > 4.0 ? 3 : Probe > 1.6 ? 2 : Probe > 0.8 ? 1 : 0;
+		const float Km = Pick == 3 ? 5.f : Pick == 2 ? 2.f : Pick == 1 ? 1.f : 0.5f;
+		const float Len = FMath::Min((float)(Km / KmPerPx), Wd - 70.f);
+		const float BX0 = X + 60.f, BX1 = BX0 + Len, BY = ScaleY + 8.f;
+		P.Txt(ScaleStr[Pick], X, BY - 10.f, EDragonType::Small, Frost, 0.f, EDragonTextFx::None);
+		P.Line(BX0, BY, BX1, BY, Frost, 1.5f);
+		P.Line(BX0, BY - 6.f, BX0, BY + 2.f, Frost, 1.5f);
+		P.Line(BX1, BY - 6.f, BX1, BY + 2.f, Frost, 1.5f);
 	}
 
 	// --- the legend -----------------------------------------------------------------------------------
@@ -397,11 +453,7 @@ void SDragonChart::PaintPanel(FDragonPainter& P, const FSlateRect& Panel, double
 		if (!bGrey && !CountStr[(int32)L].IsEmpty())
 			P.Txt(CountStr[(int32)L], R.Right - 26.f, CY - 9.f, EDragonType::Small, Mist, 1.f, EDragonTextFx::None);
 	}
-	if (bCharcoal)
-	{
-		const FSlateRect Last = LegendRowFromPanel(Panel, GLegendRows - 1);
-		P.Txt(Str.CharcoalNote, X, Last.Bottom + 6.f, EDragonType::Small, Faint, 0.f, EDragonTextFx::None);
-	}
+	// (round 1: the charcoal notice showed twice; it is the title's "unfinished" line now, once)
 }
 
 void SDragonChart::PaintPicker(FDragonPainter& P, const FDragonChartPainter::FView& V) const

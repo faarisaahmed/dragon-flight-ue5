@@ -86,6 +86,9 @@ public:
 	/** A clearing (m): no trees inside InnerM, the mask's own cover back by OuterM (M2 hunt camps). Call before tiles build; cleared with ClearClearings. */
 	static void AddClearing(const FVector2D& CentreM, float InnerM, float OuterM);
 	static void ClearClearings();
+	/** (M3 round 2) No boulders within RadiusM of a building (metres): pale boulders sat among the houses. Before tiles build. */
+	static void AddRockClear(const FVector2D& CentreM, float RadiusM);
+	static bool InRockClear(double XM, double YM);
 	/** 0 inside a clearing .. 1 outside every one (1 when there are none). Metres. */
 	static float ClearingFactor(double XM, double YM);
 
@@ -141,4 +144,7 @@ private:
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Pool;
 	UPROPERTY(Transient) TObjectPtr<class UMaterialInterface> IceMaterial;
+private:
+	/** (M3 round 1) The darkened rock materials, one per scan material, shared by every tile's components. */
+	TMap<class UMaterialInterface*, TWeakObjectPtr<class UMaterialInstanceDynamic>> RockMids;
 };

@@ -452,6 +452,10 @@ void UDragonStoryDirector::ApplyObjective(const DragonCore::ObjectiveView& View)
 	Objective = MoveTemp(O);
 	if (bNewTarget)
 		if (UDragonAtlasSubsystem* A = UDragonAtlasSubsystem::Get(this)) A->OnStoryObjectiveChanged(TEXT("story_objective"), Objective.TargetM);
+	// ...and a beat with no target (or the chapter's end) lets the story's track go, or the minimap and
+	// the chart would keep pointing at the objective just finished (fix round 2).
+	if (!Objective.bHasTarget)
+		if (UDragonAtlasSubsystem* A = UDragonAtlasSubsystem::Get(this)) A->OnStoryObjectiveLost();
 }
 
 void UDragonStoryDirector::AddToast(FName Kind, const FText& Line1, const FText& Line2)

@@ -109,6 +109,8 @@ struct DRAGONFLIGHT_API FDragonChartPainter
 		FSlateRect SheetLocal;                  // where the sheet's square sits on the widget
 		FVector2D CentreUV = FVector2D(0.5, 0.5);
 		float Zoom = 1.f;
+		/** (M3 round 1) Local space the labels must keep clear of (the live rose); empty = none. */
+		FSlateRect Reserved = FSlateRect(0.f, 0.f, 0.f, 0.f);
 		FVector2D UVToLocal(const FVector2D& UV) const;
 		FVector2D LocalToUV(const FVector2D& Local) const;
 		/** The UV rectangle visible inside SheetLocal. */

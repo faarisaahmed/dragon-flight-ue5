@@ -1,20 +1,24 @@
 {
   "version": 1,
-  "_note": "STORY_BIBLE §3.3; DragonLook.h; IMPL_M3 §5.1. Colours linear RGB. Slots are SK_DragonFulo's material slot names ('.' or '_' both match). Textures are /Game/DragonFulo/Textures/<name> (Tools/DragonModel/gestr_look.py). sheen*/roughMin*: dry and wet ends of the wet lerp; leave a key out to keep the MI's value.",
+  "_note": "STORY_BIBLE §3.3; DragonLook.h; IMPL_M3 §5.1. Colours linear RGB. Slots are SK_DragonFulo's material slot names ('.' or '_' both match). Textures are /Game/DragonFulo/Textures/<name> (Tools/DragonModel/gestr_look.py). sheen*/roughMin*: dry and wet ends of the wet lerp; subsurfaceColour/subsurfaceAmount: M_FuloSurface's SubsurfaceTint/SubsurfaceAmount (light through the hide); saturation/specular: the MI's Saturation/Specular (the hide is near-black, so its specular, lit by a warm sun, was most of what read khaki); leave a key out to keep the MI's value. Round 1 (art critique): a neutral-to-cool wet-basalt hide (it read olive-khaki in sun), slate light through the membrane (it went tan), a dark slate-mauve mouth (the pink tongue was a film tell); the fins are the gestr_fin.py pair on Body's UVs, so Fin matches Body. Round 2: the Fin section is one crescent fluke (gestr_fin.py); no spine glows (glowing dorsal plates are the film species' signature): the glow texture is the tide-mark throat's ember, pulsed by FDragonLook::SetHeat as he looses a spark; heatPeak is its GlowAmount at the pulse's top. The eyes: a low specular and a rough cornea, so the sky does not grey the pupil; the mouth near-black.",
   "slots": [
-    { "slot": "Body",  "texture": "T_Gestr_Body_D", "tint": [0.62, 0.64, 0.62], "sheenColour": [0.36, 0.44, 0.30],
-      "sheenDry": 0.05, "sheenWet": 0.24, "roughMinDry": 0.62, "roughMinWet": 0.38 },
-    { "slot": "Claws", "tint": [0.95, 0.92, 0.86] },
-    { "slot": "Eyes",  "texture": "T_Gestr_Eye_D", "tint": [1, 1, 1] },
-    { "slot": "Fin",   "texture": "T_Gestr_Fin_Basalt", "tint": [1, 1, 1], "sheenColour": [0.36, 0.44, 0.30], "sheenDry": 0.04, "sheenWet": 0.2 },
-    { "slot": "EarBumps", "tint": [0.020, 0.022, 0.020] },
+    { "slot": "Body",  "texture": "T_Gestr_Body_D", "tint": [0.19, 0.28, 0.48], "specular": 0.10, "sheenColour": [0.20, 0.26, 0.22],
+      "sheenDry": 0.02, "sheenWet": 0.20, "roughMinDry": 0.62, "roughMinWet": 0.38,
+      "subsurfaceColour": [0.10, 0.12, 0.14], "subsurfaceAmount": 0.15 },
+    { "slot": "Fin",   "texture": "T_Gestr_Fin_Basalt", "tint": [0.19, 0.28, 0.48], "specular": 0.10, "sheenColour": [0.20, 0.26, 0.22],
+      "sheenDry": 0.02, "sheenWet": 0.18, "subsurfaceColour": [0.10, 0.12, 0.14], "subsurfaceAmount": 0.15 },
+    { "slot": "Claws", "tint": [0.80, 0.78, 0.74] },
+    { "slot": "Eyes",  "texture": "T_Gestr_Eye_D", "tint": [0.22, 0.22, 0.22], "saturation": 0.8, "subsurfaceAmount": 0.0, "specular": 0.15, "roughMinDry": 0.45 },
+    { "slot": "EarBumps", "tint": [0.020, 0.022, 0.024] },
+    { "slot": "Mouth", "tint": [0.035, 0.029, 0.032], "saturation": 0.5, "specular": 0.2, "roughMinDry": 0.55, "subsurfaceColour": [0.22, 0.16, 0.18], "subsurfaceAmount": 0.2 },
+    { "slot": "Tongue", "tint": [0.020, 0.016, 0.018], "specular": 0.15, "roughMinDry": 0.6, "subsurfaceColour": [0.22, 0.16, 0.18], "subsurfaceAmount": 0.2 },
     { "slot": "Metal", "hidden": true }, { "slot": "Metal2", "hidden": true }, { "slot": "Material.016", "hidden": true },
     { "slot": "Main.001", "hidden": true }, { "slot": "Main.002", "hidden": true }, { "slot": "Main.005", "hidden": true },
     { "slot": "Lining.002", "hidden": true }
   ],
-  "glow": { "texture": "T_Gestr_Body_Glow" },
+  "glow": { "texture": "T_Gestr_Throat_Glow", "heatPeak": 0.3 },
   "fins": [
-    { "id": "basalt",   "texture": "T_Gestr_Fin_Basalt",   "label": "ui.dragon.fin.basalt",   "swatch": [0.035, 0.038, 0.036] },
+    { "id": "basalt",   "texture": "T_Gestr_Fin_Basalt",   "label": "ui.dragon.fin.basalt",   "swatch": [0.035, 0.038, 0.040] },
     { "id": "tideworn", "texture": "T_Gestr_Fin_Tideworn", "label": "ui.dragon.fin.tideworn", "swatch": [0.09, 0.09, 0.08] },
     { "id": "storm",    "texture": "T_Gestr_Fin_Storm",    "label": "ui.dragon.fin.storm",    "swatch": [0.02, 0.024, 0.03] }
   ],

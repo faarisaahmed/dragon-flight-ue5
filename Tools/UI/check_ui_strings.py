@@ -47,11 +47,11 @@ OWNERS = {
     "data.csv": ["ui.data.", "ui.boot.", "ui.tip.", "ui.credits.", "ui.fake."],
     "hunt.csv": ["ui.hunt."],
     # M3 (IMPL_M3 §4.3, §5.3): Mór's Chart and the minimap; the brimdreki's fin hides
-    "chart.csv": ["ui.chart.title_", "ui.chart.unknown_isle", "ui.chart.charcoal_note", "ui.chart.style", "ui.chart.layer.",
+    "chart.csv": ["ui.chart.title_", "ui.chart.unknown_isle", "ui.chart.charcoal_note", "ui.chart.unfinished", "ui.chart.style", "ui.chart.layer.",
                   "ui.chart.count", "ui.chart.legend", "ui.chart.pin", "ui.chart.unpin", "ui.chart.track", "ui.chart.untrack",
                   "ui.chart.inspect", "ui.chart.me", "ui.chart.choose", "ui.chart.set_pin", "ui.chart.cancel", "ui.chart.toggle",
                   "ui.chart.picker.", "ui.chart.peak", "ui.chart.bearing", "ui.chart.heat_seen", "ui.chart.when.", "ui.chart.readout",
-                  "ui.chart.open_sea", "ui.chart.kind.", "ui.chart.ink_reveal", "ui.hud.tracking", "ui.set.minimap.desc_m3"],
+                  "ui.chart.open_sea", "ui.chart.kind.", "ui.chart.ink_reveal", "ui.chart.mor_note.", "ui.hud.tracking", "ui.set.minimap.desc_m3"],
     "look.csv": ["ui.dragon.fin.basalt", "ui.dragon.fin.tideworn", "ui.dragon.fin.storm", "ui.dragon.fin.desc_m3"],
 }
 

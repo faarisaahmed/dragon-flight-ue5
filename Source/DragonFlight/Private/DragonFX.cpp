@@ -248,17 +248,54 @@ void ADragonFX::Scorch(const FVector& At, const FVector& Normal, float RadiusCm)
 
 void ADragonFX::PlasmaMuzzle(const FVector& At, const FVector& Dir)
 {
-	for (int32 k = 0; k < 3; ++k)
+	// (critique round 1: the muzzle read as a beige smoke cloud.) A 0.08 s white-hot flash at the lips,
+	// an air-shock ring thrown out round the line of fire, and a few thin copper wisps of heat haze.
 	{
 		FDragonPuff P;
 		P.Kind = EDragonPuff::Glow;
-		// a small, quick flash at the lips (it hid his whole head before)
-		P.Pos = At + Dir * (20.f + k * 45.f);
-		P.Vel = Dir * (900.f + k * 400.f) + RandDir() * 100.f;
-		P.Drag = 6.f; P.Life = 0.05f + 0.025f * k;
-		P.Size0 = 90.f - k * 15.f; P.Size1 = 160.f;
-		P.Colour0 = k == 0 ? PlasmaHot * 6.f : PlasmaBlue * 4.f; P.Colour1 = PlasmaViolet * 1.5f;
+		P.Pos = At + Dir * 30.f;
+		P.Vel = Dir * 600.f;
+		P.Drag = 6.f; P.Life = 0.08f;
+		P.Size0 = 110.f; P.Size1 = 190.f;
+		P.Colour0 = PlasmaHot * 7.f; P.Colour1 = PlasmaViolet * 1.2f;
 		P.FadeIn = 0.f;
+		Spawn(P);
+	}
+	{
+		// the shock ring: a circle of faint, fast puffs in the plane square to the shot
+		const FVector Ax = Dir.GetSafeNormal();
+		FVector U = FVector::CrossProduct(Ax, FVector::UpVector);
+		if (U.SizeSquared() < 1e-4f) U = FVector::CrossProduct(Ax, FVector::RightVector);
+		U.Normalize();
+		const FVector V = FVector::CrossProduct(Ax, U);
+		const FVector C = At + Ax * 160.f;
+		for (int32 k = 0; k < 14; ++k)
+		{
+			const float A = (k + 0.3f * Rand()) * 2.f * PI / 14.f;
+			const FVector R = U * FMath::Cos(A) + V * FMath::Sin(A);
+			FDragonPuff P;
+			P.Kind = EDragonPuff::Smoke;
+			P.Pos = C + R * 50.f;
+			P.Vel = R * 2200.f + Ax * 300.f;
+			P.Drag = 9.f; P.Life = 0.22f;
+			P.Size0 = 50.f; P.Size1 = 130.f; P.GrowPow = 0.6f;
+			P.Colour0 = FLinearColor(0.92f, 0.93f, 0.95f); P.Colour1 = FLinearColor(0.85f, 0.86f, 0.88f);
+			P.Intensity = 0.22f; P.FadeIn = 0.f; P.Spin = Rand() - 0.5f;
+			Spawn(P);
+		}
+	}
+	for (int32 k = 0; k < 3; ++k)
+	{
+		// thin copper haze off the lips (the heat), gone in under a second
+		FDragonPuff P;
+		P.Kind = EDragonPuff::Smoke;
+		P.Pos = At + Dir * (30.f + 40.f * k) + RandDir() * 15.f;
+		P.Vel = Dir * (200.f + 100.f * Rand()) + FVector(0, 0, 60.f);
+		P.Drag = 2.5f; P.Buoyancy = 60.f;
+		P.Life = 0.6f + 0.3f * Rand();
+		P.Size0 = 40.f; P.Size1 = 160.f;
+		P.Colour0 = FLinearColor(0.42f, 0.30f, 0.22f); P.Colour1 = FLinearColor(0.36f, 0.34f, 0.33f);
+		P.Intensity = 0.10f; P.FadeIn = 0.1f; P.Spin = Rand() - 0.5f;
 		Spawn(P);
 	}
 	Flash(At + Dir * 100.f, 30000.f, 2000.f, 0.08f, PlasmaHot, PlasmaViolet);
@@ -297,6 +334,42 @@ void ADragonFX::PlasmaSkim(const FVector& At, const FVector& Vel, float K)
 		}
 }
 
+void ADragonFX::PlasmaStreak(const FVector& Head, const FVector& Vel, float Age)
+{
+	// Redrawn every tick for two frames' life, so it moves with the bolt as one stretched sprite: a thin
+	// white-hot core most of the streak's length, a wider copper fringe the whole length, a bloom at the head.
+	const float Speed = Vel.Size();
+	if (Speed < 1.f) return;
+	const FVector Dir = Vel / Speed;
+	// (round 2) 12-15 m, not a 45 m tracer: a short white-hot dart
+	const float Len = FMath::Clamp(Speed * 0.025f, 300.f, 1400.f) * FMath::Clamp(Age / 0.05f, 0.15f, 1.f);
+	// two frames' life whatever the frame rate (a puff is first placed on the FX tick after it spawns, so a
+	// fixed 0.034 s could die unseen at 30 fps); the older copies left behind fill the streak's tail
+	const float Life = FMath::Max(0.034f, 2.2f * (GetWorld() ? GetWorld()->GetDeltaSeconds() : 0.016f));
+	FDragonPuff C;
+	C.Kind = EDragonPuff::Glow;
+	C.Pos = Head - Dir * (Len * 0.32f);
+	C.Axis = Dir; C.LengthCm = Len * 0.64f;
+	C.Life = Life; C.FadeIn = 0.f;
+	C.Size0 = 75.f; C.Size1 = 55.f;
+	C.Colour0 = PlasmaHot * 32.f; C.Colour1 = PlasmaBlue * 16.f;
+	Spawn(C);
+	FDragonPuff F = C;
+	F.Pos = Head - Dir * (Len * 0.5f);
+	F.LengthCm = Len;
+	F.Size0 = 230.f; F.Size1 = 170.f;
+	F.Colour0 = PlasmaViolet * 12.f; F.Colour1 = PlasmaViolet * 5.f;
+	Spawn(F);
+	// (round 2: the round head read as a generic tracer's ball) the head is only the core's hottest end,
+	// drawn along the line of flight
+	FDragonPuff B = C;
+	B.Pos = Head - Dir * 60.f;
+	B.LengthCm = 160.f;
+	B.Size0 = 110.f; B.Size1 = 90.f;
+	B.Colour0 = PlasmaHot * 26.f; B.Colour1 = PlasmaBlue * 12.f;
+	Spawn(B);
+}
+
 void ADragonFX::PlasmaTrail(const FVector& From, const FVector& To, const FVector& Vel)
 {
 	// The wake: overlapping streaks laid along the path, so it reads as one glowing ribbon
@@ -313,7 +386,7 @@ void ADragonFX::PlasmaTrail(const FVector& From, const FVector& To, const FVecto
 		P.Kind = EDragonPuff::Glow;
 		P.Pos = FMath::Lerp(From, To, (A0 + A1) * 0.5f);
 		P.Axis = Dir; P.LengthCm = Len / N * 1.6f;
-		P.Life = 0.028f + Rand() * 0.012f;        // a short comet's tail (~15-20 m): a quick blast, not a beam
+		P.Life = 0.045f + Rand() * 0.015f;        // a comet's tail (~30 m behind the streak, round 1): a quick blast, not a beam
 		P.Size0 = 110.f; P.Size1 = 30.f; P.GrowPow = 0.8f;
 		P.Colour0 = FMath::Lerp(PlasmaBlue, PlasmaViolet, 0.35f + 0.3f * Rand()) * 3.f; P.Colour1 = PlasmaViolet * 0.5f;
 		P.FadeIn = 0.f;

@@ -1542,11 +1542,13 @@ void ADragonPawn::TickWaterFlight(float Dt)
 					P.Kind = EDragonPuff::Smoke;
 					const float A = (k + FMath::FRand()) * 2.f * PI / 6.f;
 					const FVector D(FMath::Cos(A), FMath::Sin(A), 0.f);
-					P.Pos = Under * M + D * 600.f * S + FVector(0, 0, 60.f);
-					P.Vel = D * (500.f + 400.f * FMath::FRand()) * Wash + FVector(0, 0, 40.f);
-					P.Drag = 1.2f; P.Buoyancy = 10.f;
+					// (M3 round 2: round puffs read as white orbs) a flat strip lying across the outward drift, low on the water
+					P.Pos = Under * M + D * 600.f * S + FVector(0, 0, 40.f);
+					P.Vel = D * (500.f + 400.f * FMath::FRand()) * Wash + FVector(0, 0, 10.f);
+					P.Drag = 1.2f; P.Buoyancy = 2.f;
 					P.Life = 1.8f + FMath::FRand();
-					P.Size0 = 200.f; P.Size1 = 700.f + 300.f * FMath::FRand();
+					P.Size0 = 90.f; P.Size1 = 260.f + 120.f * FMath::FRand();
+					P.Axis = FVector(-D.Y, D.X, 0.f); P.LengthCm = 900.f + 400.f * (P.Life - 1.8f);   // (no extra FRand: the random stream stays as it was)
 					P.Colour0 = FLinearColor(0.9f, 0.92f, 0.95f); P.Colour1 = FLinearColor(0.88f, 0.9f, 0.94f);
 					P.Intensity = 0.07f * Wash * Amp; P.FadeIn = 0.2f; P.Spin = FMath::FRand() - 0.5f;
 					FX->Spawn(P);

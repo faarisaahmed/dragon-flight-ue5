@@ -536,7 +536,9 @@ void ADragonHUD::DrawMap(ADragonPawn* P, ADragonPlayerController* PC, float Dt)
 			const float Rpx = (float)(I.Radius / S / Span * Sz);
 			const float Px = FMath::Clamp(Rpx * 0.20f / U, 15.f, 30.f);
 			const bool bHov = FVector2D::Distance(Mouse, Pt) < FMath::Max(Rpx * 0.7f, 26.f * U) && bOverMap && !bMapDrag;
-			const FString Name = Px > 17.f ? UpperSpaced(I.Name) : I.Name;
+			// World.json names islands by id since rename_stage.py: show the display name (ASCII-aware), never the id.
+			const FString Shown = I.Id.IsNone() ? I.Name : FDragonIds::Display(I.Id).ToString();
+			const FString Name = Px > 17.f ? UpperSpaced(Shown) : Shown;
 			for (int32 o = 0; o < 8; ++o)   // a soft dark halo so names read over land and sea alike
 			{
 				const float a = o * PI / 4.f;
@@ -545,7 +547,7 @@ void ADragonHUD::DrawMap(ADragonPawn* P, ADragonPlayerController* PC, float Dt)
 			Txt(Name, Pt.X, Pt.Y - Px * 0.6f * U, EFace::Title, Px, bHov ? Bronze : Frost, 0.5f, false);
 			if (bHov)
 			{
-				HoverName = I.Name;
+				HoverName = Shown;
 				const double Km = FVector::Dist2D(I.Centre, Me) / 100000.0;
 				HoverLine = FString::Printf(TEXT("Highest point %d m  ·  %.1f km from you"), FMath::RoundToInt(I.Peak / 100.0), Km);
 			}

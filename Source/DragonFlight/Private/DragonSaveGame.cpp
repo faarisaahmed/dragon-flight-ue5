@@ -603,6 +603,9 @@ UDragonSaveGame* UDragonSaveSubsystem::BuildSave(UWorld* World, int32 Saga, EDra
 	UGameInstance* GI = GetGameInstance();
 	const UDragonWorldStateSubsystem* WS = GI ? GI->GetSubsystem<UDragonWorldStateSubsystem>() : nullptr;
 	const UDragonStoryDirector* SD = GI ? GI->GetSubsystem<UDragonStoryDirector>() : nullptr;
+	// An island found a moment ago may still wait for the atlas's next (unpaused) tick to reach the world
+	// state: take it now, or the World blob would miss what the Atlas blob calls discovered (fix round 2).
+	if (UDragonAtlasSubsystem* AtlasNow = GI ? GI->GetSubsystem<UDragonAtlasSubsystem>() : nullptr) AtlasNow->FlushPendingMirror();
 
 	UDragonSaveGame* Save = NewObject<UDragonSaveGame>(this);
 	const DFSave::WorldStateData W = WS ? WS->CaptureData(World) : DFSave::WorldStateData();

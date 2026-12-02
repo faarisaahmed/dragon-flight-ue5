@@ -74,3 +74,7 @@ ui.chart.kind.objective,Objective,side card kind line (the story objective or a 
 ui.chart.ink_reveal,Mór's ink,"caption while the ink spreads over his charcoal (the hand-over at Ch I's end, about 6 s)"
 ui.hud.tracking,Tracking: {label},objective block sub line when the player tracks a pin or place; {label} = the pin's label or the place's name
 ui.set.minimap.desc_m3,"A small chart in the corner, turning with him.",settings row description once the minimap is live (integrator edit M2 copies it to ui.set.minimap.desc)
+ui.chart.unfinished,"Unfinished: in charcoal, Mór has not inked it yet","charcoal mode: the subtitle under the chart's title, the one notice (round 1)"
+ui.chart.mor_note.1,"Fly the isles first, and tell me.",charcoal mode: Mór's note card in the panel's gap (round 2); line 1 of 2
+ui.chart.mor_note.2,"Then I will ink them.",charcoal mode: Mór's note card; line 2 of 2
+ui.chart.mor_note.sign,"Mór",charcoal mode: the note's signature

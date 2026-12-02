@@ -71,23 +71,27 @@ void ADragonSurfSpray::Burst(const FSpot& S, float Sea)
 		P.Vel = FVector(0, 0, (700.f + 1100.f * Rand()) * K) + S.Out * (100.f + 300.f * Rand()) + Along * (Rand() - 0.5f) * 300.f;
 		P.Drag = 0.5f; P.Gravity = 980.f;
 		P.Life = 1.4f + 1.2f * Rand();
-		P.Size0 = 250.f * K; P.Size1 = (700.f + 600.f * Rand()) * K; P.Stretch = 0.002f;
+		// (M3 round 2: the sheets' big soft discs read as white orbs hanging over the shore) narrower, longer streaks
+		P.Size0 = 150.f * K; P.Size1 = (380.f + 300.f * Rand()) * K; P.Stretch = 0.004f;
 		P.Colour0 = FLinearColor(0.95f, 0.97f, 1.f); P.Colour1 = FLinearColor(0.88f, 0.9f, 0.93f);
-		P.Intensity = 0.75f; P.FadeIn = 0.05f;
+		P.Intensity = 0.45f; P.FadeIn = 0.05f;
 		FX->Spawn(P);
 	}
-	// Salt mist that hangs and blows off the rocks.
+	// Salt mist that hangs and blows off the rocks. (M3 round 2: the round puffs read as white orbs floating
+	// over the shore) flattened, ground-hugging strips along the foot of the cliff, never over 0.35 opacity.
+	const FVector Along(-S.Out.Y, S.Out.X, 0.f);
 	for (int32 i = 0; i < 3; ++i)
 	{
 		FDragonPuff P;
 		P.Kind = EDragonPuff::Smoke;
-		P.Pos = S.At + S.Out * (200.f + 400.f * Rand()) + FVector(0, 0, 300.f + 500.f * Rand());
-		P.Vel = FVector(0, 0, 80.f) + S.Out * 150.f;
-		P.Drag = 0.4f; P.Buoyancy = 20.f;
+		P.Pos = S.At + S.Out * (200.f + 400.f * Rand()) + Along * (Rand() - 0.5f) * 1200.f * K + FVector(0, 0, 120.f + 150.f * Rand());
+		P.Vel = FVector(0, 0, 25.f) + S.Out * 150.f;
+		P.Drag = 0.4f; P.Buoyancy = 4.f;
 		P.Life = 4.f + 3.f * Rand();
-		P.Size0 = 600.f * K; P.Size1 = 2200.f * K;
+		P.Size0 = 250.f * K; P.Size1 = 700.f * K;
+		P.Axis = Along; P.LengthCm = 2600.f * K;
 		P.Colour0 = FLinearColor(0.9f, 0.92f, 0.95f); P.Colour1 = FLinearColor(0.85f, 0.88f, 0.92f);
-		P.Intensity = 0.22f; P.FadeIn = 0.1f; P.Spin = Rand() - 0.5f;
+		P.Intensity = 0.16f; P.FadeIn = 0.15f;
 		FX->Spawn(P);
 	}
 }

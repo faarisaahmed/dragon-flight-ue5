@@ -8,6 +8,8 @@
 #include "DragonIds.h"
 #include "DragonPlacesSubsystem.h"
 #include "Engine/World.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "UI/Chart/DragonChartPainter.h"
 #include "UI/DragonUISettings.h"
 
@@ -151,8 +153,11 @@ namespace DragonAtlasFakeLink
 	{
 		if (State().Scene != EDragonAtlasScene::Minimap) return false;
 		// Over Varðvík's harbour mouth at 120 m, heading north into the bay (UE yaw -90 degrees).
+		// (M3 round 2) -UiMinimapHeading=<compass deg> turns him, to check the disc is heading-up.
 		OutCentreM = GHarbourMouth;
-		OutHeadingRad = -UE_HALF_PI;
+		float Deg = 0.f;
+		FParse::Value(FCommandLine::Get(), TEXT("UiMinimapHeading="), Deg);
+		OutHeadingRad = FMath::DegreesToRadians(Deg - 90.f);
 		OutAglM = 120.f;
 		return true;
 	}
@@ -209,7 +214,18 @@ void FDragonAtlasFake::Build(EDragonAtlasScene Scene, Atlas::AtlasStateData& Out
 		}
 		const std::string Id = DragonBridge::ToStd(FString(I.Id));
 		if (Best < I.R * 0.85) Out.Places.Discover(Id, 1 + (int64)((Days - 1) * BestStep / FMath::Max(Steps.Num() - 1, 1)));
-		else if (Best < I.R + SightWithinM) Out.Places.Sight(Id);
+		else if (Best < I.R + SightWithinM)
+		{
+			// (M3 round 2: isles 14 km off were "sighted" with no sighted fog over them, so the chart showed a
+			// "?" on blank vellum) sighted only where the fake flight's Sighted grid reached it, as in the game
+			bool bSighted = Out.Sighted.Sample(I.X, I.Y) >= 40.0;
+			for (int32 k = 0; k < 8 && !bSighted; ++k)
+			{
+				const double A = k * UE_DOUBLE_PI / 4.0;
+				bSighted = Out.Sighted.Sample(I.X + FMath::Cos(A) * I.R * 0.7, I.Y + FMath::Sin(A) * I.R * 0.7) >= 40.0;
+			}
+			if (bSighted) Out.Places.Sight(Id);
+		}
 	}
 
 	if (bCharcoal)

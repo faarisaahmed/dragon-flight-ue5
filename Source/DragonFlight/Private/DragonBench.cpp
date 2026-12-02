@@ -84,7 +84,10 @@ void ADragonPlayerController::TickBench(float Dt)
 		{
 			const FVector C = Is[i].Centre / 100.0;
 			const double R = Is[i].Radius / 100.0;
-			Legs.Add({ FString::Printf(TEXT("isle_%s"), *Is[i].Name.Replace(TEXT(" "), TEXT(""))), FVector(C.X - R * 0.9, C.Y, 0), 0.f, 70.f, 13.f, 1, false, 40.f });
+			// Named by island id ("isle_vardey"); before M3 the bake name ("isle_Hearthholm"): FDragonIds::ToWorldIsland
+			// maps one to the other when comparing with an M2 baseline.
+			const FString Leg = !Is[i].Id.IsNone() ? Is[i].Id.ToString() : FString::Printf(TEXT("isle_%s"), *Is[i].Name.Replace(TEXT(" "), TEXT("")));
+			Legs.Add({ Leg, FVector(C.X - R * 0.9, C.Y, 0), 0.f, 70.f, 13.f, 1, false, 40.f });
 		}
 		Legs.Add({ TEXT("home_dusk"), FVector(H.X - 800.0, H.Y, 0), 0.f, 60.f, 19.6f, 1, false, 35.f });
 		Legs.Add({ TEXT("home_rain"), FVector(H.X - 800.0, H.Y, 0), 0.f, 60.f, 14.f, 3, false, 35.f });

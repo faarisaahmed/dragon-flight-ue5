@@ -168,6 +168,15 @@ void FHudObjective::PaintOne(FDragonPainter& P, const FHudCtx& Ctx, const FUiObj
 	float Px = FMath::Lerp(LinePx * CollapsedScale, LinePx, Expand01);
 	const float LineW = (float)P.Measure(Line, EDragonType::H2, Px).X;
 	if (LineW > MaxW) Px *= FMath::Max(MaxW / LineW, 0.7f);
+	// (M3 round 2) a soft dark scrim behind the line and its sub line: white italic over bright terrain or
+	// sky was unreadable (radial, ~35 % at the centre, no visible edge)
+	{
+		const FString& SubS = O.Sub.ToString();
+		const float SubW = Expand01 > 0.01f && !SubS.IsEmpty() ? FMath::Min((float)P.Measure(SubS, EDragonType::ProseItalic, SubPx).X, MaxW) : 0.f;
+		const float BlockW = FMath::Max(FMath::Min(LineW, MaxW), SubW);
+		const float BlockH = Px * 1.2f + (Expand01 > 0.01f ? SubPx * 1.6f : 0.f);
+		P.SoftEllipse(CX, Y + BlockH * 0.5f, BlockW * 0.5f + 70.f, BlockH * 0.5f + 34.f, FDragonUIStyle::Color(EDragonColor::Shadow, 0.35f * Expand01 + 0.2f * (1.f - Expand01)));
+	}
 	FLinearColor LineC = FDragonUIStyle::Color(EDragonColor::Frost);
 	if (O.bDone)
 	{

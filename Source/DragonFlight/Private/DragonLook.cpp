@@ -75,24 +75,40 @@ namespace
 		L.Slots.Reset();
 		L.Fins.Reset();
 		L.Spark = FDragonSparkLook();
-		L.GlowTexture = TEXT("T_Gestr_Body_Glow");
-		const FLinearColor Sheen(0.55f, 0.66f, 0.42f);   // a cormorant's green-bronze at grazing light
+		L.GlowTexture = TEXT("T_Gestr_Throat_Glow");
+		L.HeatPeak = 0.3f;
+		// (critique round 1: neutral-to-cool wet basalt; slate light through the membrane; a dark slate-mauve mouth)
+		const FLinearColor Sheen(0.20f, 0.26f, 0.22f);   // a cormorant's green-bronze at grazing light
+		const FLinearColor Hide(0.19f, 0.28f, 0.48f);
+		const FLinearColor Slate(0.10f, 0.12f, 0.14f);
+		const FLinearColor Mauve(0.22f, 0.16f, 0.18f);
+		for (const TCHAR* Sl : { TEXT("Body"), TEXT("Fin") })
 		{
-			FDragonLookSlot S = Look_Slot(TEXT("Body"), TEXT("T_Gestr_Body_D"), FLinearColor(0.62f, 0.64f, 0.62f));
+			const bool bBody = FCString::Strcmp(Sl, TEXT("Body")) == 0;
+			FDragonLookSlot S = Look_Slot(Sl, bBody ? TEXT("T_Gestr_Body_D") : TEXT("T_Gestr_Fin_Basalt"), Hide);
 			S.SheenColour = Sheen;
-			S.SheenDry = 0.05f; S.SheenWet = 0.42f;
-			S.RoughMinDry = 0.62f; S.RoughMinWet = 0.16f;
+			S.SheenDry = 0.02f; S.SheenWet = bBody ? 0.20f : 0.18f;
+			if (bBody) { S.RoughMinDry = 0.62f; S.RoughMinWet = 0.38f; }
+			S.SubsurfaceColour = Slate; S.SubsurfaceAmount = 0.15f;
+			S.Specular = 0.10f;
 			L.Slots.Add(S);
 		}
-		L.Slots.Add(Look_Slot(TEXT("Claws"), nullptr, FLinearColor(0.95f, 0.92f, 0.86f)));
-		L.Slots.Add(Look_Slot(TEXT("Eyes"), TEXT("T_Gestr_Eye_D"), FLinearColor::White));
+		L.Slots.Add(Look_Slot(TEXT("Claws"), nullptr, FLinearColor(0.80f, 0.78f, 0.74f)));
 		{
-			FDragonLookSlot S = Look_Slot(TEXT("Fin"), TEXT("T_Gestr_Fin_Basalt"), FLinearColor::White);
-			S.SheenColour = Sheen;
-			S.SheenDry = 0.04f; S.SheenWet = 0.35f;
+			FDragonLookSlot S = Look_Slot(TEXT("Eyes"), TEXT("T_Gestr_Eye_D"), FLinearColor(0.22f, 0.22f, 0.22f));
+			S.Saturation = 0.8f; S.SubsurfaceAmount = 0.f;   // (round 2) a peat iris, not a lit orange disc
+			S.Specular = 0.15f; S.RoughMinDry = 0.45f;   // (round 2) a rough cornea: the sky must not grey the pupil
 			L.Slots.Add(S);
 		}
-		L.Slots.Add(Look_Slot(TEXT("EarBumps"), nullptr, FLinearColor(0.020f, 0.022f, 0.020f)));
+		L.Slots.Add(Look_Slot(TEXT("EarBumps"), nullptr, FLinearColor(0.020f, 0.022f, 0.024f)));
+		{
+			FDragonLookSlot S = Look_Slot(TEXT("Mouth"), nullptr, FLinearColor(0.035f, 0.029f, 0.032f));
+			S.Saturation = 0.5f; S.SubsurfaceColour = Mauve; S.SubsurfaceAmount = 0.2f; S.Specular = 0.2f; S.RoughMinDry = 0.55f;
+			L.Slots.Add(S);
+			FDragonLookSlot T = Look_Slot(TEXT("Tongue"), nullptr, FLinearColor(0.020f, 0.016f, 0.018f));
+			T.SubsurfaceColour = Mauve; T.SubsurfaceAmount = 0.2f; T.Specular = 0.15f; T.RoughMinDry = 0.6f;
+			L.Slots.Add(T);
+		}
 		for (const TCHAR* H : { TEXT("Metal"), TEXT("Metal2"), TEXT("Material.016"), TEXT("Main.001"), TEXT("Main.002"), TEXT("Main.005"), TEXT("Lining.002") })
 			L.Slots.Add(Look_Hidden(H));
 		auto Fin = [&L](const TCHAR* Id, const TCHAR* Tex, const TCHAR* Label, const FLinearColor& Swatch)
@@ -197,6 +213,10 @@ namespace
 				Look_Number(O, TEXT("sheenWet"), S.SheenWet);
 				Look_Number(O, TEXT("roughMinDry"), S.RoughMinDry);
 				Look_Number(O, TEXT("roughMinWet"), S.RoughMinWet);
+				Look_Colour(O, TEXT("subsurfaceColour"), S.SubsurfaceColour, Errors, Where);
+				Look_Number(O, TEXT("subsurfaceAmount"), S.SubsurfaceAmount);
+				Look_Number(O, TEXT("saturation"), S.Saturation);
+				Look_Number(O, TEXT("specular"), S.Specular);
 				O->TryGetBoolField(TEXT("hidden"), S.bHidden);
 				Out.Add(S);
 			}
@@ -208,6 +228,8 @@ namespace
 		{
 			FString Tex;
 			if ((*Glow)->TryGetStringField(TEXT("texture"), Tex)) L.GlowTexture = Tex.IsEmpty() ? NAME_None : FName(*Tex);
+			double Peak = 0.0;
+			if ((*Glow)->TryGetNumberField(TEXT("heatPeak"), Peak)) L.HeatPeak = FMath::Clamp((float)Peak, 0.f, 4.f);
 		}
 
 		const TArray<TSharedPtr<FJsonValue>>* Fins = nullptr;
@@ -307,6 +329,7 @@ namespace
 		L.Fins = MoveTemp(Parsed.Fins);
 		L.Spark = Parsed.Spark;
 		L.GlowTexture = Parsed.GlowTexture;
+		L.HeatPeak = Parsed.HeatPeak;
 		for (const FString& E : Errors) UE_LOG(LogDragon, Warning, TEXT("[Look] %s: %s"), *Path, *E);
 		int32 Hidden = 0;
 		for (const FDragonLookSlot& S : L.Slots) Hidden += S.bHidden ? 1 : 0;
@@ -330,6 +353,8 @@ namespace
 		struct FWetSlot { int32 Slot = INDEX_NONE; TWeakObjectPtr<UMaterialInstanceDynamic> Mid; };
 		TArray<FWetSlot> Wet;               // the slots (index into Slots) whose Sheen/RoughMin follow the wetness
 		float LastWet = -1.f;
+		TWeakObjectPtr<UMaterialInstanceDynamic> HeatMid;   // Body's MID (GlowAmount), set by Apply
+		float LastHeat = -1.f;
 		int32 Fin = INDEX_NONE;
 	};
 
@@ -476,6 +501,8 @@ void FDragonLook::Apply(USkinnedMeshComponent* Mesh)
 		const int32 M = Look_FindMaterial(Asset, S.Slot);
 		if (M == INDEX_NONE)
 		{
+			// a hidden slot that is not there is what gestr_fin.py's mesh is meant to be (no prosthetic)
+			if (S.bHidden) continue;
 			if (Look_WarnOnce(TEXT("slot:") + S.Slot.ToString()))
 				UE_LOG(LogDragon, Warning, TEXT("[Look] %s has no material slot '%s' (look.json names the glb's slots)"), *Asset->GetName(), *S.Slot.ToString());
 			continue;
@@ -492,6 +519,10 @@ void FDragonLook::Apply(USkinnedMeshComponent* Mesh)
 		if (UTexture2D* T = Look_Texture(S.Texture)) MID->SetTextureParameterValue(TEXT("BaseColorTex"), T);
 		MID->SetVectorParameterValue(TEXT("Tint"), S.Tint);
 		if (S.SheenColour.R >= 0.f) MID->SetVectorParameterValue(TEXT("SheenCol"), S.SheenColour);
+		if (S.SubsurfaceColour.R >= 0.f) MID->SetVectorParameterValue(TEXT("SubsurfaceTint"), S.SubsurfaceColour);
+		if (S.SubsurfaceAmount >= 0.f) MID->SetScalarParameterValue(TEXT("SubsurfaceAmount"), S.SubsurfaceAmount);
+		if (S.Saturation >= 0.f) MID->SetScalarParameterValue(TEXT("Saturation"), S.Saturation);
+		if (S.Specular >= 0.f) MID->SetScalarParameterValue(TEXT("Specular"), S.Specular);
 		if (S.SheenDry >= 0.f || S.RoughMinDry >= 0.f)
 		{
 			FLookMeshState::FWetSlot& W = St.Wet.AddDefaulted_GetRef();
@@ -500,11 +531,24 @@ void FDragonLook::Apply(USkinnedMeshComponent* Mesh)
 		}
 		++Dressed;
 	}
-	// the spine/charge glow: white-gold, a copper fringe (the colour is the spark's, so the two agree)
+	// (round 2) no spine glow ever: the glow texture is the throat's ember (or none), the colour the spark's
+	// white-gold so the two agree; SetHeat drives GlowAmount
 	if (UMaterialInstanceDynamic* Body = Look_Mid(Mesh, Look_FindMaterial(Asset, TEXT("Body"))))
 	{
-		if (UTexture2D* G = Look_Texture(L.GlowTexture)) Body->SetTextureParameterValue(TEXT("GlowTex"), G);
+		UTexture2D* G = Look_Texture(L.GlowTexture);
+		if (G) Body->SetTextureParameterValue(TEXT("GlowTex"), G);
+		else
+		{
+			// (fix round 2) No throat glow loaded (not baked, or a content folder from before it): the master's
+			// default GlowTex is the stand-in's dorsal spine glow, so it goes black and the heat drives nothing,
+			// or every spark would light the spine plates the film-species tell round 2 removed.
+			Body->SetScalarParameterValue(TEXT("GlowAmount"), 0.f);
+			if (UTexture2D* Black = LoadObject<UTexture2D>(nullptr, TEXT("/Engine/EngineResources/Black.Black"), nullptr, LOAD_NoWarn | LOAD_Quiet))
+				Body->SetTextureParameterValue(TEXT("GlowTex"), Black);
+		}
 		Body->SetVectorParameterValue(TEXT("GlowColor"), L.Spark.GlowColour);
+		St.HeatMid = G ? Body : nullptr;
+		St.LastHeat = -1.f;
 	}
 	Look_SetWet(St, L, FMath::Max(St.LastWet, 0.f));
 	UE_LOG(LogDragon, Log, TEXT("[Look] applied to %s: %d slots dressed, %d sections hidden, %d wet-following"),
@@ -523,6 +567,17 @@ void FDragonLook::ApplyWetness(USkinnedMeshComponent* Mesh, float Wet01)
 	Look_SetWet(*St, Get(), W);
 }
 
+void FDragonLook::SetHeat(USkinnedMeshComponent* Mesh, float Heat01)
+{
+	FLookMeshState* St = Mesh ? Look_FindState(Mesh) : nullptr;
+	UMaterialInstanceDynamic* MID = St ? St->HeatMid.Get() : nullptr;
+	if (!MID) return;
+	const float H = FMath::Clamp(Heat01, 0.f, 1.f);
+	if (St->LastHeat >= 0.f && FMath::Abs(H - St->LastHeat) < 0.01f && !(H == 0.f && St->LastHeat != 0.f)) return;
+	MID->SetScalarParameterValue(TEXT("GlowAmount"), H * Get().HeatPeak);
+	St->LastHeat = H;
+}
+
 void FDragonLook::ApplyFin(USkinnedMeshComponent* Mesh, int32 FinIndex)
 {
 	const FDragonLook& L = Get();
@@ -531,7 +586,11 @@ void FDragonLook::ApplyFin(USkinnedMeshComponent* Mesh, int32 FinIndex)
 	const int32 Index = FMath::Clamp(FinIndex, 0, L.Fins.Num() - 1);
 	const int32 M = Look_FindMaterial(Asset, TEXT("Fin"));
 	if (M == INDEX_NONE) return;
-	// the fan's "bare frame" style hid the cloth; every hide here has one
+	// the fan's "bare frame" style hid the cloth; every hide here has one (unless look.json hides the slot)
+	bool bHiddenByLook = false;
+	for (const FDragonLookSlot& S : L.Slots)
+		if (S.bHidden && Look_NormSlot(S.Slot.ToString()) == TEXT("fin")) bHiddenByLook = true;
+	if (bHiddenByLook) return;
 	Look_ShowSlot(Mesh, M, true);
 	if (UMaterialInstanceDynamic* MID = Look_Mid(Mesh, M))
 		if (UTexture2D* T = Look_Texture(L.Fins[Index].Texture)) MID->SetTextureParameterValue(TEXT("BaseColorTex"), T);

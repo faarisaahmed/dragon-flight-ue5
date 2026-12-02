@@ -940,6 +940,18 @@ void UDragonUISubsystem::BuildFrame(float RealDt)
 	if (FDragonUIFake::IsOn()) FDragonUIFake::FillHud(Frame, Frame.RealTime);
 	// M3: the minimap's view (fog, marks, hunters) from the atlas; off unless the setting is on.
 	BuildMinimapView(W, FDragonUISettings::Get().bMinimap, RealDt, Frame.Minimap);
+	// (M3 round 1: the compass and the world marker said 2.4 km, the minimap's rim 14.8) one objective
+	// for the frame: under -UiFake the faked objective (its distance and compass bearing) is the rim pin's too.
+	if (FDragonUIFake::IsOn() && Frame.Minimap.bOn && Frame.Objective.Objective.bHasTarget && Frame.Objective.DistanceM > 0.f)
+	{
+		// (M3 round 2) taken relative to his heading and laid off the minimap's own heading, so the rim pin agrees
+		// with the compass and the world marker even when the shot turns the disc (-UiMinimapHeading=)
+		const float Rel = FMath::DegreesToRadians(Frame.Objective.BearingDeg - Frame.Flight.HeadingDeg);
+		const float Yaw = Frame.Minimap.HeadingRad + Rel;                      // UE yaw: X east, Y south
+		Frame.Minimap.bHasObjective = true;
+		Frame.Minimap.ObjectiveM = Frame.Minimap.CentreM + FVector2D(FMath::Cos(Yaw), FMath::Sin(Yaw)) * Frame.Objective.DistanceM;
+		Frame.Minimap.ObjectiveDistanceM = Frame.Objective.DistanceM;
+	}
 	Frame.Toasts.Append(UiToasts);
 	Frame.bGlance = bGlanceRequested;
 	bGlanceRequested = false;

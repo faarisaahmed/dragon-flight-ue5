@@ -397,7 +397,7 @@ TEST_CASE("places: the real bake (Settlements.json + Places.json) when present")
 	CHECK(Idx.CountOf(Kind::Cairn) >= 12u);
 	const Settlement* V = Idx.FindSettlement("place_vardvik");
 	REQUIRE(V != nullptr);
-	CHECK(V->Plots.size() >= 300u);
+	CHECK(V->Plots.size() >= 200u);   // (M3 round 2: houses off the ledges and high slopes, wall stubs gone: ~250)
 	const Settlement* At = Idx.SettlementAt(84.0, -2330.0);   // Naust-torg
 	REQUIRE(At != nullptr);
 	CHECK_EQ_STR(At->Id, "place_vardvik");

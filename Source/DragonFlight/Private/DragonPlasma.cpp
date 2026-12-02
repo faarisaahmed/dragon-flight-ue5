@@ -1,4 +1,5 @@
 #include "DragonPlasma.h"
+#include "DragonFlight.h"
 #include "DragonWake.h"
 #include "DragonFX.h"
 #include "DragonSfx.h"
@@ -73,6 +74,7 @@ void ADragonPlasma::Launch(const FVector& VelocityCmPerS)
 {
 	Velocity = VelocityCmPerS;
 	SetActorRotation(Velocity.Rotation());
+	UE_LOG(LogDragon, Log, TEXT("[Spark] launched at (%.0f, %.0f, %.0f) m, %.0f m/s"), GetActorLocation().X / M, GetActorLocation().Y / M, GetActorLocation().Z / M, Velocity.Size() / M);
 	if (ADragonFX* FX = ADragonFX::Get(this)) FX->PlasmaMuzzle(GetActorLocation(), Velocity.GetSafeNormal());
 	DragonSfx::PlasmaShot(this, GetActorLocation());
 }
@@ -143,6 +145,9 @@ void ADragonPlasma::Tick(float DeltaSeconds)
 	SetActorLocation(At);
 	if (ADragonFX* FX = ADragonFX::Get(this))
 	{
+		// (critique round 1: the bolt was never seen in flight; a 1.5 m core is a dot at 600 m/s) the
+		// velocity-aligned streak, white-hot core and copper fringe, ~30 m behind the head. Visual only.
+		FX->PlasmaStreak(At, Velocity, Age);
 		FX->PlasmaTrail(Start, At, Velocity);
 		// Low over water the heat tears a furrow of steam and spray along the surface under it.
 		const float WaterZ = WaterAt(At);
@@ -188,6 +193,7 @@ void ADragonPlasma::Fizzle(const FVector& AtCm)
 
 void ADragonPlasma::Explode(const FVector& AtCm, const FVector& Normal, bool bWater)
 {
+	UE_LOG(LogDragon, Log, TEXT("[Spark] burst after %.2f s, %.0f m (%s)"), Age, Travelled / M, bWater ? TEXT("water") : TEXT("ground/air"));
 	bExploded = true;
 	SetActorLocation(AtCm);
 	SetLifeSpan(1.f);

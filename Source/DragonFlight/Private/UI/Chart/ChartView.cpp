@@ -1,4 +1,5 @@
 #include "UI/Chart/SDragonChart.h"
+#include "UI/DragonUIFake.h"
 
 #include "Core/DragonAtlasCore.h"
 #include "DragonAtlasSubsystem.h"
@@ -206,6 +207,10 @@ void SDragonChart::ResolveStrings()
 	Str.TypeHint = S(TEXT("ui.chart.picker.type_hint"));
 	Str.PadHint = S(TEXT("ui.chart.picker.pad_hint"));
 	Str.CharcoalNote = S(TEXT("ui.chart.charcoal_note"));
+	Str.Unfinished = S(TEXT("ui.chart.unfinished"));
+	Str.MorNote[0] = S(TEXT("ui.chart.mor_note.1"));
+	Str.MorNote[1] = S(TEXT("ui.chart.mor_note.2"));
+	Str.MorNote[2] = S(TEXT("ui.chart.mor_note.sign"));
 	Str.Legend = S(TEXT("ui.chart.legend"));
 	Str.StyleHint = S(TEXT("ui.chart.style"));
 	Str.Me = S(TEXT("ui.chart.me"));
@@ -265,16 +270,7 @@ void SDragonChart::ResetView()
 	OpenedAt = DragonUINow();
 
 	// The hand-over (C30): the first opening after chart_inked plays Mór's ink spreading over his charcoal.
-	if (bAllowInput)
-	{
-		UDragonAtlasSubsystem* A = UDragonAtlasSubsystem::Get(ChartWorld());
-		if (A && A->ConsumeInkReveal())
-		{
-			RevealStartedAt = FDragonUIStyle::IsReducedMotion() ? -1.0 : OpenedAt;
-			Frame.InkReveal01 = RevealStartedAt >= 0.0 ? 0.f : -1.f;
-			UE_LOG(LogDragon, Log, TEXT("[UI] chart: the ink reveal%s"), RevealStartedAt >= 0.0 ? TEXT("") : TEXT(" (instant: reduce motion)"));
-		}
-	}
+	MaybeStartInkReveal();
 
 	// A pad user gets the soft cursor at once, in the middle of the sheet.
 	bPadCursor = bAllowInput && IsPadDevice();
@@ -357,6 +353,20 @@ void SDragonChart::SetStyle(EDragonChartStyle InStyle)
 	{
 		FDragonUISettings::Edit(EDragonSettingsGroup::Hud, [InStyle](FDragonUISettings& S) { S.ChartStyle = (uint8)InStyle; });
 	}
+	// A chart opened in Eagle kept the hand-over for the first Ink view: this is it.
+	MaybeStartInkReveal();
+}
+
+void SDragonChart::MaybeStartInkReveal()
+{
+	// (fix round 2) The reveal is consumed (and saved as played) only when the Ink sheet will show it: a
+	// player whose chart opens in Eagle relief would otherwise lose Mór's hand-over for good.
+	if (!bAllowInput || bShotView || RevealStartedAt >= 0.0) return;
+	UDragonAtlasSubsystem* A = UDragonAtlasSubsystem::Get(ChartWorld());
+	if (!A || A->SheetFor(Style) != EDragonChartSheet::Ink || !A->ConsumeInkReveal()) return;
+	RevealStartedAt = FDragonUIStyle::IsReducedMotion() ? -1.0 : DragonUINow();
+	Frame.InkReveal01 = RevealStartedAt >= 0.0 ? 0.f : -1.f;
+	UE_LOG(LogDragon, Log, TEXT("[UI] chart: the ink reveal%s"), RevealStartedAt >= 0.0 ? TEXT("") : TEXT(" (instant: reduce motion)"));
 }
 
 void SDragonChart::ToggleStyle()
@@ -638,6 +648,7 @@ void SDragonChart::Tick(const FGeometry& AllottedGeometry, const double InCurren
 	}
 
 	UpdateHover(ViewFor(CachedSize), Now);
+	UpdateInspect();
 	UpdateReadout();
 	// The pulse ring never rests and the copies above changed what OnPaint reads: repaint (cheap, and
 	// correct even if the viewport ever runs under global invalidation).
@@ -699,6 +710,35 @@ void SDragonChart::UpdateHover(const FDragonChartPainter::FView& V, double Now)
 		CardKey = Key;
 		BuildCard();
 	}
+}
+
+void SDragonChart::UpdateInspect()
+{
+	// The isle under him, else the nearest he has discovered (the panel is never an empty box).
+	const FDragonChartLabel* Best = nullptr;
+	double BestD = TNumericLimits<double>::Max();
+	if (Frame.bHaveDragon)
+		for (const FDragonChartLabel& L : Frame.Labels)
+		{
+			if (L.Tier != 0 || L.bUnknown) continue;
+			const double D = FVector2D::DistSquared(L.UV, Frame.DragonUV);
+			if (D < BestD) { BestD = D; Best = &L; }
+		}
+	const int32 Tenths = Best ? FMath::RoundToInt((float)(FMath::Sqrt(BestD) * Frame.TerrainSizeM / 100.0)) : -1;
+	uint32 Key = HashCombine(GetTypeHash(Best ? Best->Id : NAME_None), GetTypeHash(Tenths + 1));
+	Key = HashCombine(Key, GetTypeHash(FrameSerial));
+	if (Key == 0) Key = 1;
+	if (Key == InspectKey) return;
+	InspectKey = Key;
+	Inspect = FHover();
+	if (!Best) return;
+	Inspect.Kind = FHover::EKind::Island;
+	Inspect.Id = Best->Id;
+	Inspect.UV = Best->UV;
+	// BuildCard fills the hovered card; run it on the inspector's
+	Swap(Hover, Inspect);
+	BuildCard();
+	Swap(Hover, Inspect);
 }
 
 void SDragonChart::BuildCard()
@@ -851,6 +891,8 @@ void SDragonChart::UpdateReadout()
 			}
 		}
 	}
+	// (round 1) under -UiFake the faked objective is the one the HUD shows, so the readout agrees with it
+	if (ObjM >= 0.f && FDragonUIFake::IsOn()) ObjM = FDragonUIFake::ObjectiveDistanceM;
 	const int32 ObjKey = ObjM < 0.f ? -1 : FMath::RoundToInt(ObjM / 100.f);
 	uint32 Key = HashCombine(GetTypeHash(bOver ? Isle : NAME_None), GetTypeHash(Heading));
 	Key = HashCombine(Key, GetTypeHash(AltKey));

@@ -346,19 +346,24 @@ void FDragonHudModelBuilder::BuildRegion(UWorld* World, ADragonPawn* Pawn, doubl
 		Out.Gloss = Id.IsNone() ? FText::GetEmpty() : FDragonIds::Gloss(Id);
 	}
 	Out.IslandId = Id;
-	Out.bOver = !Id.IsNone() && DistCm < 0.0;
+	// (M3 round 2: inside Varðvík's harbour mouth the corner read "Open Sea") the region line counts the
+	// isle's own bays and sounds as the isle: within RegionBayM of its coast circle. Arrival, discovery
+	// and the banner keep the strict test (over the island itself).
+	static FDragonTuned RegionBayM(TEXT("Region.BayM"), 600.f);
+	const bool bStrictOver = !Id.IsNone() && DistCm < 0.0;
+	Out.bOver = !Id.IsNone() && DistCm < RegionBayM.Get() * DragonUnits::M;
 	Out.DistanceKm = Id.IsNone() ? 0.f : (float)(FMath::Max(DistCm, 0.0) / 100000.0);
 
 	// Arrival (SYS_UI §5.11): a banner the first time he is over an island, a quieter one on a
 	// return, none if he was over it within the last 10 minutes. The canvas reset its "last island"
 	// 1.5 km off the coast, so skimming the shore does not re-announce it.
 	UDragonWorldStateSubsystem* WSS = UDragonWorldStateSubsystem::Get(World);
-	if (Out.bOver)
+	if (bStrictOver)
 	{
 		if (Id != LastIsland)
 		{
 			const double* Seen = LastVisitAt.Find(Id);
-			const bool bDiscovered = Out.bOver && WSS && WSS->IsDiscovered(Id);
+			const bool bDiscovered = WSS && WSS->IsDiscovered(Id);
 			const bool bFirst = !Seen && !bDiscovered;
 			if (!Seen || RealTime - *Seen > RepeatAfterS.Get())
 			{
@@ -417,13 +422,8 @@ void FDragonHudModelBuilder::BuildObjective(UWorld* World, ADragonPawn* Pawn, FU
 		const DragonCore::Atlas::Track& T = Atlas->GetTrack();
 		if (T.Kind == TrackKind::Pin || T.Kind == TrackKind::Place)
 		{
-			FString Label;
-			if (T.Kind == TrackKind::Pin)
-			{
-				const DragonCore::Atlas::Pin* Pin = Atlas->GetData().Pins.Find(FCString::Atoi(*DragonBridge::ToF(T.Id)));
-				Label = Pin ? DragonBridge::ToF(Pin->Label) : FString();
-			}
-			else Label = FDragonIds::Display(FName(*DragonBridge::ToF(T.Id))).ToString();
+			// The atlas names it as the chart does (never the raw id: "Tracking: view_vardey", fix round 2).
+			const FString Label = Atlas->GetTrackLabel().ToString();
 			const uint32 H = HashCombine(GetTypeHash(Label), HashCombine((uint32)T.Kind + 1u, GetTypeHash(DragonBridge::ToF(T.Id)))) | 1u;
 			if (H != TrackHash)
 			{

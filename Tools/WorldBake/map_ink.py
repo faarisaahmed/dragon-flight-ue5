@@ -74,8 +74,12 @@ OCHRE = rgb(199, 154, 74)            # OchreWash #C79A4A: the land wash
 CHARCOAL = rgb(34, 32, 31)
 
 # Five elevation bands (lower bound in metres, wash strength) and the contour levels (SYS_UI §8.1).
-BANDS = ((0.0, 0.10), (140.0, 0.21), (360.0, 0.33), (600.0, 0.46), (820.0, 0.58))
-CONTOURS = ((260.0, 1.45, 0.50), (560.0, 1.35, 0.46), (820.0, 1.25, 0.42))   # level m, width px, alpha
+# (M3 round 2: at z1 the land read as white plaster relief) a real ochre wash from the shore up, under a
+# hillshade at ~0.35 of its old weight; contours in sepia, heavy enough to survive the z1 downsample
+BANDS = ((0.0, 0.30), (140.0, 0.40), (360.0, 0.50), (600.0, 0.60), (820.0, 0.70))
+CONTOURS = ((260.0, 3.0, 0.62), (560.0, 2.8, 0.58), (820.0, 2.6, 0.55))   # level m, width px at 4096 (~1.2-1.6 px on screen at z2), alpha
+SEPIA = rgb(59, 42, 26)              # #3B2A1A: the contours' brown ink
+HILLSHADE_W = 0.35
 COAST_W = 2.2                         # coast line width at 4096 (px)
 LIGHT = np.array([-0.62, -0.66, 0.86], np.float32) / np.linalg.norm([-0.62, -0.66, 0.86])  # from the NW
 RELIEF = 2.6                          # hillshade exaggeration
@@ -748,9 +752,10 @@ def make_ink(world, R, labels, vell, h, ice, water):
     del gx, gy, nx, ny
     flat = float(LIGHT[2])
     # lit slopes lift a little, shaded ones drop a lot (the asymmetry makes ridges read); flat ground = 1.0
-    shade = np.where(land, 1.0 + 0.31 * (np.clip(lit, 0, None) - flat) - 0.10 * np.clip(flat - lit, 0, None), 1.0)
+    # (round 2) the lit slopes no longer lift toward white; the shaded ones darken at ~0.35 of the old weight
+    shade = np.where(land, 1.0 + 0.10 * (np.clip(lit, 0, None) - flat) - HILLSHADE_W * 0.55 * np.clip(flat - lit, 0, None), 1.0)
     shade = 1.0 + (shade - 1.0) * (1.0 - 0.55 * glacier)          # ice keeps a gentler relief
-    img *= np.clip(shade, 0.70, 1.12)[..., None]
+    img *= np.clip(shade, 0.80, 1.03)[..., None]
     shadow = np.clip((flat - lit) * 2.2, 0, 1) * landf
     print(f"  ink: washes {time.time() - t0:.1f}s")
 
@@ -830,13 +835,18 @@ def make_ink(world, R, labels, vell, h, ice, water):
     iron = Layer(R)
     fill = Layer(R, ss=2)
     hc = ndimage.gaussian_filter(h, 0.9 * K)
+    sep = Layer(R)
     for level, w0, al in CONTOURS:
         x0, y0, x1, y1 = march(hc, level)
-        a0, b0 = hand(x0, y0, 1.0 * K, 2)
-        a1, b1 = hand(x1, y1, 1.0 * K, 2)
+        a0, b0 = hand(x0, y0, 1.6 * K, 2)          # (round 2) a looser, wobblier hand
+        a1, b1 = hand(x1, y1, 1.6 * K, 2)
         mx, my = (x0 + x1) * 0.5, (y0 + y1) * 0.5
         pr = pressure(mx, my, 5)
-        iron.segments(x0 + a0, y0 + b0, x1 + a1, y1 + b1, w0 * K * (0.8 + 0.4 * pr), al * (0.8 + 0.25 * pr), caps=False)
+        sep.segments(x0 + a0, y0 + b0, x1 + a1, y1 + b1, w0 * K * (0.8 + 0.4 * pr), al * (0.8 + 0.25 * pr), caps=False)
+    scov = sep.coverage()
+    del sep
+    multiply(img, scov * smooth(edge_d, MARGIN * K * 0.5, MARGIN * K * 0.9), SEPIA)
+    del scov
     lw = ndimage.gaussian_filter(water * landf, 1.0 * K)
     x0, y0, x1, y1 = march(lw, 0.5)
     a0, b0 = hand(x0, y0, 0.6 * K, 4)
@@ -846,7 +856,13 @@ def make_ink(world, R, labels, vell, h, ice, water):
     a0, b0 = hand(x0, y0, 1.3 * K, 1)
     a1, b1 = hand(x1, y1, 1.3 * K, 1)
     pr = pressure((x0 + x1) * 0.5, (y0 + y1) * 0.5, 7)
-    iron.segments(x0 + a0, y0 + b0, x1 + a1, y1 + b1, COAST_W * K * (0.75 + 0.45 * pr), 0.97, caps=True)
+    iron.segments(x0 + a0, y0 + b0, x1 + a1, y1 + b1, COAST_W * K * 1.5 * (0.75 + 0.45 * pr), 0.97, caps=True)
+    # (round 2) the coast in three strokes: the pen went round twice more, a little off the first line, lighter
+    for k, (off, wk, al) in enumerate(((2.6, 0.75, 0.55), (5.4, 0.55, 0.35))):
+        hc_off = march(ndimage.gaussian_filter(h + off * 1.2, 1.1 * K), 0.0)
+        b0x, b0y = hand(hc_off[0], hc_off[1], 1.8 * K, 11 + k)
+        b1x, b1y = hand(hc_off[2], hc_off[3], 1.8 * K, 11 + k)
+        iron.segments(hc_off[0] + b0x, hc_off[1] + b0y, hc_off[2] + b1x, hc_off[3] + b1y, COAST_W * K * wk, al, caps=False)
     print(f"  ink: contours ({len(x0)} coast segments) {time.time() - t0:.1f}s")
     peaks = find_peaks(h, R, land & (glacier < 0.5))
     for i, (x, y, hm) in enumerate(peaks):
@@ -921,11 +937,12 @@ def make_charcoal(world, R, vell, h):
     tooth = ndimage.gaussian_filter(rng.standard_normal((R, R)).astype(np.float32), 0.6)
     tooth = np.clip((tooth / (tooth.std() + 1e-6)) * 0.30 + 0.72, 0.30, 1.0)   # the hide's tooth catches it
     press = np.clip(0.62 + 0.38 * fbm(R, 260 * K, 72, octaves=3), 0.18, 1.0)
-    w1 = 1.35 * K * (0.8 + 0.4 * press)
+    # (M3 round 1: the coast smudges had ~5 % contrast in the game) a heavier stick: wider, darker strokes
+    w1 = 2.0 * K * (0.8 + 0.4 * press)
     n1 = 0.9 * K * fbm(R, 90 * K, 73, octaves=3)
     line1 = np.exp(-((sd + n1) / w1) ** 2) * press
     n2 = 2.0 * K * fbm(R, 150 * K, 74, octaves=3) + 1.0 * K
-    line2 = np.exp(-((sd + n2) / (0.9 * K)) ** 2) * np.clip(press - 0.15, 0, 1) * 0.6   # the second, lighter pass
+    line2 = np.exp(-((sd + n2) / (1.3 * K)) ** 2) * np.clip(press - 0.15, 0, 1) * 0.75   # the second, lighter pass
     stroke = np.clip(line1 * 0.78 + line2 * 0.45, 0, 1) * (0.45 + 0.55 * tooth)
     smudge = ndimage.gaussian_filter(np.roll(np.roll(stroke, int(2 * K), 0), int(2 * K), 1), 4.5 * K) * 0.55
     # shading: rubbed charcoal on the slopes turned from the light
@@ -940,8 +957,13 @@ def make_charcoal(world, R, vell, h):
     streak = np.array(Image.fromarray(streak, "F").rotate(-38, resample=Image.BILINEAR), np.float32)
     streak /= streak.std() + 1e-6
     dark = ndimage.gaussian_filter(dark, 2.4 * K) * np.clip(0.80 + 0.16 * streak, 0.4, 1.0) * (0.7 + 0.3 * tooth)
-    rub = ndimage.gaussian_filter(land.astype(np.float32), 3.0 * K) * 0.06 * (1 - smooth(-sd, 4 * K, 40 * K) * 0.6)
-    tone = np.clip(stroke * 0.86 + smudge * 0.30 + dark * 0.30 + rub, 0, 0.92)
+    # (M3 round 2: the islands read as grey blotches) the shaded slopes are LIGHT diagonal hatching, the
+    # stick's point drawn in quick parallel strokes, not a rubbed tone; no rub over the whole land
+    yy, xx = np.mgrid[0:R, 0:R].astype(np.float32)
+    ph = (xx * 0.62 + yy * 0.78) / (5.5 * K) + 0.8 * fbm(R, 40 * K, 76, octaves=2)
+    lines = np.clip(1.0 - np.abs(((ph % 1.0) - 0.5) * 2.0) * 3.2, 0, 1) * (0.55 + 0.45 * tooth)
+    hatch = lines * smooth(dark, 0.08, 0.45) * 0.55
+    tone = np.clip(stroke * 1.30 + smudge * 0.35 + dark * 0.10 + hatch, 0, 0.95)
     tone *= smooth(edge_distance(R), MARGIN * K * 0.25, MARGIN * K * 0.55)
     img = img * (1.0 - tone[..., None]) + CHARCOAL * tone[..., None]
     return np.clip(img, 0, 1)
@@ -960,22 +982,30 @@ def make_blank(vell):
     d = ImageDraw.Draw(pen)
     centres = []
     tries = 0
-    while len(centres) < 34 and tries < 4000:
+    while len(centres) < 26 and tries < 4000:
         tries += 1
         c = rng.uniform(70 * K, R - 70 * K, 2)
         if all(math.hypot(c[0] - p[0], c[1] - p[1]) > 120 * K for p in centres):
             centres.append(c)
     for (cx, cy) in centres:
-        r0 = rng.uniform(9, 18) * K
+        # (M3 round 2: the whorls repeated as identical stamps) each its own: size, turns, squash, tilt, weight
+        r0 = rng.uniform(7, 21) * K
         turn = rng.choice([-1, 1])
         a0 = rng.uniform(0, 2 * math.pi)
-        # the whorl: an inward spiral of 1.6 turns ...
-        t = np.linspace(0, 1.6 * 2 * math.pi, 160)
+        turns = rng.uniform(0.8, 2.1)
+        squash = rng.uniform(0.55, 0.95)
+        tilt = rng.uniform(-0.6, 0.6)
+        ink = int(rng.uniform(120, 255))
+        # the whorl: an inward spiral ...
+        t = np.linspace(0, turns * 2 * math.pi, 160)
         rr = r0 * (0.15 + t / t[-1])
-        xs = cx + rr * np.cos(a0 + turn * t)
-        ys = cy + rr * np.sin(a0 + turn * t) * 0.8
+        ux, uy = rr * np.cos(a0 + turn * t), rr * np.sin(a0 + turn * t) * squash
+        xs = cx + ux * math.cos(tilt) - uy * math.sin(tilt)
+        ys = cy + ux * math.sin(tilt) + uy * math.cos(tilt)
         pts = [(4 * x, 4 * y) for x, y in zip(xs, ys)]
-        d.line(pts, fill=255, width=int(4 * 1.1 * K) or 1, joint="curve")
+        d.line(pts, fill=ink, width=int(4 * rng.uniform(0.7, 1.3) * K) or 1, joint="curve")
+        if rng.uniform() < 0.35:
+            continue                     # some are a lone curl, no cloud edge
         # ... trailing a cloud's edge: three or four scallops running off downwind
         ex, ey = xs[-1], ys[-1]
         dirx = rng.uniform(0.8, 1.0) * turn
@@ -1469,7 +1499,7 @@ def make_preview(ink, charcoal, blank, hatch, icons, world, R, path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--res", type=int, default=4096, help="the ink sheet's side (charcoal = res/2, blank = res/4)")
-    ap.add_argument("--labels", choices=("runic", "both", "none"), default="runic")
+    ap.add_argument("--labels", choices=("runic", "both", "none"), default="none")   # (round 1: SYS_UI §8.1 "no runes" won)
     ap.add_argument("--only", default="ink,charcoal,blank,hatch,icons")
     ap.add_argument("--world", default=os.path.join(WDIR, "World.json"))
     ap.add_argument("--no-preview", action="store_true")

@@ -1,4 +1,5 @@
 #include "DragonScatter.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "DragonFlight.h"
 #include "DragonWorldSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -191,6 +192,27 @@ namespace
 {
 	/** The hunt's camp clearings (x, y, inner, outer; metres). Game-thread only, like tile building. */
 	TArray<FVector4f> GClearings;
+	/** (M3 round 2) Buildings' boulder-free rings on a 100 m hash: (x, y, r) metres. */
+	TMap<FIntPoint, TArray<FVector3f>> GRockClears;
+	constexpr double RockClearCell = 100.0;
+}
+
+void ADragonScatter::AddRockClear(const FVector2D& CentreM, float RadiusM)
+{
+	const int32 X0 = FMath::FloorToInt32((CentreM.X - RadiusM) / RockClearCell), X1 = FMath::FloorToInt32((CentreM.X + RadiusM) / RockClearCell);
+	const int32 Y0 = FMath::FloorToInt32((CentreM.Y - RadiusM) / RockClearCell), Y1 = FMath::FloorToInt32((CentreM.Y + RadiusM) / RockClearCell);
+	for (int32 i = X0; i <= X1; ++i)
+		for (int32 j = Y0; j <= Y1; ++j)
+			GRockClears.FindOrAdd(FIntPoint(i, j)).Add(FVector3f((float)CentreM.X, (float)CentreM.Y, RadiusM));
+}
+
+bool ADragonScatter::InRockClear(double XM, double YM)
+{
+	const TArray<FVector3f>* Cell = GRockClears.Find(FIntPoint(FMath::FloorToInt32(XM / RockClearCell), FMath::FloorToInt32(YM / RockClearCell)));
+	if (!Cell) return false;
+	for (const FVector3f& C : *Cell)
+		if (FMath::Square(XM - C.X) + FMath::Square(YM - C.Y) < FMath::Square((double)C.Z)) return true;
+	return false;
 }
 
 void ADragonScatter::AddClearing(const FVector2D& CentreM, float InnerM, float OuterM)
@@ -201,6 +223,7 @@ void ADragonScatter::AddClearing(const FVector2D& CentreM, float InnerM, float O
 void ADragonScatter::ClearClearings()
 {
 	GClearings.Reset();
+	GRockClears.Reset();
 }
 
 float ADragonScatter::ClearingFactor(double XM, double YM)
@@ -326,6 +349,7 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 	// stones stay). With no clearings the factor is 1 and Rand > 1 never happens: unchanged.
 	if (L.Kind == EDragonScatterKind::Tree || L.Kind == EDragonScatterKind::Sapling || L.Kind == EDragonScatterKind::DeadWood || L.Kind == EDragonScatterKind::Shrub)
 		if (Rand > ClearingFactor(XM, YM)) return false;
+	if (L.Kind == EDragonScatterKind::Rock && InRockClear(XM, YM)) return false;
 	// Lakes (from the final terrain; the baked water mask predates some of them): no trees, rocks or shrubs standing in the water.
 	if (WorldSub && WorldSub->IsInLake(XM * M, YM * M, H * M)) return false;
 	// Climate: the snow line falls toward the north (UDragonWorldSubsystem::SnowLineAt); the tree
@@ -389,6 +413,9 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 			P += (0.06f + 0.4f * Field) * (1.f - Snowy * 0.5f);
 		}
 		P *= 1.f - Forest * 0.6f;
+		// (M3 round 1: boulders stuck to cliff faces like litter) none on ground steeper than ~50 degrees;
+		// the cliff pieces own the sheer faces
+		P *= 1.f - Smooth(Slope, 0.56f, 0.66f);
 		// boulder fields hold the big ones: erratics the size of a cottage among the small
 		OutScale = (1.f + 0.4f * Smooth(Slope, 0.5f, 0.9f)) * (1.f + 1.6f * Field * FMath::Square(FMath::Frac(Rand * 7.31f)) + 0.6f * Field);
 		break;
@@ -688,6 +715,21 @@ void ADragonScatter::BuildTile(int32 Li, int32 TX, int32 TY, int32 Band)
 		C->SetStaticMesh(Meshes[m]);
 		if (L.Kind == EDragonScatterKind::Iceberg && IceMaterial)
 			for (int32 k = 0; k < Meshes[m]->GetStaticMaterials().Num(); ++k) C->SetMaterial(k, IceMaterial);
+		// (M3 round 1: the boulders read near-white) the scans' stone darkened to a North Atlantic basalt
+		// and gneiss albedo (~0.15-0.25; M_Surface's own weathering adds the lichen and moss)
+		if (L.Kind == EDragonScatterKind::Rock || L.Kind == EDragonScatterKind::Stone)
+			for (int32 k = 0; k < Meshes[m]->GetStaticMaterials().Num(); ++k)
+				if (UMaterialInterface* Base = Meshes[m]->GetMaterial(k))
+				{
+					TWeakObjectPtr<UMaterialInstanceDynamic>& Slot = RockMids.FindOrAdd(Base);
+					if (!Slot.IsValid())
+					{
+						UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, this);
+						Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.55f, 0.55f, 0.58f));
+						Slot = Mid;
+					}
+					C->SetMaterial(k, Slot.Get());
+				}
 		C->SetMobility(EComponentMobility::Movable); // created at runtime under a movable root
 		C->SetCollisionEnabled(L.bCollide ? ECollisionEnabled::QueryOnly : ECollisionEnabled::NoCollision);
 		// (the far thinned forest casts no shadow: at that range it can't be seen, and it is most of the trees)

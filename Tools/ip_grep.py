@@ -12,7 +12,12 @@ Two scopes, because a word that is banned from the player's eyes can still be a 
 
 Terms: a built-in core (so the tool works alone) plus Tools/WorldBake/rename.json `terms` (each with scope, a `now`
 suggestion, `i` for case-insensitive, `field: "id"` for a string table's key column). Proper nouns match
-case-sensitively as whole words. Tools/ip_allow.json lists the files and literals that may say them, with reasons.
+case-sensitively as whole words, and also (M3 fix round 2) in the forms a name takes in titles, data keys and
+file names: ALL CAPS, plural ("Furies"), joined or separated by _ or - ("NightFury", "Night_Fury"), and inside an
+identifier at a _ or CamelCase boundary ("T_Toothless_Body", "ToothlessTail"). Names no ordinary word shares
+(DISTINCT below: "Berk", "Toothless", "Night Fury"...) match in any case ("night fury", "berk"). Source literals that
+read as prose (two words or more, not a log line) are also checked against the player terms ("Plasma blast").
+Tools/ip_allow.json lists the files and literals that may say them, with reasons.
 
   paths...   scan only these files/folders (a file outside both scopes is scanned whole, as scope all)
   --all      audit: apply every term to the all-scope files too, and list allowlisted hits (marked) as well;
@@ -77,6 +82,18 @@ CORE_TERMS = [
     {"was": "Strike class", "now": "remove", "scope": "all", "i": True},
 ]
 
+# Proper nouns no ordinary word shares: these match in any case too ("night fury", "berk", "toothless_tail").
+# Words that are also plain English (hush, nettle, bellows, trapper, outcast, villainy...) stay case-sensitive.
+DISTINCT = {
+    "Night Fury", "Light Fury", "Nightwake", "Toothless", "Hiccup", "Berk", "Grimmel", "Viggo", "Stoick", "Astrid",
+    "Gobber", "Fishlegs", "Snotlout", "Ruffnut", "Tuffnut", "Valka", "Nadder", "Zippleback", "Monstrous Nightmare",
+    "Hookfang", "Meatlug", "Stormfly", "Cloudjumper", "Bewilderbeast", "Dagur", "Stormcutter", "Skrill", "Thunderdrum",
+    "Whispering Death", "Typhoomerang", "Snaptrapper", "Gronckle", "Hobblegrunt", "Changewing", "Scuttleclaw",
+    "Sandbuster", "Fireworm", "Wingmaiden", "Bog-Burglar", "Hearthholm", "Skerryhold", "Kilnback", "Freewing",
+    "Windfree", "Wyrmspire", "Marketstead", "Crowhead", "Wrathholm", "Mossback Isle", "Quietmoor", "Dunebreak Isle",
+    "Clawshore", "Sirenstone", "Reedthief Isle", "Wildwing Cliffs", "Mirefall Bog", "Boulderback Isle",
+}
+
 PLAYER_GLOBS = ["Content/UI/Strings/**/*.csv", "Content/UI/*.json", "Data/Story/**/*.json", "Data/Input/bindings.json",
                 "Data/Dragon/look.json"]
 ALL_GLOBS = ["Source/**/*.h", "Source/**/*.cpp", "Source/**/*.inl", "Config/*.ini",
@@ -107,15 +124,54 @@ class Term:
             raise ValueError("term %r: scope %r (want player or all)" % (self.was, self.scope))
         self.nocase = bool(d.get("i", False))
         self.field = d.get("field", "text")
+        self.variants = []
         if self.field == "id":
             self.rx = None      # an exact string-table id, not a word
         else:
             words = self.was.split()
             body = r"\s+".join(re.escape(w) for w in words)
             # A cheap substring test first: 150 regexes over every literal of the Source tree is slow otherwise.
-            self.needle = words[0].lower()
+            # (A trailing y is dropped so the plural "Furies" still passes it.)
+            self.needle = re.split(r"[-']", words[0].lower())[0]
+            if len(words) == 1 and len(self.needle) > 3 and self.needle.endswith("y"):
+                self.needle = self.needle[:-1]
             # Whole words: no letter, digit or underscore either side (Unicode-aware, so "Berk" is not in "Berkø").
             self.rx = re.compile(r"(?<!\w)" + body + r"(?!\w)", re.IGNORECASE if self.nocase else 0)
+            if not self.nocase:
+                self.variants = [re.compile(v, f) for v, f in variant_patterns(words, self.was in DISTINCT)]
+
+
+# Identifier-aware edges for the variants: not inside a word, but a _ / digit / CamelCase hump is an edge
+# ("T_Toothless_Body", "ToothlessTail", "skToothless"). (?-i:...) keeps the hump test case-sensitive.
+_LEFT = r"(?:(?<![^\W\d_])|(?-i:(?<=[a-z])(?=[A-Z])))"
+_RIGHT = r"(?:(?![^\W\d_])|(?-i:(?<=[a-z])(?=[A-Z])))"
+_JOIN = r"[\s_-]*"
+
+
+def _plural(word, upper):
+    """The last word with an optional plural: Fury -> Fur(?:y|ies), Berk -> Berk(?:e?s)?."""
+    if len(word) > 3 and word[-1] in "yY" and word[-2].lower() not in "aeiou":
+        stem, y, ies = word[:-1], word[-1], ("IES" if upper else "ies")
+        return re.escape(stem) + "(?:%s|%s)" % (re.escape(y), ies)
+    return re.escape(word) + ("(?:E?S)?" if upper else "(?:e?s)?")
+
+
+def variant_patterns(words, distinct):
+    """(pattern, flags) for the forms a proper noun takes outside prose (see the module docstring)."""
+    out = []
+    for upper in (False, True):
+        ws = [w.upper() for w in words] if upper else list(words)
+        # Words already joined by a hyphen ("Bog-Burglar") may also be joined by _ or nothing.
+        parts = [_JOIN.join(re.escape(p) for p in w.split("-")) for w in ws[:-1]]
+        last = ws[-1].split("-")
+        parts.append(_JOIN.join([re.escape(p) for p in last[:-1]] + [_plural(last[-1], upper)]))
+        out.append((_LEFT + _JOIN.join(parts) + _RIGHT, 0))
+    if distinct:
+        parts = [_JOIN.join(re.escape(p) for p in w.split("-")) for w in words[:-1]]
+        last = words[-1].split("-")
+        parts.append(_JOIN.join([re.escape(p) for p in last[:-1]] + [_plural(last[-1], False)]))
+        out.append((_LEFT + _JOIN.join(parts) + _RIGHT, re.IGNORECASE))
+    return out
 
 
 def load_terms(table_path, problems):
@@ -314,7 +370,8 @@ def chunks_source(text):
             j = i + 1
             while j < n and text[j] != '"' and text[j] != "\n":
                 j += 2 if text[j] == "\\" else 1
-            yield line, text[i + 1:j], "", "literal"
+            lit = text[i + 1:j]
+            yield line, lit, "", "prose" if is_prose(lit) and not in_log_call(text, i) else "literal"
             i = j + 1
             continue
         if c == "'":
@@ -328,6 +385,22 @@ def chunks_source(text):
             i = j + 1
             continue
         i += 1
+
+
+PROSE_RX = re.compile(r"[^\W\d_]{2,}[ ,;:.!?]+[^\W\d_]{2,}")
+LOG_CALL_RX = re.compile(r"\b(?:UE_LOG|UE_CLOG|checkf|ensureMsgf|verifyf|DragonStoryTrace::Log|DFLOG\w*)\s*\(")
+
+
+def is_prose(lit):
+    """A literal that reads as words for a person ("Plasma blast", "Highest point %d m"), not a key, path or tag."""
+    t = lit.strip()
+    return bool(PROSE_RX.search(t)) and not t.startswith(("[", "/", "-", "#")) and "/" not in t.split(" ")[0]
+
+
+def in_log_call(text, pos):
+    """Is the literal at pos inside a log or assert call's arguments (the statement up to it names one)?"""
+    start = max(text.rfind(";", 0, pos), text.rfind("{", 0, pos), text.rfind("}", 0, pos)) + 1
+    return bool(LOG_CALL_RX.search(text, start, pos))
 
 
 def chunks_json(text):
@@ -450,6 +523,8 @@ def scan_file(path, rel, scope, terms, allow, audit):
         return [], "%s: %s" % (rel, e)
     active = [t for t in terms if audit or scope == "player" or t.scope == "all"]
     text_terms = [t for t in active if t.rx is not None]
+    # A Source literal that reads as prose may reach the player (a legacy HUD label, an FText): every term applies.
+    prose_terms = [t for t in terms if t.rx is not None]
     id_terms = {t.was: t for t in active if t.field == "id"}
     out = []
     for line, chunk, where, kind in chunks_for(rel, text):
@@ -460,11 +535,12 @@ def scan_file(path, rel, scope, terms, allow, audit):
             continue
         hits = []
         low = chunk.lower()
-        for t in text_terms:
+        for t in (prose_terms if kind == "prose" else text_terms):
             if t.needle not in low:
                 continue
-            for m in t.rx.finditer(chunk):
-                hits.append((m.start(), m.end(), t))
+            for rx in [t.rx] + t.variants:
+                for m in rx.finditer(chunk):
+                    hits.append((m.start(), m.end(), t))
         # Longest match wins where terms overlap ("Trapper's Hold" over "Trapper"): one report per spot.
         hits.sort(key=lambda h: (h[0], -(h[1] - h[0])))
         taken_end = -1

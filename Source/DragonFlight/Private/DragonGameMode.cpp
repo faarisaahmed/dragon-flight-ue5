@@ -19,6 +19,7 @@
 #include "DragonPawn.h"
 #include "DragonHUD.h"
 #include "DragonSky.h"
+#include "DragonIds.h"
 #include "DragonWorldSubsystem.h"
 #include "DragonGameInstance.h"
 #include "DragonSaveGame.h"
@@ -36,6 +37,8 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Dom/JsonObject.h"
+#include "Dom/JsonValue.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "Kismet/GameplayStatics.h"
@@ -104,8 +107,25 @@ void ADragonGameMode::StartPlay()
 		// Fjallskáli moved 300 m west into the wood (STORY_BIBLE §4.2): its yard is cleared ground.
 		if (const DragonCore::Places::Place* Hall = Places->GetIndex().FindPlace("place_fjallskali"))
 		{
-			ADragonScatter::AddClearing(FVector2D(Hall->PosM.X, Hall->PosM.Y), 55.f, 95.f);
+			// (M3 round 2: a few huts in a pine glade) the steading's ring wall and its home-field: ~120 m cleared
+			ADragonScatter::AddClearing(FVector2D(Hall->PosM.X, Hall->PosM.Y), 120.f, 150.f);
 			++N;
+		}
+		// (M3 round 2) no boulders within 25 m of any building (the village's plots, every settlement's)
+		if (const UDragonWorldSubsystem* WS = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Plots = nullptr;
+			int32 NR = 0;
+			if (WS->GetJson() && WS->GetJson()->TryGetArrayField(TEXT("village"), Plots))
+				for (const TSharedPtr<FJsonValue>& V : *Plots)
+				{
+					const TSharedPtr<FJsonObject> P = V->AsObject();
+					if (!P) continue;
+					double R = 6.0; P->TryGetNumberField(TEXT("r"), R);
+					ADragonScatter::AddRockClear(FVector2D(P->GetNumberField(TEXT("x")), P->GetNumberField(TEXT("z"))), (float)R + 25.f);
+					++NR;
+				}
+			UE_LOG(LogDragon, Log, TEXT("[Places] %d boulder-free building rings"), NR);
 		}
 		UE_LOG(LogDragon, Log, TEXT("[Places] %d settlement clearings"), N);
 	}
@@ -548,7 +568,10 @@ void ADragonPlayerController::SendReport()
 	if (P && WS)
 	{
 		double Dist = 0.0;
-		const FString Island = WS->NearestIsland(P->GetActorLocation(), Dist);
+		// The island's display name and id (World.json names islands by id since rename_stage.py).
+		const FName IslandId = WS->NearestIslandId(P->GetActorLocation(), Dist);
+		const FString Island = IslandId.IsNone() ? WS->NearestIsland(P->GetActorLocation(), Dist)
+			: FString::Printf(TEXT("%s (%s)"), *FDragonIds::Display(IslandId).ToString(), *IslandId.ToString());
 		const FVector L = P->GetActorLocation() / 100.0;
 		Where = FString::Printf(TEXT("Where: %s%s, at (%.0f, %.0f) m, alt %.0f m, %s"), Dist < 0.0 ? TEXT("over ") : TEXT("near "), *Island, L.X, L.Y, P->GetAltitudeM(), *P->GetModeName());
 		Where += FString::Printf(TEXT(", facing %.0f"), P->GetCompassDegrees());
@@ -593,9 +616,12 @@ void ADragonPlayerController::GoTo(const FString& IslandName)
 	UDragonWorldSubsystem* WS = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
 	ADragonPawn* P = Cast<ADragonPawn>(GetPawn());
 	if (!WS || !P) return;
+	// By id ("vardey", "isle_vardey"), display name or its ASCII form ("Vardey"), any case.
 	for (const FDragonIsland& I : WS->GetIslands())
 	{
-		if (I.Name.Contains(IslandName))
+		const bool bMatch = I.Name.Contains(IslandName)
+			|| (!I.Id.IsNone() && (FDragonIds::Display(I.Id).ToString().Contains(IslandName) || FDragonIds::Ascii(I.Id).Contains(IslandName)));
+		if (bMatch)
 		{
 			FVector At = I.Centre / DragonUnits::M;
 			At.Z = FMath::Max(I.Peak / DragonUnits::M, At.Z) + 150.0;

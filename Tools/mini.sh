@@ -59,6 +59,8 @@ case "${1:-}" in
     $SSH "mkdir -p $RP/Data/Village $RP/Data/Dragon/Fulo/Textures"
     rsync -t Data/Village/*.glb Data/Village/kit_norse_*.json "$HOST:$RP/Data/Village/"
     rsync -t Data/Dragon/Fulo/Textures/T_Gestr_*.png "$HOST:$RP/Data/Dragon/Fulo/Textures/"
+    # M3 round 1: the two-natural-fin mesh (Tools/DragonModel/gestr_fin.py); re-import with builder -DragonFulo -ReimportFulo
+    rsync -t Data/Dragon/Fulo/SK_DragonFulo.glb "$HOST:$RP/Data/Dragon/Fulo/"
     echo "assets synced" ;;
   build)
     sync

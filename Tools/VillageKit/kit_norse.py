@@ -67,7 +67,7 @@ from kit_parts import (GableRoof, roof_frame, turf_roof, bargeboards, board_wall
                        turf_wall, smoke_louvre, boat, flagstones, smooth)
 from kit_houses import face_front, wall_frame  # noqa: E402
 import norse_parts as NP  # noqa: E402
-from norse_parts import (THATCH, ROPE, IRON, SOOT, OAK, NORSE_MATS, UP, StoneLib, Path, Thatch, drystone_wall,  # noqa: E402
+from norse_parts import (THATCH, ROPE, IRON, SOOT, OAK, BASALT, NORSE_MATS, UP, StoneLib, Path, Thatch, drystone_wall,  # noqa: E402
                          superellipse, basis, face_frame, rope, sag, ring, lashing, skein, beam, post, peat_stack,
                          rubble, course_heights, clamp, turf_cap)
 
@@ -115,13 +115,83 @@ def _save(px, name, quality):
     return path
 
 
+def _s2l(c):
+    c = np.clip(c, 0.0, 1.0)
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def _l2s(c):
+    c = np.clip(c, 0.0, 1.0)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.power(c, 1.0 / 2.4) - 0.055)
+
+
+def _tile_noise(h, w, cells, seed, octaves=3):
+    """Tileable value noise in [0, 1) (bilinear on a wrapped lattice), a few octaves."""
+    rs = np.random.RandomState(seed)
+    out, amp, tot = np.zeros((h, w)), 1.0, 0.0
+    for o in range(octaves):
+        c = cells * (2 ** o)
+        g = rs.rand(c, c)
+        ys = np.arange(h) * c / h
+        xs = np.arange(w) * c / w
+        y0, x0 = np.floor(ys).astype(int), np.floor(xs).astype(int)
+        ty, tx = (ys - y0)[:, None], (xs - x0)[None, :]
+        ty, tx = ty * ty * (3 - 2 * ty), tx * tx * (3 - 2 * tx)
+        y1, x1 = (y0 + 1) % c, (x0 + 1) % c
+        a = g[y0][:, x0] * (1 - tx) + g[y0][:, x1] * tx
+        b = g[y1][:, x0] * (1 - tx) + g[y1][:, x1] * tx
+        out += amp * (a * (1 - ty) + b * ty)
+        tot += amp
+        amp *= 0.5
+    return out / tot
+
+
+def _grade(px, fn):
+    """Apply fn to the linear RGB of a pixel block (Blender's byte-image pixels are sRGB-encoded)."""
+    out = px.copy()
+    out[..., :3] = _l2s(fn(_s2l(px[..., :3])))
+    return out
+
+
 def norse_textures():
     """Compact copies of the scans and the derived Norse colour maps (deterministic; rebuilt
-    every run, a few seconds)."""
+    every run, a few seconds).
+
+    Critique round 1 (the kit read fantasy or Norway, not North Atlantic turf-and-stone): one material
+    pass here, so every Norse model shares it - the stone dark drystone/basalt (albedo ~0.14) with
+    orange and pale crustose lichen, the turf mottled green and brown, the thatch weathered grey-brown,
+    the oak silvered (no fresh orange pine)."""
     ft = fetch_textures
     os.makedirs(TEXOUT, exist_ok=True)
     T = {}
-    T['stone_d'] = _save(_load(ft.tex_path('stone', 'diff')), 'T_Norse_Stone_D.jpg', 84)
+    st0 = _load(ft.tex_path('stone', 'diff'))
+    h_, w_ = st0.shape[:2]
+
+    def dark_stone(lin):
+        lum = (lin * np.array([0.2126, 0.7152, 0.0722])).sum(-1, keepdims=True)
+        k = 0.12 / max(float(lum.mean()), 1e-4)
+        base = lum * k * np.array([0.95, 1.0, 1.04]) * 0.7 + lin * k * 0.3
+        # lichen: sparse orange (Xanthoria) and pale grey-green crusts, in blotches
+        n1 = _tile_noise(h_, w_, 6, 31)[..., None]
+        n2 = _tile_noise(h_, w_, 9, 37)[..., None]
+        orange = np.clip((n1 - 0.68) / 0.06, 0, 1) * (0.6 + 0.4 * lum * k / 0.14)
+        pale = np.clip((n2 - 0.70) / 0.08, 0, 1)
+        base = base * (1 - 0.75 * orange) + np.array([0.42, 0.20, 0.05]) * 0.75 * orange
+        base = base * (1 - 0.6 * pale) + np.array([0.24, 0.26, 0.22]) * 0.6 * pale
+        return base
+    T['stone_d'] = _save(_grade(st0, dark_stone), 'T_Norse_Stone_D.jpg', 84)
+
+    def basalt(lin):
+        # (M3 round 2: Austrvarða read as a white lighthouse) dark basalt, linear ~0.07, with grey-green
+        # crustose lichen in blotches (no orange: the beacon's stone is weathered sea-side basalt)
+        lum = (lin * np.array([0.2126, 0.7152, 0.0722])).sum(-1, keepdims=True)
+        k = 0.07 / max(float(lum.mean()), 1e-4)
+        base = lum * k * np.array([0.96, 1.0, 1.03]) * 0.8 + lin * k * 0.2
+        n2 = _tile_noise(h_, w_, 7, 43)[..., None]
+        n3 = _tile_noise(h_, w_, 13, 47)[..., None]
+        lich = np.clip((n2 - 0.58) / 0.12, 0, 1) * (0.55 + 0.45 * np.clip((n3 - 0.4) / 0.3, 0, 1))
+        return base * (1 - 0.55 * lich) + np.array([0.15, 0.17, 0.13]) * 0.55 * lich
+    T['basalt_d'] = _save(_grade(st0, basalt), 'T_Norse_Basalt_D.jpg', 84)
     T['stone_n'] = _save(_load(ft.tex_path('stone', 'nor_gl')), 'T_Norse_Stone_N.jpg', 86)
     T['stone_arm'] = _save(_load(ft.tex_path('stone', 'arm'), 1024), 'T_Norse_Stone_ARM.jpg', 88)
     T['turf_n'] = _save(_load(ft.tex_path('turf', 'nor_gl'), 1024), 'T_Norse_Turf_N.jpg', 88)
@@ -136,10 +206,26 @@ def norse_textures():
     grey = np.power(lum, 1.0) * np.array([0.50, 0.47, 0.42])
     out = wood.copy()
     out[..., :3] = np.clip(straw * 0.7 + grey * 0.3, 0, 1)
+    # (round 1: weathered grey-brown, not pale beige bread loaves)
+    tl = _s2l(np.clip(straw * 0.3 + grey * 0.7, 0, 1))
+    out[..., :3] = _l2s(tl * (0.035 / max(float(tl.mean()), 1e-4)))     # linear mean ~0.035 (sunlit, ~0.06 read as pale beige)
     T['thatch_d'] = _save(out, 'T_Norse_Thatch_D.jpg', 86)
-    # Fresh-hewn oak: lighter and warmer than the tarred and the silvered boards.
-    out[..., :3] = np.clip(np.power(rgb, 0.92) * np.array([1.12, 0.92, 0.66]), 0, 1)
+    # Oak (the mews, frames, the Ketill works): weathered silver-grey, as old driftwood and posts go in
+    # salt wind (round 1: the fresh orange pine read new and Norwegian)
+    out[..., :3] = np.clip(np.power(lum, 1.05) * np.array([0.66, 0.66, 0.64]) + 0.02, 0, 1)
     T['oak_d'] = _save(out, 'T_Norse_Oak_D.jpg', 86)
+    # Turf: the village's green, mottled with brown (dead grass, earth, heather) in low-frequency patches
+    tf = _load(os.path.join(TEXOUT, 'T_Village_Turf_D.jpg'))
+    th_, tw_ = tf.shape[:2]
+    nb = _tile_noise(th_, tw_, 5, 41)[..., None]
+
+    def mottle(lin):
+        lum = (lin * np.array([0.2126, 0.7152, 0.0722])).sum(-1, keepdims=True)
+        brown = lum * np.array([1.25, 0.95, 0.55])
+        k = np.clip((nb - 0.38) / 0.3, 0, 1) * 0.7
+        g = lin * np.array([0.92, 0.95, 0.85])
+        return (g * (1 - k) + brown * k) * 0.85
+    T['turf_d'] = _save(_grade(tf, mottle), 'T_Norse_Turf_D.jpg', 86)
     small = _load(ft.tex_path('wood', 'diff'), 1024)
     l2 = (small[..., :3] * np.array([0.3, 0.59, 0.11])).sum(-1, keepdims=True)
     small[..., :3] = np.clip(np.power(l2, 1.1) * np.array([0.50, 0.40, 0.27]) + 0.01, 0, 1)
@@ -173,13 +259,14 @@ def make_materials(T):
         mm(MATS[WOOD], wood_d, T['wood_n'], T['wood_arm']),
         mm(MATS[GREY], grey_d, T['wood_n'], T['wood_arm']),
         mm(MATS[STONE], T['stone_d'], T['stone_n'], T['stone_arm']),
-        mm(MATS[TURF], os.path.join(TEXOUT, 'T_Village_Turf_D.jpg'), T['turf_n'], T['turf_arm']),
+        mm(MATS[TURF], T['turf_d'], T['turf_n'], T['turf_arm']),
         mm(MATS[GRASS], os.path.join(TEXOUT, 'T_Village_Grass_D.jpg'), rough=0.75, double=True),
         mm(NORSE_MATS[0], T['thatch_d'], T['wood_n'], rough=0.93, nor_strength=1.6),
         mm(NORSE_MATS[1], T['rope_d'], T['wood_n'], rough=0.9, nor_strength=0.6),
         flat_material(NORSE_MATS[2], (0.045, 0.040, 0.036), 0.62, 0.85),
         mm(NORSE_MATS[3], T['soot_d'], T['stone_n'], T['stone_arm']),
         mm(NORSE_MATS[4], T['oak_d'], T['wood_n'], T['wood_arm']),
+        mm(NORSE_MATS[5], T['basalt_d'], T['stone_n'], T['stone_arm']),
     ]
     return mats
 
@@ -334,7 +421,8 @@ def make_person():
 # Cairns and Austrvarða
 
 def cone_courses(mb, lib, r_fn, z0, z1, rng, course=(0.25, 0.4), length=(0.55, 1.15), depth=0.5, mat=STONE,
-                 fine_fn=None, mat_fn=None, skip_fn=None, base=1.3, gap=0.03, core=True, core_segments=64, size_fn=None):
+                 fine_fn=None, mat_fn=None, skip_fn=None, base=1.3, gap=0.03, core=True, core_segments=64, size_fn=None,
+                 course_out=None, core_mat=STONE):
     """Coursed dry stone round a solid of revolution r_fn(z) from z0 to z1 (a cairn, Austrvarða):
     level courses, joints staggered course to course, each stone's face tipped back with the
     local batter. size_fn(z) scales stone length and course height with height (the big stones
@@ -354,7 +442,7 @@ def cone_courses(mb, lib, r_fn, z0, z1, rng, course=(0.25, 0.4), length=(0.55, 1
     for k, h in enumerate(hs):
         courses.append((zb, h))
         zc = zb + h / 2
-        r = r_fn(zc)
+        r = r_fn(zc) + (course_out(k) if course_out else 0.0)   # (round 2) corbelled: alternate courses stand proud
         dr = (r_fn(min(z1, zc + 0.25)) - r_fn(max(z0, zc - 0.25))) / (min(z1, zc + 0.25) - max(z0, zc - 0.25))
         lean = math.atan(-dr)
         circ = 2 * math.pi * r
@@ -378,7 +466,7 @@ def cone_courses(mb, lib, r_fn, z0, z1, rng, course=(0.25, 0.4), length=(0.55, 1
         zb += h
     if core:
         n, rows = core_segments, max(4, int((z1 - z0) / 1.0))
-        su, sv = kit_geom.uvs_scale(STONE)
+        su, sv = kit_geom.uvs_scale(core_mat)
         idx = [[mb.v(V((math.cos(2 * math.pi * i / n) * (r_fn(z0 + (z1 - z0) * j / rows) - depth * 0.75),
                          math.sin(2 * math.pi * i / n) * (r_fn(z0 + (z1 - z0) * j / rows) - depth * 0.75),
                          z0 + (z1 - z0) * j / rows))) for j in range(rows + 1)] for i in range(n)]
@@ -387,7 +475,7 @@ def cone_courses(mb, lib, r_fn, z0, z1, rng, course=(0.25, 0.4), length=(0.55, 1
             for j in range(rows):
                 q = (idx[i][j], idx[i1][j], idx[i1][j + 1], idx[i][j + 1])
                 uv = tuple((mb.V[k][0] * su + mb.V[k][1] * su, mb.V[k][2] * sv) for k in q)
-                mb.face(q, uv, STONE)
+                mb.face(q, uv, core_mat)
     return courses
 
 
@@ -490,17 +578,26 @@ def austrvarda_a(rng):
     (fire at 41.5 m). Cold: no soot, no fire, nothing inside. One squat cone, no figure."""
     m, dress = MB(), MB()
     lib = LIB()
-    H, R0, R1 = 40.0, 12.0, 3.0
+    # (critique round 1: the first cone was a tall 3:1 pale bullet; the brief is a single squat,
+    # wide-based cone) (round 2: still a white lighthouse or beehive) base 48 m across for 37 m of height,
+    # a STEPPED profile: corbelled ledges every ~6 m and alternate courses standing 10 cm proud so every
+    # course casts a shadow line; dark basalt with grey-green lichen; a 10 m top
+    H, R0, R1 = 37.0, 24.0, 5.0
+    STEP, LEDGE = 6.2, 0.32
+
+    def r_smooth(z):
+        return R1 + (R0 - R1) * max(0.0, 1 - z / H) ** 1.15
 
     def r_fn(z):
-        # convex (a beehive cairn's shoulder, not a spire): ~12 deg at the foot, rounding in to the
-        # 6 m top; the mean batter over the height is the brief's (24 m -> 6 m in 40 m)
-        return R1 + (R0 - R1) * max(0.0, 1 - z / H) ** 0.55
+        # the cone's own batter, with a corbelled ledge every 6.2 m: each tier starts LEDGE proud and draws
+        # back in to the batter by its top (a sawtooth on the profile, not a stack of drums)
+        k = math.floor(z / STEP)
+        return r_smooth(z) + LEDGE * (1.0 - (z - k * STEP) / STEP)
     phi0 = math.radians(-8.0)              # the walkway's foot, just right of the front (+X)
-    turns = 2.0
+    turns = 1.5
     Ht = 1.15                              # the ring terrace round the foot (a broch's apron)
     zw0, zw1 = Ht + 0.42, H
-    width = 1.25
+    width = 1.8
 
     def walk(u):
         """Walkway centre-line parameter u in [0, 1] -> (angle, deck z)."""
@@ -508,8 +605,15 @@ def austrvarda_a(rng):
 
     def skip(zc, ang):
         return zc < Ht - 0.1               # buried in the terrace
-    cone_courses(m, lib, r_fn, 0.0, H, rng, course=(0.25, 0.4), length=(0.7, 1.35), depth=0.55,
-                 fine_fn=lambda z: z < Ht + 0.8, skip_fn=skip, base=1.25, size_fn=lambda z: 1.3 - 0.45 * z / H)
+    def mat_fn(z, ang):
+        # moss creeping up the shaded foot (turf on the lowest courses, thinning upward)
+        if z < 3.0 and rng.random() < 0.45 * (1 - z / 3.0) * (0.6 + 0.4 * math.cos(ang - math.pi * 0.75)):
+            return TURF
+        return BASALT
+    # irregular slab courses (0.18-0.55 m), wider joints, so it reads laid by hand and not as brick
+    cone_courses(m, lib, r_fn, 0.0, H, rng, course=(0.18, 0.55), length=(0.6, 1.6), depth=0.6, gap=0.07,
+                 fine_fn=lambda z: z < Ht + 0.8, skip_fn=skip, base=1.25, size_fn=lambda z: 1.35 - 0.45 * z / H,
+                 mat_fn=mat_fn, core_segments=64, course_out=lambda k: 0.10 if k % 2 else 0.0, core_mat=BASALT)
     # the terrace: a battered dry-stone revetment ringing the foot, turf on top; it widens the base
     # the eye reads (24 m cone on a 29 m platform) and the walkway starts from it
     Ra = R0 + 1.2
@@ -517,7 +621,7 @@ def austrvarda_a(rng):
     phi_s = phi0 - 0.16
     s_steps = (phi_s % (2 * math.pi)) * Ra
     drystone_wall(m, lib, Path(ring_, closed=True), rng, Ht, 2.7, 2.5, faces=(1,), course=(0.24, 0.34),
-                  length=(0.55, 1.1), depth=0.5, top='turf', grass=5.0, cheeks=False)
+                  length=(0.55, 1.1), depth=0.5, top='turf', grass=5.0, cheeks=False, mat=BASALT, core_mat=BASALT)
     # steps up the terrace face, beside the walkway's foot
     out_s = V((math.cos(phi_s), math.sin(phi_s), 0))
     tg_s = V((-out_s.y, out_s.x, 0))
@@ -527,6 +631,13 @@ def austrvarda_a(rng):
         c = out_s * (r + 0.25) + V((0, 0, hk / 2))
         lib.put(m, lib.pick(rng, 'block', True), basis(-tg_s, out_s, UP, c), (1.5, 0.56, hk * 1.02), STONE, rng)
     rubble(dress, lib, (0, 0, 0), R0 + 4.0, 40, rng, 0.2, 0.6)
+    # a rubble skirt over the old plinth's flat disc: fallen and spare stones out to ~10 m from the foot
+    for _ in range(80):
+        a = rng.random() * 6.283
+        r = Ra + 2.2 + 7.0 * rng.random() ** 1.6
+        sz = 0.25 + 0.7 * rng.random() ** 2
+        M = Matrix.Translation(V((math.cos(a) * r, math.sin(a) * r, sz * 0.16))) @ Matrix.Rotation(rng.random() * 6.28, 4, 'Z')
+        lib.put(m, lib.pick(rng, 'round', False), M, (sz, sz * (0.6 + rng.random() * 0.4), sz * 0.5), STONE, rng)
     # top: paving, a low kerb with a gap where the walkway lands
     flagstones(m, V((0, 0, H + 0.02)), R1 - 0.3, rng, size=0.8)
     land = walk(1.0)[0]
@@ -540,14 +651,14 @@ def austrvarda_a(rng):
             lib.put(m, lib.pick(rng, 'block', True), M, (0.5, 0.32, 0.4), STONE, rng)
         k += 0.19
     # mast and fire-basket (wrought iron), empty and cold
-    sweep(m, [V((0, 0, H - 0.1)), V((0, 0, 41.32))], prof_circle(0.075, 12), IRON, rng=rng)
+    zb, zt = H + 1.32, H + 2.6
+    sweep(m, [V((0, 0, H - 0.1)), V((0, 0, zb))], prof_circle(0.075, 12), IRON, rng=rng)
     lib.put(m, lib.pick(rng, 'round', True), Matrix.Translation((0, 0, H + 0.12)), (0.6, 0.6, 0.3), STONE, rng)
     for i in range(4):
         a = math.pi / 4 + i * math.pi / 2
         out = V((math.cos(a), math.sin(a), 0))
-        sweep(m, [out * 0.75 + V((0, 0, H + 0.04)), out * 0.05 + V((0, 0, 41.0))], prof_rect(0.035, 0.035), IRON, rng=rng)
-    zb, zt = 41.32, 42.2
-    rb, rt = 0.38, 0.8
+        sweep(m, [out * 0.75 + V((0, 0, H + 0.04)), out * 0.05 + V((0, 0, zb - 0.32))], prof_rect(0.035, 0.035), IRON, rng=rng)
+    rb, rt = 0.6, 1.25                     # a 2.5 m iron basket (round 1: the first read as a candle)
     for z, r in ((zb, rb), (zb + 0.42, (rb + rt) / 2 + 0.03), (zt, rt)):
         pts = [V((math.cos(2 * math.pi * k / 28) * r, math.sin(2 * math.pi * k / 28) * r, z)) for k in range(29)]
         sweep(m, pts, prof_rect(0.04, 0.025), IRON, rng=rng, cap0=False, cap1=False)
@@ -609,14 +720,14 @@ def austrvarda_a(rng):
         rope(m, pts, 0.02, rng)
     door_p = out_s * (Ra + 3.5)
     ground_grass(dress, V((0, 0, 0)), Ra + 6, rng, density=1.0, h=0.4, avoid=lambda p: p.length < Ra + 1.4)
-    return finish(m, dress, '+x', dict(fire=(0, 0, 41.5), smoke=None, door=(door_p.x, door_p.y, 0.0), ridgeH=H))
+    return finish(m, dress, '+x', dict(fire=(0, 0, zb + 0.2), smoke=None, door=(door_p.x, door_p.y, 0.0), ridgeH=H))
 
 
 # ---------------------------------------------------------------------------
 # Blackhouses and bothies
 
 def blackhouse_unit(m, dress, lib, rng, a, b, x0=0.0, H=1.9, T_base=1.8, T_top=1.5, z_ridge=3.45, n=3.2,
-                    doors=(), clip=None):
+                    doors=(), clip=None, cover='thatch', thick=0.42, course_fn=None):
     """One blackhouse cell centred at x0: a battered outer skin of dry stone round an earth core
     (the wall top a grassed ledge), rounded ends, a hipped thatch resting on the wall's inner edge,
     roped down with stone weights. doors: (x, width, height) on the +y side. clip(p) -> True drops
@@ -642,15 +753,30 @@ def blackhouse_unit(m, dress, lib, rng, a, b, x0=0.0, H=1.9, T_base=1.8, T_top=1
         s = path_s_near(path, (dx, b))
         ops.append((s, w, h))
     wall = drystone_wall(m, lib, path, rng, H, T_base, T_top, faces=(1,), course=(0.22, 0.34), length=(0.45, 0.95),
-                         depth=0.45, openings=ops, top='turf', grass=28.0, cheeks=False)
+                         depth=0.45, openings=ops, top='turf', grass=28.0, cheeks=False, course_fn=course_fn)
     ring_grass(dress, rng, offset_ring(ring, -T_base / 2 - 0.05), closed=True, band=0.6, density=16)
     # thatch on the inner edge of the wall top
     inner = superellipse(a - T_base / 2 - T_top / 2 + 0.3, b - T_base / 2 - T_top / 2 + 0.3, n, 200)
     inner = [p + V((x0, 0, 0)) for p in NP.resample(inner, 0.07, closed=True)]
     bi = b - T_base / 2 - T_top / 2 + 0.3
-    th = Thatch(inner, H + 0.06, (a - T_base / 2 - T_top / 2 + 0.3) - bi * 1.05, z_ridge, rng, thick=0.42, x0=x0)
+    th = Thatch(inner, H + 0.06, (a - T_base / 2 - T_top / 2 + 0.3) - bi * 1.05, z_ridge, rng, thick=thick, x0=x0,
+                mat=TURF if cover == 'turf' else None)
+    f0 = len(m.F)
     th.build(m, rng)
-    th.ropes(m, lib, rng, spacing=0.55, ledge_out=0.42, z_ledge=H + 0.14)
+    if cover == 'turf':
+        # (M3 round 2: the turf roofs read as oatmeal ribbed thatch) living turf: grass all over the sod,
+        # and a fringe of longer grass hanging off the eaves
+        f1 = len(m.F)
+        for p_, n_ in kit_geom.scatter_on_faces(m, f0, f1, 14.0, rng):
+            if n_.z > 0.15:
+                grass_tuft(dress, p_ - n_ * 0.01, n_, rng, height=0.16 * (0.6 + rng.random() * 0.9), blades=rng.randint(4, 7), lean=0.5)
+        for k in range(0, th.n, 2):
+            e, o = th.E[k], th.out[k]
+            p_ = V((e.x, e.y, th.z_e + th.thick * 0.55)) + o * (th.thick * 0.55 + 0.05)
+            grass_tuft(dress, p_, (o * 0.8 + V((0, 0, -0.35))).normalized(), rng, height=0.24 + 0.16 * rng.random(),
+                       blades=rng.randint(5, 9), lean=0.9)
+    if cover != 'turf':
+        th.ropes(m, lib, rng, spacing=0.55, ledge_out=0.42, z_ledge=H + 0.14)
     # door passages: leaf set back in the thick wall, flag threshold
     for (s, w, h) in ops:
         p, tg, nrm = path.at(s)
@@ -697,6 +823,60 @@ def blackhouse_b(rng):
     peat_stack(m, lib, V((-a - 0.95, 0.6, 0)), math.pi / 2, rng, L=2.2, D=1.0, H=1.15)
     rubble(dress, lib, (4, 0, 0), 13.0, 16, rng, 0.12, 0.35)
     return finish(m, dress, '+y', dict(fire=None, smoke=(-1.8, 0, th.z_r), door=(door_p.x, door_p.y, 0.0), ridgeH=th.z_r))
+
+
+def kailyard(m, dress, lib, rng, c, r=2.6):
+    """A kailyard: a small round dry-stone enclosure, turf-topped, for kale out of the wind."""
+    ring_ = [V((c[0] + math.cos(2 * math.pi * k / 72) * r, c[1] + math.sin(2 * math.pi * k / 72) * r, 0)) for k in range(72)]
+    drystone_wall(m, lib, Path(ring_, closed=True), rng, 1.0, 0.65, 0.5, faces=(1, -1), course=(0.18, 0.3),
+                  length=(0.3, 0.7), depth=0.3, top='turf', grass=20.0, cheeks=False)
+    for k in range(9):   # rows of kale stumps
+        p = V((c[0] + (k % 3 - 1) * 0.9, c[1] + (k // 3 - 1) * 0.9, 0.0))
+        sweep(m, [p, p + V((0, 0, 0.35))], prof_circle(0.12, 6), TURF, rng=rng)
+
+
+def midden(m, lib, rng, c):
+    """The midden by the door: a low heap of shell, bone, ash and turf."""
+    for _ in range(14):
+        a = rng.random() * 6.283
+        r = 1.1 * math.sqrt(rng.random())
+        sz = 0.35 + 0.35 * rng.random()
+        M = Matrix.Translation(V((c[0] + math.cos(a) * r, c[1] + math.sin(a) * r, 0.05))) @ Matrix.Rotation(rng.random() * 6.28, 4, 'Z')
+        lib.put(m, lib.pick(rng, 'round', False), M, (sz, sz * 0.8, sz * 0.45), SOOT if rng.random() < 0.5 else TURF, rng)
+
+
+def turfhouse(rng, a, b, door_x, byre=False):
+    """The turf longhouse (round 1: in place of the open-stilt halls and the log cabins): bow-sided dry-
+    stone walls round an earth core with a grassed top, a heavy hipped turf roof with thick layered
+    eaves, a low door in the long side, a peat stack, a kailyard and a midden."""
+    m, dress = MB(), MB()
+    lib = LIB()
+    # (M3 round 2: the walls read as uniform pale "pillow" stones) turf-and-stone: a stone footing, then
+    # courses of slanting turf sods, herringbone (alternate courses lean opposite ways), every third a
+    # stone course again
+    def turf_courses(k):
+        if k == 0 or k % 3 == 0:
+            return None
+        return (TURF, 0.55 if (k // 3 + k) % 2 else -0.55)
+    path, th, wall, ops = blackhouse_unit(m, dress, lib, rng, a, b, H=1.75, T_base=1.6, T_top=1.35, z_ridge=4.3 if not byre else 4.6,
+                                          n=2.3, doors=((door_x, 1.0, 1.6),), cover='turf', thick=0.62, course_fn=turf_courses)
+    p, tg, nrm = path.at(ops[0][0])
+    door_p = p + nrm * (wall['T'](0.0) / 2 + 0.05)
+    peat_stack(m, lib, V((-a - 1.0, -0.4, 0)), math.pi / 2, rng, L=2.0, D=0.95, H=1.1)
+    kailyard(m, dress, lib, rng, (-a * 0.3, -b - 2.6), r=1.8 if not byre else 2.3)   # behind, out of the door's way
+    midden(m, lib, rng, (door_x + 2.6, b + 1.3))
+    if byre:
+        barrel(m, V((door_x - 1.2, b + 0.5, 0)), rng, r=0.26, h=0.7)
+    rubble(dress, lib, (0, 0, 0), a + 3.0, 14, rng, 0.12, 0.35)
+    return finish(m, dress, '+y', dict(fire=None, smoke=(-1.0, 0, th.z_r), door=(door_p.x, door_p.y, 0.0), ridgeH=th.z_r))
+
+
+def turfhouse_a(rng):
+    return turfhouse(rng, 7.2, 3.7, 1.2)
+
+
+def turfhouse_b(rng):
+    return turfhouse(rng, 10.0, 4.1, -1.6, byre=True)
 
 
 def bothy(m, dress, lib, rng, Lc=3.9, Wc=2.9, He=1.5, Hr=2.3, T=0.8, door_w=0.75, door_h=1.25):
@@ -1386,6 +1566,54 @@ def naust_b(rng):
     return finish(m, dress, '+x', dict(fire=None, smoke=None, door=(Lc / 2 + 0.6, 0.0, 0.0), ridgeH=rf.Hr0 + 0.28))
 
 
+def faering_a(rng):
+    """(M3 round 2) A færing drawn up on the strand: a four-oared clinker boat, bow up the beach (+X),
+    resting on two driftwood rollers and heeled a little, its oars laid across the thwarts, a bailer."""
+    m, dress = MB(), MB()
+    lib = LIB()
+    heel = 0.08
+    M = frame_from(V((0.0, 0.0, 0.16)), V((1, 0, 0.03)).normalized(), V((0, math.cos(heel), math.sin(heel))))
+    boat(m, M, rng, L=6.2, B=1.55, D=0.6, strakes=5, upturned=False)
+    for x in (-1.6, 1.4):
+        log(m, V((x, -1.0, 0.09)), V((x + 0.05, 1.0, 0.09)), 0.09, GREY, rng, n=8)
+    for k in range(2):
+        y = -0.35 + 0.7 * k
+        log(m, V((-2.0, y, 0.62)), V((1.9, y + 0.05, 0.66)), 0.03, GREY, rng, n=6, taper=0)
+        board(m, V((1.6, y + 0.04, 0.66)), V((2.3, y + 0.05, 0.67)), 0.13, 0.02, GREY, rng=rng, up=V((0, 0, 1)))
+    rubble(dress, lib, (0.0, 0.0, 0.0), 4.0, 10, rng, 0.08, 0.25)
+    return finish(m, dress, '+x', dict(fire=None, smoke=None, door=None, ridgeH=1.1))
+
+
+def jetty_a(rng):
+    """(M3 round 2) The harbour's stone jetty: a dry-stone pier 24 m out from the shore (+X), 3.4 m wide,
+    battered faces from 3 m under the water to a flagged top 1.2 m above the ground at its root, a step
+    down at the end, mooring posts."""
+    m, dress = MB(), MB()
+    lib = LIB()
+    Lj, Wj, z0, ztop = 24.0, 3.4, -3.2, 1.2
+    pts = [V((0.0, 0.0, 0)), V((Lj * 0.5, 0.08, 0)), V((Lj, 0.0, 0))]
+    path = Path(NP.resample(pts, 0.25), closed=False)
+    drystone_wall(m, lib, path, rng, ztop - z0, Wj + 0.8, Wj, z0=z0, faces=(1, -1), course=(0.26, 0.42),
+                  length=(0.6, 1.3), depth=0.55, top=None, cheeks=True, mat=STONE, H_fn=lambda s_: ztop)
+    # the flagged deck
+    x = 0.1
+    while x < Lj - 0.2:
+        ln = 0.7 + 0.5 * rng.random()
+        y = -Wj / 2 + 0.05
+        while y < Wj / 2 - 0.1:
+            w = 0.5 + 0.4 * rng.random()
+            w = min(w, Wj / 2 - y)
+            c = V((x + ln / 2, y + w / 2, ztop + 0.04))
+            lib.put(m, lib.pick(rng, 'block', True), basis(V((1, 0, 0)), V((0, 1, 0)), UP, c), (ln - 0.03, w - 0.03, 0.12), STONE, rng)
+            y += w
+        x += ln
+    for x in (5.0, 13.0, 21.5):
+        for sy in (-1, 1):
+            post(m, V((x, sy * (Wj / 2 - 0.25), 0)), ztop, ztop + 1.0, 0.2, OAK, rng)
+    rubble(dress, lib, (0.0, 0.0, 0.0), 3.0, 12, rng, 0.15, 0.45)
+    return finish(m, dress, '+x', dict(fire=None, smoke=None, door=None, ridgeH=ztop + 1.0))
+
+
 # ---------------------------------------------------------------------------
 # Garths and the deed-post
 
@@ -1543,6 +1771,8 @@ RECIPES = {
     'cairn_b': cairn_b,
     'blackhouse_a': blackhouse_a,
     'blackhouse_b': blackhouse_b,
+    'turfhouse_a': turfhouse_a,
+    'turfhouse_b': turfhouse_b,
     'bothy_a': bothy_a,
     'bothy_b': bothy_b,
     'ropewalk_a': ropewalk_a,
@@ -1558,6 +1788,8 @@ RECIPES = {
     'garth_a': garth_a,
     'garth_b': garth_b,
     'deedpost_a': deedpost_a,
+    'faering_a': faering_a,
+    'jetty_a': jetty_a,
 }
 
 # Preview framing per model (build_kit.frame_camera az / el / margin): the 60 m rope-walk is framed
@@ -1565,7 +1797,7 @@ RECIPES = {
 VIEW = {'ropewalk_a': dict(az=-30.0, el=10.0, margin=0.8), 'austrvarda_a': dict(el=10.0, margin=1.3),
         'mew_b': dict(margin=0.95), 'stickhall_a': dict(margin=0.95), 'deedpost_a': dict(el=10.0, margin=1.6),
         'cairn_a': dict(margin=1.3), 'garth_b': dict(margin=1.2)}
-BUDGET_TRIS = {'austrvarda_a': 900000}
+BUDGET_TRIS = {'austrvarda_a': 1200000}
 BUDGET_TRIS_DEFAULT = 400000
 BUDGET_MB = 25.0
 

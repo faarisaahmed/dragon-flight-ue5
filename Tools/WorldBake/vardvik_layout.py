@@ -15,7 +15,9 @@ Tier 1 (IMPL_M3 §6.4.1, normative):
               the 215-225 m contour; four netrack_b fish racks on its ledges (h 120-200, slope < 0.3); a bothy_b
               lookout hut on the crown (landmark place_klakkr_lookout). --clear-ledges also clears the houses on
               its ledges (h >= 115 within 150 m), which the table leaves (reported either way).
-  Stilts      21 of the 105 kept: the steepest drop under them, >= 40 m apart. Each removed one becomes a turf
+  Perched     (critique round 1) no building on a summit or with > 15 m of drop within 10 m of its footprint;
+              stilts only as shore stages (<= 6 m above the sea); the old kit's houses swapped for the Norse kit.
+  Stilts      (first pass, superseded) 21 of the 105 kept: the steepest drop under them, >= 40 m apart. Each removed one becomes a turf
               house where its footprint fits with slope < 0.25 (the stilt's own spot never does - stilts stand
               where the ground is steeper than 0.8 - so the nearest spot within 80 m that fits), with a garth_a
               ring of 3-5 segments on its downhill side: terraced home-fields stepping up from the shore.
@@ -92,6 +94,12 @@ MIN_HOUSE_H = 8.0                                                 # houses >= 8 
 KLAKKR_CROWN_R, KLAKKR_CROWN_H = 70.0, 200.0
 KLAKKR_LEDGE_H = 115.0                                            # --clear-ledges: above the saddle's 95 m + 20
 STILTS_KEEP, STILT_SPREAD = 21, 40.0
+# Critique round 1 (the Berk silhouette was back: houses on the tips of stacks and pinnacles, because the stilt
+# rule kept the most perched plots). No building may stand on a local summit or with a long drop beside it;
+# stilts survive only as fish- and boat-stages on the shore.
+PERCH_DROP, PERCH_RING = 15.0, 10.0     # a drop of more than 15 m within 10 m of the footprint's edge
+SUMMIT_RING, SUMMIT_MARGIN = 22.0, 2.5  # ground lower all round, 22 m out from the edge, by > 2.5 m = a summit
+STAGE_MAX_H = 6.0                       # stilts kept only as stages at the shoreline (<= 6 m above the sea)
 TURF_SLOPE = 0.25
 TURF_SEARCH = 80.0
 GAP = 1.0                                                         # metres between any two footprints
@@ -363,6 +371,18 @@ class Layout:
         return (float(np.median(h)), float(np.mean(h)), float(np.min(h)), float(np.max(h)),
                 float(math.hypot(coef[1], coef[2])), float(np.max(np.abs(resid))))
 
+    def perched(self, x, z, rad, h=None):
+        """'drop' or 'summit' when a building there would read as perched on a stack or pinnacle, else None."""
+        h = self.T.h1(x, z) if h is None else h
+        a = np.linspace(0.0, 2 * math.pi, 24, endpoint=False)
+        near = self.T.h(x + np.sin(a) * (rad + PERCH_RING), z + np.cos(a) * (rad + PERCH_RING))
+        if h - float(np.min(near)) > PERCH_DROP:
+            return "drop"
+        far = self.T.h(x + np.sin(a) * (rad + SUMMIT_RING), z + np.cos(a) * (rad + SUMMIT_RING))
+        if float(np.max(far)) < h - SUMMIT_MARGIN:
+            return "summit"
+        return None
+
     def make_plot(self, kind, mesh, x, z, yaw, s=1.0, role="", landmark="", h=None, sink=None, ground="median"):
         hx, hy, _ = self.kit.footprint(mesh)
         b = Box(x, z, yaw, hx * s, hy * s)
@@ -441,6 +461,7 @@ class Layout:
 
         self.klakkr_crown()
         self.choose_stilts()
+        self.unperch()
         if self.tier2:
             self.relay_tier2()
         self.austrvarda()
@@ -452,9 +473,387 @@ class Layout:
         self.klakkr_hut()
         self.klakkr_walls()
         self.klakkr_racks()
-        self.turf_houses()
+        # (round 2) the round-1 terraces (a turf house per cut stilt with a 3-5 segment wall arc) read as
+        # random placement: farmsteads on closed garth rings (farmsteads()) replace them
         self.tag_kept()
+        self.norse_kit_swap()
+        self.r2_tidy_houses()
+        self.shore_band()
+        self.farmsteads()
+        self.fjall_ring()
+        self.r2_wall_runs()
         return self.output()
+
+    # ===========================================================================================================
+    # (M3 critique round 2) From the hero approach Varðvík read as an empty fjord: no nausts, boats, jetty or
+    # racks at the water, houses scattered on ledges at arbitrary angles, wall stubs enclosing nothing.
+    # ===========================================================================================================
+    R2_HOUSE_MAX_H = 110.0          # houses low on the slopes, not up the fells
+    R2_HOUSE_MAX_SLOPE = 0.40
+    SHORE_C = (84.0, -2330.0)       # Naust-torg
+    SHORE_R = 260.0
+
+    def _release(self, q):
+        for k, (bb, t) in enumerate(self.claims.items):
+            if t is q:
+                self.claims.items[k] = (bb, None)
+
+    def _drop(self, q, reason):
+        self._release(q)
+        if q in self.kept:
+            self.kept.remove(q)
+        elif q in self.new:
+            self.new.remove(q)
+        self.removed.setdefault(reason, []).append(q)
+
+    def r2_tidy_houses(self):
+        """Houses on ledges or high on the fell go; the rest turn to lie along the contour (door downhill)."""
+        dropped, turned = 0, 0
+        for q in list(self.kept) + list(self.new):
+            if q.get("role") != "house" or q.get("landmark"):
+                continue
+            b = Box.of_plot(q, self.kit)
+            med, mean, lo, hi, slope, rough = self.ground(b)
+            if med > self.R2_HOUSE_MAX_H or slope > self.R2_HOUSE_MAX_SLOPE or hi - lo > 6.0 or self.perched(q["x"], q["z"], b.radius(), med):
+                self._drop(q, "round 2: ledge or high")
+                dropped += 1
+                continue
+            dx, dz = self.T.downhill(q["x"], q["z"], 8.0)
+            yaw = door_yaw(dx, dz)
+            hx, hy, _ = self.kit.footprint(plot_mesh(q))
+            s_ = float(q.get("s", 1.0))
+            nb = Box(q["x"], q["z"], yaw, hx * s_, hy * s_)
+            self._release(q)
+            if self.claims.free(nb, 0.5):
+                nmed, nmean, nlo, nhi, ns, nr = self.ground(nb)
+                if nhi - nlo <= 4.5:
+                    q["yaw"] = r3(yaw)
+                    q["h"] = r1(nmed)
+                    q["sink"] = r1(min(0.8, max(DEFAULT_SINK, DEFAULT_SINK + 0.5 * (nmed - nlo))))
+                    b = nb
+                    turned += 1
+            self.claims.add(b, q)
+        self.report["r2_houses_dropped"] = dropped
+        self.report["r2_houses_turned_to_contour"] = turned
+
+    def shore_band(self):
+        """Naust-torg's strand: 4-6 nausts open to the water, 6-10 færings drawn up on the shingle, a stone
+        jetty, hjallur fish racks just above; whatever small stood there gives way."""
+        cx, cz = self.SHORE_C
+        # shore samples: ground 0.4-3 m with water within 14 m, seaward = the lowest point around
+        pts = []
+        for x in np.arange(cx - self.SHORE_R, cx + self.SHORE_R, 3.0):
+            for z in np.arange(cz - self.SHORE_R, cz + self.SHORE_R, 3.0):
+                if math.hypot(x - cx, z - cz) > self.SHORE_R:
+                    continue
+                h = self.T.h1(x, z)
+                if not (0.3 <= h <= 4.0):
+                    continue
+                a = np.linspace(0, 2 * math.pi, 16, endpoint=False)
+                ring = self.T.h(x + np.sin(a) * 14.0, z + np.cos(a) * 14.0)
+                if float(np.min(ring)) > -0.3:
+                    continue
+                k = int(np.argmin(ring))
+                pts.append((math.hypot(x - cx, z - cz), x, z, h, math.sin(a[k]), math.cos(a[k])))
+        pts.sort()
+        self.report["shore_samples"] = len(pts)
+        placed = {"naust": 0, "faering": 0, "jetty": 0, "rack": 0}
+        taken = []
+
+        def spaced(x, z, d):
+            return all(math.hypot(x - tx, z - tz) >= d for tx, tz in taken)
+
+        def put(kind, mesh, x, z, yaw, role, h=None, sink=None, max_drop=2.2, evict=True):
+            hx, hy, _ = self.kit.footprint(mesh)
+            if mesh == "jetty_a":
+                hx, hy = 12.3, 2.2          # (its origin is its root: the kit's symmetric half-extents would double it)
+            b = Box(x, z, yaw, hx, hy)
+            med, mean, lo, hi, slope, rough = self.ground(b)
+            if h is None and hi - lo > max_drop:
+                return None
+            if self.excluded(x, z, b.radius()) in ("stair", "stream", "fall"):
+                return None
+            hits = self.claims.hits(b, 0.4)
+            if hits and (not evict or any(t.get("role") in ("landmark", "square", "hall", "wall") or t.get("landmark") for t in hits)):
+                return None
+            for t in hits:
+                self._drop(t, "round 2: the shore band")
+            p, _ = self.make_plot(kind, mesh, x, z, yaw, role=role, h=h, sink=sink)
+            return self.place(p, b)
+
+        # the jetty first: where the water deepens fastest, nearest the square
+        for d, x, z, h, sx, sz in pts:
+            if placed["jetty"]:
+                break
+            if not (0.6 <= h <= 2.2):
+                continue
+            far = self.T.h1(x + sx * 20.0, z + sz * 20.0)
+            if far > -2.0:
+                continue
+            if put("jetty", "jetty_a", x + sx * 12.0, z + sz * 12.0, door_yaw(sx, sz), "jetty", h=r1(h - 0.2), sink=0.0) is not None:
+                # (the mesh's origin is its root: the plot sits at the root, the pier runs out along +X)
+                self.new[-1]["x"], self.new[-1]["z"] = r1(x), r1(z)
+                taken.append((x, z))
+                taken.append((x + sx * 12.0, z + sz * 12.0))
+                placed["jetty"] = 1
+        # nausts: open end (+X) to the water, gable to the sea
+        for d, x, z, h, sx, sz in pts:
+            if placed["naust"] >= 6:
+                break
+            if not (1.0 <= h <= 3.5) or not spaced(x, z, 15.0):
+                continue
+            mesh = "naust_b" if placed["naust"] % 2 else "naust_a"
+            hx, hy, _ = self.kit.footprint(mesh)
+            bx, bz = x - sx * (hx * 0.6), z - sz * (hx * 0.6)        # set back up the strand
+            if put("naust", mesh, bx, bz, door_yaw(sx, sz), "boatshed", max_drop=2.5) is not None:
+                taken.append((x, z))
+                placed["naust"] += 1
+        # færings drawn up between them, bows up the beach
+        for d, x, z, h, sx, sz in pts:
+            if placed["faering"] >= 10:
+                break
+            if not (0.4 <= h <= 2.4) or not spaced(x, z, 7.0):
+                continue
+            jit = (hash01(int(x * 10), int(z * 10)) - 0.5) * 0.5
+            if put("faering", "faering_a", x - sx * 2.0, z - sz * 2.0, door_yaw(-sx, -sz) + jit, "boat", max_drop=1.6, evict=False) is not None:
+                taken.append((x, z))
+                placed["faering"] += 1
+        # hjallur racks a little up from the strand, across the wind
+        for d, x, z, h, sx, sz in pts:
+            if placed["rack"] >= 5:
+                break
+            rx, rz = x - sx * 22.0, z - sz * 22.0
+            rh = self.T.h1(rx, rz)
+            if not (3.0 <= rh <= 16.0) or not spaced(rx, rz, 13.0):
+                continue
+            if put("netrack", "netrack_b", rx, rz, door_yaw(-sz, sx), "rack", max_drop=2.0) is not None:
+                taken.append((rx, rz))
+                placed["rack"] += 1
+        self.report["shore_band"] = placed
+
+    def farm_ring(self, x, z, b, gate_dx, gate_dz, tmp=None, diag=None):
+        """A closed garth ring round a farmstead's house (tún wall): all of it or None."""
+        whx, why, _ = self.kit.footprint("garth_a")
+        R = min(b.radius(), 11.5) + whx + 4.0
+        # (round 2: the first rings read dashed, a gap at every joint) the segments close up: each chord a
+        # little shorter than a segment, so neighbours meet (their ends overlap a hand's breadth)
+        n = max(6, int(math.ceil(2 * math.pi * R / (2.0 * why * 0.95))))
+        step = 2 * math.pi / n
+        ga = math.atan2(gate_dx, gate_dz)
+        gate_k = int(round(((ga % (2 * math.pi)) / step))) % n
+        segs = []
+        house_only = Claims()
+        house_only.add(b, "house")
+        missing = 0
+        for k in range(n):
+            a = k * step
+            wx, wz = x + math.sin(a) * R, z + math.cos(a) * R
+            mesh = "garth_b" if k == gate_k else "garth_a"
+            wb = Box(wx, wz, a, whx, why)
+            wmed, wmean, wlo, whi, ws, wr = self.ground(wb, 3)
+            r_ = None
+            if (whi - wlo) / (2.0 * max(whx, why)) > 0.32 or wmed < 1.5:     # validate_places.py's rule (3x3 samples)
+                # a gully or an outcrop under one segment: the ring may lack two (never the gate)
+                if k != gate_k and missing < 2 and wmed >= 1.5:
+                    missing += 1
+                    continue
+                r_ = "ring ground"
+            elif self.excluded(wx, wz, 4.0) in ("stair", "stream", "fall", "hall shelf", "fjallskali"):
+                r_ = "ring excluded"
+            elif not self.claims.free(wb, 0.2):
+                r_ = "ring taken"
+            elif not house_only.free(wb, 0.3):
+                r_ = "ring self"
+            if r_:
+                if diag is not None:
+                    diag[r_] = diag.get(r_, 0) + 1
+                return None
+            segs.append((wx, wz, a, mesh, wmed, wlo))
+        return segs
+
+    def farmsteads(self):
+        """Farms low on the slopes: a turf longhouse lying along the contour (door downhill) inside a closed
+        garth ring with its gate toward the door, clustered round the bay and the squares."""
+        anchors = [self.SHORE_C] + [(sx, sz) for _, sx, sz in SQUARES]
+        cands = []
+        for x in np.arange(VILLAGE_BOX[0], VILLAGE_BOX[2], 14.0):
+            for z in np.arange(VILLAGE_BOX[1], VILLAGE_BOX[3], 14.0):
+                da = min(math.hypot(x - ax, z - az) for ax, az in anchors)
+                if da > 700.0:
+                    continue
+                h = self.T.h1(x, z)
+                if not (MIN_HOUSE_H <= h <= 90.0):
+                    continue
+                cands.append((da + 0.6 * h, x, z))
+        cands.sort()
+        farms, walls_total, tried = [], 0, 0
+        diag = {}
+        for _, x, z in cands:
+            if len(farms) >= 22:
+                break
+            if any(math.hypot(x - fx, z - fz) < 55.0 for fx, fz in farms):
+                continue
+            tried += 1
+            mesh = "turfhouse_b" if hash01(int(x), int(z), 3) < 0.35 else "turfhouse_a"
+            hx, hy, _ = self.kit.footprint(mesh)
+            if self.excluded(x, z, math.hypot(hx, hy) + 18.0):
+                diag["excluded"] = diag.get("excluded", 0) + 1
+                continue
+            dx, dz = self.T.downhill(x, z, 10.0)
+            yaw = door_yaw(dx, dz)
+            b = Box(x, z, yaw, hx, hy)
+            # the ground under the house's own walls (the kit box also holds its kailyard and midden)
+            core = Box(x, z, yaw, 4.6, 8.0 if mesh == "turfhouse_a" else 10.5)
+            med, mean, lo, hi, slope, rough = self.ground(core)
+            fmed, fmean, flo, fhi, _, _ = self.ground(b, 3)
+            if slope >= 0.33 or rough > 2.2 or hi - lo > 5.0 or (fhi - flo) / (2.0 * max(hx, hy)) > 0.32 \
+                    or self.perched(x, z, core.radius(), med):
+                diag["ground"] = diag.get("ground", 0) + 1
+                continue
+            if not self.claims.free(b, 1.5):
+                diag["taken"] = diag.get("taken", 0) + 1
+                continue
+            tmp = Claims()
+            tmp.add(b, "house")
+            segs = self.farm_ring(x, z, b, dx, dz, tmp, diag)
+            if segs is None:
+                continue
+            p, pb = self.make_plot(mesh.split("_")[0], mesh, x, z, yaw, role="house", h=med, sink=min(0.9, DEFAULT_SINK + 0.5 * (med - lo)))
+            p["from"] = "farmstead"
+            self.place(p, pb)
+            for wx, wz, a, m, wmed, wlo in segs:
+                w, wb = self.make_plot("garth", m, wx, wz, a, role="wall", h=wmed, sink=0.15 + 0.5 * (wmed - wlo))
+                w["ring"] = len(farms)
+                self.place(w, wb)
+                walls_total += 1
+            farms.append((x, z))
+        # the houses already standing (turned to the contour above) get their own closed ring where one fits
+        ringed = 0
+        for q in list(self.kept) + [p_ for p_ in self.new if p_.get("from") != "farmstead"]:
+            if q.get("role") != "house" or q.get("landmark"):
+                continue
+            if any(math.hypot(q["x"] - fx, q["z"] - fz) < 40.0 for fx, fz in farms):
+                continue
+            hb = Box.of_plot(q, self.kit)
+            dx, dz = door_dir(float(q.get("yaw", 0.0)))
+            segs = self.farm_ring(q["x"], q["z"], hb, dx, dz, None, diag)
+            if segs is None:
+                continue
+            for wx, wz, a_, m, wmed, wlo in segs:
+                w, wb = self.make_plot("garth", m, wx, wz, a_, role="wall", h=wmed, sink=0.15 + 0.5 * (wmed - wlo))
+                w["ring"] = "house"
+                self.place(w, wb)
+                walls_total += 1
+            farms.append((q["x"], q["z"]))
+            ringed += 1
+        self.report["r2_houses_ringed"] = ringed
+        self.report["r2_farmsteads"] = len(farms) - ringed
+        self.report["r2_farm_walls"] = walls_total
+        self.report["r2_farm_sites_tried"] = f"{tried} {diag}"
+
+    def fjall_ring(self):
+        """Fjallskáli's whole steading walled: a ring round hall, byre and smithy, the gate toward the stair."""
+        if not hasattr(self, "fjall_centre"):
+            return
+        cx, cz = self.fjall_centre
+        whx, why, _ = self.kit.footprint("garth_a")
+        R = 42.0
+        n = max(8, int(math.ceil(2 * math.pi * R / (2.0 * why * 0.95))))    # closed: neighbours meet
+        st = STAIR[-1]
+        ga = math.atan2(st[0] - cx, st[1] - cz)
+        placed = 0
+        for k in range(n):
+            a = ga + k * 2 * math.pi / n
+            x, z = cx + math.sin(a) * R, cz + math.cos(a) * R
+            mesh = "garth_b" if k == 0 else "garth_a"
+            hx, hy, _ = self.kit.footprint(mesh)
+            b = Box(x, z, a, hx, hy)
+            med, mean, lo, hi, slope, rough = self.ground(b, 3)
+            if (hi - lo) / (2.0 * max(hx, hy)) > 0.32 or med < 1.0:
+                continue
+            if any(t.get("role") != "wall" for t in self.claims.hits(b, 0.1)):
+                continue                      # (only another wall may touch it: its neighbours in the ring)
+            p, _ = self.make_plot("garth", mesh, x, z, a, role="wall", h=med, sink=0.15 + 0.5 * (med - lo))
+            p["ring"] = "fjallskali"
+            self.place(p, b)
+            placed += 1
+        self.report["fjallskali_ring_walls"] = f"{placed} of {n}"
+
+    def r2_wall_runs(self):
+        """Wall runs of fewer than three joined segments enclose nothing: they go (rings and lines of 3+ stay)."""
+        walls = [q for q in self.kept + self.new if q.get("role") == "wall" and str(q.get("mesh", q.get("kind", ""))).startswith("garth")]
+        whx, why, _ = self.kit.footprint("garth_a")
+        link = 2.0 * why + 3.0
+        parent = list(range(len(walls)))
+
+        def find(i):
+            while parent[i] != i:
+                parent[i] = parent[parent[i]]
+                i = parent[i]
+            return i
+        for i in range(len(walls)):
+            for j in range(i + 1, len(walls)):
+                if abs(walls[i]["x"] - walls[j]["x"]) < link and abs(walls[i]["z"] - walls[j]["z"]) < link \
+                        and math.hypot(walls[i]["x"] - walls[j]["x"], walls[i]["z"] - walls[j]["z"]) < link:
+                    parent[find(i)] = find(j)
+        groups = {}
+        for i in range(len(walls)):
+            groups.setdefault(find(i), []).append(walls[i])
+        gone = 0
+        for g in groups.values():
+            if len(g) < 3:
+                for q in g:
+                    self._drop(q, "round 2: a wall stub")
+                    gone += 1
+        self.report["r2_wall_stubs_dropped"] = gone
+        self.report["r2_wall_groups"] = sum(1 for g in groups.values() if len(g) >= 3)
+
+    # --- (round 1) the old kit's Norwegian log cabins, shingled halls and open sheds -> the Norse kit -------
+    SWAP = {"cottage": ("turfhouse_a", "blackhouse_a"), "tall": ("turfhouse_a", "blackhouse_a"),
+            "turf": ("turfhouse_a", "blackhouse_a"), "longhouse": ("turfhouse_b", "turfhouse_a", "blackhouse_b"),
+            "hallhouse": ("turfhouse_b", "blackhouse_b", "turfhouse_a"), "stilt": ("naust_a",),
+            "shed": ("blackhouse_b", "blackhouse_a", "bothy_a")}
+
+    def norse_kit_swap(self):
+        swapped, dropped = 0, []
+        for q in list(self.kept):
+            k = q.get("kind", "")
+            if k not in self.SWAP:
+                continue
+            boatshed = q.get("role") == "boatshed"
+            prefs = ("naust_a", "naust_b") if boatshed else self.SWAP[k]
+            if not boatshed and k in ("cottage", "tall", "turf") and hash01(q["_src"], 5) < 0.25:
+                prefs = ("blackhouse_a", "turfhouse_a")           # a few thatched blackhouses among the turf
+            # free this plot's own claim, then the first mesh that fits where it stood wins
+            own = [i for i, (bb, t) in enumerate(self.claims.items) if t is q]
+            for i in own:
+                self.claims.items[i] = (self.claims.items[i][0], None)
+            yaw = float(q.get("yaw", 0.0))
+            done = False
+            for mesh in prefs:
+                hx, hy, _ = self.kit.footprint(mesh)
+                b = Box(q["x"], q["z"], yaw, hx, hy)
+                if not self.claims.free(b, 0.5):
+                    continue
+                med, mean, lo, hi, slope, rough = self.ground(b)
+                if hi - lo > 4.5 or self.perched(q["x"], q["z"], b.radius(), med):
+                    continue
+                q["kind"], q["mesh"], q["s"] = mesh.split("_")[0], mesh, 1.0
+                q["r"] = r1(math.hypot(hx, hy))
+                q["h"] = r1(med)
+                q["sink"] = r1(min(0.8, max(DEFAULT_SINK, DEFAULT_SINK + 0.5 * (med - lo))))
+                q["stilt"] = False
+                self.claims.add(b, q)
+                swapped += 1
+                done = True
+                break
+            if not done:
+                dropped.append(q)
+        for q in dropped:
+            self.kept.remove(q)
+            self.removed.setdefault("kit swap: no fit", []).append(q)
+        self.report["kit_swapped"] = swapped
+        self.report["kit_swap_dropped"] = len(dropped)
 
     # --- Klakkr's crown ----------------------------------------------------------------------------------------
     def klakkr_crown(self):
@@ -489,13 +888,18 @@ class Layout:
 
     def choose_stilts(self):
         stilts = [q for q in self.kept if q["kind"] == "stilt"]
-        scored = sorted(((self.stilt_drop(q), q["_src"], q) for q in stilts), key=lambda t: (-t[0], t[1]))
+        # (round 1) only fish- and boat-stages at the shoreline: <= 6 m above the sea, lowest first; the
+        # steepest-drop rule of the first pass picked exactly the most perched plots
+        shore = [q for q in stilts if float(q["h"]) <= STAGE_MAX_H]
+        scored = sorted(((float(q["h"]), q["_src"], q) for q in shore), key=lambda t: (t[0], t[1]))
         keep = []
-        for drop, _, q in scored:
+        for _, _, q in scored:
             if len(keep) >= STILTS_KEEP:
                 break
             if all(math.hypot(q["x"] - k["x"], q["z"] - k["z"]) >= STILT_SPREAD for k in keep):
                 keep.append(q)
+        for q in keep:
+            q["role"] = "boatshed"
         cut = [q for q in stilts if q not in keep]
         self.evict(cut, "stilt cut")
         self.stilts_cut = sorted(cut, key=lambda q: q["_src"])
@@ -504,6 +908,26 @@ class Layout:
         self.report["stilts_removed"] = len(cut)
         if len(keep) < STILTS_KEEP:
             self.notes.append(f"stilts: only {len(keep)} could be kept >= {STILT_SPREAD:.0f} m apart")
+
+    def unperch(self):
+        """(round 1) Every kept building on a summit or a drop goes; houses are re-seated as turf houses."""
+        moved = {"drop": 0, "summit": 0}
+        gone = []
+        for q in list(self.kept):
+            k = q.get("kind", "")
+            if k == "square" or (k == "stilt" and q.get("role") == "boatshed"):
+                continue
+            b = Box.of_plot(q, self.kit)
+            why = self.perched(q["x"], q["z"], b.radius(), float(q["h"]))
+            if why:
+                moved[why] += 1
+                gone.append(q)
+        self.evict(gone, "perched")
+        # houses come back as turf houses on garths nearby (sheds and the rest are just dropped)
+        self.stilts_cut = sorted(self.stilts_cut + [q for q in gone if q.get("kind") in HOUSE_KINDS], key=lambda q: q["_src"])
+        self.report["perched_removed"] = len(gone)
+        self.report["perched_drop"] = moved["drop"]
+        self.report["perched_summit"] = moved["summit"]
 
     # --- Tier 2: plots on ground the patch moved --------------------------------------------------------------------
     def relay_tier2(self):
@@ -619,16 +1043,17 @@ class Layout:
     def cluster_boxes(self, cx, cz, upx, upz, A):
         """The hall uphill of the yard, the byre and the smithy on its flanks, all facing into it."""
         lx, lz = upz, -upx      # left of 'up' (90 degrees)
-        s_hall = 1.25
-        hx, hy, _ = self.kit.footprint("longhouse_b")
-        bhx, bhy, _ = self.kit.footprint("shed_b")
+        # (round 1: the hall was the old kit's longhouse_b, a flat khaki "canvas" roof; the byre a log shed)
+        s_hall = 1.3
+        hx, hy, _ = self.kit.footprint("turfhouse_b")
+        bhx, bhy, _ = self.kit.footprint("blackhouse_a")
         shx, shy, _ = self.kit.footprint("blackhouse_b")
         out = []
         # The hall: door down into the yard. longhouse_b's door axis is its long one, so it lies up the slope.
         d = A + hx * s_hall + 2.0
-        out.append(("longhouse", "longhouse_b", cx + upx * d, cz + upz * d, door_yaw(-upx, -upz), s_hall, "hall", "place_fjallskali"))
+        out.append(("turfhouse", "turfhouse_b", cx + upx * d, cz + upz * d, door_yaw(-upx, -upz), s_hall, "hall", "place_fjallskali"))
         d = A + bhx + 2.0
-        out.append(("shed", "shed_b", cx + lx * d, cz + lz * d, door_yaw(-lx, -lz), 1.0, "byre", ""))
+        out.append(("blackhouse", "blackhouse_a", cx + lx * d, cz + lz * d, door_yaw(-lx, -lz), 1.0, "byre", ""))
         d = A + shx + 2.0
         out.append(("blackhouse", "blackhouse_b", cx - lx * d, cz - lz * d, door_yaw(lx, lz), 1.0, "workshop", ""))
         return out
@@ -709,10 +1134,10 @@ class Layout:
         for side in (-1.0, 1.0):
             # North of the ring (uphill, the crag behind): doors facing the ring, either side of its axis.
             a = math.pi + side * math.radians(50.0)
-            hx, hy, _ = self.kit.footprint("shed_a")
+            hx, hy, _ = self.kit.footprint("blackhouse_b")
             d = R + 3.0 + hx
             x, z = cx + math.sin(a) * d, cz + math.cos(a) * d
-            p, b = self.make_plot("shed", "shed_a", x, z, door_yaw(cx - x, cz - z), role="byre")
+            p, b = self.make_plot("blackhouse", "blackhouse_b", x, z, door_yaw(cx - x, cz - z), role="byre")
             if self.claims.free(b, 0.5):
                 self.place(p, b)
                 barns += 1
@@ -919,6 +1344,8 @@ class Layout:
         med, mean, lo, hi, slope, rough = self.ground(b)
         if slope >= TURF_SLOPE or rough > 1.2 or med < MIN_HOUSE_H or med > MAX_HOUSE_H:
             return None
+        if self.perched(x, z, b.radius(), med):
+            return None
         if not self.claims.free(b, GAP + 0.5):
             return None
         # The garth ring on the downhill side, every segment fit, at least three.
@@ -948,8 +1375,9 @@ class Layout:
     def turf_houses(self):
         added, dropped, walls_total = 0, 0, 0
         for i, q in enumerate(self.stilts_cut):
-            mesh = "turf_a" if (i % 3) != 2 else "turf_b"
-            s = 1.0 if mesh == "turf_b" else min(1.1, max(0.95, float(q.get("s", 1.0))))
+            # (round 1) the Norse kit's turf longhouses and blackhouses, not the old kit's log-walled turf_a/b
+            mesh = ("turfhouse_a", "turfhouse_a", "blackhouse_a", "turfhouse_b")[i % 4]
+            s = 1.0
             n_walls = 3 + int(hash01(q["_src"], 3) * 3.0)           # 3-5
             best = None
             for rr in np.arange(0.0, TURF_SEARCH + 0.1, 4.0):
@@ -958,8 +1386,8 @@ class Layout:
                     a = k / n * 2 * math.pi + hash01(q["_src"], 11) * 2 * math.pi
                     x, z = q["x"] + math.sin(a) * rr, q["z"] + math.cos(a) * rr
                     t = self.turf_try(x, z, mesh, s, n_walls, q["_src"])
-                    if t is None and mesh == "turf_b":
-                        t = self.turf_try(x, z, "turf_a", 1.0, n_walls, q["_src"])
+                    if t is None and mesh != "blackhouse_a":
+                        t = self.turf_try(x, z, "blackhouse_a", 1.0, n_walls, q["_src"])
                     if t is None:
                         continue
                     score = t[0] + 0.06 * rr
@@ -971,7 +1399,7 @@ class Layout:
                 dropped += 1
                 continue
             _, (x, z, yaw, m, sc, b), walls = best
-            p, pb = self.make_plot("turf", m, x, z, yaw, s=sc, role="house")
+            p, pb = self.make_plot(m.split("_")[0], m, x, z, yaw, s=sc, role="house")
             p["from"] = "stilt"
             self.place(p, pb)
             added += 1
@@ -989,7 +1417,9 @@ class Layout:
         for q in self.kept:
             k = q.get("kind", "")
             q["settlement"] = SETTLEMENT
-            if k in HOUSE_KINDS:
+            if k == "stilt" and q.get("role") == "boatshed":
+                q["role"] = "boatshed"
+            elif k in HOUSE_KINDS:
                 q["role"] = "house"
             elif k == "shed":
                 q["role"] = "boatshed" if float(q["h"]) <= 6.0 else "byre"
@@ -1201,12 +1631,29 @@ def main(argv):
     # Klakkr is one); the same test validate_places.py applies (places_lib.Terrain.lake_at).
     import places_lib  # noqa: E402  (beside this script)
     wetT = places_lib.Terrain(world, os.path.dirname(os.path.abspath(a.world)), a.res)
-    ring = np.array([(0.0, 0.0), (6.0, 0.0), (-6.0, 0.0), (0.0, 6.0), (0.0, -6.0)])   # the footprint, roughly
-    drowned = [p for p in after if p.get("mesh") and np.any(wetT.lake_at(p["x"] + ring[:, 0], p["z"] + ring[:, 1]) > 0.5)]
-    if drowned:
-        ids = {id(p) for p in drowned}
-        after = [p for p in after if id(p) not in ids]
-        L.removed.setdefault("in a lake (lakes2)", []).extend(drowned)
+    # (round 1) validate_places.py's own footprint test (the kit box, 3x3 samples), and its slope rule
+    # for every new kit building but Austrvarða (a 30 m cone on the 23 m plinth top: its box's corners
+    # are off the plinth by design) and posts
+    plkit = places_lib.Kit()
+    drowned, steep = [], []
+    for p in after:
+        if not p.get("mesh"):
+            continue
+        b = places_lib.plot_box(p, plkit)
+        xs, zs = places_lib.box_samples(b, 3)
+        if np.any(wetT.lake_at(xs, zs) > 0.5):
+            drowned.append(p)
+            continue
+        if p.get("role") in ("post", "boatshed", "landmark", "jetty", "boat") or p.get("stilt"):
+            continue
+        hs = wetT.height(xs, zs)
+        if float(hs.max() - hs.min()) / max(2.0 * max(b[4], b[5]), 1.0) > 0.34:
+            steep.append(p)
+    for bad, why in ((drowned, "in a lake (lakes2)"), (steep, "slope > 0.34 (validate_places)")):
+        if bad:
+            ids = {id(p) for p in bad}
+            after = [p for p in after if id(p) not in ids]
+            L.removed.setdefault(why, []).extend(bad)
     R = L.report
     R["walls_total"] = sum(1 for p in after if p.get("role") == "wall")
     R["before"] = len(source)

@@ -28,12 +28,13 @@ from kit_geom import (V, MB, WOOD, GREY, STONE, TURF, GRASS, MAT_TILE, uvs_scale
                       grid, grass_tuft, scatter_on_faces, prof_rect, prof_circle, frame_from, line_pts, fbm)
 from kit_parts import smooth
 
-THATCH, ROPE, IRON, SOOT, OAK = 5, 6, 7, 8, 9
-NORSE_MATS = ['M_Norse_Thatch', 'M_Norse_Rope', 'M_Norse_Iron', 'M_Norse_Soot', 'M_Norse_Oak']
+THATCH, ROPE, IRON, SOOT, OAK, BASALT = 5, 6, 7, 8, 9, 10
+# (M3 round 2) BASALT: Austrvarða's dark basalt (linear ~0.07) with grey-green lichen
+NORSE_MATS = ['M_Norse_Thatch', 'M_Norse_Rope', 'M_Norse_Iron', 'M_Norse_Soot', 'M_Norse_Oak', 'M_Norse_Basalt']
 # Metres per texture tile for the new slots (kit_geom.uvs_scale reads this table, so the shared
 # sweeps and grids texture the new materials at real-world scale too). Rope: the grain becomes
 # the twist of the fibres.
-MAT_TILE.update({THATCH: (0.3, 0.6), ROPE: (0.05, 0.35), IRON: (0.5, 0.5), SOOT: (3.0, 3.0), OAK: (0.5, 1.0)})
+MAT_TILE.update({THATCH: (0.3, 0.6), ROPE: (0.05, 0.35), IRON: (0.5, 0.5), SOOT: (3.0, 3.0), OAK: (0.5, 1.0), BASALT: (3.0, 3.0)})
 
 UP = V((0, 0, 1))
 
@@ -307,14 +308,16 @@ def course_heights(total, rng, course=(0.2, 0.34), base=1.3):
 
 def drystone_wall(mb, lib, path, rng, H, T_base, T_top=None, z0=0.0, faces=(1, -1), course=(0.2, 0.34),
                   length=(0.45, 1.0), depth=0.42, mat=STONE, openings=(), H_fn=None, top='turf', cheeks=True,
-                  core=True, grass=35.0, fine=True, base=1.3, gap=0.03, core_mat=STONE, cap_lift=0.0):
+                  core=True, grass=35.0, fine=True, base=1.3, gap=0.03, core_mat=STONE, cap_lift=0.0, course_fn=None):
     """A dry-stone wall along `path` (Path), built course by course with staggered joints.
     faces: which faces are built (+1 = right of travel, -1 = left); a wall with one face is a
     revetment (a blackhouse's outer skin round its earth core). T_base / T_top: overall thickness
     at the foot / the top (the batter). H_fn(s) -> wall-top height (gables); stones above it are
     left out. openings: (s_centre, width, z_top) through the whole wall, with reveals and a
     through-lintel. top: 'turf' (a grassed sod cap), 'cope' (stones on edge) or None (a roof sits
-    on it). Returns dict(courses=[(z_bottom, h)], top=z_top_fn)."""
+    on it). course_fn(k) -> (mat, roll) or None: (M3 round 2) a course of other stuff, e.g. the turf
+    strips laid slanting, alternate courses leaning opposite ways (the Icelandic herringbone).
+    Returns dict(courses=[(z_bottom, h)], top=z_top_fn)."""
     T_top = T_base * 0.72 if T_top is None else T_top
     Hf = H_fn or (lambda s: H)
     Hmax = H if H_fn is None else max(Hf(path.L * i / 64) for i in range(65))
@@ -341,6 +344,8 @@ def drystone_wall(mb, lib, path, rng, H, T_base, T_top=None, z0=0.0, faces=(1, -
         return None
     for k, (zb, h) in enumerate(courses):
         zc = zb + h / 2
+        cf = course_fn(k) if course_fn else None
+        c_mat, c_roll = (cf if cf else (mat, 0.0))
         for side in faces:
             if path.closed:
                 s = (k * 0.43 + (0.0 if side > 0 else 0.21)) * length[1] + rng.random() * 0.2
@@ -374,6 +379,19 @@ def drystone_wall(mb, lib, path, rng, H, T_base, T_top=None, z0=0.0, faces=(1, -
                 out = nrm * side
                 dep = depth * (0.85 + rng.random() * 0.3)
                 off = Tz(zc) / 2 - dep / 2 + (rng.random() - 0.5) * 0.03
+                if cf:
+                    # a turf course: short slanting sods, side by side, leaning one way (the next course the other)
+                    sl = 0.32
+                    t0 = a
+                    while t0 < b - 0.12:
+                        t1 = min(t0 + sl, b)
+                        pc, tgc, nrc = path.at((t0 + t1) / 2)
+                        oc = nrc * side
+                        Mt = face_frame(oc, lean, pc + oc * off + V((0, 0, zb + hh / 2)), (rng.random() - 0.5) * 0.05,
+                                        c_roll * side + (rng.random() - 0.5) * 0.08)
+                        lib.put(mb, lib.pick(rng, 'block', fine), Mt, (t1 - t0 + 0.01, dep, hh * 1.25), c_mat, rng)
+                        t0 = t1 + 0.012
+                    continue
                 M = face_frame(out, lean, p + out * off + V((0, 0, zb + hh / 2)), (rng.random() - 0.5) * 0.06,
                                (rng.random() - 0.5) * 0.05)
                 lib.put(mb, lib.pick(rng, 'block', fine), M, ((b - a) + 0.02, dep, hh * 1.05), mat, rng)
@@ -509,7 +527,8 @@ class Thatch:
     hips), with a rounded profile, a blunt cut edge, a net of heather ropes and stone weights
     resting on the wall top."""
 
-    def __init__(self, eave, z_eave, ridge_half, z_ridge, rng, thick=0.4, nt=16, x0=0.0):
+    def __init__(self, eave, z_eave, ridge_half, z_ridge, rng, thick=0.4, nt=16, x0=0.0, mat=None):
+        self.mat = THATCH if mat is None else mat   # TURF: a turf roof on the same shape (the turf longhouse)
         self.E = eave
         self.n = len(eave)
         self.z_e, self.rh, self.z_r = z_eave, ridge_half, z_ridge
@@ -553,7 +572,7 @@ class Thatch:
 
         def UV(i, j):
             return (self.S[i] * (1 - 0.5 * clamp((j - 3) / nt, 0, 1)), slope[j])
-        grid(mb, n, len(rows[0]) - 1, P, THATCH, close_u=True, uv=UV)
+        grid(mb, n, len(rows[0]) - 1, P, self.mat, close_u=True, uv=UV)
         # ridge: a turf roll pinned along the top
         pts = [V((self.x0 + x, 0, self.z_r + 0.02)) for x in np.linspace(-self.rh - 0.25, self.rh + 0.25, 24)]
         sweep(mb, pts, prof_circle(0.16, 10, rng, 0.1, ry=0.09), TURF, rng=rng)
