@@ -481,8 +481,29 @@ void ADragonSceneDirector::ApplyCamera()
 	if (!bHeld)
 		if (const ADragonPawn* P = PosedPawn.Get()) DragonM = DragonBridge::ToVec3(P->GetPosM());
 	const DragonCore::CameraPose Pose = DragonCore::EvaluateCamera(Scene, T, AnchorM, AnchorYawDeg, DragonM);
-	const FVector Loc = DragonBridge::ToFVector(Pose.PosM) * DragonUnits::M;
+	FVector Loc = DragonBridge::ToFVector(Pose.PosM) * DragonUnits::M;
 	const FVector Look = DragonBridge::ToFVector(Pose.LookAtM) * DragonUnits::M;
+	// (FIX_WorldRealism) A scene's camera is placed by the numbers, blind to what stands there: in Kistan's coffer the
+	// shelter's rocks and the hill filled every Prologue frame. Like a spring arm, it keeps a clear line to what it
+	// looks at - lifted (up to 12 m) to see over what is in the way, else drawn in in front of it.
+	if (UWorld* W = GetWorld())
+	{
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(DragonSceneCam), false);
+		if (const ADragonPawn* P = PosedPawn.Get()) Q.AddIgnoredActor(P);
+		const FCollisionShape Ball = FCollisionShape::MakeSphere(35.f);
+		auto Blocked = [&](const FVector& To, FHitResult& H) { return W->SweepSingleByChannel(H, Look, To, FQuat::Identity, ECC_Camera, Ball, Q) && !H.bStartPenetrating; };
+		FHitResult Hit;
+		if (Blocked(Loc, Hit))
+		{
+			bool bLifted = false;
+			for (double Up = 300.0; Up <= 1200.0 && !bLifted; Up += 300.0)
+			{
+				FHitResult H2;
+				if (!Blocked(Loc + FVector(0.0, 0.0, Up), H2)) { Loc += FVector(0.0, 0.0, Up); bLifted = true; }
+			}
+			if (!bLifted) Loc = Hit.Location;
+		}
+	}
 	const FVector Dir = Look - Loc;
 	const FRotator Rot = Dir.SizeSquared() > 1.0 ? Dir.Rotation() : Camera->GetActorRotation();
 	Camera->SetActorLocationAndRotation(Loc, Rot);

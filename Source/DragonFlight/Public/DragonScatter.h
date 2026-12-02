@@ -18,7 +18,9 @@ enum class EDragonScatterKind : uint8
 	Ground,    // grass, ferns, shrubs, flowers near the camera
 	Stone,     // small stones in the turf near the camera
 	Shrub,     // juniper, heather and fern clumps, seen from the air
-	Iceberg    // drift ice off the arctic islands (rock and cliff shapes in M_Ice); added at runtime
+	Iceberg,   // drift ice off the arctic islands (rock and cliff shapes in M_Ice); added at runtime
+	Crag       // (FIX_WorldRealism) scanned rock set into the sheer faces and stacks, standing proud of the heightfield
+	           // so a cliff's silhouette breaks into buttresses; added at runtime, visual only (no collision)
 };
 
 /** One scatter layer: which meshes, how dense, how far, where. */
@@ -131,6 +133,14 @@ private:
 	FVector ViewPointM() const;
 	float QualityScale() const;
 
+	/** (FIX_WorldRealism) Where a Crag piece may go on a sheer face at (XM, YM): its transform, or false when the
+	 *  face does not hold it (not sheer enough, ends sideways, a spur, or the piece would hang over air). */
+	bool PlaceCrag(const FDragonScatterLayer& L, UStaticMesh* Mesh, double XM, double YM, float H, float S01, float Yaw01, FTransform& Out) const;
+	/** Lairs and shelters (the kit's own rock owns them) and the story's set pieces: no crags within these (x, y, r) m. */
+	TArray<FVector3f> CragClears;
+	/** (FIX_WorldRealism) A ring of scanned rock round each sea stack's foot (World.json cliffs.stacks). */
+	void BuildStackSkins();
+
 	TMap<FTileKey, FTile> Tiles;
 	TArray<FTileKey> Queue;
 	UPROPERTY(Transient) TArray<TObjectPtr<UStaticMesh>> LoadedMeshes; // keeps soft refs resident (UPROPERTY so GC sees them)
@@ -153,4 +163,5 @@ private:
 private:
 	/** (M3 round 1) The darkened rock materials, one per scan material, shared by every tile's components. */
 	TMap<class UMaterialInterface*, TWeakObjectPtr<class UMaterialInstanceDynamic>> RockMids;
+	TMap<class UMaterialInterface*, TWeakObjectPtr<class UMaterialInstanceDynamic>> CragMids;
 };

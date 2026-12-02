@@ -189,10 +189,16 @@ bool ADragonLair::Build()
 		return C;
 	};
 	const DragonCore::Json& PL = V.Get("pieces");
+	// (FIX_WorldRealism) The lairs' back wall: the kit's ground-level back pieces (local x < -10.5) are a mountainside
+	// scan stretched 1.7x wide and a coastal-cliff strip scaled 0.6 x 0.7 - behind the bed they read as one flat, painted
+	// plane. They give way to three unstretched rock faces (below); Kistan's coffer keeps its own.
+	UStaticMesh* WallFace = Def->bClaimable ? LoadObject<UStaticMesh>(nullptr, TEXT("/Game/World/Models/cliffs/rock_face_01/rock_face_01_2k_ue/StaticMeshes/rock_face_01_2k_ue.rock_face_01_2k_ue"), nullptr, LOAD_NoWarn | LOAD_Quiet) : nullptr;
 	for (size_t i = 0; i < PL.Size(); ++i)
 	{
 		const DragonCore::Json& E = PL.At(i);
 		const FString Path = DragonBridge::ToF(E.Str("mesh"));
+		if (WallFace && E.Get("m").Size() >= 12 && E.Get("m").At(3).AsNumber() < -10.5 && E.Get("m").At(11).AsNumber() < 1.0
+			&& (Path.Contains(TEXT("mountainside")) || Path.Contains(TEXT("coastal_cliff")))) continue;
 		const FString Obj = Path + TEXT(".") + FPaths::GetBaseFilename(Path);
 		UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Obj, nullptr, LOAD_NoWarn | LOAD_Quiet);
 		if (!Mesh) { ++NMissing; continue; }
@@ -220,6 +226,36 @@ bool ADragonLair::Build()
 			++NPlinth;
 		}
 	}
+	// (FIX_WorldRealism) The back wall: three scanned rock faces, unstretched (~13 m wide, ~9 m tall), in a shallow
+	// horseshoe behind the bed - one straight back, two turned in from the sides - their feet below the floor, their faces
+	// toward the mouth, at the foot of the hill's rise behind the bed.
+	int32 NWall = 0;
+	if (WallFace)
+	{
+		// (bearing from the mouth's axis, scale) - each stands at the toe of the hill's rise along its bearing (where the
+		// ground first lifts 0.5 m off the floor), else 11 m back; never within 1.8 m behind the bed
+		struct FSpot { float Bearing; float Turn; float S; };
+		const FSpot Spots[] = { { 180.f, 0.f, 2.7f }, { 145.f, -38.f, 2.4f }, { 215.f, 38.f, 2.5f } };
+		const FBox FB = WallFace->GetBoundingBox();
+		for (const FSpot& Sp : Spots)
+		{
+			// facing +X local (toward the mouth), turned in; the scan's face is its local +Y
+			const float Yaw = OpenYawDeg + Sp.Turn;
+			const FVector Face = FRotator(0.f, Yaw, 0.f).Vector();
+			const FVector Dir = FRotator(0.f, OpenYawDeg + Sp.Bearing, 0.f).Vector();
+			double Toe = 11.0;
+			for (double D = 5.0; D <= 16.0; D += 0.5)
+				if (W->HeightAt((OriginM.X + Dir.X * D) * M, (OriginM.Y + Dir.Y * D) * M) / M > OriginM.Z + 0.5) { Toe = D; break; }
+			// (he lies curled on the bed facing the mouth: 1.8 m behind its centre is clear of him)
+			const double BedBack = FMath::Abs(V.Get("bed").At(0).AsNumber(-5.0)) + 1.8;
+			Toe = FMath::Max(Toe - 0.6, BedBack);
+			const FVector FrontM = OriginM + Dir * Toe;
+			const FVector At = FrontM - Face * (FB.Max.Y / M * Sp.S);
+			const FTransform X(FRotator(0.f, Yaw - 90.f, 0.f), FVector(At.X, At.Y, OriginM.Z - 1.4) * M, FVector(Sp.S));
+			// visual only: the hill behind it is the wall he meets
+			if (UStaticMeshComponent* C = AddMesh(WallFace, X, false)) { C->SetCollisionEnabled(ECollisionEnabled::NoCollision); ++NWall; }
+		}
+	}
 	// The bed.
 	const DragonCore::Json& Bed = V.Get("bed");
 	BedM = OriginM + FRotator(0.f, OpenYawDeg, 0.f).RotateVector(Lair_Point(Bed));
@@ -232,8 +268,8 @@ bool ADragonLair::Build()
 	SocketsM.Reset();
 	for (size_t i = 0; i < Sh.Size(); ++i) SocketsM.Add(OriginM + FRotator(0.f, OpenYawDeg, 0.f).RotateVector(Lair_Point(Sh.At(i))));
 	ShelfM = SocketsM.Num() ? SocketsM[0] : BedM;
-	UE_LOG(LogDragon, Display, TEXT("[Lair] %s (%s) built at (%.0f, %.0f, %.1f) opening yaw %.0f: %d pieces (%d missing), %d plinth rocks, bed at (%.0f, %.0f), %d shelf sockets"),
-		*LairId.ToString(), ANSI_TO_TCHAR(Def->Variant), OriginM.X, OriginM.Y, OriginM.Z, OpenYawDeg, NPieces, NMissing, NPlinth, BedM.X, BedM.Y, SocketsM.Num());
+	UE_LOG(LogDragon, Display, TEXT("[Lair] %s (%s) built at (%.0f, %.0f, %.1f) opening yaw %.0f: %d pieces (%d missing), %d plinth rocks, %d back-wall faces, bed at (%.0f, %.0f), %d shelf sockets"),
+		*LairId.ToString(), ANSI_TO_TCHAR(Def->Variant), OriginM.X, OriginM.Y, OriginM.Z, OpenYawDeg, NPieces, NMissing, NPlinth, NWall, BedM.X, BedM.Y, SocketsM.Num());
 	RefreshHoard();
 	return true;
 }

@@ -10,7 +10,8 @@
 // <Layer>D / <Layer>N / <Layer>A for Cliff Scree Grass Heath Forest Sand
 // Shingle Snow Mud, plus FarRockD FarGrassD FarSnowD, MaskA, MaskB, MaskC (biomes), FlowMask,
 // (FIX) GNoise (T_GroundNoise, linear, wrap), CampWear (T_CampWear, linear, clamp) and CampRect
-// (x0, y0, 1/size, on; metres).
+// (x0, y0, 1/size, on; metres). (FIX_WorldRealism) CliffD/N/A are bound to the basalt scan (dark_rock_02) and
+// CliffMD / CliffMN (marble_cliff_04) carry the cliffs' macro joints and benches.
 // Outputs: return = base colour; NormalWS, Rough, AmbOcc; GrassW, HerbW, (FIX F8) TrampW (grass-map weights).
 static const TCHAR* GLandscapeHLSL = TEXT(R"HLSL(
 float3 pm = P * 0.01;
@@ -246,10 +247,12 @@ TOPLAYER(Grass,   3.0, wGrass,   DESAT(0.85) * rush * lerp(lerp(turf, float3(0.3
 // browner drifts of heather, not straw)
 // (darker than it was: the old tint over the bright litter scan ringed every patch of turf on
 // the cliffs with a yellow-olive halo)
-// (M3 round 2) on the fells (above ~120 m) the heath is brown-purple, ling and crowberry, not green
+// (M3 round 2) on the fells (above ~120 m) the heath is brown, ling and crowberry, not green
+// (FIX_WorldRealism) dark peat-brown, not purple: ling is purple only in its few weeks of flower, and under the
+// summer night's pink sky the old purple-brown read violet over all of Varðvík's fell
 float fell = smoothstep(105.0, 160.0, h + nz * 25.0) * (1.0 - cold * 0.7);
 // (FIX F3) on the moors: bilberry green or ling, a dark olive-brown, in drifts a few metres across
-TOPLAYER(Heath,   4.0, wHeath,   DESAT(0.9) * lerp(lerp(lerp(lerp(float3(0.12, 0.22, 0.07), float3(0.18, 0.15, 0.10), smoothstep(0.45, 0.75, nz2 + nz * 0.3)), lerp(float3(0.16, 0.12, 0.10), float3(0.15, 0.10, 0.12), smoothstep(0.4, 0.7, nz2 + 0.5)), fell), float3(0.24, 0.28, 0.21), cold), lerp(float3(0.14, 0.17, 0.08), float3(0.14, 0.12, 0.08), smoothstep(0.3, 0.7, s97.b * 0.7 + (s230.g - 0.5) * 0.15 + 0.15)), bio.b) * (0.85 + 0.15 * nz2), 1.0, 1.0, lerp(1.0, 2.2, bio.b), 18.2)
+TOPLAYER(Heath,   4.0, wHeath,   DESAT(0.9) * lerp(lerp(lerp(lerp(float3(0.12, 0.22, 0.07), float3(0.18, 0.15, 0.10), smoothstep(0.45, 0.75, nz2 + nz * 0.3)), lerp(float3(0.16, 0.125, 0.09), float3(0.135, 0.11, 0.085), smoothstep(0.4, 0.7, nz2 + 0.5)), fell), float3(0.24, 0.28, 0.21), cold), lerp(float3(0.14, 0.17, 0.08), float3(0.14, 0.12, 0.08), smoothstep(0.3, 0.7, s97.b * 0.7 + (s230.g - 0.5) * 0.15 + 0.15)), bio.b) * (0.85 + 0.15 * nz2), 1.0, 1.0, lerp(1.0, 2.2, bio.b), 18.2)
 TOPLAYER(Forest,  4.0, wForest,  DESAT(0.6) * float3(0.15, 0.19, 0.11), 1.0, 1.0, 0.9, 3.73)   // needle litter and moss in the shade of the pines
 TOPLAYER(Sand,    5.0, wSand,    lerp(float3(0.42, 0.42, 0.44), float3(0.10, 0.10, 0.11), bio.g), 1.0, 1.0, 1.0, 5.52)   // black sand on the volcanic isles
 TOPLAYER(Shingle, 4.0, wShingle, float3(0.62, 0.63, 0.65), 1.0, 1.0, 1.0, 16.4)
@@ -260,81 +263,155 @@ TOPLAYER(Snow,    9.0, wSnow,    (lerp(float3(0.78, 0.78, 0.8), c, 0.3) / max(c,
 // (FIX F8) on the camp's paths it is trodden peaty earth, brown and drier
 TOPLAYER(Mud,     3.0, wMud,     lerp(lerp(DESAT(0.75) * float3(0.24, 0.29, 0.14), DESAT(0.8) * lerp(float3(0.15, 0.25, 0.09), float3(0.22, 0.20, 0.12), smoothstep(0.5, 0.8, nz2 + 0.3)), bio.b), DESAT(0.6) * float3(0.54, 0.39, 0.27), saturate(cw.g * 1.5)), 0.55, 1.0, lerp(1.0, 2.4, bio.b), 15.2)
 
-// Cliffs: triplanar, so a vertical face is not a smear of stretched pixels. On top of
-// the scanned rock, the structure that makes a sea cliff read from a kilometre out:
-// stacked lava-flow strata (bands a few metres thick, each its own tone, a ledge at
-// each base), dark runoff streaks down the face, and a grey basalt cast.
+// Cliffs (FIX_WorldRealism): North-Atlantic basalt, built the way the Faroese and Icelandic sea cliffs are -
+// a stack of lava flows a few to fifteen metres thick, each a massive, column-jointed lower part under a rubbly,
+// reddish top that weathers back into a bench; turf, thrift and guano on the benches, white streaks and dark runoff
+// below them, crusts of lichen, a black tar-lichen band above the splash zone and wet black rock at the waterline.
+// The old block projected the scans and an aerial-rock "crag" pattern along the face's horizontal tangent: on a
+// curved face (every stack) that coordinate spins with the normal - kilometres of texture per metre of rock, so the
+// mips averaged it to a flat, furry smear. Here everything a face shows is a function of world position only:
+//   * the scans in triplanar with the side planes upright (image rows level, so the scans' strata lie level),
+//     UDN-blended into the surface normal: dark_rock_02 (CliffD/N/A, 5 m) near, marble_cliff_04's joints and
+//     benches (CliffMD/MN, 17 m and 61 m, luminance only) at every range;
+//   * strata from the height (warped), columns from a Voronoi of the horizontal position (vertical prisms read as
+//     organ pipes on any face, whatever way it turns), streaks from a noise of the horizontal position (so they run
+//     straight down any face).
 [branch] if (wCliff > 0.002)
 {
-	float3 bw = pow(abs(N), 4.0); bw /= (bw.x + bw.y + bw.z);
-	float3 c = 0, a = 0, wn = 0;
-	[unroll] for (int t = 0; t < 2; ++t)
+	float3 bw = pow(abs(N), 6.0); bw /= (bw.x + bw.y + bw.z);
+	const float pix = max(length(GX), length(GY));                    // metres of ground per pixel here
+	// side planes upright: u along the face, v down it
+	float2 ux = float2(pm.y, -pm.z), uy = float2(pm.x, -pm.z), uz = pm.xy;
+	float2 gxa = float2(GX.y, -GX.z), gxb = float2(GY.y, -GY.z), gya = float2(GX.x, -GX.z), gyb = float2(GY.x, -GY.z);
+	#define TRI3(T, S, O, OUT) { OUT = SG(T, ux / (S) + (O), gxa / (S), gxb / (S)) * bw.x + SG(T, uy / (S) + (O) + 0.37, gya / (S), gyb / (S)) * bw.y + SG(T, uz / (S) + (O) + 0.71, GX.xy / (S), GY.xy / (S)) * bw.z; }
+	// UDN: the tangent-space xy added to the world normal along each plane's own axes (mirror-safe)
+	#define TRIN(T, S, O, OUT) { \
+		float2 tx_ = SG(T, ux / (S) + (O), gxa / (S), gxb / (S)).xy * 2.0 - 1.0; \
+		float2 ty_ = SG(T, uy / (S) + (O) + 0.37, gya / (S), gyb / (S)).xy * 2.0 - 1.0; \
+		float2 tz_ = SG(T, uz / (S) + (O) + 0.71, GX.xy / (S), GY.xy / (S)).xy * 2.0 - 1.0; \
+		OUT = float3(0.0, tx_.x, tx_.y) * bw.x + float3(ty_.x, 0.0, ty_.y) * bw.y + float3(tz_.x, -tz_.y, 0.0) * bw.z; }
+
+	// -- Lava flows: bands 4-15 m thick, gently warped (strata dip, they do not wave), each its own tone; f runs
+	// 0 (base) .. 1 (top) through a flow
+	float zw = h + nz2 * 4.0 + nz * 3.0 + (s97.a - 0.5) * 2.5;
+	float bid0 = floor(zw / 9.0);
+	float th = lerp(4.0, 15.0, frac(sin(bid0 * 12.9898 + 4.1) * 43758.5453));
+	float f = frac(zw / th), bid = floor(zw / th);
+	float hsh = frac(sin(bid * 78.233 + 1.7) * 43758.5453), hsh2 = frac(hsh * 17.13 + 0.31);
+	// benches, columns and guano belong to the sheer faces, not to the outcrops breaking through the turf
+	float steep = smoothstep(0.78, 0.97, slope);
+	// each flow reads the scans from its own place along the face: no joint pattern repeats up a tall cliff (the
+	// seam falls on the flow's bench, where the rock really does change)
+	ux.x += hsh * 37.3; uy.x += hsh2 * 29.1;
+
+	// -- Macro structure: the benched, jointed cliff scan at two sizes (luminance and relief only)
+	// (two placings of the 17 m scan, crossfaded by a noise of the face, so its strongest joints do not march across
+	// a long face every 17 m in a row)
+	float4 m1, m1b, m2; float3 dM1, dM2;
+	TRI3(CliffMD, 17.0, 0.0, m1)
+	TRI3(CliffMD, 17.0, float2(0.47, 0.29), m1b)
+	TRIN(CliffMN, 17.0, 0.0, dM1)
+	TRI3(CliffMD, 61.0, 0.23, m2)
+	TRIN(CliffMN, 61.0, 0.23, dM2)
+	float xm = smoothstep(0.3, 0.7, s97.a * 0.6 + s21.g * 0.4);
+	float lm = lerp(dot(m1.rgb, LW), dot(m1b.rgb, LW), xm) / 0.43 * 0.6 + dot(m2.rgb, LW) / 0.43 * 0.4;   // ~1 on average; dark in the joints
+	float3 pert = dM1 * (0.75 - 0.4 * xm) + dM2 * 0.65;
+
+	// -- Near: the basalt scan (5 m), faded out where its detail is sub-pixel anyway
+	float fb = 1.0 - smoothstep(70.0, 420.0, dist);
+	float3 bas = float3(0.040, 0.034, 0.027); float bR = 0.82, bAO = 1.0;
+	[branch] if (fb > 0.01)
 	{
-		float S = t == 0 ? 14.0 : 63.0;
-		float ft = t == 0 ? 1.0 - fd : fd;
-		float2 ux = pm.zy / S, uy = pm.xz / S, uz = pm.xy / S;
-		float2 xX = GX.zy / S, xY = GY.zy / S, yX = GX.xz / S, yY = GY.xz / S, zX = GX.xy / S, zY = GY.xy / S;
-		c += ft * (SG(CliffD, ux, xX, xY).rgb * bw.x
-		         + SG(CliffD, uy, yX, yY).rgb * bw.y
-		         + SG(CliffD, uz, zX, zY).rgb * bw.z);
-		a += ft * (SG(CliffA, ux, xX, xY).rgb * bw.x
-		         + SG(CliffA, uy, yX, yY).rgb * bw.y
-		         + SG(CliffA, uz, zX, zY).rgb * bw.z);
-		float3 tX = UNPACK(SG(CliffN, ux, xX, xY).xy * 2.0 - 1.0);
-		float3 tY = UNPACK(SG(CliffN, uy, yX, yY).xy * 2.0 - 1.0);
-		float3 tZ = UNPACK(SG(CliffN, uz, zX, zY).xy * 2.0 - 1.0);
-		float3 nX = float3(tX.xy + N.zy, abs(tX.z) * N.x).zyx;
-		float3 nY = float3(tY.xy + N.xz, abs(tY.z) * N.y).xzy;
-		float3 nZ = float3(tZ.xy + N.xy, abs(tZ.z) * N.z);
-		wn += ft * (nX * bw.x + nY * bw.y + nZ * bw.z);
+		float4 bc, ba; float3 dB;
+		TRI3(CliffD, 5.0, 0.0, bc)
+		TRI3(CliffA, 5.0, 0.0, ba)
+		TRIN(CliffN, 5.0, 0.0, dB)
+		bas = lerp(bas, bc.rgb, fb); bR = lerp(bR, ba.g, fb); bAO = lerp(1.0, ba.r, fb);
+		pert += dB * fb;
 	}
-	// Strata: bands wander with the large noise so they never read as contour lines.
-	float zw = h + nz2 * 7.0 + nz * 4.0;
-	float bandH = 6.5;
-	float band = frac(zw / bandH), bid = floor(zw / bandH);
-	float hsh = frac(sin(bid * 12.9898 + 4.1) * 43758.5453);
-	// (Kept faint: strong, even bands read as a layer cake, not as rock.)
-	float tone = lerp(0.90, 1.04, hsh) * (0.92 + 0.16 * saturate(0.5 + nz2));
-	float ledge = (1.0 - smoothstep(0.0, 0.10, band)) * 0.35 * saturate(0.4 + nz);   // a shelf here and there
-	float joint = smoothstep(0.90, 1.0, band) * 0.4 * saturate(0.3 + nz2);            // an occasional seam
-	// Runoff streaks: noise stretched down the face along its horizontal tangent.
-	float2 tg = normalize(float2(-N.y, N.x) + 1e-4);
-	float along = dot(pm.xy, tg);
-	// (round 2: the streaks, stretched 24x down the face, read as a corrugated curtain) shorter, fainter
-	float streak = SG(FarRockD, float2(along / 38.0, h / 160.0), float2(dot(GX.xy, tg) / 38.0, GX.z / 160.0), float2(dot(GY.xy, tg) / 38.0, GY.z / 160.0)).r;
-	float stain = smoothstep(0.45, 0.8, streak) * 0.45;
-	float grey = dot(c, float3(0.3, 0.59, 0.11));
-	c = lerp(float3(grey, grey, grey), c, 0.35) * float3(0.80, 0.80, 0.84);
-	// Crags: the aerial rock scan projected onto the face itself (along it and up it) at two
-	// sizes, so a 100 m cliff breaks into buttresses, gullies and ledges in light and shade
-	// instead of reading as one smooth grey sheet.
+	// basalt: dark grey, a little brown (the scan is browner than basalt; linear albedo ~0.05 on average)
+	float3 c = lerp(dot(bas, LW).xxx, bas, 0.4) * float3(1.0, 1.04, 1.1);
+	c *= lerp(1.0, clamp(lm, 0.3, 1.7), 0.8);
+	c *= lerp(0.7, 1.2, hsh);
+
+	// the flow's rubbly top (scoria, red-brown where it was baked by the next flow) is weak rock: it weathers back
+	// into a bench - a shelf of turf (normal up), a dark recess under its lip
+	// (a bench is not a contour line: it holds for a stretch, narrows and breaks off)
+	float seg = smoothstep(0.42, 0.62, SG(GNoise, pm.xy / 31.0 + hsh * 7.1, GX.xy / 31.0, GY.xy / 31.0).g * 0.7 + s21.a * 0.3);
+	float shelf = smoothstep(0.88 + 0.06 * (1.0 - seg), 0.95, f) * (1.0 - smoothstep(0.985, 1.0, f)) * steep * seg;
+	float recess = smoothstep(0.76, 0.85, f) * (1.0 - smoothstep(0.87, 0.9, f)) * steep * (0.4 + 0.6 * seg);
+	float rubble = smoothstep(0.8, 0.88, f);
+	c = lerp(c, c * lerp(float3(1.05, 0.88, 0.8), float3(1.2, 0.8, 0.66), hsh2), rubble * 0.6);
+	pert += float3(0.0, 0.0, shelf * 1.6 - recess * 0.5);
+
+	// -- Columns: the massive lower part of some flows is jointed into vertical prisms 1-2.5 m across. A Voronoi of
+	// the horizontal position is a set of vertical prisms: on any face it draws the joints straight down and turns
+	// each column's face a little, so a sunlit face reads as organ pipes.
+	// (the faces near vertical only: cut through a 50-65 degree slope the prisms' outlines lie along the fall line
+	// as rows of scribbled chevrons)
+	float colOn = step(0.42, hsh2) * smoothstep(0.04, 0.12, f) * (1.0 - smoothstep(0.55, 0.72, f)) * (1.0 - smoothstep(0.17, 0.32, N.z));
+	float cs = lerp(1.1, 2.4, frac(hsh2 * 5.3));
+	colOn *= 1.0 - smoothstep(0.08, 0.3, pix / cs);
+	float joint = 0.0;
+	[branch] if (colOn > 0.01)
 	{
-		float2 fu = float2(along, pm.z);
-		float2 gx = float2(dot(GX.xy, tg), GX.z), gy = float2(dot(GY.xy, tg), GY.z);
-		// (round 2) the crag pattern sampled on a turned frame, so its scan's grain does not stand vertical
-		float2 fr = float2(0.92 * fu.x - 0.39 * fu.y, 0.39 * fu.x + 0.92 * fu.y);
-		float2 grx = float2(0.92 * gx.x - 0.39 * gx.y, 0.39 * gx.x + 0.92 * gx.y), gry = float2(0.92 * gy.x - 0.39 * gy.y, 0.39 * gy.x + 0.92 * gy.y);
-		float m1 = SG(FarRockD, fr / 48.0 + 0.17, grx / 48.0, gry / 48.0).r;
-		float m2 = SG(FarRockD, fr.yx / 13.0 + 0.61, grx.yx / 13.0, gry.yx / 13.0).r;
-		float crag = m1 * 0.65 + m2 * 0.35;
-		c *= lerp(0.55, 1.3, saturate((crag - 0.25) * 1.6));
-		// relief to go with it: tilt the normal along the face with the crag pattern's slope
-		wn += float3(tg * (crag - 0.5) * 0.6, 0.0);
+		float2 q = pm.xy / cs, iq = floor(q), fq = q - iq;
+		float d1 = 8.0, d2 = 8.0; float2 r1 = 0;
+		[unroll] for (int j = -1; j <= 1; ++j)
+		[unroll] for (int i = -1; i <= 1; ++i)
+		{
+			float2 g = float2(i, j);
+			uint2 hh = asuint(int2(iq + g)) * 1664525u + 1013904223u;
+			hh.x += hh.y * 1664525u; hh.y += hh.x * 1664525u; hh ^= hh >> 16u;
+			float2 o = float2(hh & 0xFFFFu) * (0.8 / 65535.0) + 0.1;
+			float2 r = g + o - fq; float d = dot(r, r);
+			if (d < d1) { d2 = d1; d1 = d; r1 = r; } else if (d < d2) { d2 = d; }
+		}
+		float e = (sqrt(d2) - sqrt(d1)) * 0.5 * cs;                  // ~metres to the nearest joint
+		joint = (1.0 - smoothstep(0.03, 0.03 + max(0.05, pix * 1.5), e)) * colOn;
+		pert += float3(-r1 * 0.55, 0.0) * colOn;                     // each prism's face turned off the cliff's plane
+		c *= 1.0 - joint * 0.55;
+		c *= lerp(1.0, lerp(0.85, 1.12, frac(sin(dot(floor(pm.xy / cs + r1), float2(7.13, 3.71))) * 4375.85)), colOn);
 	}
+
+	// -- Streaks straight down the face (a noise of the horizontal position only), dark runoff and green algae
+	float sk = SG(GNoise, pm.xy / 2.7 + 0.29, GX.xy / 2.7, GY.xy / 2.7).b * 0.65 + SG(GNoise, pm.xy / 9.0 + 0.53, GX.xy / 9.0, GY.xy / 9.0).g * 0.35;
+	float runoff = smoothstep(0.55, 0.75, sk) * smoothstep(0.35, 0.7, s97.g + 0.25);
+	c = lerp(c, c * float3(0.55, 0.62, 0.5), runoff * 0.6);
+	// -- Lichen: pale grey crusts in patches on the drier rock, orange Xanthoria where the birds sit
+	// (blobs, so sampled on the face itself: the two upright planes and the top, like the scans)
+	float4 ln_; TRI3(GNoise, 3.3, 0.61, ln_)
+	float lich = smoothstep(0.5, 0.72, ln_.a * 0.6 + s21.r * 0.4);
+	float above = smoothstep(4.0, 9.0, h + nz2 * 2.0);
+	c = lerp(c, float3(0.11, 0.11, 0.1) * (0.85 + 0.3 * hsh), lich * 0.4 * above * (1.0 - bio.g));
+	// -- Sea-bird cliffs: guano on the benches and white streaks below them, in colonies along the sea faces
+	float colony = smoothstep(0.58, 0.76, s230.b * 0.55 + s97.r * 0.45) * smoothstep(7.0, 16.0, h) * (1.0 - smoothstep(70.0, 150.0, h)) * (1.0 - 0.8 * cold) * (1.0 - bio.g) * steep;
+	float gStreak = smoothstep(0.66, 0.84, SG(GNoise, pm.xy / 1.3 + 0.17, GX.xy / 1.3, GY.xy / 1.3).r * 0.7 + sk * 0.3);
+	float below = exp2(-max(0.0, 0.88 - f) * th * 0.5) * seg;       // fades a few metres under the bench
+	float guano = colony * saturate(shelf * 0.45 + gStreak * below * 0.9);
+	c = lerp(c, lerp(c, float3(0.34, 0.2, 0.05), 0.65), colony * lich * 0.6);   // orange lichen thrives on the guano
+	c = lerp(c, float3(0.5, 0.5, 0.46), guano * 0.8);
+	// -- The shore: wet black rock at the waterline, the black tar-lichen band above it
+	float tar = smoothstep(1.0, 2.5, h + nz2 * 0.6) * (1.0 - smoothstep(5.0, 8.0, h + nz2 * 1.5));
+	c *= 1.0 - tar * 0.55;
+	// -- Benches hold turf (thrift and grass) where they are not white with guano
+	float turfB = shelf * smoothstep(6.0, 14.0, h) * (1.0 - guano) * (1.0 - cold * 0.8) * (1.0 - bio.g * 0.7) * smoothstep(0.35, 0.6, s21.b + hsh * 0.3);
+	c = lerp(c, float3(0.04, 0.06, 0.025) * (0.8 + 0.4 * s97.b) * clamp(lm, 0.6, 1.3), turfB * 0.7);
 	c *= lerp(1.0, 0.5, bio.g);                                  // young basalt is near black
-	c *= tone * (1.0 - joint * 0.45) * (1.0 - stain * 0.35);
 	// Glacier ice: on the ice caps' steep fronts the crags become seracs and crevasses in
 	// blue-white ice (deep blue in the shaded clefts), not grey rock.
 	{
-		float cleft = saturate(1.0 - grey * 2.2);
+		float cleft = saturate(1.0 - clamp(lm, 0.0, 2.0) * 0.6);
 		float3 iceC = lerp(float3(0.80, 0.88, 0.95), float3(0.35, 0.55, 0.72), cleft) * (0.75 + 0.35 * saturate(nz2 + 0.5));
 		c = lerp(c, iceC, iceM * 0.9);
 	}
-	// Shelves catch light and hold a little moss.
-	wn = normalize(wn) + float3(0, 0, ledge * 0.85);
-	c = lerp(c, c * float3(0.75, 0.95, 0.55) + float3(0.01, 0.02, 0.0), ledge * 0.55 * saturate(h / 20.0) * (1.0 - iceM));
+	float3 wn = normalize(N + pert);
+	float rC = saturate(lerp(bR, 0.95, guano * 0.7) * (1.0 - tar * 0.25) * lerp(1.0, 0.92, turfB));
+	float aoC = bAO * (1.0 - recess * 0.45) * (1.0 - joint * 0.4) * lerp(0.75, 1.0, saturate(lm));
 	float k = wCliff; kS += k;
-	C += c * k; Nw += normalize(wn) * k; R += saturate(a.g + joint * 0.1) * k; AO += a.r * (1.0 - joint * 0.35) * k;
+	C += c * k; Nw += wn * k; R += rC * k; AO += aoC * k;
+	#undef TRI3
+	#undef TRIN
 }
 // (FIX F7) the layers were accumulated with height-leaning weights: renormalise
 { float ik = 1.0 / max(kS, 1e-4); C *= ik; R *= ik; AO *= ik; }

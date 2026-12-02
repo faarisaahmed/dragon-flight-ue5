@@ -39,11 +39,13 @@ ADragonCreel::ADragonCreel()
 	Basket = Grab_Part(this, RootComponent, TEXT("Basket"));
 	Torso = Grab_Part(this, RootComponent, TEXT("Torso"));
 	Head = Grab_Part(this, RootComponent, TEXT("Head"));
-	// Sitting up in the creel on a thwart: chest 0.95 m under the grip, the head 0.4 m above it, so the head and
-	// shoulders show over the rim (0.8 m under the grip), as a passenger looks out. Facing his way (+X).
-	Torso->SetRelativeLocation(FVector(0.0, 0.0, -0.95 * M));
+	// Sitting up in the creel on a thwart, head and shoulders over the rim (0.75 m under the grip; its rolled border
+	// stands to -0.7), as a passenger looks out. Facing his way (+X). (FIX_WorldRealism: at chest -0.95 / head -0.55
+	// only the crown of his head cleared the border - from the side the creel read as empty.)
+	Torso->SetRelativeLocation(FVector(0.04 * M, 0.0, -0.72 * M));
 	Torso->SetRelativeRotation(FRotator(-6.0, 0.0, 0.0));
-	Head->SetRelativeLocation(FVector(0.03 * M, 0.0, -0.55 * M));
+	Head->SetRelativeLocation(FVector(0.08 * M, 0.0, -0.31 * M));
+	Head->SetRelativeRotation(FRotator(-8.0, 0.0, 0.0));
 }
 
 void ADragonCreel::BeginPlay()
@@ -63,6 +65,19 @@ void ADragonCreel::SetPassenger(bool bOn)
 	bPassenger = bOn;
 	if (Torso) Torso->SetVisibility(bOn);
 	if (Head) Head->SetVisibility(bOn);
+}
+
+void ADragonCreel::LogPassenger() const
+{
+	for (const UStaticMeshComponent* C : { Basket.Get(), Torso.Get(), Head.Get() })
+	{
+		if (!C) continue;
+		const FBoxSphereBounds B = C->Bounds;
+		UE_LOG(LogDragon, Display, TEXT("[Carry] creel part %s: mesh %s visible %d hiddenInGame %d registered %d, centre %.2f m above the grip, extent (%.2f %.2f %.2f) m, %d materials (%s), nanite %d"),
+			*C->GetName(), C->GetStaticMesh() ? *C->GetStaticMesh()->GetName() : TEXT("-"), C->IsVisible() ? 1 : 0, C->bHiddenInGame ? 1 : 0, C->IsRegistered() ? 1 : 0,
+			(B.Origin.Z - GetActorLocation().Z) / M, B.BoxExtent.X / M, B.BoxExtent.Y / M, B.BoxExtent.Z / M, C->GetNumMaterials(),
+			C->GetMaterial(0) ? *C->GetMaterial(0)->GetName() : TEXT("-"), C->GetStaticMesh() && C->GetStaticMesh()->IsNaniteEnabled() ? 1 : 0);
+	}
 }
 
 void ADragonCreel::PlaceOnGround(const FVector& GroundM, float YawDeg)
@@ -130,6 +145,7 @@ bool UDragonGrabComponent::PickUp(ADragonCreel* Creel)
 	SwingPitch = SwingRoll = 0.f;
 	P->SetCarrying(true);
 	if (UDragonNeedsComponent* N = P->GetNeeds()) N->SetCarryLoad(Creel->GetMassKg());
+	Creel->LogPassenger();
 	UE_LOG(LogDragon, Display, TEXT("[Carry] grab %s (%s%.0f kg): %s, climb x%.2f, wind -%.0f/s"), *Creel->GetName(),
 		Creel->HasPassenger() ? TEXT("a passenger in it, ") : TEXT(""), Creel->GetMassKg(), L.bNoBurst ? TEXT("no burst") : TEXT("burst"), L.ClimbScale, L.WindPerS);
 	return true;

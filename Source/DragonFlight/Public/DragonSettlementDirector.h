@@ -130,6 +130,11 @@ private:
 	void AddRegard(float Delta, const TCHAR* Why);
 	void SetDoorBarred(FVillager& V, bool bBarred);
 	double GroundM(double X, double Y) const;
+	/** (FIX_WorldRealism) The ground's slope in degrees at (X, Y) metres, over +-1.5 m of the heightmap. */
+	double SlopeDegAt(double X, double Y) const;
+	/** (FIX_WorldRealism) Somewhere a person can stand within SearchM of NearM: dry, under ~22 degrees, and clear of
+	 *  houses, walls and rocks (a sphere at chest height touches nothing but the landscape). Out = the spot on the ground. */
+	bool FindStandSpot(const FVector& NearM, double SearchM, FVector& OutM, const TArray<FVector>* Avoid = nullptr) const;
 	float HourNow() const;
 	UStaticMeshComponent* MakeBoat();
 	void TickDrive(float Dt, const FVector& CamM, const FVector& DragonM);
@@ -141,6 +146,11 @@ private:
 	TArray<FVector> Nodes;                              // Varðvík's path nodes (metres)
 	TArray<FName> NodeTags;
 	TArray<TArray<int32>> Links;
+	/** (FIX_WorldRealism) The path graph without its links up the cliffs (an end steeper than ~34 degrees), and each
+	 *  node's island in it: villagers walk and dwell on it wherever it joins their door to their work. */
+	TArray<TArray<int32>> WalkLinks;
+	TArray<int32> WalkComp;
+	float StagedHoldS = 0.f;                            // a staged, staring crowd does not bolt for this long (shots)
 	TArray<int32> WorkNodes, Doors;
 	FName Settlement;                                   // place_vardvik
 	FVector BellM = FVector::ZeroVector;

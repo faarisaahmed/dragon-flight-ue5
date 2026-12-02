@@ -31,6 +31,8 @@ public:
 	float GetMassKg() const { return DragonCore::Carry::CreelKg + (bPassenger ? DragonCore::Carry::PassengerKg : 0.0); }
 	bool HasPassenger() const { return bPassenger; }
 	void SetPassenger(bool bOn);
+	/** (FIX_WorldRealism) logs the basket's and the passenger's parts (where, how big, shown or not). */
+	void LogPassenger() const;
 	/** The grip loop (metres): what his claws close on. */
 	FVector GetGripM() const { return GetActorLocation() / 100.0; }
 

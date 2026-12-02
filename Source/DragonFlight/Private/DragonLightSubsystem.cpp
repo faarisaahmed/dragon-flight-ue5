@@ -367,7 +367,7 @@ void UDragonLightSubsystem::Tick(float DeltaTime)
 		P->SetIntensity(K.Candelas * L.Intensity * Flick);
 		// The flame dances a little, so the shadows-that-aren't and the lit ground move with it.
 		const FVector Wobble = bFrozen ? FVector::ZeroVector : FVector(FMath::Sin(T * 5.3f + H * 9.f), FMath::Sin(T * 4.1f + H * 3.f), 0.f) * 6.f;
-		P->SetWorldLocation(L.PosM * DragonUnits::M + FVector(0.0, 0.0, 25.0) + Wobble);
+		P->SetWorldLocation(L.PosM * DragonUnits::M + FVector(0.0, 0.0, L.Kind == EDragonLightKind::Campfire ? 120.0 : 25.0) + Wobble);
 	}
 }
 
@@ -417,7 +417,9 @@ void UDragonLightSubsystem::UpdatePool(const FVector& CamM)
 		P->SetAttenuationRadius(K.ReachCm);
 		P->SetSourceRadius(FMath::Max(10.f, K.FlameCm * 0.5f));
 		P->SetLightColor(FLinearColor(L.Colour));
-		P->SetWorldLocation(L.PosM * DragonUnits::M + FVector(0.0, 0.0, 25.0));
+		// (FIX_WorldRealism) a campfire's light hangs in its flames, ~1.2 m up, not at the coals: 25 cm up, the
+		// hearth's stones 0.8 m off took ~2000 lux under a night exposure and the ring burned out to a white blob
+		P->SetWorldLocation(L.PosM * DragonUnits::M + FVector(0.0, 0.0, L.Kind == EDragonLightKind::Campfire ? 120.0 : 25.0));
 		P->SetIntensity(K.Candelas * L.Intensity * 0.9f);
 		P->SetVisibility(true);
 		PoolOwner[Free] = Best[b];
@@ -475,7 +477,9 @@ void UDragonLightSubsystem::EmitFlames(float Dt, const FVector& CamM)
 		const float Lod = D2 > 120.f * 120.f ? 0.5f : 1.f;
 		const float T1 = Now + 10.f * Hash01((uint32)i * 2246822519u + 3u);
 		const float T0 = T1 - StepT;
-		const int32 NFlame = Emits(T0, T1, K.FlameRate * Lod);
+		// (FIX_WorldRealism) tongues, not a ball: more, smaller sprites stretched up their rise (the old round
+		// sprites a flame's width across merged into one yellow blob in the camp shots)
+		const int32 NFlame = Emits(T0, T1, K.FlameRate * 1.8f * Lod);
 		const int32 NEmber = Emits(T0 + 0.37f, T1 + 0.37f, K.Embers * Lod);
 		const int32 NSmoke = Emits(T0 + 0.71f, T1 + 0.71f, K.Smoke * Lod);
 		if (NFlame + NEmber + NSmoke == 0) continue;
@@ -493,9 +497,9 @@ void UDragonLightSubsystem::EmitFlames(float Dt, const FVector& CamM)
 			P.Pos = At + FVector(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, -W * 0.2f);
 			P.Vel = FVector(0.f, 0.f, W * (1.6f + 1.2f * R())) + Wind * 0.4f;
 			P.Drag = 1.5f; P.Buoyancy = W * 2.2f;
-			P.Life = 0.45f + 0.35f * R();
-			P.Size0 = W * (0.8f + 0.4f * R()); P.Size1 = W * 0.25f; P.GrowPow = 0.8f;
-			P.Colour0 = FMath::Lerp(FireGold, FireOrange, R()) * (3.5f + 1.5f * R()); P.Colour1 = FireDeep * 0.6f;
+			P.Life = 0.35f + 0.3f * R();
+			P.Size0 = W * (0.42f + 0.28f * R()); P.Size1 = W * 0.12f; P.GrowPow = 0.8f; P.Stretch = 0.22f;
+			P.Colour0 = FMath::Lerp(FireGold, FireOrange, 0.35f + 0.65f * R()) * (2.6f + 1.4f * R()); P.Colour1 = FireDeep * 0.5f;
 			P.FadeIn = 0.12f; P.Spin = R() - 0.5f;
 			FX->Spawn(P);
 		}

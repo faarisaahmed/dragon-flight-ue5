@@ -19,6 +19,9 @@
 #include "Scalability.h"
 #include "Misc/ScopeExit.h"
 #include "Materials/MaterialInterface.h"
+#include "DragonLair.h"
+#include "Dom/JsonObject.h"
+#include "Core/DragonLairCore.h"
 
 namespace
 {
@@ -176,6 +179,33 @@ void ADragonScatter::BeginPlay()
 		Ice.bCastShadow = true; Ice.bCollide = true; Ice.Seed = 79;
 		if (Ice.Meshes.Num()) ScatterLayers.Add(Ice);
 	}
+	// (FIX_WorldRealism) Crags: Poly Haven's angular rock-face scans set into the sheer feet of the sea cliffs, standing a
+	// metre or two proud of the 5.5 m heightfield so a face's foot breaks into buttresses and fallen blocks (the stacks'
+	// feet: BuildStackSkins). Placed piece by piece against the face (PlaceCrag), never where the
+	// face ends sideways or the piece would overhang air: the old cliff layer (20-50 m coast scans set by the centre
+	// height alone) stuck out across coves as floating slabs. Visual only: no collision, so the hunt's traces and the
+	// flight model see exactly the ground they always did. -NoScatter=Crags leaves them out.
+	if (!ScatterLayers.ContainsByPredicate([](const FDragonScatterLayer& L) { return L.Kind == EDragonScatterKind::Crag; })
+		&& !FParse::Param(FCommandLine::Get(), TEXT("NoCrags")))
+	{
+		FString No; FParse::Value(FCommandLine::Get(), TEXT("NoScatter="), No);
+		FDragonScatterLayer Cr;
+		Cr.Name = TEXT("Crags"); Cr.Kind = EDragonScatterKind::Crag;
+		for (const TCHAR* P : { TEXT("/Game/World/Models/cliffs/rock_face_01/rock_face_01_2k_ue/StaticMeshes/rock_face_01_2k_ue.rock_face_01_2k_ue"),
+			TEXT("/Game/World/Models/cliffs/rock_face_02/rock_face_02_2k_ue/StaticMeshes/rock_face_02_2k_ue.rock_face_02_2k_ue") })
+			Cr.Meshes.Add(TSoftObjectPtr<UStaticMesh>(FSoftObjectPath(P)));
+		Cr.PerHectare = 110.f; Cr.TileM = 128.f; Cr.RadiusM = 2600.f;
+		Cr.ScaleRange = FVector2D(0.8f, 1.35f); Cr.SinkM = 0.f; Cr.AlignToSlope = 0.f;
+		Cr.bCastShadow = true; Cr.bCollide = false; Cr.Seed = 83;
+		if (!No.Contains(TEXT("Crags"))) ScatterLayers.Add(Cr);
+		// no crags in a lair's mouth or round its kit (the shelters carry their own scanned rock)
+		for (const DragonCore::Lair::LairDef& D : DragonCore::Lair::All())
+		{
+			FVector O; float Yaw = 0.f;
+			if (ADragonLair::ResolveSite(this, FName(ANSI_TO_TCHAR(D.Id)), O, Yaw)) CragClears.Add(FVector3f((float)O.X, (float)O.Y, 36.f));
+		}
+	}
+	BuildStackSkins();
 	LayerMeshes.SetNum(ScatterLayers.Num());
 	ShoreMesh.SetNum(ScatterLayers.Num());
 	for (int32 i = 0; i < ScatterLayers.Num(); ++i)
@@ -193,6 +223,82 @@ void ADragonScatter::BeginPlay()
 		const int32 NShore = ShoreMesh[i].FilterByPredicate([](bool b) { return b; }).Num();
 		if (NShore == 0 || NShore == ShoreMesh[i].Num()) ShoreMesh[i].Reset();
 	}
+}
+
+void ADragonScatter::BuildStackSkins()
+{
+	// (FIX_WorldRealism) The sea stacks (World.json cliffs.stacks, Tools/WorldBake/cliffs.mjs) are cones in the 5.5 m
+	// heightfield: smooth 60-degree sides from the water to a point. A real stack stands on a sheer, wave-cut foot. Each
+	// gets a ring of scanned rock round its foot - pieces as tall as a third to a half of the stack, set into the cone so
+	// their faces stand near-vertical from below the water - and the cone above reads as the weathered upper stack.
+	// Visual only (no collision): the ground the flight model and the hunt see is unchanged.
+	if (FParse::Param(FCommandLine::Get(), TEXT("NoCrags")) || !WorldSub) return;
+	const TSharedPtr<FJsonObject> J = WorldSub->GetJson();
+	const TSharedPtr<FJsonObject>* Cl = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* List = nullptr;
+	if (!J || !J->TryGetObjectField(TEXT("cliffs"), Cl) || !(*Cl)->TryGetArrayField(TEXT("stacks"), List)) return;
+	UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/World/Models/cliffs/mountainside/mountainside_2k_ue/StaticMeshes/mountainside_2k_ue.mountainside_2k_ue"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Mesh) return;
+	const FBox B = Mesh->GetBoundingBox();
+	const double H0 = B.GetSize().Z / M, Front0 = B.Max.Y / M, Back0 = -B.Min.Y / M, W0 = B.GetSize().X / M;
+	TArray<FTransform> Xf;
+	int32 NStacks = 0;
+	for (const TSharedPtr<FJsonValue>& V : *List)
+	{
+		const TSharedPtr<FJsonObject> O = V->AsObject();
+		if (!O) continue;
+		const double CX = O->GetNumberField(TEXT("x")), CY = O->GetNumberField(TEXT("z"));
+		const double Top = O->GetNumberField(TEXT("top")), R0 = O->GetNumberField(TEXT("r"));
+		if (Top < 12.0) continue;
+		bool bClear = true;
+		for (const FVector3f& C : CragClears) if (FMath::Square(CX - C.X) + FMath::Square(CY - C.Y) < FMath::Square((double)C.Z + R0)) bClear = false;
+		if (!bClear) continue;
+		// the foot: pieces about 40% of the stack's height, from 3 m under the sea
+		const double Scale = FMath::Clamp(Top * 0.42 / H0, 0.9, 2.6);
+		const double Ht = H0 * Scale, Front = Front0 * Scale, Back = Back0 * Scale, Wd = W0 * Scale;
+		const double ZBot = -3.0, ZMid = ZBot + Ht * 0.5;
+		const int32 N = FMath::Clamp(FMath::RoundToInt(2.0 * PI * (R0 + 4.0) / (Wd * 0.62)), 5, 16);
+		FTileRand Rng(HashCombine(::GetTypeHash((int32)CX), ::GetTypeHash((int32)CY)));
+		int32 Placed = 0;
+		for (int32 k = 0; k < N; ++k)
+		{
+			const double A = 2.0 * PI * (k + 0.3 * Rng.Next()) / N;
+			const FVector2D D(FMath::Cos(A), FMath::Sin(A));
+			// where the cone's side passes the piece's mid-height, along this bearing
+			double RFace = -1.0;
+			for (double Rr = 1.0; Rr < R0 * 3.0 + 40.0; Rr += 0.75)
+				if (GroundM(CX + D.X * Rr, CY + D.Y * Rr) < ZMid) { RFace = Rr; break; }
+			if (RFace < 0.0) continue;
+			const double Proud = 0.8 + 1.4 * Rng.Next();
+			const FVector2D Org = FVector2D(CX, CY) + D * (RFace + Proud - Front);
+			const float Yaw = FMath::RadiansToDegrees((float)A) + (Rng.Next() - 0.5f) * 20.f;
+			const float S = (float)(Scale * (0.85 + 0.3 * Rng.Next()));
+			Xf.Emplace(FRotator(0.f, Yaw - 90.f, (Rng.Next() - 0.5f) * 6.f), FVector(Org.X * M, Org.Y * M, ZBot * M), FVector(S));
+			++Placed;
+		}
+		if (Placed) ++NStacks;
+		(void)Back;
+	}
+	if (Xf.Num() == 0) return;
+	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, TEXT("StackSkins"), RF_Transient);
+	C->SetStaticMesh(Mesh);
+	for (int32 k = 0; k < Mesh->GetStaticMaterials().Num(); ++k)
+		if (UMaterialInterface* Base = Mesh->GetMaterial(k))
+		{
+			UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, this);
+			Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.36f, 0.36f, 0.385f));
+			C->SetMaterial(k, Mid);
+		}
+	C->SetMobility(EComponentMobility::Movable);
+	C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	C->bAffectDistanceFieldLighting = true;
+	C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+	C->SetCullDistances(0, FMath::RoundToInt(9000.0 * M));
+	C->SetupAttachment(RootComponent);
+	C->RegisterComponent();
+	C->AddInstances(Xf, false, true);
+	Pool.Add(C);
+	UE_LOG(LogDragon, Display, TEXT("[Scatter] sea stacks: %d pieces round the feet of %d stacks"), Xf.Num(), NStacks);
 }
 
 float ADragonScatter::ForestAt(double X, double Y)
@@ -485,6 +591,14 @@ bool ADragonScatter::Accept(const FDragonScatterLayer& L, double XM, double YM, 
 		P = Smooth(Slope, 0.72f, 0.95f);
 		OutScale = 1.f + 0.5f * Smooth(Slope, 0.75f, 0.98f);   // the sheerest faces get the biggest pieces
 		break;
+	case EDragonScatterKind::Crag:
+		// (FIX_WorldRealism) only a sheer face can hold one (PlaceCrag checks the face itself); not in the ice. The
+		// sea cliffs' foot only - the wave-cut base, where blocks stand proud and fall - not the fells' faces: set
+		// all over a high face (behind Varðvík) the scans read as boulders glued to the hill.
+		if (H < -2.f || H > 34.f || Snowy > 0.6f || InRockClear(XM, YM)) return false;
+		for (const FVector3f& C : CragClears) if (FMath::Square(XM - C.X) + FMath::Square(YM - C.Y) < FMath::Square((double)C.Z)) return false;
+		P = Smooth(Slope, 0.55f, 0.8f);
+		break;
 	case EDragonScatterKind::Stone:
 		if (H < 1.f) return false;
 		P = (0.12f + 0.6f * Smooth(ClumpOrganic(XM, YM, 40.0, 19), 0.4f, 0.85f) + 0.4f * Smooth(Slope, 0.25f, 0.6f)) * (1.f - Smooth(Slope, 0.8f, 0.95f)) * (1.f - Pad * 0.5f);
@@ -668,6 +782,50 @@ bool ADragonScatter::IsBusy() const
 	return Queue.Num() > 0;
 }
 
+bool ADragonScatter::PlaceCrag(const FDragonScatterLayer& L, UStaticMesh* Mesh, double XM, double YM, float H, float S01, float Yaw01, FTransform& Out) const
+{
+	if (!Mesh) return false;
+	// The face here (normal from the heightfield 3 m about): sheer ground only, ~55 degrees and up.
+	const FVector N = GroundNormal(XM, YM);
+	if (N.Z > 0.58) return false;
+	const FVector2D Nh = FVector2D(N.X, N.Y).GetSafeNormal();
+	if (Nh.IsNearlyZero()) return false;
+	const FVector2D T(-Nh.Y, Nh.X);
+	// The scans face local +Y (as the lairs' plinth rocks), stand on z = 0 and are a few metres deep.
+	const FBox B = Mesh->GetBoundingBox();
+	const double Scale = FMath::Lerp((double)L.ScaleRange.X, (double)L.ScaleRange.Y, (double)(S01 * S01)) * (B.GetSize().Z < 6.0 * M ? 2.4 : 1.0);
+	const double W = B.GetSize().X / M * Scale, Ht = B.GetSize().Z / M * Scale;
+	const double Front = B.Max.Y / M * Scale, Back = -B.Min.Y / M * Scale;
+	if (Ht < 2.0 || Front + Back < 1.0) return false;
+	// Centred on the sample height; its face stands 0.6-2.2 m proud of the ground here.
+	const double Proud = 0.6 + 1.6 * FMath::Frac(S01 * 7.31 + Yaw01);
+	const double ZBot = H - Ht * 0.5, ZTop = H + Ht * 0.5;
+	const FVector2D O = FVector2D(XM, YM) - Nh * (Front - Proud);
+	// The face goes on to either side (it does not end in a spur or over a cove)...
+	for (const double Side : { -0.45, 0.45 })
+	{
+		const FVector2D Q = FVector2D(XM, YM) + T * (Side * W);
+		const float Hq = GroundM(Q.X, Q.Y);
+		if (FMath::Abs(Hq - H) > Ht * 0.55) return false;
+		if (GroundNormal(Q.X, Q.Y).Z > 0.75) return false;
+	}
+	// ...the hill rises behind it, so its back and its top are buried, not standing free...
+	const FVector2D Bk = O - Nh * Back;
+	if (GroundM(Bk.X, Bk.Y) < ZTop - 1.5) return false;
+	// ...a sea cliff: open water or the shore below it, out from the face...
+	if (GroundM(XM + Nh.X * 30.0, YM + Nh.Y * 30.0) > 4.f) return false;
+	// ...and its foot is buried or in the sea, not hanging over air.
+	const FVector2D Fr = FVector2D(XM, YM) + Nh * (Proud + 0.5);
+	const float HFr = GroundM(Fr.X, Fr.Y);
+	if (ZBot > 0.3 && HFr < ZBot - 2.5) return false;
+	// Turned to face out from the hill, leaning back a little with the face, a few degrees of wander.
+	const float FaceYaw = FMath::RadiansToDegrees(FMath::Atan2(Nh.Y, Nh.X)) + (Yaw01 - 0.5f) * 24.f;
+	const float Lean = FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp((float)N.Z, -1.f, 1.f))) - 90.f;   // < 0: the face leans back
+	const FQuat Q = FRotator(0.f, FaceYaw - 90.f, 0.f).Quaternion() * FRotator(0.f, 0.f, Lean * -0.35f).Quaternion();
+	Out = FTransform(Q, FVector(O.X * M, O.Y * M, ZBot * M), FVector(Scale));
+	return true;
+}
+
 void ADragonScatter::BuildTile(int32 Li, int32 TX, int32 TY, int32 Band)
 {
 	const FDragonScatterLayer& L = ScatterLayers[Li];
@@ -714,6 +872,12 @@ void ADragonScatter::BuildTile(int32 Li, int32 TX, int32 TY, int32 Band)
 			ScaleMul *= BandScale;
 
 			int32 MeshIdx = FMath::Min(Meshes.Num() - 1, (int32)(Pick * Meshes.Num()));
+			if (L.Kind == EDragonScatterKind::Crag)
+			{
+				FTransform CragX;
+				if (PlaceCrag(L, Meshes[MeshIdx], X, Y, H, S01, Yaw / 360.f, CragX)) PerMesh[MeshIdx].Add(CragX);
+				continue;
+			}
 			// Wave-worn coast pieces belong on the shore; mossy boulders and crag faces inland.
 			if (Li < ShoreMesh.Num() && ShoreMesh[Li].Num() == Meshes.Num())
 			{
@@ -777,15 +941,18 @@ void ADragonScatter::BuildTile(int32 Li, int32 TX, int32 TY, int32 Band)
 			for (int32 k = 0; k < Meshes[m]->GetStaticMaterials().Num(); ++k) C->SetMaterial(k, IceMaterial);
 		// (M3 round 1: the boulders read near-white) the scans' stone darkened to a North Atlantic basalt
 		// and gneiss albedo (~0.15-0.25; M_Surface's own weathering adds the lichen and moss)
-		if (L.Kind == EDragonScatterKind::Rock || L.Kind == EDragonScatterKind::Stone)
+		if (L.Kind == EDragonScatterKind::Rock || L.Kind == EDragonScatterKind::Stone || L.Kind == EDragonScatterKind::Crag)
 			for (int32 k = 0; k < Meshes[m]->GetStaticMaterials().Num(); ++k)
 				if (UMaterialInterface* Base = Meshes[m]->GetMaterial(k))
 				{
-					TWeakObjectPtr<UMaterialInstanceDynamic>& Slot = RockMids.FindOrAdd(Base);
+					// (FIX_WorldRealism) crags are the cliff's own basalt: darker and greyer than the boulders
+					const bool bCrag = L.Kind == EDragonScatterKind::Crag;
+					TMap<UMaterialInterface*, TWeakObjectPtr<UMaterialInstanceDynamic>>& Mids = bCrag ? CragMids : RockMids;
+					TWeakObjectPtr<UMaterialInstanceDynamic>& Slot = Mids.FindOrAdd(Base);
 					if (!Slot.IsValid())
 					{
 						UMaterialInstanceDynamic* Mid = UMaterialInstanceDynamic::Create(Base, this);
-						Mid->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.55f, 0.55f, 0.58f));
+						Mid->SetVectorParameterValue(TEXT("Tint"), bCrag ? FLinearColor(0.36f, 0.36f, 0.385f) : FLinearColor(0.55f, 0.55f, 0.58f));
 						Slot = Mid;
 					}
 					C->SetMaterial(k, Slot.Get());
@@ -796,7 +963,7 @@ void ADragonScatter::BuildTile(int32 Li, int32 TX, int32 TY, int32 Band)
 		C->SetCastShadow(L.bCastShadow && Band <= 1);
 		// Only rocks and cliffs go into Lumen's distance fields: 50k trees in the SDF atlas cost
 		// more GPU than their bounce light is worth.
-		C->bAffectDistanceFieldLighting = L.Kind == EDragonScatterKind::Rock || L.Kind == EDragonScatterKind::Cliff || L.Kind == EDragonScatterKind::Iceberg;
+		C->bAffectDistanceFieldLighting = L.Kind == EDragonScatterKind::Rock || L.Kind == EDragonScatterKind::Cliff || L.Kind == EDragonScatterKind::Iceberg || L.Kind == EDragonScatterKind::Crag;
 		{
 			float Near, Far; Reach(L, 1.5f, Near, Far);
 			C->SetCullDistances(0, FMath::RoundToInt(FMath::Max(L.RadiusM * 1.1f, Far * 1.1f) * M));

@@ -75,6 +75,9 @@ class DRAGONFLIGHT_API ADragonHuntProp : public ADragonHuntStructure
 	GENERATED_BODY()
 public:
 	virtual void InitFromDef(const FHuntStructureDef& InDef, int32 InCamp) override;
+private:
+	/** (FIX_WorldRealism) the hearth: sooty kit stones and a ring of scanned field stones round it. */
+	void DressHearth();
 };
 
 /**

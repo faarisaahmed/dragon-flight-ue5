@@ -24,6 +24,8 @@
 #include "LandscapeSubsystem.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Camera/CameraActor.h"
+#include "Engine/PointLight.h"
+#include "Components/PointLightComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Engine/GameInstance.h"
 #include "GameFramework/GameUserSettings.h"
@@ -792,12 +794,18 @@ void ADragonPhotoDirector::PlanShots()
 				if (WSub && WSub->IsLoaded())
 				{
 					const FVector MorM(-47.0, -3458.0, WSub->HeightAt(-4700.0, -345800.0) / 100.0);
-					const FVector HeatM(-19.0, -3437.0, WSub->HeightAt(-1900.0, -343700.0) / 100.0);
-					// from above her on the fell's steep shoulder (south-west, 8 m up), her below the cairn's mound and its fire
-					const FVector CamM = MorM + FVector(-7.0, 6.0, 7.5);
-					const FVector AtM = MorM + FVector(1.5, -1.0, 0.6);
+					// (FIX_WorldRealism) The old camera stood 8 m up the summit knoll looking down past her: the knoll, lit
+					// by the beacon, filled the frame as a dome and she was a blob at its edge, the cairn out of the
+					// picture. Now: low, 7 m down the slope from her and a little to her right, looking up - her in the
+					// lower third, the built cairn and its fire on the skyline above her (cairn_vardfell, 511 m).
+					const FVector CairnM(-34.4, -3446.9, WSub->HeightAt(-3440.0, -344690.0) / 100.0);
+					const FVector2D Away = FVector2D(MorM.X - CairnM.X, MorM.Y - CairnM.Y).GetSafeNormal();
+					const FVector2D Dir = Away.GetRotated(8.f);
+					const FVector CamM(MorM.X + Dir.X * 8.5, MorM.Y + Dir.Y * 8.5, MorM.Z + 2.4);
+					const FVector V1 = (MorM + FVector(0.0, 0.0, 0.9) - CamM).GetSafeNormal(), V2 = (CairnM + FVector(0.0, 0.0, 5.2) - CamM).GetSafeNormal();
+					const FVector AtM = CamM + (V1 * 0.62 + V2 * 0.38) * 10.0;
 					FShot M = Chase; M.Name = TEXT("story_ch02_mor_cairn"); M.bChase = false; M.bPanel = true; M.Hours = 22.3f; M.Weather = 3;
-					M.Location = CamM * 100.0; M.Rotation = (AtM - CamM).Rotation();
+					M.Location = CamM * 100.0; M.Rotation = (AtM - CamM).Rotation(); M.CamFov = 58.f;
 					M.StoryStage = TEXT("mor"); M.SettleS = 8.f;
 					Shots.Add(M);
 				}
@@ -818,11 +826,17 @@ void ADragonPhotoDirector::PlanShots()
 				}
 			// Varðvík's people awake and staring at him low over Naust-torg (the real skeletal islanders).
 			{
-				FShot V = Chase; V.Name = TEXT("story_ch02_village"); V.bPanel = false; V.Hours = 22.6f; V.Weather = 2;
+				// (FIX_WorldRealism) The old long lens from the cove filled the frame with the cliff over the landing - a
+				// wall of rock, with the people at its foot (several of them up its 40-70 degree banks) - and at 22:36 the
+				// basalt read black. Now from over the water west of the landing, 165 m out and 18 m up, a 46-degree lens
+				// looking east along the shore: the færings drawn up on the shingle, the sheds and net racks, the jetty,
+				// the people on the level ground, a house's fire on the shelf above, him over the square; at 22:12, the
+				// bright half of the short night (STORY_BIBLE: "the short bright night").
+				FShot V = Chase; V.Name = TEXT("story_ch02_village"); V.bPanel = false; V.Hours = 22.2f; V.Weather = 2;
 				V.bPose = true; V.PoseM = FVector(100.0, -2350.0, 28.0); V.PoseYaw = 270.f; V.PoseSpeed = 0.f;   // hovering over the square
-				// a long lens from over the cove water 150 m off (-50, -2250, 6 m), the staring people on the square, him above them (dragon yaw 270: forward (0, -1), right (1, 0))
-				V.bSide = true; V.SideOffset = FVector(-10000.0, -15000.0, -2200.0); V.SideAim = FVector(-2000.0, -1600.0, -1950.0); V.SideFov = 22.f;
-				V.StoryStage = TEXT("village"); V.SettleS = 6.f;
+				// camera (-66, -2335, 18) m, aim (84, -2340, 12) m (dragon yaw 270: forward (0, -1), right (1, 0); offsets cm)
+				V.bSide = true; V.SideOffset = FVector(-1500.0, -16600.0, -1000.0); V.SideAim = FVector(-1000.0, -1600.0, -1600.0); V.SideFov = 46.f;
+				V.StoryStage = TEXT("village"); V.SettleS = 12.f;   // (the eye adapts from the shot before)
 				ADragonPawn::FDragonScript Hold; Hold.bOn = true; V.Script = Hold;
 				Shots.Add(V);
 			}
@@ -966,8 +980,31 @@ void ADragonPhotoDirector::Frame(const FShot& S)
 	{
 		const UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
 		const UDragonWorldSubsystem* WSub = GI ? GI->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
+		// (FIX_WorldRealism) she turns three-quarters to the camera (down the slope, out over the sound), and a warm,
+		// shadowless fill - the beacon's light off the wet turf and stone, which Lumen gives back too weakly at
+		// night - lights her face and shawl: she reads as a person, not a lit blob.
+		const FVector MorAt(-47.0, -3458.0, WSub ? WSub->HeightAt(-4700.0, -345800.0) / 100.0 : 0.0);
+		const float FaceYaw = S.Rotation.Yaw + 180.f - 40.f;
 		if (UDragonSettlementDirector* Vil = UDragonSettlementDirector::Get(this); Vil && WSub)
-			Vil->Cast(TEXT("npc_mor"), FVector(-47.0, -3458.0, 0.0), 40.f, TEXT("tend"), TEXT("islander_gaelwoman"));
+			Vil->Cast(TEXT("npc_mor"), FVector(-47.0, -3458.0, 0.0), FaceYaw, TEXT("tend"), TEXT("islander_gaelwoman"));
+		if (WSub)
+		{
+			FActorSpawnParameters SP; SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			const FVector ToCam = (S.Location / 100.0 - MorAt).GetSafeNormal2D();
+			const FVector FillM = MorAt + ToCam * 1.6 + FVector::CrossProduct(ToCam, FVector::UpVector) * 1.0 + FVector(0.0, 0.0, 2.0);
+			if (APointLight* Fill = GetWorld()->SpawnActor<APointLight>(APointLight::StaticClass(), FTransform(FillM * 100.0), SP))
+			{
+				UPointLightComponent* LC = Fill->PointLightComponent;
+				LC->SetMobility(EComponentMobility::Movable);
+				LC->SetIntensityUnits(ELightUnits::Candelas);
+				LC->SetIntensity(1.6f);
+				LC->SetAttenuationRadius(520.f);
+				LC->SetLightColor(FLinearColor(1.f, 0.62f, 0.36f));
+				LC->SetCastShadows(false);
+				LC->SetSourceRadius(60.f);
+				Fill->SetLifeSpan(S.SettleS + 25.f);
+			}
+		}
 		if (ADragonPawn* DP = Cast<ADragonPawn>(UGameplayStatics::GetPlayerPawn(this, 0)); DP && WSub)
 		{
 			DP->PhotoGround(FVector(-19.0, -3437.0, WSub->HeightAt(-1900.0, -343700.0) / 100.0), 215.f);
@@ -1005,7 +1042,7 @@ void ADragonPhotoDirector::Frame(const FShot& S)
 	}
 	else if (Camera)
 	{
-		Camera->GetCameraComponent()->SetFieldOfView(60.f);
+		Camera->GetCameraComponent()->SetFieldOfView(S.CamFov);   // 60 unless the shot says
 		Camera->SetActorLocationAndRotation(S.Location, S.Rotation);
 		PC->SetViewTarget(Camera);
 	}

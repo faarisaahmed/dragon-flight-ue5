@@ -280,6 +280,52 @@ void ADragonHuntProp::InitFromDef(const FHuntStructureDef& InDef, int32 InCamp)
 		const double S = FMath::Clamp(Def.RadiusM * 1.2, 0.5, 3.0);
 		LoadMesh(Def.Mesh, Basic(TEXT("Cube")), FVector(S, S, FMath::Min(S, 1.2)));
 	}
+	if (Def.Mesh == FName(TEXT("hearth"))) DressHearth();
+}
+
+void ADragonHuntProp::DressHearth()
+{
+	// (FIX_WorldRealism) The kit's hearth ring is eleven smooth ellipsoids in a flat stone colour: from the camp
+	// shots' 60 m they read as white domes. The kit's stones go sooty-dark, and scanned field stones (Poly Haven
+	// stone_01, ~0.5 m) lie round the ring at the same radius, tipped and half sunk, so the ring reads as stones
+	// pulled from the moor and blackened by the fire. Visual only (no collision): the hunt sees what it did.
+	if (!Mesh || !Mesh->GetStaticMesh()) return;
+	for (int32 k = 0; k < Mesh->GetNumMaterials(); ++k)
+		if (UMaterialInterface* Mt = Mesh->GetMaterial(k); Mt && Mt->GetName().Contains(TEXT("Stone")))
+			if (UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(Mt, this))
+			{
+				MID->SetVectorParameterValue(TEXT("BaseColorFactor"), FLinearColor(0.22f, 0.205f, 0.19f, 1.f));
+				MID->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.22f, 0.205f, 0.19f, 1.f));
+				Mesh->SetMaterial(k, MID);
+			}
+	UStaticMesh* Stone = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/World/Models/rocks/stone_01/stone_01_2k_ue/StaticMeshes/stone_01_2k_ue.stone_01_2k_ue"), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (!Stone) return;
+	UMaterialInstanceDynamic* Soot = nullptr;
+	uint32 Seed = 0x5EA27u;
+	auto R = [&Seed]() { Seed = Seed * 1664525u + 1013904223u; return ((Seed >> 8) & 0xFFFF) / 65535.f; };
+	constexpr int32 N = 12;
+	for (int32 k = 0; k < N; ++k)
+	{
+		UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this, NAME_None, RF_Transient);
+		C->SetStaticMesh(Stone);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCanEverAffectNavigation(false);
+		C->SetupAttachment(RootComponent);
+		const float A = 2.f * PI * (k + 0.35f * R()) / N;
+		const float Rad = 0.8f + 0.06f * R();
+		const float Sc = 2.6f + 1.4f * R();
+		C->SetRelativeTransform(FTransform(FRotator((R() - 0.5f) * 30.f, FMath::RadiansToDegrees(A) + 90.f + (R() - 0.5f) * 40.f, (R() - 0.5f) * 30.f),
+			FVector(FMath::Cos(A) * Rad, FMath::Sin(A) * Rad, -0.04f - 0.05f * R()) * DragonUnits::M, FVector(Sc)));
+		if (!Soot)
+			if (UMaterialInterface* Base = Stone->GetMaterial(0))
+			{
+				Soot = UMaterialInstanceDynamic::Create(Base, this);
+				Soot->SetVectorParameterValue(TEXT("Tint"), FLinearColor(0.3f, 0.28f, 0.26f));
+			}
+		if (Soot) C->SetMaterial(0, Soot);
+		C->RegisterComponent();
+	}
 }
 
 // =====================================================================================================

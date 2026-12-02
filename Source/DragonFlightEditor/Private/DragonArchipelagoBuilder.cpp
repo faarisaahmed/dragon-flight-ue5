@@ -461,6 +461,32 @@ static void ImportGroundNoiseAndWear()
 	}
 }
 
+// (FIX_WorldRealism) The sea cliffs' rock: Poly Haven dark_rock_02 (a dark, fractured, stratified rock face, CC0) as
+// "Basalt", bound to the landscape's Cliff layer, and marble_cliff_04 (a 12.6 m drone scan of a jointed, benched cliff,
+// CC0) as "CliffMacro", whose luminance and relief give a sea cliff its joints and benches at 10-100 m. Data/Downloads/
+// Textures/<Key>/T_<Key>_diff|nor_gl|arm.jpg. Kept assets are skipped, so -MaterialsOnly runs this cheaply.
+static void ImportCliffTextures()
+{
+	const FString Src = FDragonArchipelagoBuilder::DownloadsDir() / TEXT("Textures");
+	for (const TCHAR* Key : { TEXT("Basalt"), TEXT("CliffMacro") })
+	{
+		const FString K(Key);
+		auto Find = [&](const TCHAR* Map) -> FString
+		{
+			for (const TCHAR* Ext : { TEXT(".jpg"), TEXT(".png") })
+			{
+				const FString P = Src / K / FString::Printf(TEXT("T_%s_%s%s"), *K, Map, Ext);
+				if (FPaths::FileExists(P)) return P;
+			}
+			return FString();
+		};
+		const FString Root = TEXT("/Game/World/Textures") / K;
+		FDragonArchipelagoBuilder::ImportTexture(Find(TEXT("diff")), Root, FString::Printf(TEXT("T_%s_D"), *K), false, false);
+		FDragonArchipelagoBuilder::ImportTexture(Find(TEXT("nor_gl")), Root, FString::Printf(TEXT("T_%s_N"), *K), true, false);
+		FDragonArchipelagoBuilder::ImportTexture(Find(TEXT("arm")), Root, FString::Printf(TEXT("T_%s_A"), *K), false, true);
+	}
+}
+
 void FDragonArchipelagoBuilder::ImportGroundTextures()
 {
 	const FString Src = DownloadsDir() / TEXT("Textures");
@@ -483,6 +509,7 @@ void FDragonArchipelagoBuilder::ImportGroundTextures()
 	};
 	for (const TCHAR* L : GroundLayers) ImportSet(L, false);
 	for (const TCHAR* L : FarLayers) ImportSet(L, true);
+	ImportCliffTextures();
 
 	// Drainage from the erosion bake: wet gully floors in M_Archipelago.
 	{
@@ -559,6 +586,7 @@ UMaterial* FDragonArchipelagoBuilder::CreateLandscapeMaterial()
 	AddIn(TEXT("GNoise")); AddIn(TEXT("CampWear")); AddIn(TEXT("CampRect"));     // FIX_Terrain F4/F8
 	for (const TCHAR* L : GroundLayers) { AddIn(*FString::Printf(TEXT("%sD"), L)); AddIn(*FString::Printf(TEXT("%sN"), L)); AddIn(*FString::Printf(TEXT("%sA"), L)); }
 	for (const TCHAR* L : FarLayers) AddIn(*FString::Printf(TEXT("%sD"), L));
+	AddIn(TEXT("CliffMD")); AddIn(TEXT("CliffMN"));   // FIX_WorldRealism: the cliff's macro joints and benches
 	{ FCustomOutput O; O.OutputName = TEXT("NormalWS"); O.OutputType = CMOT_Float3; Cu->AdditionalOutputs.Add(O); }
 	{ FCustomOutput O; O.OutputName = TEXT("Rough"); O.OutputType = CMOT_Float1; Cu->AdditionalOutputs.Add(O); }
 	{ FCustomOutput O; O.OutputName = TEXT("AmbOcc"); O.OutputType = CMOT_Float1; Cu->AdditionalOutputs.Add(O); }
@@ -620,10 +648,15 @@ UMaterial* FDragonArchipelagoBuilder::CreateLandscapeMaterial()
 	for (const TCHAR* L : GroundLayers)
 	{
 		const FString K(L);
-		Connect(K + TEXT("D"), FString::Printf(TEXT("%s/%s/T_%s_D.T_%s_D"), *TexRoot, L, L, L), SAMPLERTYPE_Color);
-		Connect(K + TEXT("N"), FString::Printf(TEXT("%s/%s/T_%s_N.T_%s_N"), *TexRoot, L, L, L), SAMPLERTYPE_Normal);
-		Connect(K + TEXT("A"), FString::Printf(TEXT("%s/%s/T_%s_A.T_%s_A"), *TexRoot, L, L, L), SAMPLERTYPE_Masks);
+		// (FIX_WorldRealism) the Cliff layer reads the basalt scan when it has been imported (else the old seaside_rock)
+		const TCHAR* T = (K == TEXT("Cliff") && LoadTex(TexRoot / TEXT("Basalt/T_Basalt_D.T_Basalt_D"))) ? TEXT("Basalt") : L;
+		Connect(K + TEXT("D"), FString::Printf(TEXT("%s/%s/T_%s_D.T_%s_D"), *TexRoot, T, T, T), SAMPLERTYPE_Color);
+		Connect(K + TEXT("N"), FString::Printf(TEXT("%s/%s/T_%s_N.T_%s_N"), *TexRoot, T, T, T), SAMPLERTYPE_Normal);
+		Connect(K + TEXT("A"), FString::Printf(TEXT("%s/%s/T_%s_A.T_%s_A"), *TexRoot, T, T, T), SAMPLERTYPE_Masks);
 	}
+	// (missing, the parameter falls back to Data/Defaults' T_Default_*: the material still compiles)
+	Connect(TEXT("CliffMD"), TexRoot / TEXT("CliffMacro/T_CliffMacro_D.T_CliffMacro_D"), SAMPLERTYPE_Color);
+	Connect(TEXT("CliffMN"), TexRoot / TEXT("CliffMacro/T_CliffMacro_N.T_CliffMacro_N"), SAMPLERTYPE_Normal);
 	for (const TCHAR* L : FarLayers)
 	{
 		Connect(FString(L) + TEXT("D"), FString::Printf(TEXT("%s/%s/T_%s_D.T_%s_D"), *TexRoot, L, L, L), SAMPLERTYPE_Color);
@@ -801,7 +834,10 @@ void FDragonArchipelagoBuilder::CreateMasterMaterials()
 			"float3 col = lerp(rock, mossC, moss * 0.6);\n"
 			// pale crusts of lichen on the bare stone
 			"col = lerp(col, float3(0.36, 0.36, 0.32), W * (1.0 - moss) * 0.18 * smoothstep(0.62, 0.85, lich));\n"
-			"float snow = W * smoothstep(0.45, 0.8, up + n * 0.2) * smoothstep(snowL - 25.0, snowL + 30.0, p.z + n * 30.0);\n"
+			// (FIX_WorldRealism) the same line as the ground's snow (LandscapeShader: smoothstep(snowL - 40, snowL + 60,
+			// h + nz * 70), nz ~ -0.63): it lay ~50 m lower on the rocks, so every boulder on Varðfell's 500 m summit wore a
+			// white cap on bare turf - the "white chunks" round Mór's cairn
+			"float snow = W * smoothstep(0.45, 0.8, up + n * 0.2) * smoothstep(snowL - 40.0, snowL + 60.0, p.z - 44.0 + (n - 0.5) * 28.0);\n"
 			"col = lerp(col, float3(0.86, 0.88, 0.92), snow);\n"
 			// wet dark rock in the splash zone
 			"col *= lerp(1.0, 0.55, W * (1.0 - smoothstep(0.0, 4.0, p.z)));\n"
@@ -2767,6 +2803,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 	if (Options.bMaterialsOnly)
 	{
 		ImportGroundNoiseAndWear();   // FIX_Terrain: kept assets are skipped, so this is cheap after the first run
+		ImportCliffTextures();        // FIX_WorldRealism: the same
 		CreateLandscapeMaterial();
 		CreateMasterMaterials();
 		UEditorLoadingAndSavingUtils::SaveDirtyPackages(true, true);

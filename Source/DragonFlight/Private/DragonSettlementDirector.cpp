@@ -22,6 +22,8 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "LandscapeProxy.h"
+#include "Engine/OverlapResult.h"
+#include "GameFramework/Pawn.h"
 #include "GameFramework/Actor.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformTime.h"
@@ -127,6 +129,55 @@ double UDragonSettlementDirector::GroundM(double X, double Y) const
 	const UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
 	const UDragonWorldSubsystem* WS = GI ? GI->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
 	return (WS && WS->IsLoaded()) ? WS->HeightAt(X * DragonUnits::M, Y * DragonUnits::M) / DragonUnits::M : 0.0;
+}
+
+double UDragonSettlementDirector::SlopeDegAt(double X, double Y) const
+{
+	const UGameInstance* GI = GetWorld() ? GetWorld()->GetGameInstance() : nullptr;
+	const UDragonWorldSubsystem* WS = GI ? GI->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
+	if (!WS || !WS->IsLoaded()) return 0.0;
+	const double E = 1.5, Mc = DragonUnits::M;
+	auto H = [&](double A, double B) { return WS->HeightAt(A * Mc, B * Mc) / Mc; };
+	const double Gx = (H(X + E, Y) - H(X - E, Y)) / (2.0 * E), Gy = (H(X, Y + E) - H(X, Y - E)) / (2.0 * E);
+	return FMath::RadiansToDegrees(FMath::Atan(FMath::Sqrt(Gx * Gx + Gy * Gy)));
+}
+
+bool UDragonSettlementDirector::FindStandSpot(const FVector& NearM, double SearchM, FVector& OutM, const TArray<FVector>* Avoid) const
+{
+	UWorld* W = GetWorld();
+	if (!W) return false;
+	auto Clear = [&](double X, double Y, double G)
+	{
+		if (G < 0.6 || SlopeDegAt(X, Y) > 22.0) return false;
+		if (Avoid) for (const FVector& A : *Avoid) if (FVector::Dist2D(A, FVector(X, Y, 0.0)) < 1.3) return false;
+		// nothing but the landscape within half a metre of a person's chest: not in a house, a wall or a rock
+		TArray<FOverlapResult> Hits;
+		FCollisionObjectQueryParams O;
+		O.AddObjectTypesToQuery(ECC_WorldStatic);
+		O.AddObjectTypesToQuery(ECC_WorldDynamic);
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(DragonVillageStand), false);
+		W->OverlapMultiByObjectType(Hits, FVector(X, Y, G + 1.0) * DragonUnits::M, FQuat::Identity, O, FCollisionShape::MakeSphere(0.5f * DragonUnits::M), Q);
+		for (const FOverlapResult& R : Hits)
+		{
+			const AActor* A = R.GetActor();
+			if (A && !A->IsA<ALandscapeProxy>() && !A->IsA<APawn>()) return false;
+		}
+		return true;
+	};
+	// the wanted spot, then rings outward (1.5 m apart, a spot every ~1.5 m round each), nearest first
+	for (double R = 0.0; R <= SearchM + 0.01; R += 1.5)
+	{
+		const int32 N = R <= 0.0 ? 1 : FMath::Max(6, FMath::RoundToInt(2.0 * PI * R / 1.5));
+		const double Off = Unit((uint32)(int32)(NearM.X * 13.0 + NearM.Y * 7.0), 3) * 2.0 * PI;
+		for (int32 k = 0; k < N; ++k)
+		{
+			const double A = Off + 2.0 * PI * k / N;
+			const double X = NearM.X + R * FMath::Cos(A), Y = NearM.Y + R * FMath::Sin(A);
+			const double G = GroundM(X, Y);
+			if (Clear(X, Y, G)) { OutM = FVector(X, Y, G); return true; }
+		}
+	}
+	return false;
 }
 
 float UDragonSettlementDirector::HourNow() const
@@ -439,6 +490,26 @@ void UDragonSettlementDirector::EnsureVillage()
 	Links.SetNum(Nodes.Num());
 	for (const auto& L : S->Links)
 		if (Nodes.IsValidIndex(L.first) && Nodes.IsValidIndex(L.second)) { Links[L.first].Add(L.second); Links[L.second].Add(L.first); }
+	// (FIX_WorldRealism) a quarter of Settlements.json's path nodes lie on 40-80 degree ground (the graph's straight
+	// runs go up the faces between the shelves): the walkable graph leaves those links out
+	{
+		TArray<bool> Ok; Ok.SetNum(Nodes.Num());
+		int32 NSteep = 0;
+		for (int32 i = 0; i < Nodes.Num(); ++i) { Ok[i] = SlopeDegAt(Nodes[i].X, Nodes[i].Y) <= 34.0 || NodeTags[i] != FName(TEXT("path")); NSteep += Ok[i] ? 0 : 1; }
+		WalkLinks.SetNum(Nodes.Num());
+		for (int32 i = 0; i < Nodes.Num(); ++i)
+			for (int32 N : Links[i]) if (Ok[i] && Ok[N]) WalkLinks[i].Add(N);
+		WalkComp.Init(INDEX_NONE, Nodes.Num());
+		int32 NComp = 0;
+		for (int32 i = 0; i < Nodes.Num(); ++i)
+		{
+			if (WalkComp[i] != INDEX_NONE) continue;
+			TArray<int32> Stack; Stack.Add(i); WalkComp[i] = NComp;
+			while (Stack.Num()) { const int32 C = Stack.Pop(EAllowShrinking::No); for (int32 N : WalkLinks[C]) if (WalkComp[N] == INDEX_NONE) { WalkComp[N] = NComp; Stack.Add(N); } }
+			++NComp;
+		}
+		UE_LOG(LogDragon, Display, TEXT("[Village] the walkable path graph: %d of %d path nodes too steep to walk (> 34 deg), %d pieces"), NSteep, Nodes.Num(), NComp);
+	}
 	for (int32 i = 0; i < Nodes.Num(); ++i)
 	{
 		const FString T = NodeTags[i].ToString();
@@ -483,6 +554,9 @@ void UDragonSettlementDirector::Route(int32 From, int32 To, TArray<FVector>& Out
 {
 	Out.Reset();
 	if (!Nodes.IsValidIndex(From) || !Nodes.IsValidIndex(To)) return;
+	// (FIX_WorldRealism) on the walkable graph when it joins the two (no walking up the cliff faces), else on all of it
+	const bool bWalk = WalkComp.IsValidIndex(From) && WalkComp.IsValidIndex(To) && WalkComp[From] == WalkComp[To];
+	const TArray<TArray<int32>>& G = bWalk ? WalkLinks : Links;
 	// Breadth-first on the path graph (a few hundred nodes; one search per walk).
 	TArray<int32> Prev;
 	Prev.Init(INDEX_NONE, Nodes.Num());
@@ -490,7 +564,7 @@ void UDragonSettlementDirector::Route(int32 From, int32 To, TArray<FVector>& Out
 	Queue.Add(From);
 	Prev[From] = From;
 	for (int32 Head = 0; Head < Queue.Num() && Prev[To] == INDEX_NONE; ++Head)
-		for (int32 N : Links[Queue[Head]])
+		for (int32 N : G[Queue[Head]])
 			if (Prev[N] == INDEX_NONE) { Prev[N] = Queue[Head]; Queue.Add(N); }
 	if (Prev[To] == INDEX_NONE) { Out.Add(Nodes[To]); return; }   // no route: straight there
 	for (int32 C = To; C != From; C = Prev[C]) Out.Insert(Nodes[C], 0);
@@ -500,10 +574,13 @@ int32 UDragonSettlementDirector::PickWorkNode(const FVillager& V) const
 {
 	// Mostly near home (within 400 m), now and then anywhere in the village.
 	const FVector Home = Nodes[V.HomeNode];
-	for (int32 Try = 0; Try < 8; ++Try)
+	// (FIX_WorldRealism) a place he can walk to from his door without climbing a cliff, when there is one
+	const int32 HomeComp = WalkComp.IsValidIndex(V.HomeNode) ? WalkComp[V.HomeNode] : INDEX_NONE;
+	for (int32 Try = 0; Try < 16; ++Try)
 	{
 		const int32 N = WorkNodes[(int32)(Hash(V.Rec.Seed + (uint32)(Clock * 7.0) + (uint32)Try * 131u) % (uint32)WorkNodes.Num())];
-		if (FVector::Dist2D(Nodes[N], Home) < 400.0 || Try == 7) return N;
+		const bool bReach = HomeComp == INDEX_NONE || (WalkComp.IsValidIndex(N) && WalkComp[N] == HomeComp) || Try >= 12;
+		if (bReach && (FVector::Dist2D(Nodes[N], Home) < 400.0 || Try >= 7)) return N;
 	}
 	return WorkNodes[0];
 }
@@ -579,6 +656,8 @@ void UDragonSettlementDirector::StageVillagers(const FVector& NearM, float Radiu
 {
 	EnsureVillage();
 	int32 Done = 0;
+	TArray<FVector> Staged;
+	StagedHoldS = bStaring ? 40.f : 0.f;
 	for (FVillager& V : Villagers)
 	{
 		if (Done >= Count) break;
@@ -586,7 +665,12 @@ void UDragonSettlementDirector::StageVillagers(const FVector& NearM, float Radiu
 		const double R = RadiusM * (0.55 + 0.45 * Unit(V.Rec.Seed, 9));
 		FHuntPerson& P = V.Rec;
 		P.PosM = FVector(NearM.X + R * FMath::Cos(A), NearM.Y + R * FMath::Sin(A), 0.0);
-		P.PosM.Z = FMath::Max(0.0, GroundM(P.PosM.X, P.PosM.Y));
+		// (FIX_WorldRealism) on ground a person can stand on (the ring round Naust-torg runs up 40-70 degree banks):
+		// the nearest standable spot, else toward the centre
+		FVector Spot;
+		if (FindStandSpot(P.PosM, 14.0, Spot, &Staged) || FindStandSpot(FVector(NearM.X, NearM.Y, 0.0), RadiusM, Spot, &Staged)) P.PosM = Spot;
+		else P.PosM.Z = FMath::Max(0.0, GroundM(P.PosM.X, P.PosM.Y));
+		Staged.Add(P.PosM);
 		P.bInside = false;
 		P.bMoving = false;
 		P.Act = bStaring ? (Done % 3 == 0 ? EHuntAct::Point : EHuntAct::Chat) : (Done % 2 ? EHuntAct::Work : EHuntAct::Chat);
@@ -644,6 +728,7 @@ void UDragonSettlementDirector::ReactToHim(float Dt, const FVector& DragonM)
 			{
 				if (V.Phase == EVillagerPhase::Inside || V.Phase == EVillagerPhase::Fleeing) continue;
 				if (FVector::Dist2D(V.Rec.PosM, DragonM) > FleeM) continue;
+				if (StagedHoldS > 0.f && V.Phase == EVillagerPhase::Watching) continue;   // (FIX_WorldRealism) a staged crowd holds its ground
 				StartWalk(V, V.HomeNode, RunMS);
 				V.Phase = EVillagerPhase::Fleeing;
 				V.BarredS = BarredAfterS;
@@ -697,6 +782,7 @@ void UDragonSettlementDirector::TickVillage(float Dt, const FVector& CamM, const
 	EnsureVillage();
 	if (Villagers.Num() == 0) return;
 	const float Hour = HourNow();
+	StagedHoldS = FMath::Max(0.f, StagedHoldS - Dt);
 	ReactToHim(Dt, DragonM);
 	for (FVillager& V : Villagers)
 	{

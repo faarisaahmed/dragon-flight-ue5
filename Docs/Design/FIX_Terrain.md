@@ -568,3 +568,9 @@ New shot, in `DragonHuntShots.cpp` next to `hunt_hud_threats`:
 - **Micro-relief:** bake hummock and terracette noise (0.2-0.5 m amplitude, 3-8 m wavelength) into the 16321 heightmap
   for PC, or Nanite landscape displacement once it is stable on Metal.
 - **Rotate detail normals into the surface frame on steep turf** (the minor point in 1(c)).
+
+## 11. Later: FIX_WorldRealism (applied 2026-12-02)
+
+The cliff block, the fell heath tint and the rock weathering's snow line were changed afterwards, together with crag and
+sea-stack scatter, Varðvík's standable ground and Mór's cairn shot: see `Docs/Design/FIX_WorldRealism.md`. Everything this
+fix did (hex tiling, the mosaic, camp wear, `ClumpOrganic`) is unchanged by it.

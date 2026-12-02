@@ -6,6 +6,7 @@
 #   Tools/mini.sh people-assets        rsync the skeletal people (LOD FBX, textures, clips; ~280 MB)
 #   Tools/mini.sh animal-assets        rsync the M4b wildlife and lair kits (Data/Wildlife, Data/LairKit *.glb; ~0.1 MB), then builder X -AnimalKitOnly
 #   Tools/mini.sh music-assets         rsync the composed music's full mixes (intro + loop of mus_x_sea_day, mus_title; ~125 MB) to Data/Audio/Music (M5)
+#   Tools/mini.sh world-assets         rsync the FIX_WorldRealism cliff scans (Data/Downloads/Textures/{Basalt,CliffMacro}; ~70 MB), then builder X -MaterialsOnly
 #   Tools/mini.sh build                sync + compile DragonFlightEditor (prints errors/warnings from our code)
 #   Tools/mini.sh game TAG [args...]   sync is NOT done; run the game (-game, offscreen) with args, log -> Saved/mini/TAG.log
 #   Tools/mini.sh shot ONLY TAG [args] run -AutoShot -AutoShotOnly=ONLY -AutoShotTag=_TAG, fetch PNGs -> Saved/mini/shots/
@@ -94,6 +95,14 @@ case "${1:-}" in
       done
     done
     echo "music assets synced" ;;
+  world-assets)
+    # FIX_WorldRealism: the sea cliffs' rock scans (Poly Haven dark_rock_02, marble_cliff_04; CC0), imported by the builder
+    cd "$ROOT"
+    for k in Basalt CliffMacro; do
+      $SSH "mkdir -p $RP/Data/Downloads/Textures/$k"
+      rsync -t Data/Downloads/Textures/$k/T_${k}_*.jpg "$HOST:$RP/Data/Downloads/Textures/$k/"
+    done
+    echo "world assets synced" ;;
   build)
     sync
     lock "\"$UE/Engine/Build/BatchFiles/Mac/Build.sh\" DragonFlightEditor Mac Development -Project=\"\$PWD/DragonFlight.uproject\" > ~/Projects/build.log 2>&1; echo EXIT=\$?" | tail -1
@@ -126,5 +135,5 @@ case "${1:-}" in
     ;;
   cmd) shift; $SSH "cd ~/$RP && $*" ;;
   fetch) scp -q "$HOST:$RP/$2" "${3:-$OUT/}" && echo "fetched ${3:-$OUT/}" ;;
-  *) sed -n 2,14p "$0" ;;
+  *) sed -n 2,15p "$0" ;;
 esac
