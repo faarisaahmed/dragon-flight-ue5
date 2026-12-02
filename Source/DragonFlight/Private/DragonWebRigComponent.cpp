@@ -751,7 +751,7 @@ void UDragonWebRigComponent::UpdateWings(float Dt, const FDragonWebRigInput& In)
 	WDown += (Lerp(DOWN_CRUISE, DOWN_SLOW, FMath::Max(SlowK, ClimbK)) - WDown) * Damp(3.f, Dt);
 
 	const float Hz = (Lerp(Lerp(F_CRUISE, F_FAST, FastK), F_HOVER, SlowK) + F_CLIMB * ClimbK)
-		* FlapSpeed * (1.f - Hang * 0.85f) * (1.f - Roll * 0.7f) * (1.f - GlideK * 0.75f);
+		* FlapSpeed * (1.f - Hang * 0.85f) * (1.f - Roll * 0.7f) * (1.f - GlideK * 0.75f) * In.BeatRate;
 	WP = Mod1(WP + FMath::Max(0.12f, Hz) * Dt);
 
 	const float E = Wave(WP, WDown);
@@ -1513,7 +1513,14 @@ float UDragonWebRigComponent::Animate(float Dt, const FDragonWebRigInput& In)
 		}
 		else
 		{
-			FoldTarget = 1.f;
+			// M4: wet and still, he spreads his wings to dry (the fold eases open from the rest pose, wings out).
+			if (In.WingSpread01 > 0.f && !bSpreadFromRest)
+			{
+				for (FFoldEntry& E : FoldList) if (E.bSolved) E.FromQ = B[E.Bone].RestQ;
+				bSpreadFromRest = true;
+			}
+			else if (In.WingSpread01 <= 0.f) bSpreadFromRest = false;
+			FoldTarget = 1.f - 0.85f * FMath::Clamp(In.WingSpread01, 0.f, 1.f);
 			UpdateGround(Dt, In);
 		}
 		ApplyAim(Dt, In);

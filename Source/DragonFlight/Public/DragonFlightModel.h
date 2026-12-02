@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "DragonRestraintInput.h"
+#include "DragonNeedsInput.h"
 
 /**
  * The player dragon's flight model, ported line for line from the web game's
@@ -63,6 +64,8 @@ struct FDragonFlightInput
 	float CamYaw = 0.f;      // camera bearing focus->camera, web heading convention
 	/** M2: what holds him (DragonRestraintInput.h). Default = nothing: Update runs exactly its pre-M2 instructions. */
 	FDragonRestraintInput Restraint;
+	/** M4: lift, wet wings and the Wind (DragonNeedsInput.h). Default = nothing: Update runs exactly its pre-M4 instructions. */
+	FDragonNeedsInput Needs;
 };
 
 /** What the wing/body rig and camera read every frame (getFlightState). */

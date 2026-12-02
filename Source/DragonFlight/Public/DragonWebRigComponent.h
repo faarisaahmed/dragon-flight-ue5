@@ -31,6 +31,10 @@ struct FDragonWebRigInput
 	float WingBindL = 0.f;
 	float WingBindR = 0.f;
 	bool bHooded = false;
+	/** M4 (C6): wingbeat frequency scale (weariness slows the beat). 1 = the web game's. */
+	float BeatRate = 1.f;
+	/** M4: on his feet, wings spread out to dry (0 folded as always .. 1 sprawled: the fold opens to 0.15). */
+	float WingSpread01 = 0.f;
 };
 
 /**
@@ -288,6 +292,7 @@ private:
 	// --- dragonrig.js ---
 	float Fold = 0.f, FoldTarget = 0.f;
 	bool bOpeningWings = false;
+	bool bSpreadFromRest = false;   // M4: the drying sprawl's fold runs from the rest pose (wings out)
 	float GPhase = 0.f, MoveAmt = 0.f, TailCurl = 0.f;
 
 	// --- gait.js ---

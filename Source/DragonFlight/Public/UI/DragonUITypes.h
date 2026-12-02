@@ -294,7 +294,7 @@ struct DRAGONFLIGHT_API FUiFlightView
 	bool bSwimming = false;
 	bool bLanding = false;              // on the landing approach
 	float HeadingDeg = 0.f;             // compass degrees, 0 = north
-	float Stamina01 = 1.f;              // knife-edge/roll pool (M1C: the flight model's knife charge)
+	float Stamina01 = 1.f;              // the arc: the lower of the knife-edge/roll charge and M4's Wind (C5)
 	bool bKnifeOrRoll = false;
 	bool bModeChanged = false;          // the mode name changed this frame
 	/** The pawn's legacy health (0..100); becomes Weariness/Strain in M2. */
@@ -371,7 +371,13 @@ struct DRAGONFLIGHT_API FUiConditionView
 	bool bMending = false;
 	float Bind01 = 0.f;
 	TArray<FUiInjury> Injuries;
-	bool IsNominal() const { return Vigour01 > 0.99f && Bind01 <= 0.f && Injuries.Num() == 0; }
+	/** M4 (C5): Fed 0..1 and Wet wings 0..1 (UDragonNeedsComponent; 1 and 0 with -NoNeeds). */
+	float Fed01 = 1.f;
+	float Wet01 = 0.f;
+	/** The Fed glyph shows when hungry, or for a few seconds after he ate; the Wet glyph while his wings are wet. */
+	bool bShowFed = false;
+	bool bShowWet = false;
+	bool IsNominal() const { return Vigour01 > 0.99f && Bind01 <= 0.f && Injuries.Num() == 0 && !bShowFed && !bShowWet; }
 };
 
 /** The prompt pill (copies of the bus's resolved prompts). */

@@ -38,6 +38,9 @@
 #include "Core/DragonHuntSafety.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "DragonNeedsComponent.h"
+#include "DragonForageSubsystem.h"
+#include "Core/DragonNeedsCore.h"
 
 using F = FDragonFlightModel;
 
@@ -121,6 +124,8 @@ ADragonPawn::ADragonPawn()
 	WebRig = CreateDefaultSubobject<UDragonWebRigComponent>(TEXT("WebRig"));
 	// M2: what holds him, and the captivity hood (hidden until he is hooded).
 	Restraint = CreateDefaultSubobject<UDragonRestraintComponent>(TEXT("Restraint"));
+	// M4: Fed, Wind, Wet wings, Weariness and the lift he soars on (-NoNeeds: none of it).
+	Needs = CreateDefaultSubobject<UDragonNeedsComponent>(TEXT("Needs"));
 	HoodMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Hood"));
 	HoodMesh->SetupAttachment(Feet);
 	HoodMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -394,15 +399,31 @@ void ADragonPawn::Tick(float DeltaSeconds)
 	// flight input stays default and flight is bit-identical (DragonRestraintInput.h).
 	if (Restraint) Restraint->TickRestraint(Dt, MakeRestraintFrame(In));
 	PrevRollDir = Flight.RollDir;
-	if (CollapseLeft > 0.f) TickCollapse(Dt);
-	else if (Captive.IsValid()) TickCaptive(Dt, In);
-	else if (bGrounded) TickGround(Dt, In);
-	else TickFlight(Dt, In);
+	FrameSoak = 0.f;
+	// M4: one dispatch on what his body is doing (the same order as the old if-chain: spent, caged, on his
+	// feet or in the water, flying). Climb, Perch and Carry are M4b's and ride the ground and flight ticks.
+	Locomotion = ResolveLocomotion();
+	switch (Locomotion)
+	{
+	case EDragonLocomotion::Resting: TickCollapse(Dt); break;
+	case EDragonLocomotion::Captured: TickCaptive(Dt, In); break;
+	case EDragonLocomotion::Approach:
+	case EDragonLocomotion::Ground:
+	case EDragonLocomotion::Swim:
+	case EDragonLocomotion::Climb:
+	case EDragonLocomotion::Perch: TickGround(Dt, In); break;
+	case EDragonLocomotion::Fly:
+	case EDragonLocomotion::Plunge:
+	case EDragonLocomotion::Carry: TickFlight(Dt, In); break;
+	}
+	Locomotion = ResolveLocomotion();
+	if (!bGrounded) bPerched = false;
 
 	TickCondition(Dt);
 	UpdateDownwash(Dt);
 	TickVerbs(Dt, In);
 	TickFire(Dt, In);
+	TickNeedsFrame(Dt, In);
 	PushPrompt();
 	ApplyTransform();
 
@@ -425,6 +446,9 @@ void ADragonPawn::Tick(float DeltaSeconds)
 		// aim.js setTarget: the head turns toward the crosshair's point, off his heading and flight path.
 		// Aiming (in the air or on his feet) his head turns to look down the line the bolt will take.
 		WI.bAimActive = AimBlend > 0.3f && !bApproach;
+		// M4 (C6): weariness slows the beat; wet and still on his feet he spreads his wings to dry.
+		WI.BeatRate = Needs ? Needs->GetBeatRate() : 1.f;
+		WI.WingSpread01 = SprawlBlend;
 		if (WI.bAimActive)
 		{
 			const float Hd = bGrounded ? WalkYaw : Flight.Heading;
@@ -453,6 +477,21 @@ void ADragonPawn::Tick(float DeltaSeconds)
 	MeshPivot->SetRelativeLocation(FVector(0, 0, (-BODY_CENTRE + Heave) * M));
 
 	TickCamera(Dt, In);
+	{
+		// M4 (C6): weariness darkens the edges a little (the camera's own post-process, only while it shows).
+		const float Vig = Needs ? Needs->GetVignette01() : 0.f;
+		if (Vig > 0.002f)
+		{
+			Camera->PostProcessSettings.bOverride_VignetteIntensity = true;
+			Camera->PostProcessSettings.VignetteIntensity = 0.25f + 0.7f * Vig;
+			Camera->PostProcessBlendWeight = 1.f;
+		}
+		else if (Camera->PostProcessBlendWeight != 0.f)
+		{
+			Camera->PostProcessSettings.bOverride_VignetteIntensity = false;
+			Camera->PostProcessBlendWeight = 0.f;
+		}
+	}
 	ReleaseShot(Dt);
 	WindAudio->SetFlight(bGrounded ? 0.f : Flight.GetSpeedRatio(), bGrounded ? 0.f : Flight.GetTurboT(), bGrounded);
 	if (bGrounded && Ambience && !bSwimming) Ambience->SetSkim(0.f);
@@ -484,6 +523,8 @@ void ADragonPawn::TickFlight(float Dt, const FFrameInput& In)
 	FI.bAlignRequest = In.bAlignDragon;
 	FI.CamYaw = CamYaw;
 	FI.Restraint = Restraint ? Restraint->GetFlightInput() : FDragonRestraintInput();
+	// M4: lift, wet wings, the Wind (default whenever they change nothing, and with -NoNeeds: DragonNeedsInput.h).
+	FI.Needs = Needs ? Needs->GetFlightInput() : FDragonNeedsInput();
 	Flight.Update(Dt, FI, PosM);
 	if (Restraint) Restraint->SetSnareState(Flight.Snared, SnareStart);
 
@@ -557,6 +598,9 @@ void ADragonPawn::FlightFloor(float Dt)
 			if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this)) Hunt->NotifyDragonEvent(EHuntDragonEvent::Splash, PosM);
 			PlungeDepth = FMath::Lerp(0.8f, 3.2f, Str) * S;
 			Flight.Plunge(FMath::Lerp(0.9f, 0.75f, Str));
+			// M4: under the surface he is soaked; over a herring shoal it is a catch.
+			FrameSoak = 1.f;
+			PlungeCatch(V);
 		}
 		bFloorContact = true;
 		PosM.Z = FMath::Max(PosM.Z + (Floor - PosM.Z) * F::Damp(14.f, Dt), (double)(Floor - 0.3f * S));
@@ -718,6 +762,7 @@ void ADragonPawn::TickCollapse(float Dt)
 	CollapseRing = -1;
 	UDragonHuntSubsystem::AdvanceClock(this, 2.f);
 	if (Restraint) Restraint->AfterCollapse();
+	if (Needs) Needs->OnSlept(2.f);   // M4: the two hours he lay there were sleep
 }
 
 FRestraintFrame ADragonPawn::MakeRestraintFrame(const FFrameInput& In) const
@@ -1013,6 +1058,7 @@ void ADragonPawn::TakeOff(bool bLeap)
 	const float Ahead = FMath::Max(0.f, (float)FVector::DotProduct(FVector(GroundVel.X, GroundVel.Y, 0.f), Fw));
 	const bool bFromWater = bSwimming;
 	bGrounded = false;
+	bPerched = false;
 	bApproach = false;
 	bFlaring = false;
 	bSwimming = false;
@@ -1337,6 +1383,9 @@ void ADragonPawn::TickGround(float Dt, const FFrameInput& In)
 	// In and out of the water.
 	bSwimming = Submerged > 0.25f && LegLoad < 0.6f;
 	if (bSwimming) Wet01 = 1.f;
+	// M4: swimming soaks the wings; wading wets them as deep as he stands in it.
+	if (bSwimming) FrameSoak = 1.f;
+	else if (Submerged > 0.05f) FrameSoak = FMath::Max(FrameSoak, FMath::Min(1.f, Submerged * 1.5f));
 	if (bApproach && Submerged > 0.1f)
 	{
 		// Settled onto the water: wings fold, he swims.
@@ -1462,6 +1511,7 @@ void ADragonPawn::TickWaterFlight(float Dt)
 		const float Depth = SeaAtM(Tip.X, Tip.Y) - (float)Tip.Z;
 		if (Depth < -0.25f) continue;
 		Wet01 = 1.f;   // M2: a wet dragon's wash damps fires (SYS_Hunters §9)
+		FrameSoak = FMath::Max(FrameSoak, 0.7f);   // M4: a wingtip through the sea wets the wing
 		// It cuts the surface: a moving point pushing water aside (the V of a wake falls out of
 		// the wave equation), a sheet of spray thrown up and back, and a drag on that wing.
 		const float D = FMath::Clamp(Depth + 0.25f, 0.f, 0.9f);
@@ -1485,6 +1535,7 @@ void ADragonPawn::TickWaterFlight(float Dt)
 		if (FeetDepth > -0.3f)
 		{
 			Wet01 = 1.f;
+			FrameSoak = FMath::Max(FrameSoak, 0.35f);   // M4: feet and tail trailing
 			const float D = FMath::Clamp(FeetDepth + 0.3f, 0.f, 1.f);
 			const float SpT = FMath::Clamp(Speed / 30.f, 0.2f, 1.6f);
 			if (Wk) { Wk->Disturb((PosM - Fw * 0.8f * S + Ri * 0.6f * S) * M, 60.f * S, -(0.08f + 0.2f * D), 1.f); Wk->Disturb((PosM - Fw * 0.8f * S - Ri * 0.6f * S) * M, 60.f * S, -(0.08f + 0.2f * D), 1.f); }
@@ -1939,6 +1990,114 @@ float ADragonPawn::GetShotRecharge01() const
 {
 	// The HUD's spark pips: how far the next shot has refilled (0 when all six are ready).
 	return Shots >= MAX_SHOTS ? 0.f : FMath::Clamp(RechargeT / RECHARGE_TIME, 0.f, 1.f);
+}
+
+// ===========================================================================
+// M4: the animal (Docs/Design/IMPL_M4.md §6)
+// ===========================================================================
+EDragonLocomotion ADragonPawn::ResolveLocomotion() const
+{
+	if (CollapseLeft > 0.f) return EDragonLocomotion::Resting;
+	if (Captive.IsValid()) return EDragonLocomotion::Captured;
+	if (bGrounded)
+	{
+		if (bApproach) return EDragonLocomotion::Approach;
+		if (bSwimming) return EDragonLocomotion::Swim;
+		if (bPerched) return EDragonLocomotion::Perch;
+		return EDragonLocomotion::Ground;
+	}
+	if (bCarrying) return EDragonLocomotion::Carry;
+	if (PlungeT > 0.f) return EDragonLocomotion::Plunge;
+	return EDragonLocomotion::Fly;
+}
+
+const TCHAR* ADragonPawn::LocomotionName(EDragonLocomotion L)
+{
+	switch (L)
+	{
+	case EDragonLocomotion::Fly: return TEXT("fly");
+	case EDragonLocomotion::Approach: return TEXT("approach");
+	case EDragonLocomotion::Ground: return TEXT("ground");
+	case EDragonLocomotion::Swim: return TEXT("swim");
+	case EDragonLocomotion::Plunge: return TEXT("plunge");
+	case EDragonLocomotion::Climb: return TEXT("climb");
+	case EDragonLocomotion::Perch: return TEXT("perch");
+	case EDragonLocomotion::Resting: return TEXT("resting");
+	case EDragonLocomotion::Carry: return TEXT("carry");
+	case EDragonLocomotion::Captured: return TEXT("captured");
+	}
+	return TEXT("?");
+}
+
+void ADragonPawn::PlungeCatch(const FVector& VelM)
+{
+	if (!Needs || !Needs->IsEnabled()) return;
+	UDragonForageSubsystem* Forage = UDragonForageSubsystem::Get(this);
+	if (!Forage) return;
+	// A gannet's dive: steep enough to go in after them (15 deg: Gentle), within 8 m of the shoal's edge.
+	const float SteepDeg = FMath::RadiansToDegrees(FMath::Atan2((float)-VelM.Z, (float)FVector2D(VelM.X, VelM.Y).Size()));
+	const int32 Shoal = Forage->ShoalAt(PosM, 8.f);
+	if (Shoal < 0)
+	{
+		if (Script.bOn || bTelemetry) UE_LOG(LogDragon, Display, TEXT("[Forage] plunge: no shoal here (%.0f, %.0f) steep=%.0f"), PosM.X, PosM.Y, SteepDeg);
+		return;
+	}
+	if (SteepDeg < 15.f)
+	{
+		UE_LOG(LogDragon, Display, TEXT("[Forage] plunge too shallow over %s (steep=%.0f, needs 15)"), *Forage->GetShoalId(Shoal).ToString(), SteepDeg);
+		return;
+	}
+	if (Forage->TakeCatch(Shoal) <= 0)
+	{
+		UE_LOG(LogDragon, Display, TEXT("[Forage] plunge: %s is fished out"), *Forage->GetShoalId(Shoal).ToString());
+		return;
+	}
+	Needs->Eat((float)DragonCore::Needs::HerringFed);
+	UE_LOG(LogDragon, Display, TEXT("[Forage] catch=herring fed=+%.0f now=%.1f shoal=%s steep=%.0f"), (float)DragonCore::Needs::HerringFed,
+		Needs->GetFed01() * 100.f, *Forage->GetShoalId(Shoal).ToString(), SteepDeg);
+}
+
+void ADragonPawn::TickNeedsFrame(float Dt, const FFrameInput& In)
+{
+	if (!Needs) return;
+	if (!bGrounded && Flight.RollDir != 0 && PrevRollDir == 0) Needs->OnRollStarted();
+
+	// Wet and standing still on his feet, he spreads his wings to dry (STORY_BIBLE §3.3: like a cormorant).
+	const bool bStill = Needs->IsEnabled() && (Locomotion == EDragonLocomotion::Ground || Locomotion == EDragonLocomotion::Perch)
+		&& FMath::Abs(WalkSpeed) < 0.3f && FMath::Abs(In.WalkFwd) < 0.05f && FMath::Abs(In.WalkSide) < 0.05f && !bCrouching
+		&& AimBlend < 0.3f && !(Restraint && Restraint->IsBound()) && !IsBeingTaken();
+	StillT = bStill ? StillT + Dt : 0.f;
+	if (!bSprawled && StillT > 1.5f && Needs->GetWet01() > 0.08f)
+	{
+		bSprawled = true;
+		UE_LOG(LogDragon, Display, TEXT("[Needs] sprawl: wings out to dry (wet %.2f)"), Needs->GetWet01());
+	}
+	else if (bSprawled && (!bStill || Needs->GetWet01() <= 0.f))
+	{
+		bSprawled = false;
+		UE_LOG(LogDragon, Display, TEXT("[Needs] sprawl ends (wet %.2f)"), Needs->GetWet01());
+	}
+	SprawlBlend += ((bSprawled ? 1.f : 0.f) - SprawlBlend) * F::Damp(1.6f, Dt);
+	if (!bSprawled && SprawlBlend < 0.002f) SprawlBlend = 0.f;
+	if (bSprawled && Prompt.IsEmpty()) Prompt = TEXT("Drying his wings");
+
+	FNeedsPawnFrame NF;
+	NF.PosM = PosM;
+	const EDragonLocomotion L = Locomotion;
+	NF.bAirborne = L == EDragonLocomotion::Fly || L == EDragonLocomotion::Plunge || L == EDragonLocomotion::Carry || L == EDragonLocomotion::Approach;
+	NF.bGrounded = L == EDragonLocomotion::Ground || L == EDragonLocomotion::Perch || L == EDragonLocomotion::Climb;
+	NF.bSwimming = L == EDragonLocomotion::Swim;
+	NF.bResting = L == EDragonLocomotion::Resting;
+	NF.bCaptive = L == EDragonLocomotion::Captured || IsBeingTaken();
+	NF.bBurst = !bGrounded && Flight.bBursting;
+	NF.bTurbo = !bGrounded && Flight.bTurbo;
+	NF.bZoom = !bGrounded && Flight.Mode == EDragonFlightMode::Zoom;
+	NF.SpeedMS = (bGrounded && !bApproach) ? FMath::Abs(WalkSpeed) : FMath::Abs(Flight.ActiveSpeed);
+	NF.ClimbMS = Flight.ClimbVel;
+	NF.Soak01 = FrameSoak;
+	NF.bSprawled = bSprawled;
+	NF.GroundZM = bGrounded ? (float)PosM.Z : (float)(PosM.Z - Agl);
+	Needs->TickNeeds(Dt, NF);
 }
 
 FString ADragonPawn::GetModeName() const

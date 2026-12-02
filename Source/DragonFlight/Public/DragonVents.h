@@ -19,7 +19,16 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	static ADragonVents* Get(const UObject* WorldContext);
+	/** M4: the fumaroles for vent lift and drying (UDragonNeedsComponent): position (cm, on the ground) and strength 0.4..1. */
+	int32 NumVents() const { return Vents.Num(); }
+	FVector GetVentCm(int32 I) const { return Vents.IsValidIndex(I) ? Vents[I].At : FVector::ZeroVector; }
+	float GetVentStrength(int32 I) const { return Vents.IsValidIndex(I) ? Vents[I].Strength : 0.f; }
+	/** BeginPlay has placed them (0 vents is a valid answer: no volcanic isle in this bake). */
+	bool IsReady() const { return bReady; }
+
 private:
+	bool bReady = false;
 	struct FVent { FVector At; float Strength; float Timer; };
 	TArray<FVent> Vents;
 	uint32 Seed = 777;

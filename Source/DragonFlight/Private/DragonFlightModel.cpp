@@ -62,6 +62,9 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 	const bool bR = R.IsActive();
 	const float Lift = bR ? R.Lift() : 1.f;
 	const float Asym = bR ? R.Asym() : 0.f;
+	// M4: lift, wet wings and the Wind (DragonNeedsInput.h). The same rule: every needs term sits behind bN.
+	const FDragonNeedsInput& N = In.Needs;
+	const bool bN = N.IsActive();
 
 	// 3-4. Speed ladder ----------------------------------------------------------
 	const float MoveInput = FMath::Clamp(In.Move, -1.f, 1.f);
@@ -71,10 +74,15 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 
 	// A bound or spent wing has no burst in it (the speed ladder is capped at 32 + 90 Lift under bR, so a
 	// burst would only spend Weariness and show a burst that goes nowhere).
-	bBursting = In.bBurst && !(bR && (R.bNoBurst || Lift < 1.f));
+	bBursting = In.bBurst && !(bR && (R.bNoBurst || Lift < 1.f)) && !(bN && N.BurstCap01 <= 0.f);
 	TurboGate.Update(Dt, bBursting ? 1 : 0);
-	bTurbo = bBursting && (TurboGate.bArmed || bSprinting);
-	const float SpeedTarget = bTurbo ? TURBO_SPEED : bBursting ? FMath::Max(BURST_SPEED, PedalTarget) : PedalTarget;
+	bTurbo = bBursting && (TurboGate.bArmed || bSprinting) && !(bN && N.TurboCap01 <= 0.f);
+	const float SpeedTargetFree = bTurbo ? TURBO_SPEED : bBursting ? FMath::Max(BURST_SPEED, PedalTarget) : PedalTarget;
+	// The Wind running low shortens the burst's reach (its target speed), it never stops him dead.
+	const float SpeedTarget = !bN ? SpeedTargetFree
+		: bTurbo ? FMath::Lerp(BURST_SPEED, TURBO_SPEED, FMath::Clamp(N.TurboCap01, 0.f, 1.f))
+		: bBursting ? FMath::Max(FMath::Lerp(PEDAL_MAX, BURST_SPEED, FMath::Clamp(N.BurstCap01, 0.f, 1.f)), PedalTarget)
+		: SpeedTargetFree;
 	const float Rate = bTurbo ? TURBO_GAIN
 		: bBursting ? BURST_GAIN
 		: SpeedTarget > Airspeed ? PEDAL_GAIN
@@ -219,7 +227,9 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 	const bool bManoeuvring = IsManoeuvring();
 	const bool bTrimming = !bManoeuvring && Airspeed >= CLIMB_ENTRY_SPEED;
 	const float VertRate = bTrimming ? TRIM_RATE : FMath::Min(VERT_HOVER + FMath::Abs(Airspeed) * VERT_PER_SPEED, CLIMB_RATE_CAP);
-	const float VertTarget = VerticalInput * VertRate;
+	const float VertTargetFree = VerticalInput * VertRate;
+	// Wet wings climb less (the sink side is untouched: a dive is a dive).
+	const float VertTarget = (bN && VertTargetFree > 0.f) ? VertTargetFree * FMath::Clamp(N.ClimbScale01, 0.f, 1.f) : VertTargetFree;
 	const float VertK = (FMath::Abs(VertTarget) > 0.98f * FMath::Abs(ClimbVel) && VerticalInput != 0.f) ? VERT_LAMBDA : VERT_RELEASE;
 	if (!bManoeuvring) ClimbVel += (VertTarget - ClimbVel) * Damp(VertK, Dt);
 	if (Mode == EDragonFlightMode::Drop) ClimbVel += (-DROP_SINK - ClimbVel) * Damp(DROP_LAMBDA, Dt);
@@ -249,6 +259,8 @@ void FDragonFlightModel::Update(float DtIn, const FDragonFlightInput& In, FVecto
 		PathAngle += (PathTarget - PathAngle) * Damp(PITCH_LAMBDA, Dt);
 		PosM += Fwd * (ActiveSpeed * Dt);
 		PosM.Z += ClimbRate * Dt;
+		// Rising air carries him up (ridge, vent); wet wings let him down a little. Level flight only.
+		if (bN) PosM.Z += N.UpdraftMS * Dt;
 	}
 	else
 	{

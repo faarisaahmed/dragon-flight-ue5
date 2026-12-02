@@ -7,6 +7,7 @@
 #include "DragonHuntSubsystem.h"
 #include "DragonHuntTypes.h"
 #include "DragonHuntVerify.h"
+#include "DragonNeedsComponent.h"
 #include "DragonIds.h"
 #include "DragonPawn.h"
 #include "DragonPrompts.h"
@@ -621,7 +622,10 @@ void FDragonHudHuntModel::Build(UWorld* World, APlayerController* PC, const FVec
 	// --- the condition cluster (C5: Weariness and Strain replace Health) ---------------------------------
 	if (Rc)
 	{
-		const float V = FMath::Clamp(1.f - Rc->GetWeariness() / 100.f, 0.f, 1.f);
+		// M4 (C5): one Weariness on the bar: the hunt's exertion or the needs' (missed sleep, chill), the worse.
+		float Wear = Rc->GetWeariness();
+		if (const UDragonNeedsComponent* Nd = Pawn ? Pawn->GetNeeds() : nullptr) Wear = FMath::Max(Wear, Nd->GetWeariness01() * 100.f);
+		const float V = FMath::Clamp(1.f - Wear / 100.f, 0.f, 1.f);
 		InOutCondition.Vigour01 = V;
 		InOutCondition.VigourGhost01 = FMath::Max(InOutCondition.VigourGhost01, V);
 		InOutCondition.Bind01 = Out.Bind01;

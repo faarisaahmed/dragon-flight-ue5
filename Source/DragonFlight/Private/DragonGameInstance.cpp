@@ -2,6 +2,7 @@
 #include "DragonFlight.h"
 #include "DragonCoreBridge.h"
 #include "DragonHuntSubsystem.h"
+#include "DragonNeedsComponent.h"
 #include "DragonAtlasSubsystem.h"
 #include "DragonPawn.h"
 #include "DragonSaveGame.h"
@@ -257,6 +258,8 @@ void UDragonGameInstance::BeginSaga(int32 Saga, bool bFresh)
 		// The same world goes on (no level travel): the hunt's record (captures, escapes, camps scouted,
 		// rack stock) and anything live of it belong to the game before this one.
 		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(GetWorld())) Hunt->ResetLive(true, true);
+		// M4: a fresh dragon (fed, rested, dry).
+		if (UDragonNeedsComponent* Needs = UDragonNeedsComponent::Get(GetWorld())) Needs->ResetForNewSaga();
 	}
 	if (bChanged || bFresh) UE_LOG(LogDragon, Log, TEXT("[Saga] begin saga=%d fresh=%d"), Saga, bFresh ? 1 : 0);
 }

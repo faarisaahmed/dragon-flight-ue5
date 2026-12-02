@@ -5,6 +5,7 @@
 #include "DragonGameInstance.h"
 #include "DragonHuntSubsystem.h"
 #include "DragonAtlasSubsystem.h"
+#include "DragonNeedsComponent.h"
 #include "DragonIds.h"
 #include "DragonPawn.h"
 #include "DragonReport.h"
@@ -665,8 +666,11 @@ UDragonSaveGame* UDragonSaveSubsystem::BuildSave(UWorld* World, int32 Saga, EDra
 		// M2: the hunt owns its blob now (camps, stock, escapes); without a hunt (-NoHunt) it rides along.
 		UDragonHuntSubsystem* Hunt = K == BlobKey(DFSave::KeyHunt) ? UDragonHuntSubsystem::Get(World) : nullptr;
 		UDragonAtlasSubsystem* Atlas = K == BlobKey(DFSave::KeyAtlas) ? UDragonAtlasSubsystem::Get(World) : nullptr;
+		// M4: the needs (Fed, Wind, Wet wings, hours awake, chill) live on the pawn's needs component.
+		UDragonNeedsComponent* Needs = K == BlobKey(DFSave::KeyNeeds) ? UDragonNeedsComponent::Get(World) : nullptr;
 		if (Hunt) Save->SetBlob(K, Hunt->CaptureData());
 		else if (Atlas) Save->SetBlob(K, Atlas->CaptureData());
+		else if (Needs) Save->SetBlob(K, Needs->CaptureData());
 		else if (const FDragonSaveBlob* Carried = CarriedBlobs.Find(K)) Save->Blobs.Add(K, *Carried);
 		else Save->SetBlob(K, DragonCore::Json::MakeObject());
 	}
@@ -1136,6 +1140,14 @@ bool UDragonSaveSubsystem::ApplySave(UDragonSaveGame* Save, UWorld* World, FStri
 		DragonCore::Json J;
 		if (Save->GetBlob(BlobKey(DFSave::KeyAtlas), J)) { Atlas->RestoreData(J); NewCarried.Remove(BlobKey(DFSave::KeyAtlas)); }
 		else Atlas->ResetForNewSaga();
+	}
+
+	// 5d. The needs (M4): Fed, Wind, Wet wings, hours awake, chill; a save from before M4 (its {} blob) is a fresh dragon.
+	if (UDragonNeedsComponent* Needs = UDragonNeedsComponent::Get(World))
+	{
+		DragonCore::Json J;
+		if (Save->GetBlob(BlobKey(DFSave::KeyNeeds), J)) { Needs->RestoreData(J); NewCarried.Remove(BlobKey(DFSave::KeyNeeds)); }
+		else Needs->ResetForNewSaga();
 	}
 
 	// 6. Everything no system owns yet rides along to the next save.

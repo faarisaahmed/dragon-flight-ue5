@@ -32,6 +32,52 @@ void FHudCondition::Tick(const FHudCtx& Ctx)
 	Spent.Tick(Ctx.Dt, C.Vigour01 < 0.3f ? 1.f : 0.f, Swap, Swap);
 	const float Panel = FDragonUIStyle::Motion(EDragonMotion::Panel);
 	Tight.Tick(Ctx.Dt, C.Bind01 >= 0.8f ? 1.f : 0.f, Panel, Panel);
+	FedShown.Tick(Ctx.Dt, C.bShowFed ? 1.f : 0.f, Panel, Panel);
+	WetShown.Tick(Ctx.Dt, C.bShowWet ? 1.f : 0.f, Panel, Panel);
+}
+
+void FHudCondition::PaintNeeds(FDragonPainter& P, const FUiConditionView& C, float Right, float Y) const
+{
+	// Right to left: Wet (the soaked glyph), then Fed (a herring). Each sits in a hairline ring with an arc that
+	// fills clockwise from the top with its level: Frost for wet, Bronze for fed (Madder when he is hungry).
+	constexpr float Px = 22.f, Gap = 18.f, RingR = Px * 0.5f + 5.f;
+	const FLinearColor Mist = FDragonUIStyle::Color(EDragonColor::Mist);
+	const FLinearColor Shadow = FDragonUIStyle::Color(EDragonColor::Shadow, 0.6f);
+	float X = Right - RingR;
+	auto Ring = [&P, Shadow](float CX, float CY, float R, float Level01, const FLinearColor& Col)
+	{
+		P.Disc(CX, CY, R + 1.f, FDragonUIStyle::WithAlpha(Shadow, 0.35f), 24);
+		P.Arc(CX, CY, R, -UE_HALF_PI, -UE_HALF_PI + 2.f * UE_PI, FLinearColor(1.f, 1.f, 1.f, 0.12f), 1.5f);
+		if (Level01 > 0.005f) P.Arc(CX, CY, R, -UE_HALF_PI, -UE_HALF_PI + 2.f * UE_PI * FMath::Clamp(Level01, 0.f, 1.f), Col, 2.f);
+	};
+	if (WetShown.Value > 0.01f)
+	{
+		P.PushAlpha(WetShown.Value);
+		Ring(X, Y, RingR, C.Wet01, FDragonUIStyle::Color(EDragonColor::Frost));
+		P.Icon(TEXT("injury.soaked"), X, Y, Px, Mist);
+		P.Txt(Label(TEXT("ui.hud.cond.wet"), TEXT("Wet")).ToString(), X, Y + RingR + 2.f, EDragonType::Micro, Mist, 0.5f, EDragonTextFx::Outline);
+		P.PopAlpha();
+		X -= 2.f * RingR + Gap;
+	}
+	if (FedShown.Value > 0.01f)
+	{
+		P.PushAlpha(FedShown.Value);
+		const bool bHungry = C.Fed01 < 0.35f;
+		Ring(X, Y, RingR, C.Fed01, FDragonUIStyle::Color(bHungry ? EDragonColor::Madder : EDragonColor::Bronze));
+		// A herring: a lens of a body, a forked tail, an eye.
+		TArray<FVector2D, TInlineAllocator<12>> Body;
+		for (int32 i = 0; i < 10; ++i)
+		{
+			const float A = 2.f * UE_PI * i / 10.f;
+			Body.Add(FVector2D(X + 2.f + 8.f * FMath::Cos(A), Y + 3.6f * FMath::Sin(A) * (0.75f + 0.25f * FMath::Cos(A))));
+		}
+		P.Poly(Body, Mist);
+		const FVector2D Tail[3] = { FVector2D(X - 5.f, Y), FVector2D(X - 10.f, Y - 4.5f), FVector2D(X - 10.f, Y + 4.5f) };
+		P.Tris(Tail, Mist);
+		P.Disc(X + 6.5f, Y - 0.8f, 1.1f, Shadow, 8);
+		P.Txt(Label(TEXT("ui.hud.cond.fed"), TEXT("Fed")).ToString(), X, Y + RingR + 2.f, EDragonType::Micro, bHungry ? FDragonUIStyle::Color(EDragonColor::Madder) : Mist, 0.5f, EDragonTextFx::Outline);
+		P.PopAlpha();
+	}
 }
 
 void FHudCondition::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
@@ -129,6 +175,9 @@ void FHudCondition::Paint(FDragonPainter& P, const FHudCtx& Ctx) const
 		P.Txt(Label(TEXT("ui.hud.cond.weariness"), TEXT("Weariness")).ToString(), BX, LY, EDragonType::Micro, FDragonUIStyle::WithAlpha(Mist, 1.f - Spent.Value), 0.f, EDragonTextFx::Outline);
 	if (Spent.Value > 0.01f)
 		P.Txt(Label(TEXT("ui.hud.cond.spent"), TEXT("Spent")).ToString(), BX, LY, EDragonType::Micro, FDragonUIStyle::WithAlpha(Madder, Spent.Value), 0.f, EDragonTextFx::Outline);
+
+	// M4: Fed and Wet wings, a row above the bar's label.
+	if (FedShown.Value > 0.01f || WetShown.Value > 0.01f) PaintNeeds(P, C, Right, LY - 36.f);
 
 	P.PopAlpha();
 }

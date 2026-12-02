@@ -3,6 +3,7 @@
 #include "UI/DragonUISubsystem.h"
 #include "HAL/IConsoleManager.h"
 #include "DragonPawn.h"
+#include "DragonNeedsComponent.h"
 #include "DragonFlight.h"
 #include "DragonGameMode.h"
 #include "DragonSky.h"
@@ -794,6 +795,7 @@ void ADragonPhotoDirector::PlanShots()
 			}
 			else { Ws.Location = Wsp.CamM * 100.0; Ws.Rotation = Wsp.CamRot; Ws.CamFov = Wsp.CamFov; Ws.PoseSpeed = -1.f; }
 			Ws.Script.bOn = true;
+			Ws.bPanel = Wsp.bPanel;   // M4: dry_sprawl_hud
 			Shots.Add(Ws);
 		}
 	}
@@ -820,6 +822,9 @@ void ADragonPhotoDirector::Frame(const FShot& S)
 {
 	// A scene held by the previous shot lets go of the camera, sky and dragon first.
 	if (ADragonSceneDirector* Sd = ADragonSceneDirector::Get(this); Sd && Sd->IsPlaying() && S.SceneId.IsNone()) Sd->Stop();
+	// M4: every shot starts with a fresh dragon (fed, dry, a full Wind): a skim's wet wings must not sink the next
+	// shot's hover. The needs shots set their own meters in Stage, after this.
+	if (UDragonNeedsComponent* Needs = UDragonNeedsComponent::Get(this)) Needs->ResetForNewSaga();
 	if (ADragonSky* Sky = ADragonSky::Get(this))
 	{
 		Sky->Hours = S.Hours;
@@ -987,6 +992,8 @@ void ADragonPhotoDirector::Tick(float DeltaSeconds)
 	const float Settle = S.SettleS > 0.f ? S.SettleS : S.bChase ? 4.f : SettleSeconds;
 	// M2: the hunt shot's timed staging runs on the dragon's clock once he is released.
 	if (S.HuntShot >= 0 && HuntShots.IsValidIndex(S.HuntShot) && bReleased) DragonHuntShots::Hold(GetWorld(), HuntShots[S.HuntShot], Timer);
+	// M4: the needs shots (riding the world gallery) script him on the same clock.
+	if (S.WorldShot >= 0 && WorldShots.IsValidIndex(S.WorldShot) && bReleased) DragonWorldShots::Hold(GetWorld(), WorldShots[S.WorldShot], Timer);
 	// Side camera: rides beside the dragon, level, wherever it goes.
 	if (S.bSide && Camera)
 		if (const APawn* P = UGameplayStatics::GetPlayerPawn(this, 0))

@@ -7,6 +7,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Camera/PlayerCameraManager.h"
+#include "EngineUtils.h"
 
 ADragonVents::ADragonVents()
 {
@@ -14,9 +15,18 @@ ADragonVents::ADragonVents()
 	RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 }
 
+ADragonVents* ADragonVents::Get(const UObject* WorldContext)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!World) return nullptr;
+	TActorIterator<ADragonVents> It(World);
+	return It ? *It : nullptr;
+}
+
 void ADragonVents::BeginPlay()
 {
 	Super::BeginPlay();
+	bReady = true;   // (set first: every early return below means "no vents")
 	const UDragonWorldSubsystem* W = GetGameInstance() ? GetGameInstance()->GetSubsystem<UDragonWorldSubsystem>() : nullptr;
 	const TSharedPtr<FJsonObject> J = W ? W->GetJson() : nullptr;
 	const TSharedPtr<FJsonObject>* Bio = nullptr;

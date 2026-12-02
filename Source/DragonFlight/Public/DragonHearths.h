@@ -46,6 +46,11 @@ public:
 	bool IsBeaconLit(FName PlaceId) const;
 	/** AutoShot: everything settled now (smoke already risen, lamps on per the hour) so a shot is not empty. */
 	void Prewarm();
+	/**
+	 * M4 (drying wings, IMPL_M4 §5.3): the warmth of the nearest LIT beacon at a point (cm), 1 at its foot falling
+	 * to 0 at RadiusCm horizontally (and nothing more than 40 m above or below the fire). 0 when none is lit near.
+	 */
+	float WarmthAt(const FVector& PosCm, float RadiusCm = 2500.f) const;
 
 private:
 	struct FChimney { FVector TopCm = FVector::ZeroVector; float NextPuffS = 0.f; };

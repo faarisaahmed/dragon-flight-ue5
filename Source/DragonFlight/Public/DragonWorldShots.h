@@ -6,7 +6,8 @@ class UWorld;
 
 /**
  * The M3 world gallery (ROADMAP M3 acceptance; IMPL_M3 §7.1), planned by ADragonPhotoDirector only
- * when -AutoShotOnly names a prefix starting vardvik / world_ / ketill / dragon_ (or -WorldShots),
+ * when -AutoShotOnly names a prefix starting vardvik / world_ / ketill / dragon_ (or -WorldShots), and since M4
+ * the needs shots fish_ / lift_ / dry_ (DragonNeedsShots.h, which ride this machinery),
  * so the ordinary gallery and 40-44 never change (integrator edit P1, beside the hunt gallery).
  *
  *   vardvik_harbour_dusk     from the sea off the harbour mouth, 21:40, Austrvarða cold, lamps lit
@@ -51,6 +52,8 @@ struct DRAGONFLIGHT_API FDragonWorldShotSpec
 	TArray<FName> Flags;
 	/** Hide the dragon (the place shots: nothing in front of the houses). */
 	bool bHideDragon = true;
+	/** M4: the HUD shows (the director's bPanel: captured with the Slate UI). */
+	bool bPanel = false;
 	float SettleS = 8.f;
 };
 
@@ -63,4 +66,6 @@ namespace DragonWorldShots
 	DRAGONFLIGHT_API void Stage(UWorld* World, const FDragonWorldShotSpec& Spec);
 	/** After the shutter: flags cleared, the dragon shown. */
 	DRAGONFLIGHT_API void Finish(UWorld* World, const FDragonWorldShotSpec& Spec);
+	/** M4: every frame after the director released the dragon, on his own clock (the needs shots script him). */
+	DRAGONFLIGHT_API void Hold(UWorld* World, const FDragonWorldShotSpec& Spec, float SinceS);
 }

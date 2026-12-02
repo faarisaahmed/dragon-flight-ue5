@@ -39,6 +39,8 @@ ui.hud.cond.weariness,Weariness,"condition bar label (C5: the bar fills as he ti
 ui.hud.cond.spent,Spent,condition bar label under 30 % vigour; drawn upper-case
 ui.hud.cond.bind,Bind,label beside the bind cords (M2); drawn upper-case
 ui.hud.cond.mending,Mending,vigour regenerating (shown as a shimmer; reserved for the Journey condition panel)
+ui.hud.cond.fed,Fed,"M4 needs row: under the herring glyph whose ring fills with Fed (shown when hungry, and 4 s after a catch); drawn upper-case"
+ui.hud.cond.wet,Wet,"M4 needs row: under the soaked glyph whose ring fills with Wet wings (shown while his wings are wet); drawn upper-case"
 ui.hud.injury.torn,Torn membrane,injury name (M2)
 ui.hud.injury.bruised,Bruised,injury name (M2)
 ui.hud.injury.dazed,Dazed,injury name (M2)

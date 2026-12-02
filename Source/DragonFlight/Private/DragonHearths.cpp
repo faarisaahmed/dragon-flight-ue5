@@ -323,6 +323,20 @@ ADragonHearths::ADragonHearths()
 	SetActorEnableCollision(false);
 }
 
+float ADragonHearths::WarmthAt(const FVector& PosCm, float RadiusCm) const
+{
+	float Best = 0.f;
+	if (RadiusCm <= 0.f) return 0.f;
+	for (const FBeacon& B : Beacons)
+	{
+		if (!IsBeaconLit(B.PlaceId)) continue;
+		if (FMath::Abs(PosCm.Z - B.FireCm.Z) > 4000.f) continue;
+		const float D = (float)FVector::Dist2D(PosCm, B.FireCm);
+		if (D < RadiusCm) Best = FMath::Max(Best, 1.f - D / RadiusCm);
+	}
+	return Best;
+}
+
 ADragonHearths* ADragonHearths::Get(const UObject* WorldContext)
 {
 	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;

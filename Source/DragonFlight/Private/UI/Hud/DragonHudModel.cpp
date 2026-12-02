@@ -10,6 +10,7 @@
 #include "DragonIds.h"
 #include "DragonMarkers.h"
 #include "DragonPawn.h"
+#include "DragonNeedsComponent.h"
 #include "DragonPrompts.h"
 #include "DragonReport.h"
 #include "DragonSaveGame.h"
@@ -317,6 +318,8 @@ void FDragonHudModelBuilder::BuildFlight(ADragonPawn* Pawn, float RealDt, FUiFli
 	// The knife charge IS the stamina pool (DragonFlightModel.cpp: rolls draw on it, it refills to
 	// KNIFE_HOLD), so full charge = full stamina.
 	Out.Stamina01 = FMath::Clamp(Pawn->GetKnifeCharge01(), 0.f, 1.f);
+	// M4 (C5): the arc is Wind too, the seconds-scale flight stamina that gates the burst (1 with -NoNeeds).
+	if (const UDragonNeedsComponent* Nd = Pawn->GetNeeds()) Out.Stamina01 = FMath::Min(Out.Stamina01, Nd->GetWindArc01());
 	Out.bKnifeOrRoll = Fm.RollDir != 0 || FMath::Abs(Fm.KnifeAmount) > 0.3f;
 	Out.Health = Pawn->GetHealth();
 	(void)RealDt;
@@ -610,11 +613,25 @@ void FDragonHudModelBuilder::BuildCondition(ADragonPawn* Pawn, float RealDt, FUi
 	// M1C: vigour mirrors the pawn's health; bind and injuries arrive with the hunt (M2).
 	Out.Bind01 = 0.f;
 	Out.Injuries.Reset();
+	Out.Fed01 = 1.f;
+	Out.Wet01 = 0.f;
+	Out.bShowFed = Out.bShowWet = false;
 	if (!Pawn)
 	{
 		Out.Vigour01 = Out.VigourGhost01 = 1.f;
 		Out.bMending = false;
 		return;
+	}
+	// M4: Fed and Wet wings. Fed shows when he is hungry and for 4 s after a catch; Wet while his wings are wet.
+	if (const UDragonNeedsComponent* Nd = Pawn->GetNeeds(); Nd && Nd->IsEnabled())
+	{
+		Out.Fed01 = FMath::Clamp(Nd->GetFed01(), 0.f, 1.f);
+		Out.Wet01 = FMath::Clamp(Nd->GetWet01(), 0.f, 1.f);
+		if (LastFed01 >= 0.f && Out.Fed01 > LastFed01 + 0.005f) FedShowLeft = 4.f;
+		FedShowLeft = FMath::Max(0.f, FedShowLeft - RealDt);
+		LastFed01 = Out.Fed01;
+		Out.bShowFed = Nd->IsHungry() || FedShowLeft > 0.f;
+		Out.bShowWet = Out.Wet01 > 0.1f;
 	}
 	const float V = FMath::Clamp(Pawn->GetHealth() / 100.f, 0.f, 1.f);
 	// The Madder ghost shows how much the last hit took: it holds, then drains at 40 %/s. A new hit

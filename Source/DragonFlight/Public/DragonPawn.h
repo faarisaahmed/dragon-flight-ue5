@@ -17,6 +17,28 @@ class UDragonWindAudio;
 class USkeletalMesh;
 class ADragonCageCart;
 class UStaticMeshComponent;
+class UDragonNeedsComponent;
+
+/**
+ * What his body is doing (ROADMAP M4 "locomotion enum"; Docs/Design/IMPL_M4.md §6). ADragonPawn::Tick dispatches on
+ * it: Resting -> TickCollapse, Captured -> TickCaptive, Approach/Ground/Swim/Climb/Perch -> TickGround (the body on
+ * its legs), Fly/Plunge/Carry -> TickFlight. Climb, Perch and Carry are M4b's: today Perch and Carry are flags set
+ * by SetPerched / SetCarrying that ride the ground and flight ticks unchanged, and nothing enters Climb yet.
+ */
+UENUM(BlueprintType)
+enum class EDragonLocomotion : uint8
+{
+	Fly,        // the flight model (controls.js)
+	Approach,   // flying in to land: wings working, legs reaching (bGrounded && bApproach)
+	Ground,     // on his feet
+	Swim,       // floating in the sea or a lake
+	Plunge,     // the moment under the surface after a dive (PlungeT), still the flight model
+	Climb,      // M4b: scrambling up a steep face
+	Perch,      // M4b: on a perch point (a ground stance today)
+	Resting,    // lying down spent (Collapse); M4b: asleep at a lair
+	Carry,      // M4b: flying with something in his feet (the creel; the flight model today)
+	Captured    // in the cage (Captive)
+};
 
 /**
  * The player dragon.
@@ -63,6 +85,8 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonWebRigComponent> WebRig;
 	/** M2: what holds him (nets, captivity straps), Weariness and Strain (C5: Health is gone). */
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonRestraintComponent> Restraint;
+	/** M4: Fed, Wind, Wet wings and Weariness (C5, C6), and the lift he soars on. */
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UDragonNeedsComponent> Needs;
 	/** M2: the captivity hood, shown while hooded, set on his head each frame. */
 	UPROPERTY(VisibleAnywhere, Category = "Dragon") TObjectPtr<UStaticMeshComponent> HoodMesh;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Dragon") TObjectPtr<UCameraComponent> Camera;
@@ -110,6 +134,19 @@ public:
 	FString GetModeName() const;
 	/** The next spark shot's refill, 0..1 (0 when all are ready): the Slate HUD's pips. */
 	float GetShotRecharge01() const;
+
+	// --- M4: the animal (IMPL_M4 §6) ----------------------------------------------
+	UDragonNeedsComponent* GetNeeds() const { return Needs; }
+	EDragonLocomotion GetLocomotion() const { return Locomotion; }
+	static const TCHAR* LocomotionName(EDragonLocomotion L);
+	/** M4b stubs: perched on a perch point (only while grounded) / carrying in his feet. Flags only today. */
+	void SetPerched(bool bOn) { bPerched = bOn && bGrounded && !bSwimming; }
+	bool IsPerched() const { return bPerched; }
+	void SetCarrying(bool bOn) { bCarrying = bOn; }
+	bool IsCarrying() const { return bCarrying; }
+	/** Wings spread out to dry (wet, still on his feet): 0..1 as they open. */
+	float GetSprawl01() const { return SprawlBlend; }
+	bool IsSprawled() const { return bSprawled; }
 
 	// --- M2: the hunt (IMPL_M2 §10 F) --------------------------------------------
 	UDragonRestraintComponent* GetRestraint() const { return Restraint; }
@@ -165,6 +202,8 @@ public:
 		bool bFireHeld = false;     // M2: hold Fire (the ground burn: with AimPitch below -0.35)
 	};
 	void SetScript(const FDragonScript& In) { Script = In; ScriptTime = 0.f; }
+	/** M4 shots: change the running script without restarting its clock. */
+	FDragonScript& EditScript() { return Script; }
 	/** Seconds the dragon itself has lived since SetScript (his own clock, for timing test shots). */
 	float GetScriptTime() const { return ScriptTime; }
 	bool IsSwimming() const { return bSwimming; }
@@ -216,6 +255,19 @@ private:
 	void TickVerbs(float Dt, const FFrameInput& In);
 	void TickCaptive(float Dt, const FFrameInput& In);
 	void TickCollapse(float Dt);
+	/** M4: the locomotion the flags describe (the dispatch in Tick; IMPL_M4 §6). */
+	EDragonLocomotion ResolveLocomotion() const;
+	/** M4: after the move, the needs' frame (and the sprawl to dry). */
+	void TickNeedsFrame(float Dt, const FFrameInput& In);
+	/** M4: a plunge into the sea over a shoal is a catch ("[Forage] catch=herring fed=+6"). */
+	void PlungeCatch(const FVector& VelM);
+	EDragonLocomotion Locomotion = EDragonLocomotion::Fly;
+	bool bPerched = false;
+	bool bCarrying = false;
+	float FrameSoak = 0.f;      // the most water that touched him this frame (the needs' Wet)
+	float StillT = 0.f;         // seconds standing still (the sprawl)
+	float SprawlBlend = 0.f;
+	bool bSprawled = false;
 	/** Where a spark leaves him (the rig's mouth socket, else 5.2 m ahead and 1.6 m up), m. */
 	FVector MuzzleM() const;
 	/** S1: someone within 3.5 m of the muzzle (the spark is held: any burst would be within 3 m of him). */

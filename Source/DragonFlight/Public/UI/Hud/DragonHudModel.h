@@ -72,6 +72,8 @@ private:
 	FText LastModeText;
 	FName LastPromptSource;
 	float LastVigour = 1.f;
+	float LastFed01 = -1.f;
+	float FedShowLeft = 0.f;                // M4: the Fed glyph stays this long after a catch
 	float MendingLeft = 0.f;                // "mending" shows while vigour rose within the last 0.5 s
 	TArray<const FDragonMarker*> NearestScratch;
 	TArray<uint32> SeenToastKeys;

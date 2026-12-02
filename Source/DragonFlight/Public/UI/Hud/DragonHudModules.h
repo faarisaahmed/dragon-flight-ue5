@@ -230,6 +230,10 @@ public:
 private:
 	FDragonFade Spent;                  // the label swap VIGOUR -> SPENT crossfades
 	FDragonFade Tight;                  // bind 8+: the cords draw together
+	FDragonFade FedShown;               // M4: the Fed glyph (hungry, or just ate)
+	FDragonFade WetShown;               // M4: the Wet glyph (wet wings)
+	/** M4: the needs row (Fed fish, Wet drop, each in a ring that fills with its level) above the Weariness bar. */
+	void PaintNeeds(FDragonPainter& P, const FUiConditionView& C, float Right, float Y) const;
 };
 
 /** SYS_UI §5.9: the pill at 0.74 H (Body 19, glyph + verb, 18 px padding, black @ 0.32, bronze diamond caps), Ember hold hairline, blocked = Mist text + Madder left cap; the secondary at 70 % under it. 180 ms in, 300 ms out. */
