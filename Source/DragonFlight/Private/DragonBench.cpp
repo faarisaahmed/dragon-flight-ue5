@@ -10,6 +10,7 @@
 #include "DragonWorldSubsystem.h"
 #include "DragonFlight.h"
 #include "DragonHuntVerify.h"
+#include "DragonHuntSubsystem.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
 #include "Engine/Engine.h"
@@ -36,6 +37,7 @@ namespace
 	double LegT = 0.0;
 	TArray<float> FrameMs;
 	TArray<double> VillageMs;   // M5: the vardvik_village leg's settlement-director ticks
+	TArray<double> KettleMs;    // M6b: the kettle_night leg's hunt game-thread ms (Ketill's crew, braziers, fog, smoke, the falcon)
 	double GameMs = 0, RenderMs = 0, GpuMs = 0; int32 Samples = 0;
 	float WorstMs = 0, WorstGame = 0, WorstRender = 0, WorstGpu = 0;
 	FString Spikes; int32 NSpikes = 0; float PrevDt = 0; double PrevT = 0;
@@ -98,6 +100,10 @@ void ADragonPlayerController::TickBench(float Dt)
 		// M5: hovering 25 m over Naust-torg at 13:00 with 16 of Varðvík's people out round the square (skeletal bodies,
 		// the villager pool's actors): villageGT is the settlement director's tick (IMPL_M5 §7). Compare with -NoVillagers.
 		Legs.Add({ TEXT("vardvik_village"), FVector(84.0, -2330.0, 0), 200.f, 25.f, 13.f, 1, false, 0.f });
+		// M6b: Ketill at night (Ch IV's set): hovering 45 m over the pit floor south of the works, facing north up the pit to the
+		// road's coil of braziers, in the overcast at 23:24, the pit's fog thick, the tar smoke, camp_ketill's watch with torches,
+		// Bersi, the tribute falcons, and Fǫnn waiting on overhead (IMPL_M6 §20). Its own budget, apart from hunt_camp's.
+		Legs.Add({ TEXT("kettle_night"), FVector(13075.0, 17180.0, 0), -100.f, 45.f, 23.4f, 2, false, 0.f });
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("BenchOnly="), Only))
 		{
@@ -147,6 +153,18 @@ void ADragonPlayerController::TickBench(float Dt)
 		ADragonPawn::FDragonScript Sc; Sc.bOn = true; Sc.WalkFwd = L.bGround ? 1.f : 0.f; Sc.Turn = L.bGround ? 0.f : Turn; Sc.Move = L.bGround ? 0.f : 1.f;   // fly, don't hover
 		P->SetScript(Sc);
 		if (L.Name == TEXT("hunt_camp")) { Sc.Move = 0.f; Sc.Turn = 0.f; P->SetScript(Sc); DragonHuntBench::BeginLeg(GetWorld()); }
+		if (L.Name == TEXT("kettle_night"))
+		{
+			Sc.Move = 0.f; Sc.Turn = 0.f; P->SetScript(Sc);
+			if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(GetWorld()))
+			{
+				Hunt->SetFrozen(false);
+				Hunt->DebugM6b(TEXT("ketill:night"));
+				FVector Rim;
+				if (Hunt->GetM6bPoint(FName(TEXT("ragnfridr")), Rim)) Hunt->LaunchFalcon(FName(TEXT("fonn")), Rim + FVector(0.0, 0.0, 1.5), true);
+			}
+			KettleMs.Reset();
+		}
 		if (L.Name == TEXT("vardvik_village"))
 		{
 			Sc.Move = 0.f; Sc.Turn = 0.f; P->SetScript(Sc);
@@ -187,6 +205,8 @@ void ADragonPlayerController::TickBench(float Dt)
 	if (L.Name == TEXT("hunt_camp")) DragonHuntBench::SampleFrame(GetWorld());
 	if (L.Name == TEXT("vardvik_village"))
 		if (const UDragonSettlementDirector* Vil = UDragonSettlementDirector::Get(GetWorld())) VillageMs.Add(Vil->GetLastTickMs());
+	if (L.Name == TEXT("kettle_night"))
+		if (const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(GetWorld())) KettleMs.Add(Hunt->GetTelemetry().GameThreadMs);
 	if (LegT < SETTLE + MEASURE) return;
 
 	TArray<float> Sorted = FrameMs; Sorted.Sort();
@@ -205,6 +225,15 @@ void ADragonPlayerController::TickBench(float Dt)
 		const UDragonSettlementDirector* Vil = UDragonSettlementDirector::Get(GetWorld());
 		Out += FString::Printf(TEXT("%-22s villageGT avg=%.3f max=%.3f drawn=%d out=%d\n"), TEXT("vardvik_village"), VillageMs.Num() ? VSum / VillageMs.Num() : 0.0, VMax,
 			Vil ? Vil->NumDrawn() : 0, Vil ? Vil->NumOutside() : 0);
+	}
+	if (L.Name == TEXT("kettle_night"))
+	{
+		double KSum = 0.0, KMax = 0.0;
+		for (double V : KettleMs) { KSum += V; KMax = FMath::Max(KMax, V); }
+		const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(GetWorld());
+		Out += FString::Printf(TEXT("%-22s huntGT avg=%.3f max=%.3f people=%d snuffed=%d\n"), TEXT("kettle_night"), KettleMs.Num() ? KSum / KettleMs.Num() : 0.0, KMax,
+			Hunt ? Hunt->GetPeople().Num() : 0, Hunt ? Hunt->GetKetillSnuffed() : 0);
+		if (UDragonHuntSubsystem* H2 = UDragonHuntSubsystem::Get(GetWorld())) H2->DebugM6b(TEXT("ketill:day"));
 	}
 	++LegIdx; LegT = -1.0;
 	if (LegIdx >= Legs.Num())

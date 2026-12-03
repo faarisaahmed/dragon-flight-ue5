@@ -25,6 +25,28 @@
   "glbMB": 28.93,
   "buildS": 5.1
  },
+ "bearpen_a": {
+  "tris": 84200,
+  "verts": 50258,
+  "min": [
+   -6.55,
+   -5.05,
+   -0.07
+  ],
+  "max": [
+   6.55,
+   5.05,
+   2.7
+  ],
+  "materials": [
+   "M_Village_Stone",
+   "M_Norse_Thatch",
+   "M_Norse_Iron",
+   "M_Norse_Oak"
+  ],
+  "glbMB": 9.03,
+  "buildS": 1.1
+ },
  "blackhouse_a": {
   "tris": 85526,
   "verts": 73451,
@@ -157,6 +179,49 @@
   "glbMB": 4.43,
   "buildS": 0.6
  },
+ "curtainpost_a": {
+  "tris": 1688,
+  "verts": 881,
+  "min": [
+   -6.06,
+   -4.76,
+   -0.0
+  ],
+  "max": [
+   1.1,
+   4.76,
+   14.0
+  ],
+  "materials": [
+   "M_Village_Stone",
+   "M_Norse_Rope",
+   "M_Norse_Oak"
+  ],
+  "glbMB": 5.11,
+  "buildS": 0.2
+ },
+ "decoy_a": {
+  "tris": 2541,
+  "verts": 1387,
+  "min": [
+   -6.5,
+   -6.5,
+   -0.01
+  ],
+  "max": [
+   4.61,
+   6.5,
+   4.17
+  ],
+  "materials": [
+   "M_Norse_Thatch",
+   "M_Norse_Rope",
+   "M_Norse_Oak",
+   "M_Norse_Sail"
+  ],
+  "glbMB": 2.72,
+  "buildS": 0.1
+ },
  "deedpost_a": {
   "tris": 72576,
   "verts": 36351,
@@ -176,6 +241,26 @@
   ],
   "glbMB": 6.62,
   "buildS": 0.6
+ },
+ "dropspar_a": {
+  "tris": 1724,
+  "verts": 903,
+  "min": [
+   -4.01,
+   -0.66,
+   -2.02
+  ],
+  "max": [
+   1.61,
+   0.67,
+   9.04
+  ],
+  "materials": [
+   "M_Norse_Rope",
+   "M_Norse_Oak"
+  ],
+  "glbMB": 1.75,
+  "buildS": 0.1
  },
  "faering_a": {
   "tris": 4908,
@@ -242,6 +327,28 @@
   "glbMB": 8.9,
   "buildS": 0.3
  },
+ "hide_a": {
+  "tris": 4156,
+  "verts": 2189,
+  "min": [
+   -1.44,
+   -1.5,
+   -0.02
+  ],
+  "max": [
+   0.26,
+   1.5,
+   2.41
+  ],
+  "materials": [
+   "M_Village_WoodTar",
+   "M_Norse_Rope",
+   "M_Norse_Oak",
+   "M_Norse_Hide"
+  ],
+  "glbMB": 2.87,
+  "buildS": 0.1
+ },
  "jetty_a": {
   "tris": 23352,
   "verts": 14026,
@@ -261,6 +368,75 @@
   ],
   "glbMB": 5.58,
   "buildS": 0.3
+ },
+ "knarr_a": {
+  "tris": 31780,
+  "verts": 17104,
+  "min": [
+   -8.84,
+   -7.15,
+   -0.07
+  ],
+  "max": [
+   8.84,
+   7.15,
+   12.5
+  ],
+  "materials": [
+   "M_Village_WoodTar",
+   "M_Village_WoodGrey",
+   "M_Norse_Rope",
+   "M_Norse_Oak",
+   "M_Norse_Sail",
+   "M_Norse_SailRed"
+  ],
+  "glbMB": 4.87,
+  "buildS": 0.2
+ },
+ "knarr_b": {
+  "tris": 58536,
+  "verts": 31004,
+  "min": [
+   -8.84,
+   -5.1,
+   -0.07
+  ],
+  "max": [
+   8.84,
+   5.1,
+   12.5
+  ],
+  "materials": [
+   "M_Village_WoodTar",
+   "M_Village_WoodGrey",
+   "M_Norse_Rope",
+   "M_Norse_Oak",
+   "M_Norse_Sail",
+   "M_Norse_SailRed"
+  ],
+  "glbMB": 5.55,
+  "buildS": 0.2
+ },
+ "lurestake_a": {
+  "tris": 438,
+  "verts": 239,
+  "min": [
+   -6.45,
+   -0.57,
+   -0.3
+  ],
+  "max": [
+   3.5,
+   0.67,
+   0.9
+  ],
+  "materials": [
+   "M_Norse_Rope",
+   "M_Norse_Oak",
+   "M_Norse_Hide"
+  ],
+  "glbMB": 1.72,
+  "buildS": 0.1
  },
  "mew_a": {
   "tris": 21800,
@@ -395,6 +571,26 @@
   "glbMB": 6.71,
   "buildS": 0.5
  },
+ "oar_a": {
+  "tris": 236,
+  "verts": 124,
+  "min": [
+   -0.03,
+   -3.15,
+   -0.1
+  ],
+  "max": [
+   0.04,
+   1.3,
+   0.1
+  ],
+  "materials": [
+   "M_Village_WoodGrey",
+   "M_Norse_Oak"
+  ],
+  "glbMB": 2.62,
+  "buildS": 0.1
+ },
  "ropewalk_a": {
   "tris": 233718,
   "verts": 248358,
@@ -419,6 +615,30 @@
   "glbMB": 20.58,
   "buildS": 2.3
  },
+ "sexaering_a": {
+  "tris": 14804,
+  "verts": 7594,
+  "min": [
+   -4.9,
+   -1.06,
+   -0.07
+  ],
+  "max": [
+   4.9,
+   1.06,
+   1.94
+  ],
+  "materials": [
+   "M_Village_WoodTar",
+   "M_Village_WoodGrey",
+   "M_Norse_Rope",
+   "M_Norse_Iron",
+   "M_Norse_Oak",
+   "M_Norse_Hide"
+  ],
+  "glbMB": 4.3,
+  "buildS": 0.3
+ },
  "slingframe_a": {
   "tris": 14824,
   "verts": 7817,
@@ -439,6 +659,30 @@
   ],
   "glbMB": 5.63,
   "buildS": 0.4
+ },
+ "stickchart_a": {
+  "tris": 5384,
+  "verts": 3129,
+  "min": [
+   -0.06,
+   -1.56,
+   -0.0
+  ],
+  "max": [
+   0.18,
+   1.56,
+   2.6
+  ],
+  "materials": [
+   "M_Village_WoodGrey",
+   "M_Norse_Rope",
+   "M_Norse_Iron",
+   "M_Norse_Soot",
+   "M_Norse_Oak",
+   "M_Norse_Hide"
+  ],
+  "glbMB": 4.95,
+  "buildS": 0.1
  },
  "stickhall_a": {
   "tris": 309954,
@@ -463,6 +707,29 @@
   ],
   "glbMB": 22.74,
   "buildS": 3.5
+ },
+ "tarboiler_a": {
+  "tris": 12514,
+  "verts": 7066,
+  "min": [
+   -1.31,
+   -1.71,
+   -0.04
+  ],
+  "max": [
+   4.25,
+   1.27,
+   3.13
+  ],
+  "materials": [
+   "M_Village_WoodTar",
+   "M_Norse_Rope",
+   "M_Norse_Iron",
+   "M_Norse_Soot",
+   "M_Norse_Oak"
+  ],
+  "glbMB": 4.97,
+  "buildS": 0.3
  },
  "turfhouse_a": {
   "tris": 106922,

@@ -433,6 +433,7 @@ void ADragonHearths::GatherPlots()
 		NLit += B.bLit ? 1 : 0;
 		Beacons.Add(B);
 	}
+	for (const FBeacon& E : ExtraBeacons) if (!Beacons.ContainsByPredicate([&E](const FBeacon& B) { return B.PlaceId == E.PlaceId; })) Beacons.Add(E);
 	UE_LOG(LogDragon, Display, TEXT("[Hearths] %d hearth plots, %d beacons (%d lit at start), kit files %d%s"), Plots.Num(), Beacons.Num(), NLit,
 		Kit.Files, Places->HasM3Data() ? TEXT("") : TEXT(" (a pre-M3 world: no beacons)"));
 }
@@ -724,6 +725,18 @@ void ADragonHearths::SetBeaconLit(FName PlaceId, bool bLit)
 		if (B.PlaceId == PlaceId) { B.bLit = bLit; bFound = true; }
 	UE_LOG(LogDragon, Display, TEXT("[Hearths] beacon %s %s%s"), *PlaceId.ToString(), bLit ? TEXT("lit") : TEXT("out"), bFound ? TEXT("") : TEXT(" (not a beacon in Places.json)"));
 	UpdateBeacons(0.f);
+}
+
+void ADragonHearths::AddBeacon(FName Id, const FVector& FireM)
+{
+	if (Id.IsNone()) return;
+	FBeacon B;
+	B.PlaceId = Id;
+	B.FireCm = FireM * DragonUnits::M;
+	B.bLit = false;
+	B.NextPuffS = 0.37f * (float)(ExtraBeacons.Num() % 5);
+	if (!ExtraBeacons.ContainsByPredicate([Id](const FBeacon& E) { return E.PlaceId == Id; })) ExtraBeacons.Add(B);
+	if (bGathered && !Beacons.ContainsByPredicate([Id](const FBeacon& E) { return E.PlaceId == Id; })) Beacons.Add(B);
 }
 
 bool ADragonHearths::IsBeaconLit(FName PlaceId) const

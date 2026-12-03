@@ -136,6 +136,10 @@ namespace
 		{
 			// M6a: with the hounds out, a teleport away (the autoplay into the burn) breaks his line, as the pack does
 			if (W.Flags["hounds.out"] > 0 && DragonCore::Dist2D(At, W.Pos) > 60.0) W.Flags["hounds.lost"] += 1;
+			// M6b: with Fǫnn up, a climb into the cloud deck (above 1,200 m) loses her, as her mind does (DragonFalconCore);
+			// with the boats out, a run over the skerries (a long way off) loses them, as the boats do (DragonShipCore)
+			if (W.Flags["falcon.up"] > 0 && !bGround && Agl >= 1200.0) W.Flags["falcon.lost"] += 1;
+			if (W.Flags["boats.out"] > 0 && DragonCore::Dist2D(At, W.Pos) > 1000.0) { W.Flags["boats.lost"] += 1; W.Flags["boats.out"] = 0; }
 			W.Pos = At; W.bGround = bGround; W.Agl = bGround ? 0.0 : Agl;
 		}
 		void ShowObjective(const DragonCore::ObjectiveView&) override {}
@@ -171,6 +175,16 @@ namespace
 				if (A.Id == "recall" || A.Id == "off") W.Flags["hounds.out"] = 0;
 				if (A.Id.compare(0, 5, "gear:") == 0) W.Flags["gear." + A.Id.substr(5)] = 1;
 				if (A.Id.compare(0, 6, "reach:") == 0) Reach = std::atoi(A.Id.substr(6).c_str());
+				// M6b (IMPL_M6 §19.1): the night at Ketill, Fǫnn, the lure, the relay, the boats, as the game does them
+				if (A.Id.compare(0, 6, "snuff:") == 0) W.Flags["ketill.snuffed"] += std::atoi(A.Id.substr(6).c_str());
+				if (A.Id == "ketill:night") W.Flags["ketill.snuffed"] = 0;
+				if (A.Id == "falcon:fonn") { W.Flags["falcon.up"] = 1; W.Flags["falcon.lost"] = 0; }
+				if (A.Id == "falcon:recall") W.Flags["falcon.up"] = 0;
+				if (A.Id == "lure:spring") W.Flags["lure.sprung"] = 1;
+				if (A.Id.compare(0, 6, "relay:") == 0 && A.Id != "relay:off") W.Flags["relay.lit"] += 1;
+				if (A.Id == "douse:next") W.Flags["relay.doused"] += 1;
+				if (A.Id == "boats:chase") { W.Flags["boats.out"] = 1; W.Flags["boats.lost"] = 0; }
+				if (A.Id == "boats:home") W.Flags["boats.out"] = 0;
 				break;
 			default: break;
 			}
@@ -319,7 +333,7 @@ TEST_CASE("saga: M5 actions parse, replay rules and the beat's autoplay/par")
 	CHECK(!DragonCore::ParseBeat(J, Beat, "t", Errors));
 }
 
-TEST_CASE("saga: New Saga autoplays from the Prologue to the end of Chapter II")
+TEST_CASE("saga: New Saga autoplays from the Prologue to the end of Chapter V (Act I)")
 {
 	DragonCore::StoryData Data;
 	std::string Errors;
@@ -370,12 +384,25 @@ TEST_CASE("saga: New Saga autoplays from the Prologue to the end of Chapter II")
 	}
 	REQUIRE_MSG(R.IsComplete(), (Why.empty() ? "time out on " + R.BeatId() : Why) + "\n" + Tail(A.Traces));
 	CHECK_EQ_STR(R.EndingId(), "end_to_be_continued");
-	CHECK(A.Chapters.size() == 4u);
+	CHECK(A.Chapters.size() == 6u);
+	// M6b: Chapter IV (the Kettle): braziers snuffed, the wall read, Fǫnn lost in the cloud; Chapter V (the Lure): the drop-nets,
+	// the lure sprung, a net shed, the relay doused, the boats lost in the skerries, Reach 2
+	CHECK(W.Flags["ch04_complete"] == 1);
+	CHECK(W.Flags["ketill.snuffed"] >= 4);
+	CHECK(W.Flags["intel.tithe"] == 1);
+	CHECK(W.Flags["falcon.lost"] >= 1);
+	CHECK(W.Flags["ch05_complete"] == 1);
+	CHECK(W.Flags["hunt_capture"] == 1);
+	CHECK(W.Flags["lure.sprung"] == 1);
+	CHECK(W.Flags["bind.shed"] >= 1);
+	CHECK(W.Flags["relay.doused"] >= 1);
+	CHECK(W.Flags["boats.lost"] >= 1);
+	CHECK(A.Journals.count("j.ch04.wall") == 1u && A.Journals.count("j.ch05.witness") == 1u && A.Journals.count("j.ch05.doused") == 1u);
 	// M6a: Chapter III (Lundr): the camp sleeps, the gear read, the hounds out and the line broken, Reach 1
 	CHECK(W.Flags["ch03_complete"] == 1);
 	CHECK(W.Flags["gear.fleyg"] == 1 && W.Flags["gear.harpoon"] == 1 && W.Flags["gear.sinker"] == 1);
 	CHECK(W.Flags["hounds.lost"] >= 1);
-	CHECK(A.Reach == 1);
+	CHECK(A.Reach == 2);
 	CHECK(A.Journals.count("j.ch03.overheard") == 1u && A.Journals.count("j.ch03.reach") == 1u);
 	CHECK(A.Journals.count("j.ch03.cast_left") == 1u);   // the default: the cast left on the table
 	CHECK(A.bInked);

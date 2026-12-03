@@ -306,6 +306,8 @@ a party walking home still counts as out.)
 ---
 
 ## 10. What is left for M6b, and risks
+(Done in M6b: §11b-§22 below; what remains after M6b is §21.)
+
 **Left for M6b** (ROADMAP M6's rest): Ch IV-V; gyrfalcon spotters (the rigged bird, also the sea eagle); hunt ships
 (net-knarr, harpoon færing) and the supply knarr the doctrines' news rides on (the log line names it; nothing sails yet); the
 beacon graph and relay; word-boats and fouling the wall with false sign (the stick's `bFalse` is there, nothing sets it);
@@ -348,3 +350,339 @@ free-roam parties, falcon patrols); trackers on foot reading tracks (the habit m
 | Sense mode | `UDragonSenseSubsystem` (add nets, snares and mist nets as outlines; the cage hinge) |
 | Sites | `Data/Sites/<site>.json`: `wood`, `lanes`, `bracken`, `props` (with `gear`), `kennel` (Ketill's kit goes here) |
 | Shots | `DragonHuntShotsM6` (the stage ids `m6_*`) |
+
+
+---
+
+# M6b: Chapters IV and V, Ketill, the gyrfalcons, the relay, the boats, the set gear, the word-boats
+
+Status: **M6b implemented** (Act I complete: New Saga plays itself to the end of Chapter V). What is left is §21.
+Inputs as M6a's, plus `STORY_BIBLE.md` §6.4 (gear and counterplay), §6.5 (fouling the wall), §6.7 (Ketill, ships), §7.3 Ragnfríðr,
+§7.5 Ylva, §7.10 Gormlaith, §8 IV and V; `SYS_Hunters.md` §2 (traps), §3.8 (the relay), §5.3 (ships).
+**The hard rules hold**: no flight-model code changed (the golden is untouched; the harpoon's drag is wing bind and weariness
+through the restraint component, never a flight term); the dragon's look is not touched; nobody is hurt (the harpoon head is a
+rolled-edge spade that cannot cut, its line works loose, snaps or burns; the falcon only marks; the seal pup is a lure and is
+never hurt; the boats never sink; Ketill's crew are watchmen who call and point); original story (`ip_grep` clean); every asset
+built here from scratch (Blender: the gyrfalcon, the seal pup, Bersi, twelve Norse kit pieces). No downloads, no purchases.
+
+## 11b. What M6b delivers
+
+| Scope (IMPL_M6 §10) | Where | Evidence |
+|---|---|---|
+| Ch IV, The Kettle | `Data/Story/chapters/ch04.json`, scenes `ch04_*`, `dialogue/en/ch04.json` | §19; `test_story_saga`; `DragonFlight.Story.Saga` |
+| The Ketill site kit | `Data/Sites/ketill.json` (from `Tools/WorldBake/hunt_sites.py`), `Private/DragonHuntSites.cpp`, `Tools/VillageKit/kit_tiund.py` | §12; shots `hunt_ketill_*`, `story_ch04_*` |
+| Gyrfalcon spotters (rigged bird; the sea-eagle base) | `Tools/Falcon/build_falcon.py`, `Public/DragonFalcon.h`, `Public/Core/DragonFalconCore.h` | `test_falcon` (6 cases); `hunt_falcon_cloud`; `[Falcon] ...` |
+| Ch V, The Lure | `chapters/ch05.json`, scenes `ch05_*`, `dialogue/en/ch05.json`, `Data/Sites/hagey_lure.json` | §19 |
+| The beacon relay (Hestr -> Steðji -> Varpa -> Ketill, outrun and douse) | `Public/Core/DragonBeaconCore.h`, `Private/DragonHuntBeacons.cpp`, Hunt.json `beacons` | `test_beacon` (4 cases); `story_ch05_beacon_chain_dusk` |
+| Hunt ships v1 (net-knarr, harpoon færing, supply knarr; the harpoon's line and drogue) | `Public/Core/DragonShipCore.h`, `Public/DragonHuntShip.h` | `test_ships` (5 cases); `hunt_net_knarr`; `[Ship] ...` |
+| Set gear: drop-nets, net-curtains, fleyg-frames (Bracketing pairs), the lure-ring, wet hides, straw decoys | `Public/Core/DragonTrapCore.h`, `Public/DragonHuntTrap.h` | `test_traps` (6 cases); `story_ch05_frames_bloom` |
+| Word-boats and false sign (`Stick::bFalse`), trackers reading tracks, footprints | `StickWall::RecordFalse`, `Private/DragonWordBoats.cpp` | `test_stickwall` (+1 case) |
+| Reach 2: falcon patrols, the relay lit by a roused lag, lure-rings with Lures and Silver | `TickFalcons`, `TickBeacons`, `UpdateDoctrineHardware` | §17 |
+| Bench `kettle_night` | `DragonBench.cpp` | §20 |
+
+---
+
+## 12. Ketill, the Kettle (`Data/Sites/ketill.json`, `DragonHuntSites.cpp`)
+- **From the bake.** `Tools/WorldBake/hunt_sites.py` reads the game heightmap (never writes it) and writes the site: the pit (floor
+  ~90 m at (13065, 17110); rim 200-250 m), the **north-north-east rim crag** (13164, 16549; 221 m: the highest ground on the
+  rim between bearings 5° and 45°), and the **spiral road**: 129 points coiling west round the north wall and down the west
+  wall to the works (210 m to 94 m, each point on the wall's contour for its gradient, inside the rim, never over water: the
+  bowl is open to the sea at Sundit in the south-west and the pit lake lies south of the works), then across the floor. 16
+  braziers evenly along it, 3.5 m off its outer edge. The tar-boilers by the far ends of the two rope-walks (plots 422, 423), the
+  pit's fog (r 560 m, top 173 m), Hettuskáli's floor height for the chart, and an `authored` block copied through (Bersi's pen,
+  the falcons' blocks, the chart's place on the porch wall, the austringers' places, camp_ketill's crew).
+- **camp_ketill.** Read into the hunt's `Def` before the camps spawn (not in `-HuntSelfTest`/`-HuntAutoplay`: M2's single camp
+  there): ten people, all **watch** (one horn-man) at posts on the road with torches and at the Great Mew, the pen and the
+  tar-boiler: nobody at Ketill throws a net. The M2 brains give them `?` and `!`, the horn, the encounter's Hold/Watch duties.
+  Structures: the 16 braziers (`ADragonBrazier`: downwash snuffs them in 1.2 s), two `tarboiler_a`, `bearpen_a`, `stickchart_a`
+  on the hall floor (18.4 m) with a 12 m lamp.
+- **The night** (`{"hunt":"ketill:night"}`): every brazier lit; the camp's auto-relight is held off for Ketill so a snuffed
+  brazier stays dark (`ketill.snuffed` counts them: the story's flag); the pit's `ULocalFogVolumeComponent` thick (height
+  extinction 0.024; 0.005 on other nights, off by day and beyond 6 km); `FogVisAt` = 70 m inside it (the falcon). Tar smoke: puffs
+  every 0.35 s per boiler within 2.5 km (darkened at night) and `SmokeAt` (a cone 28 m wide at the foot, 70 m tall) that hides
+  him from the falcon. Lit braziers past their flames' 250 m are glow sprites out to 4 km (sized with distance).
+- **The kit** (`Tools/VillageKit/kit_tiund.py`, built by `kit_norse.py`, imported with the village: `-VillageOnly
+  -VillageMeshes=...`): `bearpen_a` (dry-stone pen, oak gate, chain post), `tarboiler_a` (iron cauldron on sooted stones, tripod,
+  casks), `stickchart_a` (the sealskin chart: the isles inked from their real positions, sticks pegged in clusters, a fresh pale
+  cluster at Síldargrunn). Bersi (`white_bear.glb`, Blender) sways in his pen (the captive bear's weave, never still); five
+  tribute gyrfalcons on blocks at the mews (`gyrfalcon_perched.glb`). The works themselves (Hettuskáli, six mews, the Great Mew
+  going up, rope-walks, sling frames, net racks) are M3's `works_ketill` plots.
+
+## 13. The beacon relay (`DragonBeaconCore.h`, `DragonHuntBeacons.cpp`)
+Hunt.json's `beacons` (hunt_sites.py): Hestr (stack top), Steðji (stack top), Varpa (cairn_varpa), Ketill (the north rim; an owl
+keeper), Lundr (the drag-road's bluff), Hagey (cairn_hagey); edges where two pyres see each other (< 12 km, the line clear of the
+ground with the earth's curve): Hestr-Steðji 11.3 km, Steðji-Varpa, Varpa-Ketill, Hestr-Lundr. A post: Cold -> (a neighbour lit)
+Noticing for 30 + 20·rand s (x2.5 at night unless an owl; the keeper sees it with chance 1 clear / 0.5 overcast / 0.2 fog, else
+looks again 25 s on) -> Catching 10 s (the tinder; rain may put it out) -> Lit (its neighbours start noticing). **Douse**: within 14
+m, below 22 m and 14 m/s, wet ≥ 0.55 (a skim first): 2 s over a cold or catching pyre, 5 s over a blaze: Doused, the chain stops.
+A spark within 6 m lights a cold pyre. Lit at Ketill: the Tíund knows (`relay.ketill`) and net-knarrs come. The fires are
+ADragonHearths' beacons (`AddBeacon` for posts that are not Places.json cairns; `cairn_b` meshes there) and big far glows (and a
+smoke column by day) out to 20 km. Reach 2: a roused lag lights the nearest cold post within 2.5 km (20 min apart).
+
+## 14. Boats (`DragonShipCore.h`, `DragonHuntShip.h`)
+Kinematic: route over water at least `MinDepthM` deep (knarr 3 m, færing 1 m: `PlanRoute` straight or an A* over 60-120 m cells,
+string-pulled), turn rate speed/radius (oars give a minimum), exact bounded speed changes, a depth probe ahead stops it at the
+shallows. The body rides `ADragonSea::SurfaceM` at its waterline, pitched and rolled to the swell under bow, stern and beam, heeled
+in turns; it never sinks. Kinds: **net-knarr** (`knarr_a`: 16.5 m clinker hull, high stems, half-decks, the net-pen in the hold,
+the striped wadmal sail set, shrouds, two drop-net spars a side), **supply knarr** (`knarr_b`: casks, bales, crates), **harpoon
+færing** (`sexaering_a`: six oars rowed in code round their tholes, the harpooner's rest with two barbless spade-harpoons, the
+coiled line, two sealskin drogues), **word-boat** (M3's `faering_a`). Crews are IMPL_People2's skeletal people on their seats
+(hood-men; islanders in a word-boat), rowers seated, the harpooner standing and throwing.
+- **The chase** (`LaunchChase`): knarrs and færings from deep water near the start, re-routed every 4 s for the sea under his
+  line of flight; lost when every boat is blocked, > 2.5 km off or has no route for 8 s, or he is over the skerries (< 3 m) and the
+  knarrs cannot come (`boats.lost`; Heat +2 "escaped"; they row home).
+- **The harpoon** (a færing within 45 m, he below 25 m, Bind live, 8 s between throws): a HandNet-kind hit on a wing at 0.6 bind
+  (the head tangled in the webbing) and `Ship::Tether`: a 45 m walrus-hide line to a sealskin drogue dragged across the sea; taut,
+  it tires him (weariness 0.35/s x its drag); a hard climb with the drogue lifted snaps it, a dive frees the head, a spark burns
+  the line, it works loose after 75 s. Drawn as a sagging cord.
+- **The supply knarr** (`ScheduleSupplyKnarr`): when a doctrine's threshold is crossed it sails from Kaupangr's harbour for the
+  first camp's shore on the **game clock** (it departs at the threshold and makes harbour as the doctrine arrives, 48 game hours
+  later: ~4 m/s in normal play), logged `[Ship] supply knarr kaupangr_supply sails ...` and `... made harbour ...`.
+
+## 15. Set gear (`DragonTrapCore.h`, `DragonHuntTrap.h`)
+- **Drop-nets** over the logged boil-sites (`{"hunt":"dropnets:on"}`: two at Síldargrunn, one at the Hagey boil): a 22 m square
+  7 m over the sea between two moored spars (`dropspar_a`). A plunge inside it (or low under its edge) brings it down: a throw-net
+  over his body (Bind live) or he slips it. The wet cords glint toward a low sun (`GlintAt`: drawn paler).
+- **Net-curtains** (Curtains, arrived): across the busiest flyway cell, 280 m wide, 2-42 m up between two guyed posts
+  (`curtainpost_a`); flown through below 140 m/s both wings take 20 + 0.35 v; above it tears, loud. Over it, or under it at sea level.
+- **Fleyg-frames** (the M3 sling frame, `slingframe_a`): sight within 220 m (a clear line over the heightfield), wind 3.2 s (the
+  crank-ratchet: `DragonStorySfx::FrameCrank`), throw a fleyg-net at his lead at 60 m/s (`Trap::Lead`, an arc added), reload 14 s;
+  a broken line lets the wind-up down; a spark within 5 m jams the skein 45 s. **Bracketing** (arrived): the partner's net goes
+  12 m to the side he would roll to.
+- **The lure-ring** (`lure:arm`): the pup on the strand, the tether stake, frames hidden until cued, the herring boats idling in a
+  crescent. He comes down inside 38 m: the frames are cued (`lure.sprung`). On foot at the stake he bites the tether through: the
+  pup goes into the surf unhurt (`lure.cut`).
+- **Wet hides and straw decoys** (Hides and Straw, arrived): four `hide_a` round each camp (a spark on a wet hide hisses; they dry
+  in sun and wind over game hours), two `decoy_a` (straw body, sailcloth wings on poles) 150 m out.
+- `bind.taken` / `bind.shed` flags count his Bind rising from 0 and falling to 0 (the story's "out of the net").
+
+## 16. The gyrfalcon (`Tools/Falcon/build_falcon.py`, `DragonFalconCore.h`, `DragonFalcon.h`)
+- **The bird** (Blender 4.5, from scratch): a female white-morph gyrfalcon, 0.58 m long, 1.28 m across. Body, head and trousers
+  from metaballs (a deep breast, a round head, the cheeks) remeshed; the wings built as true airfoil shells from a falcon planform
+  (broad at the base, long, tapering to a sharp point: no slotted fingers; 12 secondaries' and 10 primaries' tips notched into the
+  trailing edge, camber and dihedral); the long, rounded tail a thin fan; a hooked raptor beak (the upper mandible curling over a
+  point); yellow feet tucked. Plumage baked from a procedural material in the bird's own frame (1024): white, the back, upper
+  wings and tail barred with slate dashes and arrowheads broken by a voronoi, sparse drops beneath, dark primary tips, a faint
+  malar stripe, a horn-blue beak with a dark tip, a yellow cere and eye-ring, dark eyes; feather rows and vanes in the normal
+  map. A 21-bone armature (root, pelvis, chest, neck, head, two tail bones; humerus, forearm, hand, primaries, thigh, foot a
+  side) with analytic weights (span bands across the wing joints, two-bone blends on the body). `SK_Gyrfalcon` (LOD1 at 30 %)
+  through `builder -HoundOnly` onto `M_PersonOutfit`. The **perched** bird is the same mesh folded in the script (the hand's
+  primaries along the back to the tail, the arm tucked, the body raised 55° on its feet, the head brought back level), so it
+  shares the plumage: `gyrfalcon_perched.glb` with the hunt kit. (The sea eagle, M8+, is this rig with another planform.)
+- **Her body in the game** (`ADragonFalcon`, a poseable mesh): a falcon's quick, stiff beat (2.8-4.5 Hz by effort, the
+  downstroke 58 % of it) driven at the humerus with the forearm, hand and primaries following later (the wave along the wing),
+  the hand flicked back on the upstroke; a glide in slight dihedral with the hand flexing; the stoop with the arm swept back and
+  the hand folded; the body pitched by the climb and banked into her circle; the head held level and turned toward him.
+- **Her mind** (`Falcon::Step`, 0.1 s sub-steps, an exact exponential steer: the same flight at 3 and 60 fps): Block (on the fist
+  or a block) -> Climb (cast off) -> **Mark** (waiting on: circling 70 m round and 55 m above where he is, led by his velocity;
+  every crew within 2 km knows where he is: a noise at his place, a stick, Heat) -> **Lost** (unseen 5 s: rings up wider and
+  higher over where she lost him for 25 s) -> Return (to the fist) -> Block. **Sight**: 2 km in clear air; in the cloud deck (he is
+  above its base and the cover ≥ 0.55) only within 45 m, and she holds 25 m under the base; in thick tar smoke only within 25 m; in
+  the pit's fog 70 m; under trees 40 m. A spark burst 3-30 m from her (never at her: the mercy fuse) **flushes** her home; she
+  will not go up for 120 s. Belled: a synthesized jingle of two hawk-bells on each hard beat within 450 m.
+- **In the world**: Fǫnn (`{"hunt":"falcon:fonn"}`: cast off Ragnfríðr's fist where the story has put her); Reach 2 patrols from
+  a camp within 2.5 km of him when its isle's Heat ≥ 2 (15 min apart; never in unattended runs). Flags `falcon.up`,
+  `falcon.marking`, `falcon.lost`, `falcon.home`; a marking falcon counts as a witness for the wall.
+
+## 17. Hagey, word-boats, false sign, trackers, footprints, Reach 2
+- **The lure on Hagey** (`Data/Sites/hagey_lure.json`): Hagey's own landing below the crofts on its south shore (-2600, 11100;
+  the only low strand the isle has: its other shores are cliff), the pup 8 m up the strand, the stake beside it, the ring (r 38)
+  round it reaching into the shallows, three frames 95-110 m up the rough ground behind facing the sea, the boil 140 m out, the
+  five boats' crescent 150 m beyond it, the skerry field 1.5 km south (shallows 0.3-2.5 m), Gormlaith's croft 400 m above.
+- **Word-boats**: every 3 game hours (once Reach ≥ 1) each Kin or Fearful settlement with a landing sends a færing (one islander)
+  to its nearest Tíund camp by a route over the sea. On arrival a **Kin** isle's word is false: a beach on its own shore far
+  from him (`RecordFalse`: Sighting and Landing, moving the habit map and the flyways, teaching no doctrine); a **Fearful** isle's
+  is true (where he is). His own decoy **wing-marks** laid on a beach where the habit map is empty and nobody sees him are false
+  sign too. The Folk page's stick count is true sticks; `Read().Fouled` counts the false (telemetry `false=`).
+- **Trackers**: while Gauti is out, a readable track (the trail's ground life, rain thirds it) within 25 m of him becomes a
+  "tracks read" stick, one every 20 s.
+- **Footprints**: four decals a print (the pad and three toes, M_Scorch with its glow off) where the ground keeps a track, a ring
+  of 24 prints, fading with the track's life, hidden beyond 350 m.
+- **Reach 2** (`{"hunt":"reach:2"}`, Ch V's end): falcon patrols (§16), the relay lit by a roused lag (§13), lure-rings once Lures
+  and Silver has come (§15), and M6a's free-roam hound parties. Net-men in free-roam parties are left for M8 (§21).
+
+## 18. The Norse kit for M6b (`Tools/VillageKit/kit_tiund.py`) and the animals
+Twelve pieces built by `kit_norse.py --only ...` on the village's own materials (plus three flat ones: undyed wadmal, madder red,
+a soaked ox-hide): `knarr_a`, `knarr_b`, `sexaering_a`, `oar_a`, `bearpen_a`, `tarboiler_a`, `stickchart_a`, `hide_a`, `decoy_a`,
+`dropspar_a`, `curtainpost_a`, `lurestake_a` (`Data/Village/*.glb`, gitignored; `kit_norse_stats.json` and
+`kit_norse_sockets.json` tracked). Hulls are real overlapping clinker strakes on a knarr's lines (16.5 x 4.6 x 1.95 m, the sheer
+rising 1.25 m to stems that curl in), ribs, the keel, half-decks, a steering oar on the starboard quarter, a bellied square
+sail of eight cloths (every other one madder red) on its yard with roped seams. The fleyg-frames are M3's `slingframe_a`.
+`Tools/Wildlife/build_m6b_animals.py`: the seal pup (a grey-seal pup in its white birth-coat, lying on its belly, head up, big
+dark eyes, whisker pads) and Bersi (a big white bear standing four-square, the long low neck and small head, black nose and
+claws), metaball bodies remeshed with a ragged fur displacement and a baked coat, into `Data/Hunt` (the hunt kit's import).
+
+## 19. Chapters IV and V
+### 19.1 The story's M6b hunt commands
+`{"hunt":"..."}`: `ketill:night|day`, `snuff:N` (autoplay: the next N lit braziers on the road, through the light subsystem's own
+snuff), `falcon:fonn|recall`, `dropnets:on|off`, `lure:arm|off|spring`, `relay:<post>` (its tinder lit) and `relay:off`,
+`douse:next` (autoplay: the next post the fire would reach), `boats:chase|home`. Known to the model (`DragonStoryModel.cpp`), the
+validator and the Core saga's fake (which sets the flags as the game does: Fǫnn lost on a climb above 1,200 m, the boats lost on a
+long run with them out). Flags the game sets: `ketill.snuffed`, `falcon.up|marking|lost|home`, `intel.tithe` (the story),
+`dropnet.fell`, `lure.sprung|cut`, `frames.loosed`, `bind.taken|shed`, `relay.lit|doused|ketill`, `harpoon.struck|free`,
+`boats.out|lost`.
+
+### 19.2 Chapter IV: The Kettle (`ch04`, June, low overcast, 23:06 on, weather held)
+| Beat | Type | What happens |
+|---|---|---|
+| b01_kettle | custom | `ketill:night`; silence; to Steðji (the approach lookout) |
+| b02_lookout | custom | on Steðji's top, still 3 s |
+| b03_rim | custom | scene `ch04_lookout` (the Kettle's glow on the horizon SSE, telephoto); to the NNE rim crag, landed 2 s |
+| b04_pit | custom | scene `ch04_pit`: the braziers coiling down into the fog, the watch's voices |
+| b05_snuff | custom | four braziers on the road snuffed (`ketill.snuffed` ≥ 4; autoplay `snuff:4`) |
+| b06_marks | recon | the Great Mew, the mews, Bersi's pen (r 40); Lore "The Great Mew", "Bersi" |
+| b07_teach | listen | Ragnfríðr and Ylva at the mews: "You don't break a hawk. You wait it out." ... |
+| b08_hall | custom | over the south rim to Hettuskáli's porch, on foot and still 3 s within 16 m |
+| b09_wall | custom | scene `ch04_stickwall`: the chart by its lamp, the fresh cluster at the Shoal; `intel.tithe`; the toast "Tithe Intel"; Lore "The stick-wall" |
+| b10_spotter | custom | Ylva shouts, Ragnfríðr casts Fǫnn (`falcon:fonn`, scene `ch04_fonn`); lose her (`falcon.lost`; autoplay: into the cloud deck at 1,400 m) |
+| b11_out | escape | 2.2 km from the pit |
+| b12_sticks | custom | scene `ch04_sticks`: "It snuffs lights." "And it goes high." "Then cut them deep." `ketill:day` |
+
+### 19.3 Chapter V: The Lure (`ch05`, June, fair, 20:06 on; dusk from the relay)
+| Beat | Type | What happens |
+|---|---|---|
+| b01_hunger | custom | `dropnets:on`; to the Shoal (autoplay: fed 35) |
+| b02_glint | custom | scene `ch05_glint`: the drop-nets over the Shoal into the low sun, a net-man hanging them; Lore "Drop-nets" |
+| b03_clean | search | `lure:arm`; gannets diving far off: Hagey's bay (warmth, compass at 60 s, precise at 150 s) |
+| b04_pattern | recon | from high: the frames' straight lines, the boats' crescent, the ring's floats (2 of 3) |
+| b05_bait | custom | `hunt_capture` set (Bind live); the pup on the strand: inside the ring (`lure.sprung`) or the tether cut (`lure.cut`) |
+| b06_frames | custom | the toast "Bind"; the frames wind and throw; a net shed (`bind.shed`); Lore "Bind" |
+| b07_relay | choice | dusk; `relay:hestr`, scene `ch05_relay`; doused (`relay.doused`, autoplay `douse:next`) or the Kettle lit (`relay.ketill`); Lore "The beacon relay" |
+| b08a/b | custom | the keeper's line; `boats:chase` |
+| b09_skerries | custom | lose the boats over the skerries (`boats.lost`; autoplay: low over the reefs) |
+| b10_witness | custom | Gormlaith and her household at the croft, scene `ch05_witness` ("A Dhia! ... It drew them off the bay"); Regard Hagey +4 |
+| b11_reach | custom | `reach:2`, the gear lifted, the toast "The Set"; `ch05_complete` -> `end_to_be_continued` (now closing ch05) |
+
+Bodies (IMPL_People2's nine until M7): Ragnfríðr `islander_gaelwoman`, Ylva `islander_woman`, Gormlaith `islander_gaelwoman`,
+her household `islander_woman` and `islander_oldman`, the keeper `tiund_watch`, the net-man `tiund_netthrower`.
+
+Pacing (validator): Ch IV **58.7 min**, Ch V **54.1 min**; **Act I (Ch I-V) 242.9 min**; the saga from New Saga **255.2 min**
+(Prologue 12.2, I 41.1, II 43.2, III 45.8, IV 58.7, V 54.1); no 90 s gaps (the long legs list incidents). Warnings: each
+chapter's first leg from the assumed spawn; one two-card subtitle (Ragnfríðr's "three nights" line, the bible's own).
+
+## 20. Results (mini, the final build: gates `fin_*`, tests `m6b_fin_test`, shots `*_m6bfin`, regression `*_m6breg`)
+
+### 20.1 AutoShots
+`Tools/mini.sh shot hunt_ketill+story_ch04+story_ch05+hunt_falcon+hunt_net_knarr TAG` (planned by `DragonHuntShotsM6b`; the
+PhotoDirector's hunt gallery predicate now includes `story_ch04`/`story_ch05`). Every one was fetched and looked at:
+
+| Shot | Staging | What it shows |
+|---|---|---|
+| `hunt_ketill_overview` | day; from above the NNE rim looking down into the pit | the works on the pit floor by the lake: Bersi's pen, the tar-boilers' smoke, the mews, the rope-walk |
+| `hunt_ketill_marks` | 21:24; over the mews | Bersi's dry-stone pen and the tar-boiler's black smoke, the mews' huts, the Great Mew's frame, the rope-walk |
+| `hunt_ketill_hall` | (check shot) Hettuskáli's porch | the hall's door and the chart's lamp |
+| `story_ch04_braziers_fog` | 23:36, fog; the dragon posed on the road; camera off the road's outer edge | the spiral road's braziers lit down the pit wall in the dusk murk, the dragon on the road between two of them |
+| `story_ch04_stickwall` | the chart by its lamp, the camera at the porch wall | the sealskin chart: the isles inked, sticks pegged in clusters (the fresh pale cluster at the Shoal) between the porch posts |
+| `hunt_falcon_cloud` | the falcon posed against the cloud deck, camera below her | a white, slate-barred gyrfalcon from below, long pointed wings, the tail fanned |
+| `story_ch05_frames_bloom` | 20:06; the ring, the dragon low over the strand, frames loosed | the dragon (his own colours) over Hagey's landing, fleyg-nets in the air, the frames on the ground behind |
+| `story_ch05_beacon_chain_dusk` | 21:54; Hestr, Steðji and Varpa forced lit; from above Hestr | the near pyre with its smoke, two far beacons as glows across the sea under the red dusk |
+| `hunt_net_knarr` | a net-knarr staged on the sea | a clinker knarr with its striped wadmal sail, stems, shrouds and crew |
+
+Honest reads: the knarr, the chart, the beacon chain, the pen and the hall read well. `story_ch04_braziers_fog` reads as late
+dusk murk more than fog, and the dragon is small in it. The falcon from below reads as a white long-winged raptor at
+distance (closer, the barring and the hooked beak show; at this range it could pass for a large gull). In
+`story_ch05_frames_bloom` the landing's ground ends in a hard-edged flat shelf at the waterline: the bake's heightfield at
+Hagey's landing (not changed: the gameplay heightfield is out of scope).
+
+### 20.2 Chapters IV and V (`DragonFlight.Story.Saga`: New Saga to the end of Ch V)
+```
+[Story] AUTOPLAY PASS chapter=ch05 beats=11 ending=end_to_be_continued s=330.1
+[Hunt] ketill night on: 16 braziers on the spiral road, the pit's fog thick
+[Hunt] ketill: 4 of 16 braziers on the road dark
+[Falcon] rig bound: 20 bones, span bone 42.5 units (x1.00 to cm) ...
+[Falcon] Fǫnn is cast off at (13128, 17641, 20), belled (the story)
+[Falcon] Fǫnn has lost him in the cloud deck (he is at 1311 m; she rings up at 76 m)
+[Hunt] ketill night off: 16 braziers on the spiral road, the pit's fog thin
+[Hunt] drop-nets hung over 3 logged boil-site(s)
+[Falcon] Fǫnn is home on the fist after 19 s up
+[Hunt] relay: beacon_hestr's tinder lit (story)
+[Hunt] relay: beacon_hestr doused (autoplay)
+[Ship] chase out (story) from (-2441, 11310): 2 net-knarr(s), 2 harpoon faering(s)
+[Ship] the boats have lost him (4 of 4 blocked by the reefs or left behind)
+[Ship] the boats are called home (lost him)
+[Hunt] drop-nets taken in over 3 logged boil-site(s)
+[Ship] supply knarr kaupangr_supply sails from Kaupangr for camp_lundr with lures_and_silver's gear: 18.1 km, 1 legs, makes harbour in 48 game hours
+```
+
+### 20.3 The doctrine gate and the supply knarr (`-HuntWallDemo -HuntWallDemoQuit -HuntTelemetry`)
+```
+[Hunt] doctrine=lantern_season threshold day=1 23:15 (sticks=6 night=100% rolls=0 sparks=0 lowfast=0 unseen=0.0d) arrives day=3 23:15
+[Ship] supply knarr kaupangr_supply sails from Kaupangr for camp_lundr with lantern_season's gear: 18.1 km, 1 legs, makes harbour in 48 game hours
+[Ship] supply knarr kaupangr_supply made harbour off camp_lundr (lantern_season's gear ashore)
+[Hunt] doctrine=lantern_season arrived day=3 23:15 after=48.0h knarr=kaupangr_supply gear="fire-baskets and chain" camps=2
+[Hunt] doctrine=lantern_season in the world: 10 chained fire-baskets round 2 camp(s), torches on every patrol after dark
+```
+(`camps=2`: camp_ketill is a camp now; its watch carries torches like any patrol.)
+
+### 20.4 Gates (the final build)
+| Gate | Result |
+|---|---|
+| `-HuntSelfTest -NoSound` | `[HuntTest] golden PASS frames=600 fnv=5b00a2d3104d0978` |
+| `-HuntSelfTest -NoSound -NoNeeds` | `[HuntTest] golden PASS frames=600 fnv=5b00a2d3104d0978` |
+| `DragonFlight.*` | **25/25** Success, EXIT CODE 0 (`DragonFlight.Story.Saga` New Saga through Ch V: `AUTOPLAY PASS chapter=ch05 beats=11 ending=end_to_be_continued s=329.7`; Hunt.Data counts camp_ketill (no road) and M6b's extra structures) |
+| `-HuntAutoplay -HuntAutoplayLoops=2` | `[HuntAuto] PASS t=480s ensures=0 knocks=2 (64.0-72.7) shoves=34 safe` |
+| Bench `hunt_camp` (budget 36.4 ms) | 27.6 / 28.8 fps (**36.3 / 34.7 ms**); huntGT 0.266 / 0.259 ms (budget 1.80) PASS; peopleGT 0.160 / 0.165 PASS |
+| Bench `vardvik_village` (budget 30.6 ms) | 34.6 fps (**28.9 ms**), villageGT 0.289 ms |
+| Bench `kettle_night` (new; budget below) | 16.6 / 16.5 fps (**60.3 / 60.4 ms**), huntGT 0.162 / 0.155 ms (max 0.6), 18 people |
+| `make -C Tests/Core` | ALL PASS (32 binaries: + `test_falcon` 6, `test_beacon` 4, `test_ships` 5, `test_traps` 6 cases; `test_stickwall` +1) |
+| `ip_grep`, `check_includes`, `check_ui_strings`, `Story/validate.py` | clean (509 files), clean (430 files), clean (1357 keys), pass (4 warnings: three first legs from the assumed spawn, one two-card subtitle) |
+| Regression 40-44 | `*_m6breg` vs `*_wrF` meanAbs: 40 11.0, 40b 14.3, 41 13.7, 41b 6.8, 42a 7.4, 42b 3.9, 42c 3.7, 43 2.9, 43b 7.6, 44 18.5 (all at or below M6a's own 24.8/19.6/23.0/16.1/10.3/11.9/7.6/9.0/8.0/26.3). Side by side: the same shores, rocks and dragon (red fin in 42a-c and 43b; in 43 the fin is edge-on at the captured frame, as in `43_walk_m5reg`); the water shots differ in cloud reflections |
+
+**The `kettle_night` budget.** The same view with the hunt off (`-NoHunt`) is **57.4 ms**: ProfileGPU there puts 27.7 ms in
+Nanite's main-pass HW rasterize (the pit's ground cover and works seen from 45 m) and 6.4 ms in the overcast's cloud shadow:
+the world's cost, not M6b's. M6b's is **+2.5-3.0 ms** (60.3 ms) and the hunt's game thread 0.16 ms; the fog and the tar smoke are
+inside the run-to-run noise (`-KettleNoFog` 60.0, `-KettleNoSmoke` 60.0, both 59.8 ms). Budget: **kettle_night ≤ the `-NoHunt`
+run + 4 ms (≈ 61.5 ms) and huntGT ≤ 1.0 ms**. The world's 57 ms at Ketill is a risk for Ch VIII (§21).
+
+## 21. What is left after M6b, and risks
+**Left** (for M7/M8 or a polish pass):
+- **Bodies**: Ragnfríðr, Ylva, Gormlaith and her household wear IMPL_People2's islander bodies until M7 gives them their own
+  (no falconer's glove: Fǫnn is cast from where Ragnfríðr stands). The seal pup and Bersi are static meshes (the pup rocks
+  and cries; Bersi sways in place: no walk cycle).
+- **Net-men in free-roam parties** (Reach 2): not added; Reach 2 brings falcon patrols, the relay lit by roused lags and
+  lure-rings, with M6a's hound parties. `PlanFreeRoam` is where they go (M8).
+- **Sense mode** does not outline nets, curtains, drop-nets or frames yet (`UDragonSenseSubsystem`).
+- **Hagey has no dunes**: the lure is on its south landing below the crofts (the only low strand); the chapter's `dunes`
+  recon point is the strand's top. The beat text says "the rough ground behind".
+- **Simplifications**: the drop-net/curtain/frame nets are flat procedural sheets (12 slots, one material) and a cord, not
+  cloth; word-boats and the supply knarr sail on the game clock and are not simulated off-camera beyond their route; curtains
+  go across the top flyway cell only; footprints use `M_Scorch` (glow off) as their decal; the harpoon's drogue is drawn as the
+  line's end, not a mesh of its own.
+- **The F8 free-roam capture report** (what caught him, where) is not done; capture in free roam uses M2's existing flow.
+- **Ketill's works** (Hettuskáli, the six mews, the Great Mew's frame, the rope-walks) are M3's landmarks and plots: M6b adds
+  the pen, the tar-boilers, the chart, the braziers, the falcons on their blocks and Bersi, but no new building.
+
+**Risks**
+- **Bench `kettle_night` is GPU-bound by the world, not M6b**: 57.4 ms with the hunt off (`-NoHunt`) at the bench's
+  view over the pit floor; ProfileGPU puts 27.7 ms in Nanite's main-pass HW rasterize and 6.4 ms in the cloud shadow (the
+  overcast). M6b adds 2.4-2.6 ms (60.0 ms), its fog and tar smoke within the run-to-run noise (`-KettleNoFog`,
+  `-KettleNoSmoke`: 60.0 / 60.0 / 59.8 ms). The pit's ground cover (or the works' meshes) should be looked at in the editor
+  before Ch VIII brings him back for a whole chapter.
+- **Bench `hunt_camp`** stays at its edge (35.7 / 36.4 ms on the final build, budget 36.4): nothing M6b spawns is within its view
+  (camp_ketill and Hagey are 13 km and 7 km away; the M6b tick is 0.0x ms there).
+- **The relay's timing** (30-50 s a post, x2.5 at night) is tuned so the douse is possible but not easy on the default stamina
+  of M4a's needs; with `-NoNeeds` it is easy. Untested by a person.
+- **The falcon** reads as a white gyrfalcon in stills and flight; at very close range the wing's feather tips are notched
+  geometry and a baked normal map, not cards.
+- **Not exercised end to end by the automated runs**: the harpoon strike and its tether, the drop-net falling on a plunge,
+  the net-curtain, Bracketing's paired frames, word-boat arrivals and Gauti reading tracks run in code (and their Core parts
+  in `test_ships`/`test_traps`/`test_stickwall`) but the saga's autoplay drives the beats through their flags (`lure:spring`,
+  `douse:next`, `bind.shed`), so none of them fired in a logged run. They need a person flying them.
+- **Shots to improve**: `story_ch04_braziers_fog` (dusk, not night fog; the dragon small) and the falcon at distance (§20.1).
+- **Story pacing**: Ch IV 58.7 and Ch V 54.1 min (targets ~50) on the minimum path: the snuff and the relay pars carry it; Act
+  I 242.9 min (target 260 ± 30).
+
+## 22. API for M8 (Act II)
+| For | Use |
+|---|---|
+| A new site | `Data/Sites/<site>.json` written by `Tools/WorldBake/hunt_sites.py` (add a function; keep hand-placed parts in its `authored` block); read in `UDragonHuntSubsystem::LoadM6bSites` (a site's crew becomes a camp in `Def` before the camps spawn) |
+| Points for shots and scenes | `GetM6bPoint(FName)` (pit, rim, great_mew, mews, bear_pen, hall, chart, ylva, ragnfridr, bay, pup, ring, boil, skerries, croft, frameN, road0/1), `GetKetillRoad()` |
+| Ketill's night | `{"hunt":"ketill:night|day"}`, `IsKetillNight`, `GetKetillSnuffed`, `SmokeAt`, `FogVisAt` (Ch VIII's captivity and Ch XI's Thing reuse the site) |
+| Falcons (and the sea eagle) | `LaunchFalcon(Id, From, bStory)`, `RecallFalcons`, `IsFalconMarking`, `GetFalcons`; `DragonCore::Hunt::Falcon` (another `Params` for a sea eagle: slower, broader circles); `ADragonFalcon` (a new planform: `build_falcon.py`'s `wing_outline`) |
+| The relay | `IgniteBeacon(PostId, Why)`, `CountBeaconsLit`; Hunt.json `beacons` (add posts in `hunt_sites.py`; edges are recomputed); Ch IX's false codes: `Relay::Force` |
+| Boats | `LaunchChase(From, Knarrs, Faerings, Why)`, `CallBoatsHome`, `CountShips(Role)`, `DebugSpawnShip`; `Ship::PlanRoute` / `Step` / `Tether` (the windlass line of Act III is a `Tether` anchored to a ship) |
+| Set gear | `SetDropNets`, `ArmLure` / `SpringLure`, `UpdateDoctrineHardware` (Curtains, Bracketing, Hides and Straw, Lures and Silver); `DragonCore::Hunt::Trap` (mist nets across Fuglabjarg's narrows are a `Curtain`) |
+| False sign | `StickWall::RecordFalse`, `Read().Fouled`, `GetFalseSticks()`; Ch VII's "caught fouling twice" reads the false sticks' islands |
+| Flags | §19.1 |
+| Shots | `DragonHuntShotsM6b` (the stage ids `m6b_*`) |
+| Bench | `kettle_night` (`-Bench -BenchOnly=kettle_night`) |

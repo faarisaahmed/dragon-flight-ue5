@@ -1,0 +1,75 @@
+{
+ "_note": "Ch V beat 4 (STORY_BIBLE §8 V.4): spotted, the relay flares: Hestr's keeper lights the pyre on the stack top; then from above, the fires to walk across the sea east toward the Kettle ({\"hunt\":\"relay:hestr\"} lights the tinder as the beat begins). Anchor: place:stack_hestr, world axes.",
+ "format": 1,
+ "id": "ch05_relay",
+ "duration": 12.0,
+ "skipTo": 12.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:stack_hestr",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 6,
+   "static": {
+    "at": [
+     -15,
+     12,
+     14
+    ]
+   },
+   "lookAt": [
+    0,
+    0,
+    8
+   ],
+   "fov": 45
+  },
+  {
+   "t": 6,
+   "dur": 6,
+   "static": {
+    "at": [
+     -60,
+     -40,
+     120
+    ]
+   },
+   "lookAt": [
+    11255,
+    1030,
+    0
+   ],
+   "fov": 35
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "cast": {
+    "id": "npc_keeper",
+    "at": [
+     3,
+     2,
+     0
+    ],
+    "yaw": 200,
+    "act": "tend",
+    "body": "tiund_watch"
+   }
+  },
+  {
+   "t": 0.8,
+   "say": "d.ch05.keeper.1"
+  },
+  {
+   "t": 6.5,
+   "say": "d.ch05.keeper.2"
+  }
+ ]
+}

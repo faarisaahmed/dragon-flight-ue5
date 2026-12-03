@@ -240,10 +240,14 @@ namespace DragonCore
 			{
 				A.Type = ActionType::Hunt;
 				if (!ReadIdString(V, "hunt", A.Id, OutError)) return false;
-				static const char* const Cmds[] = { "quiet", "wake", "kennel", "hounds", "recall", "thoka", "off" };
-				bool bKnown = A.Id.compare(0, 6, "reach:") == 0 || A.Id.compare(0, 5, "gear:") == 0;
+				static const char* const Cmds[] = { "quiet", "wake", "kennel", "hounds", "recall", "thoka", "off",
+					// M6b (IMPL_M6 §19.1)
+					"ketill:night", "ketill:day", "falcon:fonn", "falcon:recall", "dropnets:on", "dropnets:off", "lure:arm", "lure:off",
+					"lure:spring", "relay:off", "douse:next", "boats:chase", "boats:home" };
+				bool bKnown = A.Id.compare(0, 6, "reach:") == 0 || A.Id.compare(0, 5, "gear:") == 0 || A.Id.compare(0, 6, "snuff:") == 0
+					|| A.Id.compare(0, 6, "relay:") == 0;
 				for (const char* C : Cmds) bKnown = bKnown || A.Id == C;
-				if (!bKnown) return SetError(OutError, "hunt: unknown command '" + A.Id + "' (reach:N, quiet, wake, kennel, hounds, recall, thoka, off, gear:<id>)");
+				if (!bKnown) return SetError(OutError, "hunt: unknown command '" + A.Id + "' (reach:N, quiet, wake, kennel, hounds, recall, thoka, off, gear:<id>, ketill:night|day, snuff:N, falcon:fonn|recall, dropnets:on|off, lure:arm|off|spring, relay:<post>|off, douse:next, boats:chase|home)");
 				Out.push_back(std::move(A));
 				return true;
 			}

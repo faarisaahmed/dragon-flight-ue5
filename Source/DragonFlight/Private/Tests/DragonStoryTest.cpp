@@ -286,7 +286,7 @@ bool FDragonStoryAutoplayTest::RunTest(const FString& Parameters)
 }
 
 
-// --- DragonFlight.Story.Saga (M5, M6a): New Saga plays itself from the Prologue to the end of Chapter III ---------
+// --- DragonFlight.Story.Saga (M5, M6a, M6b): New Saga plays itself from the Prologue to the end of Chapter V ---------
 // IMPL_M5 §6.2. The story.json "start" chapter in the test saga (9), autoplayed (DF.StoryAutoplay: every beat's goal
 // carried out for real, scenes skipped 1 s in, each beat's "autoplay" actions run), through ch00_prologue, ch01 and
 // ch02 and ch03 to end_to_be_continued, with no soft-lock (90 s of beat time without progress fails) and the story's
@@ -400,9 +400,18 @@ bool FDragonStorySagaTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("Chapter III complete"), WS->GetFlag(TEXT("ch03_complete")) == 1);
 				TestTrue(TEXT("the gear read at Lundr (fleyg-net, sinkers)"), WS->GetFlag(TEXT("gear.fleyg")) == 1 && WS->GetFlag(TEXT("gear.sinker")) == 1);
 				TestTrue(TEXT("the hounds' line broken (Ch III)"), WS->GetFlag(TEXT("hounds.lost")) >= 1);
+				// M6b: Chapters IV and V (Act I complete)
+				TestTrue(TEXT("Chapter IV complete"), WS->GetFlag(TEXT("ch04_complete")) == 1);
+				TestTrue(TEXT("braziers snuffed on Ketill's road (Ch IV)"), WS->GetFlag(TEXT("ketill.snuffed")) >= 4);
+				TestTrue(TEXT("the stick-wall read: Tithe Intel (Ch IV)"), WS->GetFlag(TEXT("intel.tithe")) == 1);
+				TestTrue(TEXT("Fǫnn lost (Ch IV)"), WS->GetFlag(TEXT("falcon.lost")) >= 1);
+				TestTrue(TEXT("Chapter V complete"), WS->GetFlag(TEXT("ch05_complete")) == 1);
+				TestTrue(TEXT("the lure sprung (Ch V)"), WS->GetFlag(TEXT("lure.sprung")) == 1);
+				TestTrue(TEXT("the relay doused (Ch V)"), WS->GetFlag(TEXT("relay.doused")) >= 1);
+				TestTrue(TEXT("the boats lost in the skerries (Ch V)"), WS->GetFlag(TEXT("boats.lost")) >= 1);
 			}
 			if (const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World))
-				TestEqual(TEXT("the Tíund's Reach after Ch III"), Hunt->GetWall().GetStoryReach(), 1);
+				TestEqual(TEXT("the Tíund's Reach after Ch V"), Hunt->GetWall().GetStoryReach(), 2);
 			AddInfo(SD->GetAutoplayReport());
 			St->PhaseAt = Now;
 			St->Step = 2;

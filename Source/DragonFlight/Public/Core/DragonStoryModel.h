@@ -46,7 +46,9 @@ namespace DragonCore
 	//   {"perch":"perch_0601"}                    the perch assist onto a perch ("" = the nearest)
 	// M6a (IMPL_M6 §5.1); the hunt carries it out (UDragonHuntSubsystem, DragonStoryActions.cpp):
 	//   {"hunt":"hounds"}                         one hunt command: reach:<0-4>, quiet, wake, kennel, hounds, recall,
-	//                                             thoka (Ch III's set piece), off, gear:<fleyg|harpoon|sinker>
+	//                                             thoka (Ch III's set piece), off, gear:<fleyg|harpoon|sinker>; M6b (IMPL_M6 §19.1):
+	//                                             ketill:night|day, snuff:N, falcon:fonn|recall, dropnets:on|off,
+	//                                             lure:arm|off|spring, relay:<post>|off, douse:next, boats:chase|home
 	enum class ActionType : uint8_t
 	{
 		Say, Scene, Marker, Unmarker, Flag, FlagAdd, Regard, Sky, UnlockWeather,

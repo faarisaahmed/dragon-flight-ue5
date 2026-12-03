@@ -1,0 +1,174 @@
+{
+  "_note": "ACT I, Chapter V: The Lure (STORY_BIBLE §8 V; ROADMAP M6 (M6b); IMPL_M6 §19). An evening into dusk. Drop-nets hang over every boil-site the stick-wall has logged ({\"hunt\":\"dropnets:on\"}: Síldargrunn's two and the Hagey boil's edge; a plunge inside one brings it down over him); hungry, he is drawn to the one boil that looks clean: gannets diving on herring in Hagey's bay below the crofts (Data/Sites/hagey_lure.json). It is the lure: a seal pup crying on the strand inside a net staked under the surface (the ring), fleyg-net frames hidden on the rough ground behind, herring boats idling in a crescent with no nets out ({\"hunt\":\"lure:arm\"}). Capture is live from here (flag hunt_capture: Bind goes live, C10). He comes down inside the ring and the frames are cued (or he cuts the pup's tether from the edge); the first frame fires, a weighted net drapes a wing, he shakes it off (flag bind.shed). Spotted, the relay flares ({\"hunt\":\"relay:hestr\"}: Hestr -> Steðji -> Varpa -> Ketill); he can outrun it to the next post and douse the pyre wet (flag relay.doused), or the fire reaches Ketill and the net-knarrs come (flag relay.ketill). Either way the boats come out after him ({\"hunt\":\"boats:chase\"}): he loses them in the skerry field south of Hagey, the drowned reefs the knarrs cannot follow into (flag boats.lost, set by the boats). Gormlaith's household watched from the crofts. Reach 2: from here the Tíund hunts him in free roam. The pup is never hurt.",
+  "id": "ch05",
+  "title": "@ch05.title",
+  "start": "b01_hunger",
+  "points": {
+    "bay": [-2600, 11100],
+    "boil": [-2573, 11237],
+    "dunes": [-2618, 11005],
+    "crescent": [-2543, 11384],
+    "ring": [-2597, 11114],
+    "pup": [-2602, 11092],
+    "skerries": [-2307, 12571],
+    "witness": [-2284, 10724],
+    "household_a": [-2289, 10719],
+    "household_b": [-2280, 10731],
+    "far_south": [-2300, 13400]
+  },
+  "beats": [
+    {
+      "id": "b01_hunger",
+      "type": "custom",
+      "objective": "@ch05.b01.obj",
+      "sub": "@ch05.b01.sub",
+      "directions": "@ch05.b01.dir",
+      "sky": { "hour": 20.1, "weather": "fair", "lockWeather": true },
+      "enter": [ { "music": "explore" }, { "hunt": "dropnets:on" },
+                 { "marker": { "id": "m_shoal", "at": "place:place_sildargrunn", "label": "@ch05.m.shoal", "r": 300, "precise": false } } ],
+      "trigger": { "near": { "at": "place:place_sildargrunn", "r": 380 } },
+      "autoplay": [ { "needs": { "fed": 35 } } ],
+      "exit": [ { "unmarker": "m_shoal" } ],
+      "incidents": [ "kittiwake_stream", "word_boat_varpa" ],
+      "par": 300,
+      "next": "b02_glint"
+    },
+    {
+      "id": "b02_glint",
+      "type": "custom",
+      "objective": "@ch05.b02.obj",
+      "enter": [ { "scene": "ch05_glint" } ],
+      "trigger": { "sceneDone": "ch05_glint" },
+      "exit": [ { "journal": "j.ch05.glint" }, { "journal": "lore.dropnets" } ],
+      "next": "b03_clean"
+    },
+    {
+      "id": "b03_clean",
+      "type": "search",
+      "objective": "@ch05.b03.obj",
+      "sub": "@ch05.b03.sub",
+      "params": { "at": "pt:boil", "r": 350, "warmth": [ { "r": 9000, "word": "@ch05.warm.far" }, { "r": 4000, "word": "@ch05.warm.near" }, { "r": 1500, "word": "@ch05.warm.here" } ] },
+      "enter": [ { "hunt": "lure:arm" } ],
+      "hints": [ { "after": 60, "compass": true, "sub": "@ch05.b03.hint" }, { "after": 150, "preciseMarker": true } ],
+      "fallback": { "after": 420, "complete": true },
+      "incidents": [ "gannet_raft_hagey", "kittiwake_stream" ],
+      "par": 420,
+      "next": "b04_pattern"
+    },
+    {
+      "id": "b04_pattern",
+      "type": "recon",
+      "objective": "@ch05.b04.obj",
+      "sub": "@ch05.b04.sub",
+      "directions": "@ch05.b04.dir",
+      "params": { "points": [ "pt:dunes", "pt:crescent", "pt:ring" ], "r": 110, "dwell": 1.0, "need": 2 },
+      "exit": [ { "journal": "j.ch05.pattern" } ],
+      "par": 300,
+      "next": "b05_bait"
+    },
+    {
+      "id": "b05_bait",
+      "type": "custom",
+      "objective": "@ch05.b05.obj",
+      "sub": "@ch05.b05.sub",
+      "directions": "@ch05.b05.dir",
+      "enter": [ { "flag": { "hunt_capture": 1 } }, { "marker": { "id": "m_pup", "at": "pt:pup", "label": "@ch05.m.pup", "r": 0, "precise": true } } ],
+      "trigger": { "any": [ { "flag": { "name": "lure.sprung", "ge": 1 } }, { "flag": { "name": "lure.cut", "ge": 1 } } ] },
+      "autoplay": [ { "hunt": "lure:spring" } ],
+      "fallback": { "after": 300, "complete": true },
+      "exit": [ { "unmarker": "m_pup" } ],
+      "par": 240,
+      "next": "b06_frames"
+    },
+    {
+      "id": "b06_frames",
+      "type": "custom",
+      "objective": "@ch05.b06.obj",
+      "sub": "@ch05.b06.sub",
+      "directions": "@ch05.b06.dir",
+      "enter": [ { "toast": { "kind": "hunt", "text": "@toast.bind_live" } }, { "say": "d.ch05.frames.1" } ],
+      "trigger": { "flag": { "name": "bind.shed", "ge": 1 } },
+      "autoplay": [ { "flagAdd": { "bind.shed": 1 } } ],
+      "fallback": { "after": 240, "complete": true },
+      "exit": [ { "journal": "j.ch05.frames" }, { "journal": "lore.bind" } ],
+      "_note": "par: three frames wind and throw; roll through the nets low over the boil; a net drapes a wing, he glides, waggles it off",
+      "par": 540,
+      "next": "b07_relay"
+    },
+    {
+      "id": "b07_relay",
+      "type": "choice",
+      "objective": "@ch05.b07.obj",
+      "sub": "@ch05.b07.sub",
+      "directions": "@ch05.b07.dir",
+      "enter": [ { "sky": { "hour": 22.3 } }, { "hunt": "relay:hestr" }, { "scene": "ch05_relay" } ],
+      "params": {
+        "options": [
+          { "id": "doused", "when": { "flag": { "name": "relay.doused", "ge": 1 } }, "goto": "b08a_doused" },
+          { "id": "ketill", "when": { "flag": { "name": "relay.ketill", "ge": 1 } }, "goto": "b08b_ketill" }
+        ],
+        "default": "ketill"
+      },
+      "autoplay": [ { "hunt": "douse:next" } ],
+      "fallback": { "after": 600, "complete": true },
+      "exit": [ { "journal": "lore.relay" } ],
+      "_note": "par: the fires walking across the sea toward the Kettle; a skim for spray, flat out to the post ahead of the fire, hover over the pyre",
+      "par": 420
+    },
+    {
+      "id": "b08a_doused",
+      "type": "custom",
+      "objective": "@ch05.b08a.obj",
+      "enter": [ { "say": "d.ch05.keeper.doused" }, { "hunt": "boats:chase" } ],
+      "trigger": { "said": "d.ch05.keeper.doused" },
+      "exit": [ { "journal": "j.ch05.doused" } ],
+      "next": "b09_skerries"
+    },
+    {
+      "id": "b08b_ketill",
+      "type": "custom",
+      "objective": "@ch05.b08b.obj",
+      "enter": [ { "say": "d.ch05.keeper.ketill" }, { "hunt": "boats:chase" } ],
+      "trigger": { "said": "d.ch05.keeper.ketill" },
+      "exit": [ { "journal": "j.ch05.ketill_lit" } ],
+      "next": "b09_skerries"
+    },
+    {
+      "id": "b09_skerries",
+      "type": "custom",
+      "objective": "@ch05.b09.obj",
+      "sub": "@ch05.b09.sub",
+      "directions": "@ch05.b09.dir",
+      "enter": [ { "marker": { "id": "m_sker", "at": "pt:skerries", "label": "@ch05.m.skerries", "r": 300, "precise": false } } ],
+      "trigger": { "flag": { "name": "boats.lost", "ge": 1 } },
+      "autoplay": [ { "teleport": { "at": "pt:skerries", "ground": false, "agl": 18 } } ],
+      "fallback": { "after": 420, "complete": true },
+      "exit": [ { "unmarker": "m_sker" }, { "journal": "j.ch05.skerries" } ],
+      "par": 480,
+      "next": "b10_witness"
+    },
+    {
+      "id": "b10_witness",
+      "type": "custom",
+      "objective": "@ch05.b10.obj",
+      "enter": [ { "cast": { "id": "npc_gormlaith", "at": "pt:witness", "yaw": 160, "act": "point", "body": "islander_gaelwoman" } },
+                 { "cast": { "id": "npc_hagey_daughter", "at": "pt:household_a", "yaw": 150, "act": "stand", "body": "islander_woman" } },
+                 { "cast": { "id": "npc_hagey_man", "at": "pt:household_b", "yaw": 170, "act": "stand", "body": "islander_oldman" } },
+                 { "scene": "ch05_witness" }, { "flag": { "folk.gormlaith": 1 } } ],
+      "trigger": { "sceneDone": "ch05_witness" },
+      "exit": [ { "regard": { "place": "place_hagey", "delta": 4 } }, { "journal": "j.ch05.witness" } ],
+      "next": "b11_reach"
+    },
+    {
+      "id": "b11_reach",
+      "type": "custom",
+      "objective": "@ch05.b11.obj",
+      "sub": "@ch05.b11.sub",
+      "enter": [ { "hunt": "reach:2" }, { "hunt": "boats:home" }, { "hunt": "lure:off" }, { "hunt": "dropnets:off" }, { "hunt": "relay:off" },
+                 { "toast": { "kind": "hunt", "text": "@toast.reach2" } }, { "say": "d.ch05.reach.2" } ],
+      "trigger": { "said": "d.ch05.reach.2" },
+      "exit": [ { "uncast": "*" }, { "flag": { "ch05_complete": 1 } }, { "journal": "j.ch05.reach" }, { "journal": "lore.reach2" } ],
+      "next": [ { "end": "auto" } ]
+    }
+  ]
+}

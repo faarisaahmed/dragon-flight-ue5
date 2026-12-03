@@ -139,7 +139,7 @@ void UDragonHuntSubsystem::StoryCommand(const FString& Cmd)
 	{
 		if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this)) WS->SetFlag(FName(*(TEXT("gear.") + Cmd.Mid(5))), 1);
 	}
-	else UE_LOG(LogDragon, Warning, TEXT("[Hunt] story command '%s' unknown"), *Cmd);
+	else if (!StoryCommandM6b(Cmd)) UE_LOG(LogDragon, Warning, TEXT("[Hunt] story command '%s' unknown"), *Cmd);
 }
 
 void UDragonHuntSubsystem::DebugArriveDoctrine(DragonCore::Hunt::Wall::Doctrine D)
@@ -149,6 +149,7 @@ void UDragonHuntSubsystem::DebugArriveDoctrine(DragonCore::Hunt::Wall::Doctrine 
 	DrainWallEvents();
 	bWallUnattended = false;   // the shot asked for the doctrine in the world
 	UpdateLanternSeason();
+	UpdateDoctrineHardware();   // M6b: curtains, bracketing, hides and straw, lure-rings
 }
 
 void UDragonHuntSubsystem::DebugLayTrail(const TArray<FVector>& PtsM, float AgeMin)

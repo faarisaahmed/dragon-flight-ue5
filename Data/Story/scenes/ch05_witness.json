@@ -1,0 +1,65 @@
+{
+ "_note": "Ch V beat 6 (STORY_BIBLE §8 V.6): Gormlaith's household watched the hunt from the crofts above the bay. Anchor: place:place_gormlaith_house, world axes; the household stands at (+14, -12), looking down at the bay to the south-west.",
+ "format": 1,
+ "id": "ch05_witness",
+ "duration": 18.0,
+ "skipTo": 18.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_gormlaith_house",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 9,
+   "static": {
+    "at": [
+     22,
+     -24,
+     3.5
+    ]
+   },
+   "lookAt": [
+    -60,
+    90,
+    -10
+   ],
+   "fov": 50
+  },
+  {
+   "t": 9,
+   "dur": 9,
+   "static": {
+    "at": [
+     5,
+     0,
+     1.8
+    ]
+   },
+   "lookAt": [
+    13.6,
+    -12.2,
+    1.6
+   ],
+   "fov": 35
+  }
+ ],
+ "events": [
+  {
+   "t": 1.0,
+   "say": "d.ch05.gorm.1"
+  },
+  {
+   "t": 6.0,
+   "say": "d.ch05.daughter.1"
+  },
+  {
+   "t": 11.0,
+   "say": "d.ch05.gorm.2"
+  }
+ ]
+}

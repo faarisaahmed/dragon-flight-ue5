@@ -52,11 +52,16 @@ namespace
 		if (const TWeakObjectPtr<UStaticMesh>* W = Found.Find(Name)) if (UStaticMesh* M = W->Get()) return M;
 		if (Missing.Contains(Name)) return nullptr;
 		const FString N = Name.ToString();
+		// M6b: Ketill's and Hagey's pieces come from the Norse village kit too (kit_tiund.py: the tar-boiler, Bersi's pen,
+		// the stick-chart, the sling frame, the cairn posts), so the village's folder is searched after the hunt kit's.
 		const FString Paths[] = {
 			FString::Printf(TEXT("/Game/World/Hunt/%s/%s.%s"), *N, *N, *N),
 			FString::Printf(TEXT("/Game/World/Hunt/%s/StaticMeshes/%s.%s"), *N, *N, *N),
 			FString::Printf(TEXT("/Game/World/Hunt/%s/%s/StaticMeshes/%s.%s"), *N, *N, *N, *N),
-			FString::Printf(TEXT("/Game/World/Hunt/%s/%s/%s.%s"), *N, *N, *N, *N) };
+			FString::Printf(TEXT("/Game/World/Hunt/%s/%s/%s.%s"), *N, *N, *N, *N),
+			FString::Printf(TEXT("/Game/World/Village/%s/%s.%s"), *N, *N, *N),
+			FString::Printf(TEXT("/Game/World/Village/%s/StaticMeshes/%s.%s"), *N, *N, *N),
+			FString::Printf(TEXT("/Game/World/Village/%s/%s/StaticMeshes/%s.%s"), *N, *N, *N, *N) };
 		for (const FString& P : Paths)
 			if (UStaticMesh* M = LoadObject<UStaticMesh>(nullptr, *P, nullptr, LOAD_NoWarn | LOAD_Quiet))
 			{

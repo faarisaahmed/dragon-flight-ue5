@@ -70,7 +70,7 @@ PARAM_DEFAULTS = {"r": 30.0, "hold": 1.0, "dwell": 1.5, "rest": 3.0, "distance":
 BEAT_KEYS = ("id", "type", "objective", "sub", "directions", "sky", "params", "enter", "trigger",
              "hold", "advance", "hints", "fallback", "exit", "next", "noSave", "incidents", "autoplay", "par")
 CAST_ACTS = ("idle", "walk", "tend", "sit", "work", "kneel", "point", "chat", "row", "stand")
-STORY_SFX = ("horn_lyngey", "horn_saetrey", "horn_vardvik", "calving", "bell", "bark", "wind_rush", "wings_open")
+STORY_SFX = ("horn_lyngey", "horn_saetrey", "horn_vardvik", "calving", "bell", "bark", "wind_rush", "wings_open", "falcon_bells", "seal_cry", "crank")
 
 # The keys the code itself reads from DragonUI.csv (IMPL §5.7).
 UI_REQUIRED_KEYS = (["warm.lower", "warm.close", "warm.closer", "warm.here"]
@@ -543,11 +543,17 @@ def check_actions(lst, where, rep, uses):
             if not isinstance(v, str):
                 return w + "perch: must be a perch id (\"\" = the nearest)"
         elif k == "hunt":
-            # M6a (IMPL_M6 §5.1): one hunt command
-            if not is_str(v, True) or not (v in ("quiet", "wake", "kennel", "hounds", "recall", "thoka", "off")
+            # M6a (IMPL_M6 §5.1) + M6b (IMPL_M6 §19.1): one hunt command
+            m6b = ("ketill:night", "ketill:day", "falcon:fonn", "falcon:recall", "dropnets:on", "dropnets:off", "lure:arm", "lure:off",
+                   "lure:spring", "relay:off", "douse:next", "boats:chase", "boats:home")
+            if not is_str(v, True) or not (v in ("quiet", "wake", "kennel", "hounds", "recall", "thoka", "off") or v in m6b
                                            or (v.startswith("reach:") and v[6:].isdigit() and 0 <= int(v[6:]) <= 4)
-                                           or (v.startswith("gear:") and v[5:] in ("fleyg", "harpoon", "sinker"))):
-                return w + "hunt: unknown command %r (reach:0-4, quiet, wake, kennel, hounds, recall, thoka, off, gear:fleyg|harpoon|sinker)" % (v,)
+                                           or (v.startswith("gear:") and v[5:] in ("fleyg", "harpoon", "sinker"))
+                                           or (v.startswith("snuff:") and v[6:].isdigit() and 1 <= int(v[6:]) <= 16)
+                                           or (v.startswith("relay:") and v[6:] in ("hestr", "stedji", "varpa", "ketill", "lundr", "hagey"))):
+                return w + ("hunt: unknown command %r (reach:0-4, quiet, wake, kennel, hounds, recall, thoka, off, gear:fleyg|harpoon|sinker; "
+                            "M6b: ketill:night|day, snuff:N, falcon:fonn|recall, dropnets:on|off, lure:arm|off|spring, relay:<post>|off, "
+                            "douse:next, boats:chase|home)" % (v,))
         elif k == "chartInk":
             if v is not True:
                 return w + "chartInk: must be true"

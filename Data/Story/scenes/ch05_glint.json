@@ -1,0 +1,54 @@
+{
+ "_note": "Ch V beat 1 (STORY_BIBLE §8 V.1): the drop-nets hung square from their spars over Síldargrunn, the low sun glinting on the wet cords; a hood-man in a færing at the spar. Anchor: place:place_sildargrunn, world axes; the nets at (-30, +10) and (+40, -35). The camera looks west-north-west, into the evening sun.",
+ "format": 1,
+ "id": "ch05_glint",
+ "duration": 10.0,
+ "skipTo": 10.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_sildargrunn",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 10,
+   "static": {
+    "at": [
+     160,
+     45,
+     7
+    ]
+   },
+   "lookAt": [
+    0,
+    0,
+    7
+   ],
+   "fov": 38
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "cast": {
+    "id": "npc_netman",
+    "at": [
+     55,
+     -50,
+     0
+    ],
+    "yaw": 200,
+    "act": "row",
+    "body": "tiund_netthrower"
+   }
+  },
+  {
+   "t": 2.5,
+   "say": "d.ch05.netman.1"
+  }
+ ]
+}

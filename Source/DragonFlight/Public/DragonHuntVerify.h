@@ -144,6 +144,16 @@ struct DRAGONFLIGHT_API FDragonHuntShotSpec
 	float SettleS = 6.f;
 };
 
+/** M6b's shots (DragonHuntShotsM6b.cpp; IMPL_M6 §18): Ketill at night, the stick-chart, the falcon, the frames, the beacon chain, the knarr. */
+namespace DragonHuntShotsM6b
+{
+	DRAGONFLIGHT_API bool IsM6b(FName Stage);
+	DRAGONFLIGHT_API void Plan(UWorld* World, TArray<FDragonHuntShotSpec>& Out);
+	DRAGONFLIGHT_API bool Stage(UWorld* World, const FDragonHuntShotSpec& Spec);
+	DRAGONFLIGHT_API bool Hold(UWorld* World, const FDragonHuntShotSpec& Spec, float SinceS);
+	DRAGONFLIGHT_API void Finish(UWorld* World);
+}
+
 /**
  * The hunt gallery (ROADMAP M2 acceptance): hunt_camp_day, hunt_camp_night, hunt_alert, hunt_net_bloom,
  * hunt_net_drape, hunt_knockdown, hunt_capture, hunt_cart_wake, hunt_hud_threats. Each shot FREEZES the

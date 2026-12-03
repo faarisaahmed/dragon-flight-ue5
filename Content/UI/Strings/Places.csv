@@ -101,6 +101,11 @@ npc_boy,npc,A boy,A boy,a Varðvík boy
 npc_brother,npc,His brother,His brother,a Varðvík boy
 npc_villager,npc,A woman,A woman,a Varðvík woman
 npc_hoodman,npc,A hood-man,A hood-man,a man of the Tithe
+npc_watch,npc,A watchman,A watchman,a man of the Tithe's night watch
+npc_keeper,npc,A beacon-keeper,A beacon-keeper,a man of the Tithe at a beacon post
+npc_netman,npc,A net-man,A net-man,a man of the Tithe's nets
+npc_hagey_daughter,npc,Gormlaith's daughter,Gormlaith's daughter,of Hagey
+npc_hagey_man,npc,Gormlaith's man,Gormlaith's man,of Hagey
 snd_far,sound,Far off,Far off,a sound carried over the water
 hunt_hood,npc,Hood-man,Hood-man,a man of the Tithe's net-lag (cart banter)
 animal_fonn,animal,Fǫnn,Fonn,Ragnfríðr's white gyrfalcon

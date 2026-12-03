@@ -474,3 +474,55 @@ int32 FDragonArchipelagoBuilder::ImportHound()
 		Mesh->GetMaterials().Num(), MI ? TEXT("dressed") : TEXT("MISSING"), FPlatformTime::Seconds() - T0));
 	return 1;
 }
+
+// M6b (IMPL_M6 §12): the gyrfalcon. One skinned bird built from scratch (Tools/Falcon/build_falcon.py), on its own skeleton,
+// modelled wings spread; the game poses it procedurally (ADragonFalcon). Its slot ("gyrfalcon_outfit") wears M_PersonOutfit.
+//   Data/Falcon/SK_Gyrfalcon_LOD0.fbx (+LOD1)  -> /Game/Hunt/Falcon/SK_Gyrfalcon
+//   Data/Falcon/T_Gyrfalcon_{BaseColor,ORM,Normal}.png -> /Game/Hunt/Falcon/Textures
+// The perched bird (Data/Hunt/gyrfalcon_perched.glb) comes in with the hunt kit (-HuntOnly).
+
+int32 FDragonArchipelagoBuilder::ImportFalcon()
+{
+	const FString Dir = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data/Falcon"));
+	const FString Lod0 = Dir / TEXT("SK_Gyrfalcon_LOD0.fbx");
+	if (!IFileManager::Get().FileExists(*Lod0)) { PLog(TEXT("[Falcon] no Data/Falcon/SK_Gyrfalcon_LOD0.fbx (Tools/Falcon/build_falcon.py; Tools/mini.sh hound-assets): no falcons")); return 0; }
+	UMaterial* Outfit = LoadObject<UMaterial>(nullptr, TEXT("/Game/People/Materials/M_PersonOutfit.M_PersonOutfit"));
+	if (!Outfit) { PLog(TEXT("[Falcon] ! /Game/People/Materials/M_PersonOutfit missing: run -PeopleOnly first")); return 0; }
+	const double T0 = FPlatformTime::Seconds();
+	const FString FDir = TEXT("/Game/Hunt/Falcon");
+	if (UEditorAssetLibrary::DoesDirectoryExist(FDir)) UEditorAssetLibrary::DeleteDirectory(FDir);
+	USkeletalMesh* Mesh = Place(First<USkeletalMesh>(ImportWith(Lod0, FDir, nullptr, false)), FDir, TEXT("SK_Gyrfalcon"));
+	if (!Mesh || !Mesh->GetSkeleton()) { PLog(TEXT("[Falcon] ! SK_Gyrfalcon_LOD0.fbx gave no skeletal mesh")); return 0; }
+	Mesh->SetPhysicsAsset(nullptr);
+	const FString L1 = Dir / TEXT("SK_Gyrfalcon_LOD1.fbx");
+	if (IFileManager::Get().FileExists(*L1) && USkeletalMeshEditorSubsystem::ImportLOD(Mesh, 1, L1) == INDEX_NONE) PLog(TEXT("[Falcon] ! LOD1 import failed"));
+	const float Sizes[2] = { 1.f, 0.08f };
+	for (int32 Lod = 0; Lod < Mesh->GetLODNum() && Lod < 2; ++Lod)
+		if (FSkeletalMeshLODInfo* Info = Mesh->GetLODInfo(Lod)) Info->ScreenSize = FPerPlatformFloat(Sizes[Lod]);
+	auto Tex = [&](const TCHAR* Name, bool bNormal, bool bLinear) -> UTexture2D*
+	{
+		const FString File = Dir / (FString(Name) + TEXT(".png"));
+		if (!IFileManager::Get().FileExists(*File)) return nullptr;
+		UTexture2D* T = ImportTexture(File, FDir / TEXT("Textures"), Name, bNormal, bLinear);
+		if (T && bNormal && !T->bFlipGreenChannel) { T->bFlipGreenChannel = true; T->PostEditChange(); UEditorAssetLibrary::SaveLoadedAsset(T, false); }
+		return T;
+	};
+	UMaterialInstanceConstant* MI = MakeInstance(Outfit, FDir, TEXT("MI_Gyrfalcon_Plumage"));
+	if (MI)
+	{
+		if (UTexture2D* C = Tex(TEXT("T_Gyrfalcon_BaseColor"), false, false)) UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(MI, TEXT("BaseColor"), C);
+		if (UTexture2D* O = Tex(TEXT("T_Gyrfalcon_ORM"), false, true)) UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(MI, TEXT("ORM"), O);
+		if (UTexture2D* N = Tex(TEXT("T_Gyrfalcon_Normal"), true, false)) UMaterialEditingLibrary::SetMaterialInstanceTextureParameterValue(MI, TEXT("Normal"), N);
+		UMaterialEditingLibrary::UpdateMaterialInstance(MI);
+		UEditorAssetLibrary::SaveLoadedAsset(MI, false);
+		for (FSkeletalMaterial& SM : Mesh->GetMaterials()) SM.MaterialInterface = MI;
+	}
+	Mesh->PostEditChange();
+	Mesh->MarkPackageDirty();
+	UEditorAssetLibrary::SaveLoadedAsset(Mesh, false);
+	UEditorAssetLibrary::SaveLoadedAsset(Mesh->GetSkeleton(), false);
+	UEditorAssetLibrary::SaveDirectory(FDir, false, true);
+	PLog(FString::Printf(TEXT("[Falcon] SK_Gyrfalcon: %d bones, %d LODs, %d slots, plumage %s, in %.0f s"), Mesh->GetRefSkeleton().GetNum(), Mesh->GetLODNum(),
+		Mesh->GetMaterials().Num(), MI ? TEXT("dressed") : TEXT("MISSING"), FPlatformTime::Seconds() - T0));
+	return 1;
+}

@@ -133,6 +133,8 @@ bool UDragonHuntSubsystem::IsWitnessedNow(FString* OutWho) const
 		if (OutWho) *OutWho = TEXT("islanders");
 		return true;
 	}
+	// M6b: a gyrfalcon waiting on over him is the Tíund's eye (her bells say where he is)
+	if (IsFalconMarking(OutWho)) return true;
 	if (Pawn && PackState != EPackState::Off)
 	{
 		const FVector D = Pawn->GetPosM();
@@ -381,6 +383,8 @@ void UDragonHuntSubsystem::DrainWallEvents()
 			const HW::Reading& Rd = Wall.Read();
 			UE_LOG(LogDragon, Display, TEXT("[Hunt] doctrine=%s threshold %s (sticks=%d night=%.0f%% rolls=%d sparks=%d lowfast=%d unseen=%.1fd) arrives %s"),
 				*Doc, *Wall_Clock(S.ThresholdT), Rd.Sticks, Rd.NightFrac * 100.0, Rd.Rolls, Rd.Sparks, Rd.LowOrFast, Rd.UnseenDays, *Wall_Clock(S.ArriveT));
+			// M6b: the news goes by boat: the supply knarr sails from Kaupangr now and makes harbour as the doctrine arrives
+			if (!bWallUnattended || Wall_Cmd(TEXT("HuntWallDemo"))) ScheduleSupplyKnarr(E.Doc, S.ThresholdT, S.ArriveT);
 			break;
 		}
 		case HW::Event::Kind::Arrived:
@@ -391,6 +395,7 @@ void UDragonHuntSubsystem::DrainWallEvents()
 			if (UDragonStoryDirector* SD = UDragonStoryDirector::Get(this))
 				SD->PushToast(FName(TEXT("hunt")), FDragonStrings::Get(TEXT("ui.hunt.doctrine.title")),
 					FDragonStrings::Get(FName(*(TEXT("ui.hunt.doctrine.") + Doc))));
+			UpdateDoctrineHardware();   // M6b: the gear the doctrine calls for goes up
 			break;
 		}
 		case HW::Event::Kind::Held:

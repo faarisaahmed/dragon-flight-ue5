@@ -155,10 +155,82 @@ namespace
 		return ToPcm(Out);
 	}
 
+	TArray<int16> RenderHawkBells()
+	{
+		// two small bells, struck a few ms apart, bright inharmonic partials (3.9 and 4.6 kHz bells), short ring
+		const double Dur = 0.45;
+		const int32 N = (int32)(Dur * Rate);
+		TArray<float> Out;
+		Out.SetNumZeroed(N);
+		const double Fs[2] = { 3900.0, 4630.0 };
+		const double Ps[3][2] = { { 1.0, 1.0 }, { 1.52, 0.45 }, { 2.31, 0.25 } };
+		FNoise Noise;
+		for (int32 b = 0; b < 2; ++b)
+			for (int32 Strike = 0; Strike < 3; ++Strike)
+			{
+				const int32 S0 = (int32)((0.012 * b + 0.06 * Strike + 0.01 * Noise.Next()) * Rate);
+				for (int32 i = FMath::Max(0, S0); i < N; ++i)
+				{
+					const double T = (double)(i - S0) / Rate;
+					double V = 0.0;
+					for (const auto& P : Ps) V += P[1] * FMath::Sin(TwoPi * Fs[b] * P[0] * T) * FMath::Exp(-T * (22.0 + 9.0 * P[0]));
+					Out[i] += (float)(V * (Strike == 0 ? 0.6 : 0.35));
+				}
+			}
+		return ToPcm(Out);
+	}
+
+	TArray<int16> RenderSealCry()
+	{
+		// a pup's cry: a nasal voiced call that rises and wavers then falls (F0 ~ 420 -> 560 -> 380 Hz) through two formants
+		const double Dur = 0.95;
+		const int32 N = (int32)(Dur * Rate);
+		TArray<float> Out;
+		Out.SetNumZeroed(N);
+		FReso F1(800.0, 4.0), F2(1900.0, 6.0);
+		FNoise Noise;
+		double Ph = 0.0;
+		for (int32 i = 0; i < N; ++i)
+		{
+			const double T = (double)i / Rate;
+			const double U = T / Dur;
+			const double F0 = 420.0 + 160.0 * FMath::Sin(UE_DOUBLE_PI * FMath::Min(1.0, U * 1.4)) - 60.0 * U + 12.0 * FMath::Sin(TwoPi * 7.0 * T);
+			Ph += F0 / Rate;
+			Ph -= FMath::FloorToDouble(Ph);
+			const double Env = FMath::Clamp(T / 0.06, 0.0, 1.0) * FMath::Clamp((Dur - T) / 0.25, 0.0, 1.0);
+			const double X = ((Ph < 0.3 ? 1.0 : -0.43) + 0.15 * Noise.Next()) * Env;
+			Out[i] = (float)(F1.Run(X) * 0.8 + F2.Run(X) * 0.45);
+		}
+		return ToPcm(Out);
+	}
+
+	TArray<int16> RenderCrank()
+	{
+		// a wooden ratchet: clacks quickening from 4 to 9 a second over 3 s, each a short knock through a 1.2 kHz body
+		const double Dur = 3.2;
+		const int32 N = (int32)(Dur * Rate);
+		TArray<float> Out;
+		Out.SetNumZeroed(N);
+		FNoise Noise;
+		double T = 0.05;
+		while (T < Dur - 0.05)
+		{
+			FReso Body(1150.0 + 200.0 * Noise.Next(), 9.0);
+			const int32 S0 = (int32)(T * Rate);
+			for (int32 i = 0; i < (int32)(0.04 * Rate) && S0 + i < N; ++i)
+			{
+				const double Tt = (double)i / Rate;
+				Out[S0 + i] += (float)(Body.Run(Noise.Next() * FMath::Exp(-Tt * 160.0)) * 1.4);
+			}
+			T += 1.0 / (4.0 + 5.0 * T / Dur);
+		}
+		return ToPcm(Out);
+	}
+
 	/** The renders, made once on first use (game thread). */
 	struct FBank
 	{
-		TArray<int16> HornD, HornA, Bell, Bark, Slump, Rush;
+		TArray<int16> HornD, HornA, Bell, Bark, Slump, Rush, HawkBells, SealCry, Crank;
 		bool bMade = false;
 		void Make()
 		{
@@ -170,6 +242,9 @@ namespace
 			Bark = RenderBark();
 			Slump = RenderSlump();
 			Rush = RenderRush();
+			HawkBells = RenderHawkBells();
+			SealCry = RenderSealCry();
+			Crank = RenderCrank();
 		}
 	};
 	FBank& Bank() { static FBank B; B.Make(); return B; }
@@ -215,6 +290,21 @@ void DragonStorySfx::WingsOpen(const UObject* Ctx, const FVector& AtCm)
 	DragonSfx::Wingbeat(Ctx, AtCm, 1.f, 0.45f);
 }
 
+void DragonStorySfx::FalconBells(const UObject* Ctx, const FVector& AtCm)
+{
+	DragonSfx::PlayPcm(Ctx, Bank().HawkBells, AtCm, 0.55f, 0.93f + 0.14f * FMath::FRand(), false);
+}
+
+void DragonStorySfx::SealCry(const UObject* Ctx, const FVector& AtCm)
+{
+	DragonSfx::PlayPcm(Ctx, Bank().SealCry, AtCm, 0.7f, 0.95f + 0.1f * FMath::FRand(), false);
+}
+
+void DragonStorySfx::FrameCrank(const UObject* Ctx, const FVector& AtCm)
+{
+	DragonSfx::PlayPcm(Ctx, Bank().Crank, AtCm, 0.85f, 1.f, false);
+}
+
 bool DragonStorySfx::PlayNamed(const UObject* Ctx, const FString& Name, const FVector& NearCm)
 {
 	if (Name == TEXT("horn_lyngey")) { HerdHorn(Ctx, PlaceCm(Ctx, TEXT("cairn_lyngey"), NearCm), false); return true; }
@@ -226,5 +316,8 @@ bool DragonStorySfx::PlayNamed(const UObject* Ctx, const FString& Name, const FV
 	if (Name == TEXT("bark")) { Bark(Ctx, NearCm); return true; }
 	if (Name == TEXT("wind_rush")) { WindRush(Ctx); return true; }
 	if (Name == TEXT("wings_open")) { WingsOpen(Ctx, NearCm); return true; }
+	if (Name == TEXT("falcon_bells")) { FalconBells(Ctx, NearCm); return true; }
+	if (Name == TEXT("seal_cry")) { SealCry(Ctx, NearCm); return true; }
+	if (Name == TEXT("crank")) { FrameCrank(Ctx, NearCm); return true; }
 	return false;
 }

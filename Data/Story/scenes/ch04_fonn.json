@@ -1,0 +1,69 @@
+{
+ "_note": "Ch IV beat 5 (STORY_BIBLE §8 IV.5): Ylva sees him clearly, a dark shape against the glowing overcast, and shouts at once; Ragnfríðr casts Fǫnn off her fist, belled, up into the dark ({\"hunt\":\"falcon:fonn\"} launches her as the scene starts). Anchor: place:place_hettuskali, world axes; Ylva cast at (+9, +11), Ragnfríðr at (-3, +9).",
+ "format": 1,
+ "id": "ch04_fonn",
+ "duration": 7.0,
+ "skipTo": 7.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_hettuskali",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 3.5,
+   "static": {
+    "at": [
+     -6,
+     16,
+     1.6
+    ]
+   },
+   "lookAt": [
+    2,
+    6,
+    5
+   ],
+   "fov": 55
+  },
+  {
+   "t": 3.5,
+   "dur": 3.5,
+   "static": {
+    "at": [
+     -4,
+     14,
+     1.4
+    ]
+   },
+   "lookAt": [
+    -3,
+    9,
+    25
+   ],
+   "fov": 60
+  }
+ ],
+ "events": [
+  {
+   "t": 0.3,
+   "say": "d.ch04.ylva.shout"
+  },
+  {
+   "t": 2.0,
+   "say": "d.ch04.ragn.cast"
+  },
+  {
+   "t": 2.4,
+   "sfx": "falcon_bells"
+  },
+  {
+   "t": 4.2,
+   "sfx": "falcon_bells"
+  }
+ ]
+}

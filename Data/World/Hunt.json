@@ -91,5 +91,14 @@
     }
   ],
   "tuning": {
-  }
+  },
+  "beaconsNote": "M6b (IMPL_M6 §13): the Tíund's beacon relay, written by Tools/WorldBake/hunt_sites.py. Each post's z is its fire (the cairn's top + 5.2 m); 'next' joins posts whose pyres see each other (< 12 km, the line clear of the ground). The story's chain: Hestr -> Steðji -> Varpa -> Ketill. 'owl': the keeper is awake at night; 'end': lit there, the Tíund knows.",
+  "beacons": [
+    {"id": "beacon_hestr", "island": "isle_hagey", "x": -1323.2, "y": 8072.1, "z": 47.4, "owl": false, "end": false, "next": ["beacon_stedji", "beacon_lundr"]},
+    {"id": "beacon_stedji", "island": "isle_varpa", "x": 9932.3, "y": 9101.9, "z": 53.8, "owl": false, "end": false, "next": ["beacon_hestr", "beacon_varpa"]},
+    {"id": "beacon_varpa", "island": "isle_varpa", "x": 11997.4, "y": 10436.1, "z": 74.3, "owl": false, "end": false, "next": ["beacon_stedji", "beacon_ketill"]},
+    {"id": "beacon_ketill", "island": "isle_ketill", "x": 13176.0, "y": 16500.7, "z": 240.2, "owl": true, "end": true, "next": ["beacon_varpa"]},
+    {"id": "beacon_lundr", "island": "isle_lundr", "x": 4469.0, "y": 6298.0, "z": 91.1, "owl": false, "end": false, "next": ["beacon_hestr"]},
+    {"id": "beacon_hagey", "island": "isle_hagey", "x": -2341.9, "y": 10829.2, "z": 39.3, "owl": false, "end": false, "next": []}
+  ]
 }

@@ -13,6 +13,12 @@
   ],
   "ridgeH": 37.0
  },
+ "bearpen_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 2.7
+ },
  "blackhouse_a": {
   "fire": null,
   "smoke": [
@@ -85,11 +91,29 @@
   "door": null,
   "ridgeH": 5.25
  },
+ "curtainpost_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 14.2
+ },
+ "decoy_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 4.7
+ },
  "deedpost_a": {
   "fire": null,
   "smoke": null,
   "door": null,
   "ridgeH": 2.2
+ },
+ "dropspar_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 9.2
  },
  "faering_a": {
   "fire": null,
@@ -113,11 +137,35 @@
   ],
   "ridgeH": 1.92
  },
+ "hide_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 2.5
+ },
  "jetty_a": {
   "fire": null,
   "smoke": null,
   "door": null,
   "ridgeH": 2.2
+ },
+ "knarr_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 12.5
+ },
+ "knarr_b": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 12.5
+ },
+ "lurestake_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 1.0
  },
  "mew_a": {
   "fire": null,
@@ -171,6 +219,12 @@
   "door": null,
   "ridgeH": 3.05
  },
+ "oar_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 0.2
+ },
  "ropewalk_a": {
   "fire": null,
   "smoke": null,
@@ -181,11 +235,23 @@
   ],
   "ridgeH": 3.15
  },
+ "sexaering_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 2.23
+ },
  "slingframe_a": {
   "fire": null,
   "smoke": null,
   "door": null,
   "ridgeH": 2.75
+ },
+ "stickchart_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 2.65
  },
  "stickhall_a": {
   "fire": null,
@@ -200,6 +266,12 @@
    0.0
   ],
   "ridgeH": 7.02
+ },
+ "tarboiler_a": {
+  "fire": null,
+  "smoke": null,
+  "door": null,
+  "ridgeH": 3.2
  },
  "turfhouse_a": {
   "fire": null,

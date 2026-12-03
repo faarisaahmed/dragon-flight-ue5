@@ -84,6 +84,8 @@ public:
 	static void CopyPeopleData();
 	/** M6a (IMPL_M6 §3.4): Data/Hound/SK_Elkhound_LOD0/1.fbx + T_Elkhound_* -> /Game/Hunt/Hound/SK_Elkhound (its own skeleton; M_PersonOutfit). */
 	static int32 ImportHound();
+	/** M6b: the gyrfalcon (Tools/Falcon/build_falcon.py -> Data/Falcon): /Game/Hunt/Falcon/SK_Gyrfalcon (run with -HoundOnly). */
+	static int32 ImportFalcon();
 	/** M3: Content/UI/{Map_4096,Map_Ink_4096,Map_Charcoal_2048,Map_Blank_1024,ChartIcons} -> /Game/UI/T_* (fresh each run). */
 	static int32 ImportUiArt();
 	static bool BuildLevel(const FDragonBuildOptions& Options, const TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>>& Meshes);

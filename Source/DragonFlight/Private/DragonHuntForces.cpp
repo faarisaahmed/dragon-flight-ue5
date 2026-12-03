@@ -120,6 +120,7 @@ void UDragonHuntSubsystem::Blast(const FVector& AtCm, float RadiusM, bool bAirBu
 {
 	if (IsHuntDisabled()) return;
 	const FVector AtM = AtCm / M;
+	NotifyBlastM6b(AtM, bAirBurst);   // M6b: falcons flushed, cold pyres lit, frames jammed, wet hides take it
 
 	// Everyone for 2.5 km heard that (SYS_Hunters §3.6).
 	Noise(AtM, (float)DH::Perception::NoiseSparkImpact, EHuntNoise::SparkImpact);

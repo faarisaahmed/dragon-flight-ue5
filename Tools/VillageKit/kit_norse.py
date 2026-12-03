@@ -67,6 +67,7 @@ from kit_parts import (GableRoof, roof_frame, turf_roof, bargeboards, board_wall
                        turf_wall, smoke_louvre, boat, flagstones, smooth)
 from kit_houses import face_front, wall_frame  # noqa: E402
 import norse_parts as NP  # noqa: E402
+from kit_tiund import TIUND_RECIPES, TIUND_VIEW  # noqa: E402  (M6b: the Tíund's ships, Ketill's works, the set gear)
 from norse_parts import (THATCH, ROPE, IRON, SOOT, OAK, BASALT, NORSE_MATS, UP, StoneLib, Path, Thatch, drystone_wall,  # noqa: E402
                          superellipse, basis, face_frame, rope, sag, ring, lashing, skein, beam, post, peat_stack,
                          rubble, course_heights, clamp, turf_cap)
@@ -267,6 +268,9 @@ def make_materials(T):
         mm(NORSE_MATS[3], T['soot_d'], T['stone_n'], T['stone_arm']),
         mm(NORSE_MATS[4], T['oak_d'], T['wood_n'], T['wood_arm']),
         mm(NORSE_MATS[5], T['basalt_d'], T['stone_n'], T['stone_arm']),
+        flat_material(NORSE_MATS[6], (0.36, 0.31, 0.235), 0.95, 0.0),   # undyed wadmal, weathered
+        flat_material(NORSE_MATS[7], (0.30, 0.045, 0.03), 0.93, 0.0),    # madder red
+        flat_material(NORSE_MATS[8], (0.075, 0.05, 0.035), 0.42, 0.0),   # a soaked ox-hide (glossy, dark)
     ]
     return mats
 
@@ -1790,13 +1794,14 @@ RECIPES = {
     'deedpost_a': deedpost_a,
     'faering_a': faering_a,
     'jetty_a': jetty_a,
+    **TIUND_RECIPES,
 }
 
 # Preview framing per model (build_kit.frame_camera az / el / margin): the 60 m rope-walk is framed
 # tight along its length, Austrvarða with room above the basket.
 VIEW = {'ropewalk_a': dict(az=-30.0, el=10.0, margin=0.8), 'austrvarda_a': dict(el=10.0, margin=1.3),
         'mew_b': dict(margin=0.95), 'stickhall_a': dict(margin=0.95), 'deedpost_a': dict(el=10.0, margin=1.6),
-        'cairn_a': dict(margin=1.3), 'garth_b': dict(margin=1.2)}
+        'cairn_a': dict(margin=1.3), 'garth_b': dict(margin=1.2), **TIUND_VIEW}
 BUDGET_TRIS = {'austrvarda_a': 1200000}
 BUDGET_TRIS_DEFAULT = 400000
 BUDGET_MB = 25.0

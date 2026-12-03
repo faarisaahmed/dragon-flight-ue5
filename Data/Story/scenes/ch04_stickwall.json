@@ -1,0 +1,52 @@
+{
+ "_note": "Ch IV beat 3 (STORY_BIBLE §8 IV.3): through Hettuskáli's open porch, Ragnfríðr's sealskin chart by its lamp: the isles in soot, the rune-sticks pegged in clusters, and a fresh pale cluster at his Shoal. Anchor: place:place_hettuskali (the hall's plot, 18.84 m); the chart stands at about (+3.3, +2.5) on the hall's floor (18.4 m), facing south, out of the porch (Data/Sites/ketill.json).",
+ "format": 1,
+ "id": "ch04_stickwall",
+ "duration": 12.0,
+ "skipTo": 12.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_hettuskali",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 6,
+   "static": {
+    "at": [
+     3.0,
+     5.6,
+     1.2
+    ]
+   },
+   "lookAt": [
+    3.3,
+    2.5,
+    0.9
+   ],
+   "fov": 46
+  },
+  {
+   "t": 6,
+   "dur": 6,
+   "static": {
+    "at": [
+     2.9,
+     3.9,
+     0.85
+    ]
+   },
+   "lookAt": [
+    2.71,
+    2.55,
+    0.69
+   ],
+   "fov": 30
+  }
+ ],
+ "events": []
+}

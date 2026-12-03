@@ -9,6 +9,7 @@
 #include "Core/DragonJson.h"
 #include "Core/DragonStickWallCore.h"
 #include "Core/DragonScentCore.h"
+#include "Core/DragonShipCore.h"
 #include "DragonHuntSubsystem.generated.h"
 
 class ADragonPawn;
@@ -22,6 +23,7 @@ class UDragonLightSubsystem;
 class UDragonWorldSubsystem;
 class ADragonScatter;
 class ADragonHound;
+struct FHuntM6b;
 struct FDragonForceEvent;
 struct FDragonGameLight;
 enum class EDragonLightChange : uint8;
@@ -351,6 +353,53 @@ public:
 	/** The last free-roam decision's reason ("cooldown", "heat", "launch" ...), for the Folk page and telemetry. */
 	const TCHAR* GetFreeRoamWhy() const { return *FreeRoamWhy; }
 
+	// --- M6b: Ketill, the gyrfalcons, the beacon relay, the boats, the set gear, the word-boats (IMPL_M6 §11-§17) ---
+	/** Sites (DragonHuntSites.cpp): Data/Sites/ketill.json (the works in the pit, the spiral road's 16 braziers, the fog, the
+	 *  tar-boilers' smoke, Bersi, the tribute falcons on their blocks, the stick-chart) and hagey_lure.json (the lure-ring, the
+	 *  seal pup, the fleyg-frames in the dunes, the boats' crescent). Ketill's crew is a camp of its own (camp_ketill). */
+	bool IsKetillNight() const;
+	/** Smoke density 0..1 at a point (the tar-boilers' plumes): falcons and the watch cannot see through it. */
+	float SmokeAt(const FVector& PosM) const;
+	/** Inside Ketill's pit fog (night, the story's fog): how far one sees there (1e9 outside). */
+	float FogVisAt(const FVector& PosM) const;
+	int32 GetKetillSnuffed() const;
+	/** Structures M6b spawned beyond the camps' own (Hagey's frames and stake, the relay's cairns, doctrine hides and decoys). */
+	int32 GetM6bStructureCount() const;
+	/** Falcons (DragonFalcon.cpp): cast one off from FromM (the austringer's fist); bStory: Fǫnn in Ch IV. Returns its index. */
+	int32 LaunchFalcon(FName Id, const FVector& FromM, bool bStory);
+	void RecallFalcons();
+	/** A falcon has him in sight and is waiting on over him now (every crew within 2 km knows where he is). */
+	bool IsFalconMarking(FString* OutWho = nullptr) const;
+	struct FFalconView { FVector PosM = FVector::ZeroVector; FVector VelM = FVector::ZeroVector; uint8 Mode = 0; bool bMarking = false; FName Id; };
+	void GetFalcons(TArray<FFalconView>& Out) const;
+	/** The beacon relay (DragonHuntBeacons.cpp): Hunt.json's posts; Ignite lights one (a sighting, the story). */
+	bool IgniteBeacon(FName PostId, FName Why);
+	int32 CountBeaconsLit() const;
+	/** Boats (DragonHuntShip.cpp): the Tíund's chase (net-knarrs and harpoon færings) out from FromM after him. */
+	void LaunchChase(const FVector& FromM, int32 NumKnarrs, int32 NumFaerings, FName Why);
+	void CallBoatsHome(FName Why);
+	int32 CountShips(FName Role = NAME_None) const;
+	/** Set gear (DragonHuntTrap.cpp): the drop-nets over his logged boil-sites, the lure-ring's frames. */
+	void SetDropNets(bool bOn);
+	void ArmLure(bool bArm);
+	void SpringLure(FName Why);
+	/** Word-boats and false sign (DragonWordBoats.cpp): the number of false sticks on the wall. */
+	int32 GetFalseSticks() const;
+	/** Shots and the bench: put the M6b pieces in a known state (any story command, plus "tick_sites"). */
+	void DebugM6b(const FString& What);
+	/** The sites' named points (metres): pit, rim, great_mew, mews, bear_pen, hall, chart, ylva, ragnfridr, bay, pup, boil,
+	 *  skerries, croft, frame0..2, road0 (its start) .. road1 (its end). False when unknown. */
+	bool GetM6bPoint(FName What, FVector& OutM) const;
+	const TArray<FVector>& GetKetillRoad() const;
+	/** Shots: a boat placed and held (moored) at AtM facing YawRad; Kind as DragonCore::Hunt::Ship::Kind. */
+	int32 DebugSpawnShip(uint8 Kind, const FVector& AtM, float YawRad);
+	/** Shots: a falcon held at PosM flying at VelM (its wings beat; no mind). */
+	void DebugPoseFalcon(FName Id, const FVector& PosM, const FVector& VelM, float Bank, float Dt);
+	/** Shots: a relay post's state forced (0 cold .. 3 lit, 4 doused) and its fire shown. */
+	void DebugBeacon(FName PostId, int32 State);
+	/** Called by Blast (a spark burst): falcons flushed, pyres lit, frames jammed, hides take it. */
+	void NotifyBlastM6b(const FVector& AtM, bool bAirBurst);
+
 	// --- story hooks ----------------------------------------------------------------------------------
 	FOnHuntCaptured OnCaptured;
 	FOnHuntEscaped OnEscaped;
@@ -606,4 +655,31 @@ private:
 	void TickPack(float Dt);
 	void EnsurePackActors();
 	void TickHandler(float Dt, const FVector& DragonM);
+
+	// --- M6b private (DragonHuntSites.cpp, DragonFalcon.cpp, DragonHuntBeacons.cpp, DragonHuntShip.cpp, DragonHuntTrap.cpp,
+	// DragonWordBoats.cpp; the state is FHuntM6b in Private/DragonHuntM6b.h) --------------------------------------------
+	TSharedPtr<FHuntM6b> M6b;
+	FHuntM6b& M6() const;
+	/** Reads ketill.json and hagey_lure.json into Def (camp_ketill) before the camps spawn. */
+	void LoadM6bSites();
+	/** After SpawnStaticSites: the sites' props, fog, smoke, birds, the relay's posts. */
+	void SpawnM6bSites();
+	void TickM6b(float Dt);
+	void TickSites(float Dt);
+	void TickFalcons(float Dt);
+	void TickBeacons(float Dt);
+	void TickShips(float Dt);
+	void TickTraps(float Dt);
+	void TickWordBoats(float Dt);
+	void TickFootprints(float Dt);
+	bool StoryCommandM6b(const FString& Cmd);
+	void UpdateDoctrineHardware();
+	void ScheduleSupplyKnarr(DragonCore::Hunt::Wall::Doctrine D, double ThresholdH, double ArriveH);
+	void SetKetillNight(bool bOn);
+	void SnuffKetill(int32 N);
+	void LoadBeacons();
+	int32 SpawnShip(DragonCore::Hunt::Ship::Kind K, FName Role, const FVector& AtM, float YawRad);
+	void SpawnHagey();
+	void SpawnKetillProps();
+	bool bM6bUnattended = false;
 };

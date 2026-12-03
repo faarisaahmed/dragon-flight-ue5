@@ -1,0 +1,52 @@
+{
+ "_note": "Ch IV beat 1 (STORY_BIBLE §8 IV.1): from Steðji, the approach lookout, the Kettle on the horizon south-south-east under the low overcast, the glow of its braziers in the pit. Anchor: Steðji's top (place:stack_stedji); local axes are the world's (x east, y south).",
+ "format": 1,
+ "id": "ch04_lookout",
+ "duration": 10.0,
+ "skipTo": 10.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:stack_stedji",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 5,
+   "static": {
+    "at": [
+     -14,
+     -30,
+     12
+    ]
+   },
+   "lookAt": [
+    930,
+    2320,
+    -20
+   ],
+   "fov": 36
+  },
+  {
+   "t": 5,
+   "dur": 5,
+   "static": {
+    "at": [
+     -14,
+     -30,
+     12
+    ]
+   },
+   "lookAt": [
+    3168,
+    7898,
+    140
+   ],
+   "fov": 9
+  }
+ ],
+ "events": []
+}

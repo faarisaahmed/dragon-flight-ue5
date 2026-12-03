@@ -1,0 +1,106 @@
+{
+ "_note": "The lure on Hagey (STORY_BIBLE §8 V; ROADMAP M6; IMPL_M6 §16). Written by Tools/WorldBake/hunt_sites.py from the bake: the gentlest strand on Hagey's south-east shore facing Hestr, the seal pup tethered on it inside a net staked under the surface (the ring), three fleyg-frames hidden in the dunes behind, the boil the gannets dive on, the herring boats idling in a crescent with no nets out, the drop-nets over the logged boil-sites, the skerry field where knarrs cannot follow, Gormlaith's croft. The pup is a lure and is never hurt; the counter is to cut its tether from the ring's edge.",
+ "format": 1,
+ "id": "hagey_lure",
+ "bay": [
+  -2600.0,
+  11100.0
+ ],
+ "seaDir": [
+  0.195,
+  0.981
+ ],
+ "strandGrade": -0.013,
+ "pup": [
+  -2601.6,
+  11092.2
+ ],
+ "pupYaw": 78.8,
+ "stake": [
+  -2602.2,
+  11088.7
+ ],
+ "ring": {
+  "x": -2597.3,
+  "y": 11113.7,
+  "r": 38.0
+ },
+ "frames": [
+  {
+   "id": "hagey_frame_1",
+   "x": -2547.9,
+   "y": 11003.0,
+   "yaw": 78.8
+  },
+  {
+   "id": "hagey_frame_2",
+   "x": -2618.9,
+   "y": 11004.9,
+   "yaw": 78.8
+  },
+  {
+   "id": "hagey_frame_3",
+   "x": -2685.2,
+   "y": 11030.3,
+   "yaw": 78.8
+  }
+ ],
+ "boil": [
+  -2572.7,
+  11237.3
+ ],
+ "boats": [
+  [
+   -2441.2,
+   11309.5
+  ],
+  [
+   -2484.0,
+   11358.3
+  ],
+  [
+   -2543.4,
+   11384.4
+  ],
+  [
+   -2608.3,
+   11383.0
+  ],
+  [
+   -2666.6,
+   11354.3
+  ]
+ ],
+ "dropNets": [
+  {
+   "id": "drop_sildargrunn_a",
+   "x": 9330.0,
+   "y": 10450.0,
+   "yaw": 20.0
+  },
+  {
+   "id": "drop_sildargrunn_b",
+   "x": 9400.0,
+   "y": 10405.0,
+   "yaw": 65.0
+  },
+  {
+   "id": "drop_hagey_boil",
+   "x": -2564.9,
+   "y": 11276.5,
+   "yaw": 78.8
+  }
+ ],
+ "skerries": [
+  -2307.4,
+  12571.2
+ ],
+ "croft": [
+  -2297.6,
+  10736.2
+ ],
+ "witness": [
+  -2283.6,
+  10724.2
+ ]
+}

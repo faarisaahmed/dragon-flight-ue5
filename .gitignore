@@ -76,6 +76,9 @@ Data/Wildlife/Previews/
 Data/LairKit/
 # M6a: the elkhound (Tools/Hound/build_hound.py regenerates it; Tools/Hound/hound_stats.json is tracked)
 Data/Hound/
+# M6b: the gyrfalcon (Tools/Falcon/build_falcon.py regenerates it; Tools/Falcon/falcon_stats.json is tracked); the seal pup,
+# the white bear and the perched gyrfalcon are Data/Hunt/*.glb (above)
+Data/Falcon/
 
 # M5: the composed music's renders copied for the music director (Tools/mini.sh music-assets; the source is Data/Downloads/MusicRenders)
 Data/Audio/Music/

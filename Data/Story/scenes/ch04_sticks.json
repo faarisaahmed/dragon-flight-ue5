@@ -1,0 +1,76 @@
+{
+ "_note": "Ch IV's end (STORY_BIBLE §8 IV 'Ends'): Ylva at the chart cutting and pegging two new sticks; Ragnfríðr behind her. The first doctrine-relevant line. Anchor: place:place_hettuskali, world axes.",
+ "format": 1,
+ "id": "ch04_sticks",
+ "duration": 16.0,
+ "skipTo": 16.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "place:place_hettuskali",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 16,
+   "static": {
+    "at": [
+     6.5,
+     8.0,
+     1.9
+    ]
+   },
+   "lookAt": [
+    3.2,
+    2.7,
+    1.0
+   ],
+   "fov": 45
+  }
+ ],
+ "events": [
+  {
+   "t": 0,
+   "cast": {
+    "id": "npc_ylva",
+    "at": [
+     3.0,
+     3.6,
+     0
+    ],
+    "yaw": 270,
+    "act": "work",
+    "body": "islander_woman"
+   }
+  },
+  {
+   "t": 0,
+   "cast": {
+    "id": "npc_ragnfridr",
+    "at": [
+     5.0,
+     4.6,
+     0
+    ],
+    "yaw": 225,
+    "act": "stand",
+    "body": "islander_gaelwoman"
+   }
+  },
+  {
+   "t": 1.5,
+   "say": "d.ch04.ylva.sticks.1"
+  },
+  {
+   "t": 5.0,
+   "say": "d.ch04.ylva.sticks.2"
+  },
+  {
+   "t": 9.5,
+   "say": "d.ch04.ragn.sticks"
+  }
+ ]
+}

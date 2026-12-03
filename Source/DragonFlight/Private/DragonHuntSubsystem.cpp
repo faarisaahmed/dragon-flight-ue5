@@ -5,6 +5,11 @@
 #include "DragonFlightModel.h"
 #include "DragonGameInstance.h"
 #include "DragonHuntEncounter.h"
+#include "DragonHuntM6b.h"
+#include "DragonFalcon.h"
+#include "DragonHuntShip.h"
+#include "DragonHuntTrap.h"
+#include "DragonHearths.h"
 #include "DragonHuntStructure.h"
 #include "DragonHuntTypes.h"
 #include "DragonLightSubsystem.h"
@@ -168,6 +173,7 @@ void UDragonHuntSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 	Encounter = NewObject<UDragonHuntEncounter>(this);
 	Captivity = NewObject<UDragonCaptivity>(this);
+	M6b = MakeShared<FHuntM6b>();   // M6b: Ketill, falcons, the relay, boats, set gear (DragonHuntM6b.h)
 	Captivity->Init(this);
 
 	// The Hunt blob's counters follow the story hooks (the captivity broadcasts the escape).
@@ -224,10 +230,12 @@ void UDragonHuntSubsystem::OnWorldBeginPlay(UWorld& InWorld)
 	}
 	Terrain.Bind(&InWorld);
 	if (!LoadData()) return;
+	LoadM6bSites();   // M6b: camp_ketill joins Def from Data/Sites/ketill.json; Hagey's lure (IMPL_M6 §11, §16)
 	// Before the first scatter tile builds (actors' BeginPlay comes after the subsystems'), so no tree
 	// is ever planted in the camp (IMPL_M2 §10 S).
 	for (const FHuntCampDef& C : Def.Camps)
 	{
+		if (C.ClearingOuterM <= 0.f) continue;   // M6b: Ketill's works stand in the open pit (no trees to clear)
 		Terrain.AddClearing(C.CentreM, C.ClearingInnerM, C.ClearingOuterM);
 		UE_LOG(LogDragon, Log, TEXT("[Hunt] clearing %s at (%.0f, %.0f) r=%.0f..%.0f m"), *C.Id.ToString(), C.CentreM.X, C.CentreM.Y, C.ClearingInnerM, C.ClearingOuterM);
 	}
@@ -310,6 +318,7 @@ void UDragonHuntSubsystem::SpawnStaticSites()
 	for (int32 c = 0; c < Def.Camps.Num(); ++c)
 		for (int32 p = 0; p < Def.Camps[c].People.Num(); ++p) AddPerson(c, p);
 	SpawnSiteProps();   // M6a: Lundr's measuring camp (Data/Sites/lundr.json)
+	SpawnM6bSites();    // M6b: Ketill's night, Hagey's lure, the relay's posts (DragonHuntSites.cpp)
 	PreloadKitMeshes();
 	bSpawned = true;
 	PrevHours = HoursNow();
@@ -400,6 +409,23 @@ void UDragonHuntSubsystem::TearDownSites()
 	FlungTorch = INDEX_NONE;
 	// Destroy runs EndPlay -> UnregisterReactor, which removes the actor from Structures: iterate a copy
 	// (destroying inside a ranged-for over Structures skipped every other one and left half the camp).
+	// M6b: the sites' own actors (the falcons, the boats, the net sheets, the site holder: Bersi, the pup, the fog)
+	if (M6b.IsValid())
+	{
+		FHuntM6b& S6 = M6();
+		for (FHuntFalconRec& F : S6.Falcons) if (ADragonFalcon* A = F.Actor.Get()) A->Destroy();
+		for (FHuntShipRec& Sh : S6.Ships) if (ADragonHuntShip* A = Sh.Actor.Get()) A->Destroy();
+		for (FHuntDropNetRec& Dn : S6.DropNets) { if (AActor* A = Dn.SparA.Get()) A->Destroy(); if (AActor* B = Dn.SparB.Get()) B->Destroy(); }
+		for (FHuntCurtainRec& Cu : S6.Curtains) { if (AActor* A = Cu.PostA.Get()) A->Destroy(); if (AActor* B = Cu.PostB.Get()) B->Destroy(); }
+		if (AActor* A = S6.SiteHolder.Get()) A->Destroy();
+		if (AActor* A = S6.Sheets.Get()) A->Destroy();
+		S6.Falcons.Reset();
+		S6.Ships.Reset();
+		S6.Curtains.Reset();
+		S6.Hides.Reset();
+		S6.bSitesSpawned = false;
+		S6.ExtraStructures = 0;
+	}
 	const TArray<TWeakObjectPtr<ADragonHuntStructure>> Old = MoveTemp(Structures);
 	Structures.Reset();
 	for (const TWeakObjectPtr<ADragonHuntStructure>& S : Old)
@@ -539,6 +565,7 @@ void UDragonHuntSubsystem::Tick(float DeltaTime)
 	TickSpoor(Dt);
 	TickPack(Dt);                                       // M6a: Gauti and the hounds
 	TickWall(Dt);                                       // M6a: Heat, the stick-wall, doctrines, free-roam parties
+	TickM6b(Dt);                                        // M6b: Ketill, falcons, the relay, boats, set gear, word-boats
 	CampT += Dt;
 	if (CampT >= 1.f) { CampT = 0.f; TickCamp(); }
 	Lap(7);
@@ -843,6 +870,8 @@ void UDragonHuntSubsystem::TickCamp()
 	{
 		ADragonBrazier* B = Cast<ADragonBrazier>(S.Get());
 		if (!B || !bCalmCamp || B->IsLit() == bWantLit) continue;
+		// M6b: on the story's night at Ketill a brazier he snuffed stays dark (the watch is on the road, not tending)
+		if (M6b.IsValid() && M6().bKetillNight && Def.Camps.IsValidIndex(B->GetCamp()) && Def.Camps[B->GetCamp()].Id == FName(TEXT("camp_ketill"))) continue;
 		const bool bByHand = Tender(B->GetDef().PosM, B->IsTipped() ? 4.f : 8.f) != INDEX_NONE;
 		if (bWantLit && (bByHand || (!B->IsTipped() && SinceEdge > 0.75f))) B->Relight();
 		else if (!bWantLit && (bByHand || SinceEdge > 0.75f) && L && B->GetLightId() != INDEX_NONE)
@@ -1319,6 +1348,27 @@ void UDragonHuntSubsystem::ResetLive(bool bCamp, bool bForgetSaga)
 	}
 	Projectiles.Reset();
 	AlarmLeft = 0.f;
+	// M6b: what was live of the night or the lure goes with the game being left (the sites themselves stay)
+	if (M6b.IsValid() && M6().bSitesSpawned)
+	{
+		FHuntM6b& S6 = M6();
+		for (FHuntFalconRec& F : S6.Falcons) { DragonCore::Hunt::Falcon::Hood(F.Mind, F.HomeM.IsZero() ? F.Mind.Pos : DragonBridge::ToVec3(F.HomeM)); F.bWasMarking = false; }
+		for (FHuntShipRec& Sh : S6.Ships) if (Sh.Role != FName(TEXT("supply"))) Sh.bDone = true;
+		S6.Relay.ColdAll();
+		if (ADragonHearths* Hs = ADragonHearths::Get(this))
+			for (int32 i = 0; i < S6.Relay.Num(); ++i)
+			{
+				const std::string& Pid = S6.Relay.GetPost(i).Id;
+				Hs->SetBeaconLit(Pid == "beacon_varpa" ? FName(TEXT("cairn_varpa")) : Pid == "beacon_hagey" ? FName(TEXT("cairn_hagey")) : FName(UTF8_TO_TCHAR(Pid.c_str())), false);
+			}
+		S6.Tether = DragonCore::Hunt::Ship::Tether();
+		S6.TetherRestraint = 0;
+		S6.bRelayStory = false;
+		S6.bChaseOut = false;
+		if (S6.bLureArmed || S6.bLureSprung) ArmLure(false);
+		if (S6.bDropNetsOn) SetDropNets(false);
+		if (S6.bKetillNight) SetKetillNight(false);
+	}
 	if (bForgetSaga)
 	{
 		SaveState = DragonCore::Hunt::HuntStateData();
@@ -1609,6 +1659,14 @@ void UDragonHuntSubsystem::TickTelemetry(float Dt, double TickMs)
 		static const TCHAR* PackNames[] = { TEXT("off"), TEXT("kennel"), TEXT("out"), TEXT("home") };
 		Wl = FString::Printf(TEXT(" heat=%s:%.2f reach=%d sticks=%d doctrines=%d pack=%s[%s] breaks=%d roam=%s"), *Isle.ToString(),
 			Wall.GetHeat(DragonBridge::ToStd(Isle.ToString())), GetReachAt(Isle), Wall.Read().Sticks, Arrived, PackNames[(int32)PackState], *Modes, PackBreaks, *FreeRoamWhy);
+		// M6b: falcons up/marking, beacons lit, boats out, false sticks
+		if (M6b.IsValid())
+		{
+			const FHuntM6b& S6 = M6();
+			int32 Up = 0, Marking = 0;
+			for (const FHuntFalconRec& F : S6.Falcons) { Up += F.Mind.M != DragonCore::Hunt::Falcon::Mode::Block ? 1 : 0; Marking += F.bWasMarking ? 1 : 0; }
+			Wl += FString::Printf(TEXT(" falcons=%d/%d beacons=%d ships=%d false=%d"), Marking, Up, S6.Relay.CountIn(DragonCore::Hunt::Beacon::State::Lit), S6.Ships.Num(), Wall.Read().Fouled);
+		}
 	}
 	UE_LOG(LogDragon, Log, TEXT("[Hunt] stage=%s st=%.1f bind=%.0f wear=%.0f strain=%.0f proj=%d wind=%d tierA=%d tierB=%d alert=%d down=%d gt=%.2f gtavg=%.2f ens=%d maxAware=%s nets=%d/%d%s"),
 		*Stage, StageT, T.Bind, T.Weariness, T.Strain, T.Projectiles, Encounter ? Encounter->GetWindingUp() : 0, T.TierA, T.TierB, T.Alert, T.Down,

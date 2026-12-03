@@ -110,7 +110,8 @@ bool FDragonHuntDataTest::RunTest(const FString& Parameters)
 	{
 		DefPeople += C.People.Num();
 		DefStructures += C.Structures.Num();
-		TestTrue(*FString::Printf(TEXT("%s: its road %s exists"), *C.Id.ToString(), *C.Road.ToString()), Def.FindRoad(C.Road) != nullptr);
+		// (M6b) camp_ketill has no drag-road: its watch only calls and points; a camp that names a road must have it
+		if (!C.Road.IsNone()) TestTrue(*FString::Printf(TEXT("%s: its road %s exists"), *C.Id.ToString(), *C.Road.ToString()), Def.FindRoad(C.Road) != nullptr);
 		TSet<FName> Ids;
 		for (const FHuntSpot& S : C.Spots)
 		{
@@ -145,7 +146,8 @@ bool FDragonHuntDataTest::RunTest(const FString& Parameters)
 	int32 Live = 0;
 	for (const TWeakObjectPtr<ADragonHuntStructure>& S : Hunt->GetStructures()) if (S.IsValid()) ++Live;
 	// (M6a) plus Lundr's site props (Data/Sites/lundr.json: the measuring camp and the gear)
-	TestEqual(TEXT("every structure in Hunt.json (and the site's props) is spawned"), Live, DefStructures + Hunt->GetSiteProps().Num());
+	// (M6b) and the sites' own pieces outside the camps' defs (Hagey's frames and stake, the relay's cairns)
+	TestEqual(TEXT("every structure in Hunt.json (and the site's props) is spawned"), Live, DefStructures + Hunt->GetSiteProps().Num() + Hunt->GetM6bStructureCount());
 	TestNotNull(TEXT("the first camp has its cage cart"), Hunt->GetCart(Def.Camps[0].Id));
 	AddInfo(FString::Printf(TEXT("camps=%d people=%d structures=%d roads=%d"), Def.Camps.Num(), Hunt->GetPeople().Num(), Live, Def.Roads.Num()));
 	return true;

@@ -43,6 +43,9 @@ public:
 
 	/** Lights or puts out a beacon by its Places.json id (story actions: "cairn_vardvik", "place_austrvarda"). */
 	void SetBeaconLit(FName PlaceId, bool bLit);
+	/** M6b (IMPL_M6 §13): a beacon that is not a Places.json cairn (the Tíund's relay posts on Hestr, Steðji, Ketill's rim...),
+	 *  its fire at FireM (metres); cold until SetBeaconLit. Kept across the plots' gathering. */
+	void AddBeacon(FName Id, const FVector& FireM);
 	bool IsBeaconLit(FName PlaceId) const;
 	/** AutoShot: everything settled now (smoke already risen, lamps on per the hour) so a shot is not empty. */
 	void Prewarm();
@@ -73,6 +76,7 @@ private:
 	TArray<FChimney> Chimneys;
 	TArray<FLamp> Lamps;
 	TArray<FBeacon> Beacons;
+	TArray<FBeacon> ExtraBeacons;   // M6b: AddBeacon's (re-added after GatherPlots resets the list)
 	float Clock = 0.f;
 	float ReselectClock = 0.f;
 	TArray<FVector> BarredCm;   // M5: barred doors (their plots' lamps stay dark)

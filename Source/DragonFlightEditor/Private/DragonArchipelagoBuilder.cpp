@@ -2790,7 +2790,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 	}
 	if (Options.bHoundOnly)
 	{
-		const int32 N = ImportHound();
+		const int32 N = ImportHound() + ImportFalcon();   // M6b: the gyrfalcon rides with the elkhound (the rigged animals)
 		Log(FString::Printf(TEXT("hound-only: %d assets imported in %.0f s"), N, FPlatformTime::Seconds() - T0));
 		return N > 0;
 	}
@@ -2837,7 +2837,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 		CreateMasterMaterials();
 	}
 	TMap<FName, TArray<TSoftObjectPtr<UStaticMesh>>> Meshes;
-	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); ImportAnimalKit(); ImportPeople(); ImportHound(); ImportUiArt(); }
+	if (Options.bModels) { Meshes = ImportModels(); ImportDragon(); ImportDragonFulo(); ImportVillage(); ImportHuntKit(); ImportAnimalKit(); ImportPeople(); ImportHound(); ImportFalcon(); ImportUiArt(); }
 	else
 	{
 		// Reuse what's already imported.

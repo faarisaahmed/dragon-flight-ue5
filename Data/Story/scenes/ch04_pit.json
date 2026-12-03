@@ -1,0 +1,65 @@
+{
+ "_note": "Ch IV beat 1 (STORY_BIBLE §8 IV.1): from the north-north-east rim crag, the only place the whole pit shows from: the braziers coiling down the road through the sea fog, the works on the floor, the watch's torches. Anchor: the rim crag (13164, 16549, 221 m), world axes.",
+ "format": 1,
+ "id": "ch04_pit",
+ "duration": 14.0,
+ "skipTo": 14.0,
+ "letterbox": true,
+ "anchor": {
+  "at": [
+   13164,
+   16549,
+   221
+  ],
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 7,
+   "static": {
+    "at": [
+     10,
+     -25,
+     14
+    ]
+   },
+   "lookAt": [
+    -99,
+    561,
+    -125
+   ],
+   "fov": 55
+  },
+  {
+   "t": 7,
+   "dur": 7,
+   "static": {
+    "at": [
+     -180,
+     60,
+     -10
+    ]
+   },
+   "lookAt": [
+    -300,
+    300,
+    -60
+   ],
+   "fov": 50
+  }
+ ],
+ "events": [
+  {
+   "t": 4.0,
+   "say": "d.ch04.watch.1"
+  },
+  {
+   "t": 9.0,
+   "say": "d.ch04.watch.2"
+  }
+ ]
+}

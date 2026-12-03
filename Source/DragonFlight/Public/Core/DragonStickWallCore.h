@@ -143,6 +143,7 @@ namespace DragonCore
 				int RoostCell = -1;
 				double UnseenDays = 0.0;        // whole days since the last stick, while the Tíund watches
 				int FavouredHour = -1;          // the busiest of 24 hours, -1 with no sticks
+				int Fouled = 0;                 // M6b: false sticks on the wall (word-boats, false sign)
 			};
 
 			/** A line the game logs and toasts (drained with TakeEvents). */
@@ -182,6 +183,13 @@ namespace DragonCore
 				 * habit map and flyways learn it. Unwitnessed: nothing (the Tíund cannot know what nobody saw).
 				 */
 				void Record(Sign What, double T, double S, const Vec3& PosM, double AglM, const std::string& Island, bool bNight, bool bWitnessed);
+				/**
+				 * M6b (STORY_BIBLE §6.5 "foul it"): a FALSE stick: a word-boat's false sighting, his decoy wing-marks on a
+				 * beach he never uses. It counts where the wall clusters (habit cells, flyways: crews row to empty beaches,
+				 * curtains go up across gaps he never flies) but never in the reading's true counts (no doctrine learns
+				 * from it). No rate limit: each word-boat is one stick.
+				 */
+				void RecordFalse(Sign What, double T, const Vec3& PosM, double AglM, const std::string& Island, bool bNight);
 				/** Heat on an island (rate limits on the play clock S, seconds). */
 				void AddHeat(const std::string& Island, HeatEvent E, double S);
 				/**

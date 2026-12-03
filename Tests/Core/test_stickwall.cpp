@@ -239,3 +239,28 @@ TEST_CASE("wall: the free-roam caps hold in order, and a party launches only whe
 	const W::Params Soft = W::ParamsFor(DragonCore::Hunt::Difficulty::Gentle);
 	CHECK(!W::PlanFreeRoam(In, Soft).bLaunch);
 }
+
+TEST_CASE("wall: M6b false sign: fouled sticks move the clusters but teach no doctrine; saved and restored")
+{
+	W::StickWall Wl;
+	Wl.SetStoryReach(1);
+	const DragonCore::Vec3 Beach(-9000.0, 4000.0, 0.0);
+	for (int k = 0; k < 12; ++k) Wl.RecordFalse(W::Sign::Sighting, 30.0 + k, Beach, 20.0, "isle_saetrey", true);
+	Wl.RecordFalse(W::Sign::Sleeping, 50.0, Beach, 0.0, "isle_saetrey", true);
+	CHECK(Wl.Read().Sticks == 0);
+	CHECK(Wl.Read().Fouled == 13);
+	int I = 0, J = 0;
+	REQUIRE(W::StickWall::HabitCellOf(Beach.X, Beach.Y, I, J));
+	CHECK(Wl.Habit(I, J) > 3.0f);
+	std::vector<int> Top;
+	Wl.TopHabitCells(3, Top);
+	REQUIRE(!Top.empty());
+	CHECK(Top[0] == J * W::HabitRes + I);   // the crews would row to the empty beach
+	Wl.Tick(60.0, "isle_vardey", true);
+	CHECK(!Wl.GetDoctrine(W::Doctrine::LanternSeason).bUnlocked);   // twelve false night sightings teach nothing
+	W::StickWall B;
+	std::string Err;
+	REQUIRE_MSG(W::StickWall::FromJson(Wl.ToJson(), B, &Err), Err);
+	CHECK(B.Read().Fouled == 13);
+	CHECK(B.SameState(Wl));
+}

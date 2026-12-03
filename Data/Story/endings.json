@@ -1,5 +1,5 @@
 {
-  "_note": "First match wins (IMPL_M1AB §5.6). end_test closes the runner's test chapter; the four story endings are placeholders whose conditions the content milestones replace (STORY_BIBLE §10, ROADMAP C15: High >= 9 Kin of 12 settlements, Mid 5-8). M5: end_to_be_continued closed ch02; M6a links ch03 and it closes ch03 (the saga's end until M6b links ch04).",
+  "_note": "First match wins (IMPL_M1AB §5.6). end_test closes the runner's test chapter; the four story endings are placeholders whose conditions the content milestones replace (STORY_BIBLE §10, ROADMAP C15: High >= 9 Kin of 12 settlements, Mid 5-8). M5: end_to_be_continued closed ch02; M6a linked ch03; M6b links ch04 and ch05 and it closes ch05, the end of Act I (the saga's end until M8 links Act II).",
   "format": 1,
   "thresholds": {
     "kinHigh": 9,
@@ -17,7 +17,7 @@
       "id": "end_to_be_continued",
       "title": "@end.to_be_continued",
       "when": {
-        "flag": "ch03_complete"
+        "flag": "ch05_complete"
       }
     },
     {

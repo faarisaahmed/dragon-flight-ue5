@@ -126,6 +126,30 @@ namespace DragonCore
 				Push(Event::Kind::Stick, Doctrine::Count, T, Island, static_cast<int>(What), SignName(What));
 			}
 
+			void StickWall::RecordFalse(Sign What, double T, const Vec3& PosM, double AglM, const std::string& Island, bool bNight)
+			{
+				if (What >= Sign::Count || !std::isfinite(T) || !std::isfinite(PosM.X) || !std::isfinite(PosM.Y)) return;
+				Stick K;
+				K.T = T; K.X = PosM.X; K.Y = PosM.Y; K.AglM = AglM; K.What = What; K.Island = Island; K.bNight = bNight; K.bFalse = true;
+				Sticks.push_back(K);
+				if (Sticks.size() > MaxSticks) Sticks.erase(Sticks.begin());
+				int I = 0, J = 0;
+				if (HabitCellOf(PosM.X, PosM.Y, I, J))
+				{
+					const double Add = What == Sign::Sleeping ? 3.0 : What == Sign::Eating ? 1.5 : What == Sign::Sighting ? 0.5 : 1.0;
+					float& C = HabitCells[static_cast<size_t>(J) * HabitRes + I];
+					C = static_cast<float>(std::min(99.0, C + Add));
+				}
+				if ((What == Sign::LowPass || What == Sign::FastPass || What == Sign::Sighting) && std::fabs(PosM.X) < HalfExtentM && std::fabs(PosM.Y) < HalfExtentM)
+				{
+					const int FI = std::min(FlywayRes - 1, std::max(0, static_cast<int>((PosM.X + HalfExtentM) / FlywayCellM)));
+					const int FJ = std::min(FlywayRes - 1, std::max(0, static_cast<int>((PosM.Y + HalfExtentM) / FlywayCellM)));
+					++FlywayCells[static_cast<size_t>(FJ) * FlywayRes + FI];
+				}
+				Recount();
+				Push(Event::Kind::Stick, Doctrine::Count, T, Island, static_cast<int>(What), std::string("false_") + SignName(What));
+			}
+
 			void StickWall::AddHeat(const std::string& Island, HeatEvent E, double S)
 			{
 				if (Island.empty() || E >= HeatEvent::Count) return;
@@ -341,7 +365,7 @@ namespace DragonCore
 				int Hours[24] = {};
 				for (const Stick& K : Sticks)
 				{
-					if (K.bFalse) continue;
+					if (K.bFalse) { ++N.Fouled; continue; }
 					++N.Sticks;
 					if (K.bNight) ++N.NightSticks;
 					if (K.What == Sign::LowPass || K.What == Sign::FastPass) ++N.LowOrFast;

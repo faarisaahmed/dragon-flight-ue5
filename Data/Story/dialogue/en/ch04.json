@@ -1,0 +1,138 @@
+{
+  "_note": "English text for Chapter IV, The Kettle (ch04) and its scenes (STORY_BIBLE §8 IV; §7.3 Ragnfríðr, §7.5 Ylva). Ragnfríðr is brisk and practical, endlessly patient with birds; Ylva is clipped and defensive, competent, and she does shout. Nobody is hurt: the watch calls and points, the falcon only marks him.",
+  "format": 1,
+  "lang": "en",
+  "speakers": {
+    "npc_ragnfridr": {
+      "colour": 4,
+      "role": "@role.ragnfridr"
+    },
+    "npc_ylva": {
+      "colour": 4,
+      "role": "@role.ylva"
+    },
+    "npc_watch": {
+      "colour": 4
+    }
+  },
+  "strings": {
+    "ch04.title": "The Kettle",
+    "cal.ch04": "June, a night of low cloud",
+    "role.ragnfridr": "Tithe-master",
+    "role.ylva": "apprentice austringer",
+    "ch04.b01.obj": "The road scar points to the Kettle.",
+    "ch04.b01.sub": "Go to Steðji first and look from there.",
+    "ch04.b01.dir": "Steðji: the tall stack off Varpa, east-north-east of the Shoal. Come in low under the overcast.",
+    "ch04.m.stedji": "Steðji",
+    "ch04.b02.obj": "Steðji.",
+    "ch04.b02.sub": "Land on the stack's top and look south.",
+    "ch04.b03.obj": "The Kettle's rim.",
+    "ch04.b03.sub": "The crags on the north-north-east rim: the only place the whole pit shows from.",
+    "ch04.b03.dir": "South-south-east from Steðji, about eight kilometres. Land on the rim crag and keep still.",
+    "ch04.m.rim": "The rim crag",
+    "ch04.b04.obj": "The Kettle.",
+    "ch04.b05.obj": "Make dark lanes in the fog.",
+    "ch04.b05.sub": "Glide in silent over the road and hang over a fire-basket until it dies. Four of them.",
+    "ch04.b05.dir": "The braziers coil down the north and west walls of the pit. Hover low over one, wings working, until it goes out; then away before the watch comes.",
+    "ch04.m.road": "The road",
+    "ch04.b06.obj": "Look at what they keep down there.",
+    "ch04.b06.sub": "The big cage going up, the mews, and the stone pen.",
+    "ch04.b06.dir": "All three are on the pit floor, by the works. Pass close over each, slow.",
+    "ch04.b07.obj": "Voices at the mews.",
+    "ch04.b07.sub": "Two women by the falcons. Keep low and still, near enough to hear.",
+    "ch04.b07.dir": "On foot in the dark by the mews, or on a roof. Don't move.",
+    "ch04.b08.obj": "The hall on the knoll.",
+    "ch04.b08.sub": "Her door is open, and a lamp is lit. Look in.",
+    "ch04.b08.dir": "Over the south rim to the harbour. The hall's long porch faces the water; come down in the dark beside it, on foot, and keep still.",
+    "ch04.m.hall": "Her hall",
+    "ch04.b09.obj": "The wall of sticks.",
+    "ch04.b10.obj": "She has seen you.",
+    "ch04.b10.sub": "The falcon is up, and its bell says where you are. Lose it.",
+    "ch04.b10.dir": "Up through the overcast into the cloud above (over twelve hundred metres), or down into the tar smoke over the rope-walks. She will not follow you into either.",
+    "ch04.b11.obj": "Out of the Kettle.",
+    "ch04.b11.sub": "By any gully, or straight up through the fog.",
+    "ch04.b12.obj": "Behind you, in the hall.",
+    "toast.tithe_intel": "You have read their wall. What they know of you is in the Folk pages now: Tithe Intel.",
+    "j.ch04.pit.title": "The Kettle",
+    "j.ch04.pit.text": "From the rim the whole pit lay open: fires coiling down a road into the fog, cages and long sheds on the floor, and torches moving. A camp that has been here for years, and only some of it new.",
+    "j.ch04.snuff.title": "Dark lanes",
+    "j.ch04.snuff.text": "Fire-baskets die under a wing's wind if he hangs over them long enough. One by one the road went dark, and the watch called to each other about the wind.",
+    "j.ch04.marks.title": "Three things in the pit",
+    "j.ch04.marks.text": "A cage of oak and iron bands going up by torchlight, its door being made wider. Falcons hooded on their blocks at the mews, waiting to be someone's gift. And a white bear in a stone pen, swinging his head from side to side, never still.",
+    "j.ch04.teach.title": "How a hawk is made",
+    "j.ch04.teach.text": "The older woman taught the younger one at the mews: you don't break a hawk, you wait it out. Three nights without sleep and it takes meat from your glove and thinks it was its own idea.",
+    "j.ch04.wall.title": "The wall of sticks",
+    "j.ch04.wall.text": "In the hall's porch hung a sealskin with the isles drawn on it in soot, and little notched sticks pegged all over it. Most were grey. At the Shoal, where he first ate, they were new and pale, a fist of them.",
+    "j.ch04.fonn.title": "The white falcon",
+    "j.ch04.fonn.text": "The girl saw him and shouted at once. The older woman threw a white falcon off her fist, and its bell rang above him wherever he went, until he went where it would not follow.",
+    "j.ch04.sticks.title": "Two new sticks",
+    "j.ch04.sticks.text": "Behind him, in the hall, the girl cut two new sticks for the wall: it snuffs lights; it goes high.",
+    "lore.great_mew.title": "The Great Mew",
+    "lore.great_mew.text": "A cage built to one animal's measure: thirty ells, wingtip to wingtip. Oak posts, iron bands, a hood of tarred sail-leather. Its door has already been made wider once.",
+    "lore.bersi.title": "Bersi",
+    "lore.bersi.text": "The hood-men call the white bear Bersi. He came from the ice in the north for the King's hall, and he paces the same few steps of his pen all night.",
+    "lore.stickwall.title": "The stick-wall",
+    "lore.stickwall.text": "One notched stick for each time someone saw him: where, when, how high, what he did. Clusters show where he lives and when he flies. What the wall learns, the Tíund will act on two days later, when the boat brings the gear.",
+    "lore.spotters.title": "Spotters",
+    "lore.spotters.text": "A falcon waiting on above him tells every crew within two kilometres where he is: they hear her bells and see her circle. She will not fly into cloud, she cannot see through thick smoke, and she loses him under trees. A spark burst near her (never at her) sends her home.",
+    "sk_ketill_pit": "The Kettle in the fog",
+    "sk_stickwall": "The wall of sticks"
+  },
+  "lines": {
+    "d.ch04.watch.1": {
+      "speaker": "npc_watch",
+      "text": "Keep that basket bright, Oddi. She wants the road lit till dawn.",
+      "mood": "flat"
+    },
+    "d.ch04.watch.2": {
+      "speaker": "npc_watch",
+      "text": "Fog's coming up the gullies again. You can't see your own feet.",
+      "mood": "grumbling"
+    },
+    "d.ch04.ragn.1": {
+      "speaker": "npc_ragnfridr",
+      "text": "You don't break a hawk. You wait it out.",
+      "mood": "patient"
+    },
+    "d.ch04.ylva.1": {
+      "speaker": "npc_ylva",
+      "text": "How long?",
+      "mood": "clipped"
+    },
+    "d.ch04.ragn.2": {
+      "speaker": "npc_ragnfridr",
+      "text": "Three nights without sleep, and it takes meat from your glove and thinks it was its own idea.",
+      "mood": "patient"
+    },
+    "d.ch04.ragn.3": {
+      "speaker": "npc_ragnfridr",
+      "text": "And you sit up with it all three. Not the bird's fault you're tired.",
+      "mood": "dry"
+    },
+    "d.ch04.ylva.shout": {
+      "speaker": "npc_ylva",
+      "text": "There! On the knoll! Mistress, there!",
+      "mood": "shouting"
+    },
+    "d.ch04.ragn.cast": {
+      "speaker": "npc_ragnfridr",
+      "text": "Fǫnn. Up.",
+      "mood": "quiet"
+    },
+    "d.ch04.ylva.sticks.1": {
+      "speaker": "npc_ylva",
+      "text": "It snuffs lights.",
+      "mood": "clipped"
+    },
+    "d.ch04.ylva.sticks.2": {
+      "speaker": "npc_ylva",
+      "text": "And it goes high. Higher than Fǫnn will follow.",
+      "mood": "clipped"
+    },
+    "d.ch04.ragn.sticks": {
+      "speaker": "npc_ragnfridr",
+      "text": "Then cut them deep. A wall's only as good as its sticks.",
+      "mood": "brisk"
+    }
+  }
+}

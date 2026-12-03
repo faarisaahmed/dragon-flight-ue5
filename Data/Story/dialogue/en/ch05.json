@@ -1,0 +1,139 @@
+{
+  "_note": "English text for Chapter V, The Lure (ch05) and its scenes (STORY_BIBLE §8 V; §7.10 Gormlaith). Gormlaith is Gaelic-first and swears colourfully ('A Dhia!'); her household watched from the crofts. The seal pup is a lure and is never hurt.",
+  "format": 1,
+  "lang": "en",
+  "speakers": {
+    "npc_gormlaith": {
+      "colour": 1,
+      "role": "@role.gormlaith"
+    },
+    "npc_hagey_daughter": {
+      "colour": 1
+    },
+    "npc_hagey_man": {
+      "colour": 5
+    },
+    "npc_keeper": {
+      "colour": 4
+    },
+    "npc_netman": {
+      "colour": 4
+    }
+  },
+  "strings": {
+    "ch05.title": "The Lure",
+    "cal.ch05": "June, a clear evening",
+    "role.gormlaith": "midwife of Hagey",
+    "ch05.b01.obj": "Hungry.",
+    "ch05.b01.sub": "Go and fish the Shoal.",
+    "ch05.b01.dir": "Síldargrunn, where you first ate. West of Mávastakkr.",
+    "ch05.m.shoal": "Síldargrunn",
+    "ch05.b02.obj": "Something hangs over the Shoal.",
+    "ch05.b03.obj": "A boil with no nets over it.",
+    "ch05.b03.sub": "Far off, gannets are diving. Find where they are diving, and look before you go down.",
+    "ch05.b03.hint": "South-west, toward Hagey: white birds dropping into the sea.",
+    "ch05.warm.far": "Gannets, very far off.",
+    "ch05.warm.near": "The gannets are diving ahead.",
+    "ch05.warm.here": "The boil is right below you.",
+    "ch05.b04.obj": "Look again, from high up.",
+    "ch05.b04.sub": "Straight lines in the rough ground. Boats idling in a curve with no nets out. A ring of floats.",
+    "ch05.b04.dir": "Stay high over the bay and pass over each: the ground behind the strand, the boats, the floats round the strand.",
+    "ch05.b05.obj": "The bait.",
+    "ch05.b05.sub": "A seal pup is crying on the strand, tied inside the ring. Go down for it, or go round.",
+    "ch05.b05.dir": "Inside the ring, the frames in the rough ground will throw. From the ring's edge, on foot, you could bite through the pup's tether.",
+    "ch05.m.pup": "The pup",
+    "ch05.b06.obj": "The frames are throwing.",
+    "ch05.b06.sub": "A net on your wing pulls you down into a glide. Shake it off.",
+    "ch05.b06.dir": "Roll through the nets as they open. A net on a wing: waggle hard, left and right, until it comes off.",
+    "ch05.b07.obj": "Fire on Hestr.",
+    "ch05.b07.sub": "They are lighting the beacons toward the Kettle. Get ahead of the fire and put the next one out.",
+    "ch05.b07.dir": "Skim the sea to soak your wings first. Then fly flat out east to the next post before its keeper lights it, and hover low over the pyre until it is drowned. Hestr, Steðji, Varpa, the Kettle.",
+    "ch05.b08a.obj": "The fire stopped.",
+    "ch05.b08b.obj": "The Kettle is lit.",
+    "ch05.b09.obj": "Boats.",
+    "ch05.b09.sub": "Lose them in the skerries south of Hagey: the knarrs can't follow you over the reefs.",
+    "ch05.b09.dir": "The drowned reefs a kilometre and a half south of the bay. Stay low over the shallows.",
+    "ch05.m.skerries": "The skerries",
+    "ch05.b10.obj": "Someone was watching.",
+    "ch05.b11.obj": "The Set.",
+    "ch05.b11.sub": "From now on they hunt you wherever you go.",
+    "toast.bind_live": "Bind: their nets can hold you now. The meter shows how much you carry. Roll to dodge; waggle to shed.",
+    "toast.reach2": "The Tíund's Reach: The Set. Lure-rings, frame posts, beacons and net-camps across the isles; hunts in the open.",
+    "j.ch05.glint.title": "Nets over the Shoal",
+    "j.ch05.glint.text": "Nets hung square from spars over the Shoal, the low sun flashing on their wet cords. They had written down where he fishes.",
+    "j.ch05.pattern.title": "Too straight again",
+    "j.ch05.pattern.text": "From high up the bay was wrong: straight lines in the rough ground behind the strand, boats idling in a curve with no nets out, a ring of floats round the beach.",
+    "j.ch05.frames.title": "The frames",
+    "j.ch05.frames.text": "Wooden arms swung up out of the rough ground and threw nets that opened in the air like flowers. One caught his wing and dragged him into a glide until he shook it loose.",
+    "j.ch05.doused.title": "The fire put out",
+    "j.ch05.doused.text": "He beat the fire to the next post and drowned its pyre with the spray off his wings. The chain stopped there, burning behind him.",
+    "j.ch05.ketill_lit.title": "The fires reached the Kettle",
+    "j.ch05.ketill_lit.text": "The fires walked across the sea headland to headland until the Kettle's rim was burning. The boats came out.",
+    "j.ch05.skerries.title": "Over the reefs",
+    "j.ch05.skerries.text": "He went low over the drowned reefs south of Hagey. The knarrs stopped at the edge of the shallows; the oared boats turned back.",
+    "j.ch05.witness.title": "From the crofts",
+    "j.ch05.witness.text": "A woman with red plaits had watched it all from the crofts above the bay, and her household with her. He had drawn the hunt away from their houses.",
+    "j.ch05.reach.title": "The Set",
+    "j.ch05.reach.text": "After the bay on Hagey the Tíund stopped measuring him. They set things for him instead, on every isle.",
+    "lore.dropnets.title": "Drop-nets",
+    "lore.dropnets.text": "A tarred net hung square from spars over water where he fishes. A plunge inside it brings it down on him. At dawn and dusk the wet cords glint: look before you dive.",
+    "lore.bind.title": "Bind",
+    "lore.bind.text": "What holds him. A net on one wing pulls him into a glide; nets on both bring him down. Rolling throws off a fresh net; shaking hard sheds one; a spark splits a net in the air. Where the Tíund can reach him while he is bound, they can take him.",
+    "lore.relay.title": "The beacon relay",
+    "lore.relay.text": "A sighting lights a beacon; the next keeper sees it and lights his, and the fire walks across the sea to the Kettle. Get to the next post first and drown it with spray, wet from a skim, or the boats come.",
+    "lore.reach2.title": "The Set",
+    "lore.reach2.text": "Reach two: lure-rings, frame posts, beacons and net-camps where the wall says he goes; gyrfalcons on patrol; hunting parties in the open."
+  },
+  "lines": {
+    "d.ch05.netman.1": {
+      "speaker": "npc_netman",
+      "text": "Hang it square. If it fishes here again, it fishes in a net.",
+      "mood": "flat"
+    },
+    "d.ch05.frames.1": {
+      "speaker": "npc_netman",
+      "text": "Wind them! All three, wind them!",
+      "mood": "shouting"
+    },
+    "d.ch05.keeper.1": {
+      "speaker": "npc_keeper",
+      "text": "Fire on Hestr! Light it, light it!",
+      "mood": "shouting"
+    },
+    "d.ch05.keeper.2": {
+      "speaker": "npc_keeper",
+      "text": "Steðji'll see it. Then Varpa. Then the Kettle.",
+      "mood": "breathless"
+    },
+    "d.ch05.keeper.doused": {
+      "speaker": "npc_keeper",
+      "text": "It's out! It came down on the pyre and it's out!",
+      "mood": "shouting"
+    },
+    "d.ch05.keeper.ketill": {
+      "speaker": "npc_keeper",
+      "text": "The Kettle's lit. The knarrs will be out within the hour.",
+      "mood": "flat"
+    },
+    "d.ch05.gorm.1": {
+      "speaker": "npc_gormlaith",
+      "text": "A Dhia! Did you see it? It drew them off the bay. Off the bay and off us.",
+      "mood": "astonished"
+    },
+    "d.ch05.daughter.1": {
+      "speaker": "npc_hagey_daughter",
+      "text": "It never came near the houses. Not once.",
+      "mood": "quiet"
+    },
+    "d.ch05.gorm.2": {
+      "speaker": "npc_gormlaith",
+      "text": "Then whatever they say in the Kettle, it's no beast of theirs.",
+      "mood": "firm"
+    },
+    "d.ch05.reach.2": {
+      "speaker": "npc_netman",
+      "text": "Mistress says no more measuring. We set for it now. Every isle it touches.",
+      "mood": "flat"
+    }
+  }
+}

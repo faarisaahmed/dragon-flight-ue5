@@ -29,12 +29,16 @@ from kit_geom import (V, MB, WOOD, GREY, STONE, TURF, GRASS, MAT_TILE, uvs_scale
 from kit_parts import smooth
 
 THATCH, ROPE, IRON, SOOT, OAK, BASALT = 5, 6, 7, 8, 9, 10
+# (M6b) the Tíund's ships, hides and decoys (kit_tiund.py): undyed wadmal sail-cloth, a madder-red stripe, wet ox-hide
+SAIL, SAILRED, HIDE = 11, 12, 13
 # (M3 round 2) BASALT: Austrvarða's dark basalt (linear ~0.07) with grey-green lichen
-NORSE_MATS = ['M_Norse_Thatch', 'M_Norse_Rope', 'M_Norse_Iron', 'M_Norse_Soot', 'M_Norse_Oak', 'M_Norse_Basalt']
+NORSE_MATS = ['M_Norse_Thatch', 'M_Norse_Rope', 'M_Norse_Iron', 'M_Norse_Soot', 'M_Norse_Oak', 'M_Norse_Basalt',
+              'M_Norse_Sail', 'M_Norse_SailRed', 'M_Norse_Hide']
 # Metres per texture tile for the new slots (kit_geom.uvs_scale reads this table, so the shared
 # sweeps and grids texture the new materials at real-world scale too). Rope: the grain becomes
 # the twist of the fibres.
-MAT_TILE.update({THATCH: (0.3, 0.6), ROPE: (0.05, 0.35), IRON: (0.5, 0.5), SOOT: (3.0, 3.0), OAK: (0.5, 1.0), BASALT: (3.0, 3.0)})
+MAT_TILE.update({THATCH: (0.3, 0.6), ROPE: (0.05, 0.35), IRON: (0.5, 0.5), SOOT: (3.0, 3.0), OAK: (0.5, 1.0), BASALT: (3.0, 3.0),
+                 SAIL: (1.0, 1.0), SAILRED: (1.0, 1.0), HIDE: (1.0, 1.0)})
 
 UP = V((0, 0, 1))
 

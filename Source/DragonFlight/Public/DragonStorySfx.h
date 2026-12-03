@@ -26,6 +26,12 @@ namespace DragonStorySfx
 	DRAGONFLIGHT_API void Calving(const UObject* WorldContext, const FVector& AtCm);
 	DRAGONFLIGHT_API void WindRush(const UObject* WorldContext);
 	DRAGONFLIGHT_API void WingsOpen(const UObject* WorldContext, const FVector& AtCm);
-	/** A scene's "sfx" event by name (horn_lyngey, horn_saetrey, horn_vardvik, calving, bell, bark, wind_rush, wings_open). */
+	/** M6b: a gyrfalcon's bells (two small brass hawk-bells on her legs: a bright, quick jingle, ~4 kHz partials). */
+	DRAGONFLIGHT_API void FalconBells(const UObject* WorldContext, const FVector& AtCm);
+	/** M6b: the seal pup's cry on the strand (a wavering, nasal "maa", 0.9 s). It is only a lure: it is never hurt. */
+	DRAGONFLIGHT_API void SealCry(const UObject* WorldContext, const FVector& AtCm);
+	/** M6b: a fleyg-net frame's crank-ratchet winding (the telegraph): wooden clacks quickening over WindS seconds. */
+	DRAGONFLIGHT_API void FrameCrank(const UObject* WorldContext, const FVector& AtCm);
+	/** A scene's "sfx" event by name (horn_lyngey, horn_saetrey, horn_vardvik, calving, bell, bark, wind_rush, wings_open; M6b: falcon_bells, seal_cry, crank). */
 	DRAGONFLIGHT_API bool PlayNamed(const UObject* WorldContext, const FString& Name, const FVector& NearCm);
 }
