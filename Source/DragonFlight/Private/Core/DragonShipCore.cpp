@@ -195,6 +195,7 @@ namespace DragonCore
 				case TetherEnd::Dived: return "dived";
 				case TetherEnd::Burnt: return "burnt";
 				case TetherEnd::WorkedLoose: return "worked_loose";
+				case TetherEnd::Shed: return "shed";
 				default: return "?";
 				}
 			}

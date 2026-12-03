@@ -166,17 +166,17 @@ namespace DragonCore
 		{
 			const size_t Before = OutErrors.size();
 			if (!E.IsObject()) { OutErrors.push_back(Where + " must be an object"); return false; }
-			CheckKeys(E, { "t", "say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music" }, Where, OutErrors);
+			CheckKeys(E, { "t", "say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music", "lamp" }, Where, OutErrors);
 			if (!E["t"].IsNumber() || E["t"].AsNumber() < 0.0 || E["t"].AsNumber() > SceneDur) OutErrors.push_back(Where + ": 't' must be a number 0..duration");
 			else Out.AtS = E["t"].AsNumber();
 			Out.Raw = E;
 
 			int Kinds = 0;
-			for (const char* K : { "say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music" })
+			for (const char* K : { "say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music", "lamp" })
 				if (E.Has(K)) { ++Kinds; Out.Type = K; }
 			if (Kinds != 1)
 			{
-				OutErrors.push_back(Where + ": needs exactly one of 'say', 'fade', 'letterbox', 'log', 'dragon', 'sfx', 'cast', 'uncast', 'beacon', 'music'");
+				OutErrors.push_back(Where + ": needs exactly one of 'say', 'fade', 'letterbox', 'log', 'dragon', 'sfx', 'cast', 'uncast', 'beacon', 'music', 'lamp'");
 				return false;
 			}
 			const Json& V = E[Out.Type];
@@ -200,6 +200,24 @@ namespace DragonCore
 					Vec3 Tmp;
 					if (!ReadVec(V["at"], Tmp)) OutErrors.push_back(W + ": 'at' must be [x, y, z] (anchor-local metres)");
 					if (V.Has("to") && !ReadVec(V["to"], Tmp)) OutErrors.push_back(W + ": 'to' must be [x, y, z] (anchor-local metres)");
+				}
+			}
+			else if (Out.Type == "lamp")
+			{
+				// FIX_Pass2: a light the scene holds (a lantern, a fire's glow): {"at":[local x,y,z],"cd":candela,"r":metres,
+				// "color":[r,g,b]} until the scene ends, or {"off":true}. Id: "on" / "off".
+				const std::string W = Where + ".lamp";
+				if (!V.IsObject()) OutErrors.push_back(W + " must be an object");
+				else
+				{
+					CheckKeys(V, { "at", "cd", "r", "color", "off" }, W, OutErrors);
+					Vec3 Tmp;
+					const bool bOff = V["off"].IsBool() && V["off"].AsBool();
+					Out.Id = bOff ? "off" : "on";
+					if (!bOff && !ReadVec(V["at"], Tmp)) OutErrors.push_back(W + ": 'at' must be [x, y, z] (anchor-local metres)");
+					if (V.Has("cd") && (!V["cd"].IsNumber() || V["cd"].AsNumber() <= 0.0 || V["cd"].AsNumber() > 5000.0)) OutErrors.push_back(W + ": 'cd' must be 0..5000");
+					if (V.Has("r") && (!V["r"].IsNumber() || V["r"].AsNumber() <= 0.0 || V["r"].AsNumber() > 500.0)) OutErrors.push_back(W + ": 'r' must be 0..500 m");
+					if (V.Has("color") && !ReadVec(V["color"], Tmp)) OutErrors.push_back(W + ": 'color' must be [r, g, b]");
 				}
 			}
 			else if (Out.Type == "beacon")

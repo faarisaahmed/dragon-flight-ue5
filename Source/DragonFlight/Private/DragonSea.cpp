@@ -82,6 +82,8 @@ void ADragonSea::BeginPlay()
 	{
 		// One instance for both, so the weather can raise the sea (WaveAmplitude, FoamAmount).
 		SeaMID = UMaterialInstanceDynamic::Create(SeaMaterial, this);
+		SeaMID->SetScalarParameterValue(TEXT("GridQuads"), (float)FMath::Clamp(GridQuads, 16, 1024));   // FIX_Pass2: the swell's vertex-spacing filter
+		SeaMID->SetScalarParameterValue(TEXT("GridHalfM"), GridHalfM);
 		Grid->SetMaterial(0, SeaMID); Frame->SetMaterial(0, SeaMID);
 	}
 	SetActorLocation(FVector::ZeroVector);

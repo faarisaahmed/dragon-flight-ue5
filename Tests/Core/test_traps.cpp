@@ -112,3 +112,31 @@ TEST_CASE("traps: the glint shows at dawn and dusk looking toward the low sun, n
 	CHECK(Tr::GlintAt(Vec3(100, 0, 0), Vec3(0, 0, 50), 40.0, SunYaw) == 0.0);
 	CHECK(Tr::GlintAt(Vec3(-100, 0, 0), Vec3(0, 0, 50), 4.0, SunYaw) < 0.5);
 }
+
+TEST_CASE("traps: Bracketing's pair - the partner's net aims 12 m to the side of his course, and both shots say where they aim (Pass 2)")
+{
+	Tr::Frame F;
+	F.Pos = Vec3(0, 0, 2);
+	Tr::FrameSenses S;
+	S.Dragon = Vec3(150, 0, 20);
+	S.DragonVel = Vec3(0, 20, 0);
+	S.bBracketing = true;
+	Tr::FrameParams P;
+	std::vector<Tr::Shot> Out;
+	for (int i = 0; i < 60 && Out.empty(); ++i) Tr::StepFrame(F, S, P, 0.1, Out);
+	CHECK(Out.size() == 2);
+	if (Out.size() == 2)
+	{
+		CHECK(!Out[0].bPartner);
+		CHECK(Out[1].bPartner);
+		CHECK_NEAR(Out[0].Target.X, 150.0, 1e-9);                               // at him
+		const double Off = std::sqrt((Out[1].Target.X - 150.0) * (Out[1].Target.X - 150.0) + (Out[1].Target.Y) * (Out[1].Target.Y));
+		CHECK_NEAR(Off, P.LeadOffsetM, 1e-6);                                    // the partner's: 12 m aside
+		CHECK_NEAR(Out[1].Target.Y, 0.0, 1e-6);                                  // across his course (he flies along +Y)
+		// the game re-leads the partner's shot from the partner frame at Target: still a 60 m/s throw
+		double Tti = 0.0;
+		const Vec3 V = Tr::Lead(Vec3(-40, 0, 2), Out[1].Target, S.DragonVel, P.NetSpeed, &Tti);
+		CHECK_NEAR(V.Length(), P.NetSpeed, 1e-6);
+		CHECK(Tti > 0.0);
+	}
+}

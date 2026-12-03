@@ -24,6 +24,7 @@ class UDragonWorldSubsystem;
 class ADragonScatter;
 class ADragonHound;
 struct FHuntM6b;
+struct FHuntScenario;
 struct FDragonForceEvent;
 struct FDragonGameLight;
 enum class EDragonLightChange : uint8;
@@ -400,6 +401,16 @@ public:
 	/** Called by Blast (a spark burst): falcons flushed, pyres lit, frames jammed, hides take it. */
 	void NotifyBlastM6b(const FVector& AtM, bool bAirBurst);
 
+	// --- Pass 2: scripted scenarios that fly him into M6b's gear (DragonHuntScenario.cpp; FIX_Pass2 §1) ---------------
+	/** harpoon, harpoon_roll, dropnet, curtain, bracketing, wordboat, hounds, falcon_patrol (also -HuntScenario=all|a+b). */
+	static const TArray<FString>& GetScenarioNames();
+	/** The M6b sites are up and he is in the world (not in unattended runs). */
+	bool IsScenarioReady() const;
+	bool StartScenario(const FString& Name);
+	bool IsScenarioRunning() const;
+	/** 0 running (or none), 1 passed, -1 failed; OutVerdict the last line. */
+	int32 GetScenarioStatus(FString* OutVerdict = nullptr) const;
+
 	// --- story hooks ----------------------------------------------------------------------------------
 	FOnHuntCaptured OnCaptured;
 	FOnHuntEscaped OnEscaped;
@@ -674,6 +685,8 @@ private:
 	void TickFootprints(float Dt);
 	bool StoryCommandM6b(const FString& Cmd);
 	void UpdateDoctrineHardware();
+	/** A new saga: Lantern Season's baskets, the curtains, hides, decoys and lure-rings come down with the wall (Pass 2). */
+	void ClearDoctrineHardware();
 	void ScheduleSupplyKnarr(DragonCore::Hunt::Wall::Doctrine D, double ThresholdH, double ArriveH);
 	void SetKetillNight(bool bOn);
 	void SnuffKetill(int32 N);
@@ -682,4 +695,13 @@ private:
 	void SpawnHagey();
 	void SpawnKetillProps();
 	bool bM6bUnattended = false;
+
+	// --- Pass 2: scenarios (DragonHuntScenario.cpp) ------------------------------------------------------
+	TSharedPtr<FHuntScenario> Scn;
+	TArray<FString> ScnQueue;
+	double ScnQueueStartS = 0.0;
+	bool bScnQueueRead = false, bScnFromCmd = false, bScnSummaryDone = false;
+	int32 ScnPassed = 0, ScnFailed = 0;
+	FString ScnSummary;
+	void TickScenario(float Dt);
 };

@@ -330,6 +330,17 @@ namespace DragonCore
 				return false;
 			}
 
+			bool Model::SetBindMul(int Id, double BindMul)
+			{
+				for (Restraint& R : Items)
+				{
+					if (R.Id != Id) continue;
+					if (std::isfinite(BindMul)) R.BindMul = BindMul < 0.0 ? 0.0 : BindMul;
+					return true;
+				}
+				return false;
+			}
+
 			const Restraint* Model::Find(int Id) const
 			{
 				for (const Restraint& R : Items)

@@ -253,6 +253,16 @@ TEST_CASE("scene: dragon modes and event kinds")
 	CHECK_EQ_STR(S.AnchorRef, "lair:shelter_kistan.mouth");
 	REQUIRE_MSG(ParseScene(R"({"format":1,"id":"a","duration":5,"anchor":{"at":"place:cairn_vardfell"},"shots":[)" + std::string(Shot) + "]}", S, Errors), Join(Errors));
 	CHECK_EQ_STR(S.AnchorRef, "place:cairn_vardfell");
+	// FIX_Pass2: a lamp held for the scene (the hood-man's lantern), and its "off"
+	REQUIRE_MSG(ParseScene(OneShot(Shot, R"(,"events":[{"t":0,"lamp":{"at":[-3.6,9.6,1],"cd":55,"r":16,"color":[1,0.62,0.32]}},{"t":3,"lamp":{"off":true}}])"), S, Errors), Join(Errors));
+	REQUIRE(S.Events.size() == 2u);
+	CHECK_EQ_STR(S.Events[0].Type, "lamp");
+	CHECK_EQ_STR(S.Events[0].Id, "on");
+	CHECK_NEAR(S.Events[0].Raw["lamp"].Num("cd"), 55.0, 0.0);
+	CHECK_EQ_STR(S.Events[1].Id, "off");
+	CHECK(!ParseScene(OneShot(Shot, R"(,"events":[{"t":0,"lamp":{"cd":55}}])"), S, Errors));                  // no 'at'
+	CHECK(!ParseScene(OneShot(Shot, R"(,"events":[{"t":0,"lamp":{"at":[0,0,1],"cd":9000}}])"), S, Errors));   // too bright
+	CHECK(!ParseScene(OneShot(Shot, R"(,"events":[{"t":0,"lamp":{"at":[0,0,1],"glow":1}}])"), S, Errors));    // unknown key
 }
 
 TEST_CASE("scene: errors are specific and reject the file")

@@ -82,6 +82,10 @@ public:
 	/** Returns the restraint id (> 0), or 0 when refused (captive, struggling). */
 	int32 AddHit(const FHuntHit& Hit);
 	bool RemoveRestraint(int32 Id, bool bBurn);
+	/** Is this restraint still on him (not shed, bitten, rolled or burnt off)? */
+	bool HasRestraint(int32 Id) const { return Model.Find(Id) != nullptr; }
+	/** The harpoon's line: its hold on the wing follows how hard the drogue drags (false when it is gone). */
+	bool SetRestraintBindMul(int32 Id, float BindMul);
 	void ClearAll();
 	/** A load or a new saga (UDragonHuntSubsystem::ResetLive): nothing on him, no struggle, condition fresh. */
 	void ResetAll();

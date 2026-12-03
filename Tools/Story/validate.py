@@ -1324,13 +1324,13 @@ def check_scenes(s, rep, uses):
             if not isinstance(ev, dict):
                 rep.error("schema", ew, "must be an object")
                 continue
-            for k in unknown_keys(ev, ("t", "say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music")):
+            for k in unknown_keys(ev, ("t", "say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music", "lamp")):
                 rep.error("schema", ew, "unknown key '%s'" % k)
             if not is_num(ev.get("t")) or not 0 <= ev["t"] <= dur:
                 rep.error("schema", ew, "'t' must be a number 0..duration")
-            kinds = [k for k in ("say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music") if k in ev]
+            kinds = [k for k in ("say", "fade", "letterbox", "log", "dragon", "sfx", "cast", "uncast", "beacon", "music", "lamp") if k in ev]
             if len(kinds) != 1:
-                rep.error("schema", ew, "needs exactly one of 'say', 'fade', 'letterbox', 'log', 'dragon', 'sfx', 'cast', 'uncast', 'beacon', 'music'")
+                rep.error("schema", ew, "needs exactly one of 'say', 'fade', 'letterbox', 'log', 'dragon', 'sfx', 'cast', 'uncast', 'beacon', 'music', 'lamp'")
                 continue
             k = kinds[0]
             v = ev[k]
@@ -1362,6 +1362,14 @@ def check_scenes(s, rep, uses):
             elif k == "beacon":
                 if not isinstance(v, dict) or unknown_keys(v, ("id", "lit")) or not is_str(v.get("id"), True) or not isinstance(v.get("lit"), bool):
                     rep.error("schema", ew, "beacon must be {id: place, lit: bool}")
+            elif k == "lamp":
+                # FIX_Pass2: a light held for the scene (a lantern): {at: [x,y,z], cd, r, color: [r,g,b]} or {off: true}
+                if not isinstance(v, dict) or unknown_keys(v, ("at", "cd", "r", "color", "off")):
+                    rep.error("schema", ew, "lamp must be {at: [x,y,z], cd, r, color: [r,g,b]} or {off: true}")
+                elif v.get("off") is not True and not vec_ok(v.get("at")):
+                    rep.error("schema", ew, "lamp: 'at' ([x,y,z], anchor-local) is required")
+                elif ("cd" in v and (not is_num(v["cd"]) or not 0 < v["cd"] <= 5000)) or ("r" in v and (not is_num(v["r"]) or not 0 < v["r"] <= 500)) or ("color" in v and not vec_ok(v["color"])):
+                    rep.error("schema", ew, "lamp: 'cd' 0..5000, 'r' 0..500 m, 'color' [r,g,b]")
             elif k == "cast":
                 if not isinstance(v, dict) or unknown_keys(v, ("id", "at", "yaw", "act", "body", "to", "speed")):
                     rep.error("schema", ew, "cast must be {id, at, yaw, act, body, to, speed}")

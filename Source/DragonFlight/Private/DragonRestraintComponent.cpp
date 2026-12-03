@@ -553,6 +553,13 @@ bool UDragonRestraintComponent::RemoveRestraint(int32 Id, bool bBurn)
 	return true;
 }
 
+bool UDragonRestraintComponent::SetRestraintBindMul(int32 Id, float BindMul)
+{
+	if (!Model.SetBindMul(Id, (double)BindMul)) return false;
+	BuildFlightInput();
+	return true;
+}
+
 void UDragonRestraintComponent::ClearAll()
 {
 	if (UDragonHuntSubsystem* Hunt = Rc_Hunt(this))

@@ -108,6 +108,8 @@ namespace DragonCore
 				/** Adds one; returns its id (> 0). */
 				int Add(RestraintKind K, Attach Where, double BindMul = 1.0);
 				bool Remove(int Id);
+				/** A restraint's hold changed while it is on him (the harpoon's line pulled taut): false when it is gone. */
+				bool SetBindMul(int Id, double BindMul);
 				void Clear();
 				/** Spark-burn on the ground: every net (HandNet, ThrowNet) burns off over BurnS. */
 				void BurnNets(double Dt);

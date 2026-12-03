@@ -127,6 +127,9 @@ private:
 	ADragonPawn* GetDragon() const;
 
 	float LetterboxRate = 1.f;        // per second, toward LetterboxTarget
+	/** FIX_Pass2: the scene's "lamp" (a lantern held off camera, a fire's glow); gone when the scene ends. */
+	UPROPERTY(Transient) TObjectPtr<class UPointLightComponent> Lamp;
+	void SetLamp(bool bOn, const FVector& AtM, float Candela, float RadiusM, const FLinearColor& Color);
 	bool bSkipArmed = false;          // a skip key held when the scene began must be let go first
 	TWeakObjectPtr<ADragonPawn> PosedPawn;
 	bool bPawnScripted = false;       // air/ground: SetScript({}) at the end

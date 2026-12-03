@@ -3,6 +3,9 @@
 #include "DragonFlight.h"
 #include "DragonWorldSubsystem.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "EngineUtils.h"
+#include "LandscapeProxy.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Engine/GameInstance.h"
@@ -238,6 +241,7 @@ void ADragonScatter::BeginPlay()
 		const int32 NShore = ShoreMesh[i].FilterByPredicate([](bool b) { return b; }).Num();
 		if (NShore == 0 || NShore == ShoreMesh[i].Num()) ShoreMesh[i].Reset();
 	}
+	BuildDressings();
 }
 
 void ADragonScatter::BuildStackSkins()
@@ -256,6 +260,7 @@ void ADragonScatter::BuildStackSkins()
 	if (!Mesh) return;
 	const FBox B = Mesh->GetBoundingBox();
 	const double H0 = B.GetSize().Z / M, Front0 = B.Max.Y / M, Back0 = -B.Min.Y / M, W0 = B.GetSize().X / M;
+	(void)Back0;
 	TArray<FTransform> Xf;
 	int32 NStacks = 0;
 	for (const TSharedPtr<FJsonValue>& V : *List)
@@ -268,31 +273,42 @@ void ADragonScatter::BuildStackSkins()
 		bool bClear = true;
 		for (const FVector3f& C : CragClears) if (FMath::Square(CX - C.X) + FMath::Square(CY - C.Y) < FMath::Square((double)C.Z + R0)) bClear = false;
 		if (!bClear) continue;
-		// the foot: pieces about 40% of the stack's height, from 3 m under the sea
-		const double Scale = FMath::Clamp(Top * 0.42 / H0, 0.9, 2.6);
-		const double Ht = H0 * Scale, Front = Front0 * Scale, Back = Back0 * Scale, Wd = W0 * Scale;
-		const double ZBot = -3.0, ZMid = ZBot + Ht * 0.5;
-		const int32 N = FMath::Clamp(FMath::RoundToInt(2.0 * PI * (R0 + 4.0) / (Wd * 0.62)), 5, 16);
+		// the foot: pieces about 40% of the stack's height, from 3 m under the sea. (FIX_Pass2) Then two tiers more up the
+		// cone, each set into it where its side passes the tier's mid-height and standing a little proud: the stack's
+		// silhouette climbs as stepped near-vertical walls to its top instead of a 50-70 degree cone (still no collision).
 		FTileRand Rng(HashCombine(::GetTypeHash((int32)CX), ::GetTypeHash((int32)CY)));
 		int32 Placed = 0;
-		for (int32 k = 0; k < N; ++k)
+		static const bool bNoUpper = FParse::Param(FCommandLine::Get(), TEXT("NoStackTiers"));
+		struct FTier { double Frac, Base; int32 MaxN; };
+		const FTier Tiers[3] = { { 0.42, -3.0, 16 }, { 0.36, Top * 0.30, 12 }, { 0.30, Top * 0.58, 9 } };
+		for (int32 t = 0; t < (bNoUpper ? 1 : 3); ++t)
 		{
-			const double A = 2.0 * PI * (k + 0.3 * Rng.Next()) / N;
-			const FVector2D D(FMath::Cos(A), FMath::Sin(A));
-			// where the cone's side passes the piece's mid-height, along this bearing
-			double RFace = -1.0;
-			for (double Rr = 1.0; Rr < R0 * 3.0 + 40.0; Rr += 0.75)
-				if (GroundM(CX + D.X * Rr, CY + D.Y * Rr) < ZMid) { RFace = Rr; break; }
-			if (RFace < 0.0) continue;
-			const double Proud = 0.8 + 1.4 * Rng.Next();
-			const FVector2D Org = FVector2D(CX, CY) + D * (RFace + Proud - Front);
-			const float Yaw = FMath::RadiansToDegrees((float)A) + (Rng.Next() - 0.5f) * 20.f;
-			const float S = (float)(Scale * (0.85 + 0.3 * Rng.Next()));
-			Xf.Emplace(FRotator(0.f, Yaw - 90.f, (Rng.Next() - 0.5f) * 6.f), FVector(Org.X * M, Org.Y * M, ZBot * M), FVector(S));
-			++Placed;
+			const double Scale = FMath::Clamp(Top * Tiers[t].Frac / H0, t == 0 ? 0.9 : 0.5, 2.6);
+			const double Ht = H0 * Scale, Front = Front0 * Scale, Wd = W0 * Scale;
+			const double ZBot = Tiers[t].Base, ZMid = ZBot + Ht * 0.5;
+			// the cone's radius at this tier's mid-height (along +X; refined per bearing below)
+			double RTier = 0.0;
+			for (double Rr = 1.0; Rr < R0 * 3.0 + 40.0; Rr += 0.75) if (GroundM(CX + Rr, CY) < ZMid) { RTier = Rr; break; }
+			if (t > 0 && RTier < 3.0) continue;   // the cone is a point here: nothing to wall
+			const int32 N = FMath::Clamp(FMath::RoundToInt(2.0 * PI * ((t == 0 ? R0 : RTier) + 4.0) / (Wd * 0.62)), t == 0 ? 5 : 4, Tiers[t].MaxN);
+			for (int32 k = 0; k < N; ++k)
+			{
+				const double A = 2.0 * PI * (k + 0.3 * Rng.Next() + 0.5 * t) / N;
+				const FVector2D D(FMath::Cos(A), FMath::Sin(A));
+				// where the cone's side passes the piece's mid-height, along this bearing
+				double RFace = -1.0;
+				for (double Rr = 1.0; Rr < R0 * 3.0 + 40.0; Rr += 0.75)
+					if (GroundM(CX + D.X * Rr, CY + D.Y * Rr) < ZMid) { RFace = Rr; break; }
+				if (RFace < 0.0) continue;
+				const double Proud = (t == 0 ? 0.8 : 0.4) + (t == 0 ? 1.4 : 0.9) * Rng.Next();
+				const FVector2D Org = FVector2D(CX, CY) + D * (RFace + Proud - Front);
+				const float Yaw = FMath::RadiansToDegrees((float)A) + (Rng.Next() - 0.5f) * 20.f;
+				const float S = (float)(Scale * (0.85 + 0.3 * Rng.Next()));
+				Xf.Emplace(FRotator(0.f, Yaw - 90.f, (Rng.Next() - 0.5f) * 6.f), FVector(Org.X * M, Org.Y * M, ZBot * M), FVector(S));
+				++Placed;
+			}
 		}
 		if (Placed) ++NStacks;
-		(void)Back;
 	}
 	if (Xf.Num() == 0) return;
 	UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, TEXT("StackSkins"), RF_Transient);
@@ -314,6 +330,152 @@ void ADragonScatter::BuildStackSkins()
 	C->AddInstances(Xf, false, true);
 	Pool.Add(C);
 	UE_LOG(LogDragon, Display, TEXT("[Scatter] sea stacks: %d pieces round the feet of %d stacks"), Xf.Num(), NStacks);
+}
+
+void ADragonScatter::BuildDressings()
+{
+	// (FIX_Pass2) Two places the bake left as bare heightfield, dressed with the scatter's own scans (visual only: no
+	// collision, so the flight model, the hunt and the golden see the ground they always did; -NoDressings leaves them out):
+	//  - Mór's knoll on Varðfell under the beacon cairn: a smooth 30-40 degree pyramid of 5.5 m texels, lit orange by the
+	//    fire. Weathered outcrops break its faces (boulder and moss-rock scans sunk half into the slope), turf and heather
+	//    clumps in the hollows between them, and a line of flat stones - Mór's path - up to the cairn from where she kneels.
+	//  - Hagey's landing (Ch V's lure): the strand ends at the sea in a hard flat shelf, a step of the heightfield. Shore
+	//    boulders and shingle stones along the step break its edge, and dune grass grows on the shelf's top behind them.
+	if (FParse::Param(FCommandLine::Get(), TEXT("NoDressings")) || !WorldSub) return;
+	TArray<UStaticMesh*> Rocks, Shore, Stones, Turf, Grass;
+	for (int32 i = 0; i < ScatterLayers.Num() && i < LayerMeshes.Num(); ++i)
+		for (UStaticMesh* Mh : LayerMeshes[i])
+		{
+			if (!Mh) continue;
+			const FString Nm = Mh->GetName();
+			switch (ScatterLayers[i].Kind)
+			{
+			case EDragonScatterKind::Rock: (Nm.Contains(TEXT("coast")) ? Shore : Rocks).AddUnique(Mh); break;
+			case EDragonScatterKind::Stone: Stones.AddUnique(Mh); break;
+			case EDragonScatterKind::Shrub: Turf.AddUnique(Mh); break;
+			case EDragonScatterKind::Ground: (Nm.Contains(TEXT("grass")) ? Grass : Turf).AddUnique(Mh); break;
+			default: break;
+			}
+		}
+	if (Shore.Num() == 0) Shore = Rocks;
+	if (Rocks.Num() == 0 || Stones.Num() == 0) return;
+	TMap<UStaticMesh*, TArray<FTransform>> Xf;
+	// a piece of Mesh about SizeM across at (X, Y), sunk Sink of its height into the ground, tilted with the slope by Align
+	auto Put = [&](UStaticMesh* Mesh, double X, double Y, float SizeM, float Sink, float Align, float YawDeg)
+	{
+		if (!Mesh) return;
+		const FBox B = Mesh->GetBoundingBox();
+		const double Span = FMath::Max(1.0, FMath::Max(B.GetSize().X, B.GetSize().Y) / M);
+		const float S = (float)(SizeM / Span);
+		const double Ht = B.GetSize().Z / M * S;
+		const FVector N = GroundNormal(X, Y);
+		const FQuat Tilt = FQuat::FindBetweenNormals(FVector::UpVector, FMath::Lerp(FVector::UpVector, N, (double)Align).GetSafeNormal());
+		const FQuat Q = Tilt * FQuat(FVector::UpVector, FMath::DegreesToRadians(YawDeg));
+		const double Z = GroundM(X, Y) - B.Min.Z / M * S - Sink * Ht;
+		Xf.FindOrAdd(Mesh).Emplace(Q, FVector(X * M, Y * M, Z * M), FVector(S));
+	};
+	int32 NKnoll = 0, NShelf = 0;
+	// --- Mór's knoll (Places.json cairn_vardfell; she kneels ~17 m south-west of it) -----------------------------------
+	{
+		const FVector2D C(-34.4, -3446.9), Mor(-47.0, -3458.0);
+		FTileRand R(0x4D6F72u);
+		// outcrops on the faces, never on the cairn's own footing or across her path
+		for (int32 k = 0; k < 400 && NKnoll < 34; ++k)
+		{
+			const double A = 2.0 * PI * R.Next(), Rr = 5.5 + 26.0 * FMath::Sqrt(R.Next());
+			const double X = C.X + FMath::Cos(A) * Rr, Y = C.Y + FMath::Sin(A) * Rr;
+			const FVector2D P(X, Y);
+			const FVector2D Pa = Mor + (C - Mor).GetSafeNormal() * FMath::Clamp(FVector2D::DotProduct(P - Mor, (C - Mor).GetSafeNormal()), -30.0, (C - Mor).Size());
+			if (FVector2D::Distance(P, Pa) < 2.2 || FVector2D::Distance(P, Mor) < 4.5) continue;
+			const float Slope = 1.f - (float)GroundNormal(X, Y).Z;
+			if (Slope < 0.06f) continue;   // the faces, not the summit's flat
+			Put(Rocks[k % Rocks.Num()], X, Y, 1.4f + 3.0f * R.Next(), 0.4f + 0.15f * R.Next(), 0.55f, 360.f * R.Next());
+			++NKnoll;
+		}
+		// her path: flat stones from below where she kneels up to the cairn's foot, a pace apart, a little off true
+		const FVector2D Dir = (C - Mor).GetSafeNormal(), Side(-Dir.Y, Dir.X);
+		for (double D = -22.0; D <= (C - Mor).Size() - 3.2; D += 1.25 + 0.4 * R.Next())
+		{
+			const FVector2D P = Mor + Dir * D + Side * ((R.Next() - 0.5) * 1.1);
+			Put(Stones[(int32)(R.Next() * Stones.Num()) % Stones.Num()], P.X, P.Y, 0.55f + 0.35f * R.Next(), 0.55f, 0.9f, 360.f * R.Next());
+			++NKnoll;
+		}
+		// turf and heather in the hollows round the outcrops (none on the path)
+		const TArray<UStaticMesh*>& Clumps = Turf.Num() ? Turf : Grass;
+		for (int32 k = 0; k < 280 && Clumps.Num(); ++k)
+		{
+			const double A = 2.0 * PI * R.Next(), Rr = 3.5 + 30.0 * FMath::Sqrt(R.Next());
+			const double X = C.X + FMath::Cos(A) * Rr, Y = C.Y + FMath::Sin(A) * Rr;
+			const FVector2D P(X, Y);
+			const double Along = FVector2D::DotProduct(P - Mor, Dir);
+			if (Along > -24.0 && Along < (C - Mor).Size() && FMath::Abs(FVector2D::DotProduct(P - Mor, Side)) < 0.9) continue;
+			Put(Clumps[k % Clumps.Num()], X, Y, 1.1f + 1.6f * R.Next(), 0.1f, 0.8f, 360.f * R.Next());
+			++NKnoll;
+		}
+		if (Grass.Num())
+			for (int32 k = 0; k < 200; ++k)
+			{
+				const double A = 2.0 * PI * R.Next(), Rr = 3.5 + 32.0 * FMath::Sqrt(R.Next());
+				Put(Grass[k % Grass.Num()], C.X + FMath::Cos(A) * Rr, C.Y + FMath::Sin(A) * Rr, 0.7f + 0.6f * R.Next(), 0.05f, 0.9f, 360.f * R.Next());
+				++NKnoll;
+			}
+	}
+	// --- Hagey's landing (Data/Sites/hagey_lure.json: the pup at (-2602, 11092), the ring round it) -------------------
+	{
+		const FVector2D Pup(-2601.6, 11092.2), Ring(-2597.3, 11113.7);
+		FTileRand R(0x486167u);
+		const double Step = 3.0;
+		for (double X = Pup.X - 130.0; X <= Pup.X + 130.0; X += Step)
+			for (double Y = Pup.Y - 130.0; Y <= Pup.Y + 130.0; Y += Step)
+			{
+				const FVector2D P(X + (R.Next() - 0.5) * Step, Y + (R.Next() - 0.5) * Step);
+				if (FVector2D::Distance(P, Pup) < 9.0) continue;   // the pup and its stake stay as the lure has them
+				// inside the lure's ring (where he may land or plunge) only shingle: boulders without collision would stand in his way
+				const bool bInRing = FVector2D::Distance(P, Ring) < 40.0;
+				const float H = GroundM(P.X, P.Y);
+				if (H < 0.15f || H > 3.0f) continue;
+				// the step: dry shelf here, water within 7 m
+				float Low = H;
+				for (int32 k = 0; k < 8; ++k) Low = FMath::Min(Low, GroundM(P.X + FMath::Cos(k * PI / 4.0) * 7.0, P.Y + FMath::Sin(k * PI / 4.0) * 7.0));
+				if (Low < -0.2f && H - Low > 0.6f)
+				{
+					if (!bInRing && R.Next() < 0.55f) { Put(Shore[(int32)(R.Next() * Shore.Num()) % Shore.Num()], P.X, P.Y, 1.2f + 2.3f * R.Next(), 0.42f, 0.3f, 360.f * R.Next()); ++NShelf; }
+					if (bInRing && R.Next() < 0.85f)
+					{
+						// a bank of shingle and small shore stones along the step (knee-high to him at most)
+						UStaticMesh* Mh = R.Next() < 0.3f ? Shore[(int32)(R.Next() * Shore.Num()) % Shore.Num()] : Stones[(int32)(R.Next() * Stones.Num()) % Stones.Num()];
+						Put(Mh, P.X, P.Y, 0.9f + 0.8f * R.Next(), 0.4f, 0.6f, 360.f * R.Next());
+						++NShelf;
+					}
+					if (R.Next() < 0.7f) { Put(Stones[(int32)(R.Next() * Stones.Num()) % Stones.Num()], P.X + (R.Next() - 0.5) * 3.0, P.Y + (R.Next() - 0.5) * 3.0, 0.4f + 0.5f * R.Next(), 0.4f, 0.8f, 360.f * R.Next()); ++NShelf; }
+				}
+				// dune grass on the shelf's top a few metres in from its edge
+				else if (Grass.Num() && Low > -0.2f && H > 0.7f && H < 2.6f && R.Next() < 0.16f)
+				{
+					float Near = H;
+					for (int32 k = 0; k < 8; ++k) Near = FMath::Min(Near, GroundM(P.X + FMath::Cos(k * PI / 4.0) * 12.0, P.Y + FMath::Sin(k * PI / 4.0) * 12.0));
+					if (Near < -0.2f) { Put(Grass[(int32)(R.Next() * Grass.Num()) % Grass.Num()], P.X, P.Y, 0.9f + 0.8f * R.Next(), 0.05f, 0.7f, 360.f * R.Next()); ++NShelf; }
+				}
+			}
+	}
+	int32 NComp = 0;
+	for (TPair<UStaticMesh*, TArray<FTransform>>& Kv : Xf)
+	{
+		UInstancedStaticMeshComponent* C = NewObject<UInstancedStaticMeshComponent>(this, NAME_None, RF_Transient);
+		C->SetStaticMesh(Kv.Key);
+		C->SetMobility(EComponentMobility::Movable);
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->ShadowCacheInvalidationBehavior = EShadowCacheInvalidationBehavior::Static;
+		const bool bSmall = Turf.Contains(Kv.Key) || Grass.Contains(Kv.Key) || Stones.Contains(Kv.Key);
+		C->SetCastShadow(true);
+		C->SetCullDistances(0, FMath::RoundToInt((bSmall ? 700.0 : 4000.0) * M));
+		C->SetupAttachment(RootComponent);
+		C->RegisterComponent();
+		C->AddInstances(Kv.Value, false, true);
+		Pool.Add(C);
+		++NComp;
+	}
+	UE_LOG(LogDragon, Display, TEXT("[Scatter] dressings: Mór's knoll %d pieces, Hagey's landing %d pieces (%d meshes)"), NKnoll, NShelf, NComp);
 }
 
 float ADragonScatter::ForestAt(double X, double Y)
@@ -784,9 +946,57 @@ FVector ADragonScatter::ViewPointM() const
 	return FVector::ZeroVector;
 }
 
+void ADragonScatter::TickHighGrass(float DeltaSeconds)
+{
+	// (FIX_Pass2) The landscape's grass (LGT_Meadow: 11 clumps a square metre, masked and wind-bent, out to 56 m at the
+	// mini's preset) seen from a camera well above it is a texture on the ground, and the costliest thing in the frame:
+	// at the kettle_night bench (45 m over Ketill's meadow) it was 25 ms of 55 for a picture identical without it. The
+	// grass system's own cvar (grass.CullDistanceScale) flushes and rebuilds every component, so instead the components'
+	// end-cull distances are pulled in by the camera's height over the ground, in bands with hysteresis (a band change
+	// touches each grass component once; new ones as they appear): under 24 m, as built; then 48, 40 and above 36 m
+	// 32 m. At 36 m up no ground is within 32 m. The near grass at the dragon's feet is never touched.
+	static const bool bOff = FParse::Param(FCommandLine::Get(), TEXT("NoHighGrassCull"));
+	if (bOff) return;
+	HighGrassT -= DeltaSeconds;
+	if (HighGrassT > 0.f) return;
+	HighGrassT = 0.5f;
+	const FVector Cam = ViewPointM();
+	const float Agl = (float)Cam.Z - FMath::Max(0.f, GroundM(Cam.X, Cam.Y));
+	static const float Up[3] = { 24.f, 30.f, 36.f };
+	static const int32 EndCm[4] = { 0, 4800, 4000, 3200 };
+	int32 Band = HighGrassBand;
+	while (Band < 3 && Agl > Up[Band] + 1.5f) ++Band;
+	while (Band > 0 && Agl < Up[Band - 1] - 1.5f) --Band;
+	const bool bChanged = Band != HighGrassBand;
+	HighGrassBand = Band;
+	HighGrassSweepT -= 0.5f;
+	if (!bChanged && (Band == 0 || HighGrassSweepT > 0.f)) return;   // in a high band, new components are caught every 2 s
+	HighGrassSweepT = 2.f;
+	int32 Touched = 0;
+	for (TActorIterator<ALandscapeProxy> It(GetWorld()); It; ++It)
+	{
+		TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Comps(*It);
+		for (UHierarchicalInstancedStaticMeshComponent* C : Comps)
+		{
+			if (!C || !C->IsRegistered()) continue;
+			FIntPoint* Orig = HighGrassOrig.Find(C);
+			if (!Orig) Orig = &HighGrassOrig.Add(C, FIntPoint(C->InstanceStartCullDistance, C->InstanceEndCullDistance));
+			if (Orig->Y <= 0) continue;   // not distance-culled (no camera when it was built)
+			const int32 WantEnd = Band == 0 ? Orig->Y : FMath::Min(Orig->Y, EndCm[Band]);
+			const int32 WantStart = FMath::Min(Orig->X, (int32)(WantEnd * 0.7f));
+			if (C->InstanceEndCullDistance == WantEnd && C->InstanceStartCullDistance == WantStart) continue;
+			C->SetCullDistances(WantStart, WantEnd);
+			++Touched;
+		}
+	}
+	for (auto It = HighGrassOrig.CreateIterator(); It; ++It) if (!It.Key().IsValid()) It.RemoveCurrent();
+	if (bChanged) UE_LOG(LogDragon, Log, TEXT("[Scatter] high grass band %d (camera %.0f m over the ground): %d grass components re-culled"), Band, Agl, Touched);
+}
+
 void ADragonScatter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	TickHighGrass(DeltaSeconds);
 	if (ScatterLayers.Num() == 0 || LayerMeshes.Num() != ScatterLayers.Num()) return;
 
 	const FVector View = ViewPointM();

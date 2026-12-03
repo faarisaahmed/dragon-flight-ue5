@@ -151,6 +151,8 @@ private:
 	TArray<FVector3f> CragClears;
 	/** (FIX_WorldRealism) A ring of scanned rock round each sea stack's foot (World.json cliffs.stacks). */
 	void BuildStackSkins();
+	/** FIX_Pass2: Mór's knoll and Hagey's landing dressed with outcrops, stones and turf (visual only). */
+	void BuildDressings();
 
 	TMap<FTileKey, FTile> Tiles;
 	TArray<FTileKey> Queue;
@@ -167,6 +169,11 @@ private:
 	double WorldSizeM = 45000.0;
 	FVector LastPlanM = FVector(1e12);
 	float PlanTimer = 0.f;
+	// (FIX_Pass2) the landscape grass's end-cull pulled in under a high camera (TickHighGrass)
+	void TickHighGrass(float DeltaSeconds);
+	float HighGrassT = 0.f, HighGrassSweepT = 0.f;
+	int32 HighGrassBand = 0;
+	TMap<TWeakObjectPtr<class UHierarchicalInstancedStaticMeshComponent>, FIntPoint> HighGrassOrig;
 	float StatTimer = 5.f;
 
 	UPROPERTY(Transient) TArray<TObjectPtr<UInstancedStaticMeshComponent>> Pool;

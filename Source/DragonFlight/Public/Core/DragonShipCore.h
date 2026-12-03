@@ -107,7 +107,7 @@ namespace DragonCore
 				double DragFrac = 0.0;         // 0..1 how hard it holds him back now
 			};
 
-			enum class TetherEnd : uint8_t { None, Snapped, Dived, Burnt, WorkedLoose };
+			enum class TetherEnd : uint8_t { None, Snapped, Dived, Burnt, WorkedLoose, Shed };   // Shed: the game's (the head came out with the net he rolled or bit off)
 			const char* TetherEndName(TetherEnd E);
 
 			/** The harpoon struck: the drogue starts where the færing is. */

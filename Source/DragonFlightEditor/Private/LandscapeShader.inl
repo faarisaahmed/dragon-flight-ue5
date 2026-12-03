@@ -26,7 +26,8 @@ float3 GX = ddx(pm), GY = ddy(pm);
 #define LW float3(0.299, 0.587, 0.114)
 float2 muv = pm.xy / WS + 0.5;
 float4 mk = Texture2DSample(MaskA, MaskASampler, muv);
-float3 mk2 = Texture2DSample(MaskB, MaskBSampler, muv).rgb;
+float4 mk2f = Texture2DSample(MaskB, MaskBSampler, muv);   // A: dry (FIX_Pass2, Tools/WorldBake/lake_mask.py): 0 on a lake's bed
+float3 mk2 = mk2f.rgb;
 float3 bio = Texture2DSample(MaskC, MaskCSampler, muv).rgb;     // R woodland  G volcanic  B moorland (biomes.py)
 float flow = Texture2DSample(FlowMask, FlowMaskSampler, muv).r;   // drainage: gully floors, streams
 float dist = length(P - Cam) * 0.01;
@@ -481,7 +482,11 @@ NormalWS = normalize(Nw + N * 0.001);
 Rough = saturate(R);
 AmbOcc = saturate(AO);
 // Where the landscape grass system plants turf and herbs (read by the grass-map pass only).
-float above = step(1.5, h) * (1.0 - splash);
+// (FIX_Pass2) not on a lake's bed: MaskB.a is "dry" (Tools/WorldBake/lake_mask.py: 0 where World.json lakes2 or MaskA's
+// lake water lie; 255, the old value, everywhere else). Above the sea but under a lake the meadow used to grow in full:
+// unseen under the water, yet every blade rasterized - 30 ms of Ketill's 60 at the kettle_night bench, where the pit
+// lake fills the lower half of the view.
+float above = step(1.5, h) * (1.0 - splash) * smoothstep(0.25, 0.55, mk2f.a);
 float soft = saturate(1.0 - (wCliff + wScree + wSand + wShingle + wSnow) / wSum);
 // (no lawn on young lava, only moss in its hollows; on the moors the heather, not grass)
 float lavaG = bio.g * saturate(1.35 + nz * 0.4 + nz2 * 0.25 - flow * 0.7);

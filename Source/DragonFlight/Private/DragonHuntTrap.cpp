@@ -358,6 +358,45 @@ void UDragonHuntSubsystem::UpdateDoctrineHardware()
 	}
 }
 
+void UDragonHuntSubsystem::ClearDoctrineHardware()
+{
+	// A new saga forgets what the Tíund learned (Wall.Reset): what those doctrines put up in the world comes down with it.
+	// (Pass 2: Lantern Season's baskets, a curtain, hides and decoys and the lure-ring outlived the wall that called for them.)
+	int32 Removed = 0;
+	for (const TWeakObjectPtr<ADragonHuntStructure>& L : LanternBaskets) if (ADragonHuntStructure* A = L.Get()) { A->Destroy(); ++Removed; }
+	LanternBaskets.Reset();
+	bLanternsUp = false;
+	if (!M6b.IsValid()) return;
+	FHuntM6b& S = M6();
+	for (FHuntCurtainRec& C : S.Curtains)
+	{
+		if (AActor* A = C.PostA.Get()) A->Destroy();
+		if (AActor* B = C.PostB.Get()) B->Destroy();
+		++Removed;
+	}
+	if (ADragonHuntNetSheets* Sheets = S.Sheets.Get())
+		for (int32 k = SlotCurtain0; k < ADragonHuntNetSheets::NumSlots; ++k) Sheets->DrawSheet(k, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, FVector::ZeroVector, 1.f, 0.f, 0.f, false);
+	S.Curtains.Reset();
+	for (int32 i = Structures.Num() - 1; i >= 0; --i)
+	{
+		ADragonHuntStructure* A = Structures[i].Get();
+		if (!A) continue;
+		const FString Id = A->GetDef().Id.ToString();
+		if (Id.Contains(TEXT("_hide_")) || Id.Contains(TEXT("_decoy_")))
+		{
+			Structures.RemoveAt(i);
+			A->Destroy();
+			S.ExtraStructures = FMath::Max(0, S.ExtraStructures - 1);
+			++Removed;
+		}
+	}
+	S.Hides.Reset();
+	S.DecoysM.Reset();
+	if (S.bLureRingsUp && (S.bLureArmed || S.bLureSprung)) ArmLure(false);
+	S.bCurtainsUp = S.bHidesUp = S.bBracketing = S.bLureRingsUp = false;
+	if (Removed) UE_LOG(LogDragon, Display, TEXT("[Hunt] the doctrines' gear taken down (%d pieces): a new saga, the Tíund have learned nothing yet"), Removed);
+}
+
 void UDragonHuntSubsystem::TickTraps(float Dt)
 {
 	FHuntM6b& S = M6();
@@ -397,6 +436,7 @@ void UDragonHuntSubsystem::TickTraps(float Dt)
 			Rr.N.bDropped = true;
 			Rr.DropT = 0.f;
 			Rr.DropAt = D;
+			++S.DropNetsFell;
 			RecordSign(HW::Sign::Eating, D, true);
 			UE_LOG(LogDragon, Display, TEXT("[Hunt] the drop-net %s comes down over him at (%.0f, %.0f)%s"), *Rr.Id.ToString(), D.X, D.Y,
 				bLive ? TEXT("") : TEXT(" (he slips it: Bind is not live yet)"));
@@ -434,6 +474,7 @@ void UDragonHuntSubsystem::TickTraps(float Dt)
 		{
 			const double V = DV.Size();
 			Rr.C.bTorn = true;
+			++S.CurtainHits;
 			const double Bind = Tr::CurtainBind(V);
 			UE_LOG(LogDragon, Display, TEXT("[Hunt] he flies into the net-curtain %s at %.0f m/s: %s"), *Rr.Id.ToString(), V,
 				Bind <= 0.0 ? TEXT("it tears, harmless and loud") : bLive ? TEXT("it wraps both wings") : TEXT("it falls away (Bind is not live yet)"));
@@ -504,17 +545,42 @@ void UDragonHuntSubsystem::TickTraps(float Dt)
 			St->SetActorRotation(FRotator(0.f, FMath::RadiansToDegrees((float)F.F.YawRad), 0.f));
 		for (const Tr::Shot& Sh : Shots)
 		{
+			// Bracketing: the partner's net is thrown by the PARTNER frame (its own arm, its own lead at the offset point), which
+			// then reloads; only a partner that is down (jammed, reloading, disarmed) leaves both nets to this frame.
+			// (Pass 2: one frame used to loose both nets of a pair from the same arm at the same instant.)
+			FVector From = A;
+			DragonCore::Vec3 ShotVel = Sh.Vel;
+			double Tti = Sh.Tti;
+			FName By = F.Id;
+			if (Sh.bPartner && S.Frames.IsValidIndex(F.F.Partner))
+			{
+				FHuntFrameRec& Pf = S.Frames[F.F.Partner];
+				const bool bReady = Pf.F.bArmed && (Pf.F.S == Tr::FrameState::Idle || Pf.F.S == Tr::FrameState::Winding);
+				if (bReady)
+				{
+					From = DragonBridge::ToFVector(Pf.F.Pos);
+					ShotVel = Tr::Lead(Pf.F.Pos, Sh.Target, Fs.DragonVel, Tr::FrameParams().NetSpeed, &Tti);
+					Pf.F.S = Tr::FrameState::Loosed;
+					Pf.F.T = 0.0;
+					Pf.F.bCued = false;
+					Pf.F.YawRad = FMath::Atan2((float)(Sh.Target.Y - Pf.F.Pos.Y), (float)(Sh.Target.X - Pf.F.Pos.X));
+					if (ADragonHuntStructure* PSt = Pf.Actor.Get()) PSt->SetActorRotation(FRotator(0.f, FMath::RadiansToDegrees((float)Pf.F.YawRad), 0.f));
+					By = Pf.Id;
+				}
+			}
 			// the throw: up a little for the arc (60 m/s, g 9.81)
-			const FVector Vel = DragonBridge::ToFVector(Sh.Vel) + FVector(0.0, 0.0, 9.81 * 0.5 * Sh.Tti);
-			const int32 Id = Projectiles.Launch(EHuntGear::HandNet, A + FVector(0.0, 0.0, 1.0), Vel, (float)Sh.Tti, INDEX_NONE, true);
-			UE_LOG(LogDragon, Display, TEXT("[Hunt] %s throws a fleyg-net at %.0f m/s (tti %.2f s%s) net=%d"), *F.Id.ToString(), Vel.Size(), Sh.Tti,
-				Sh.bPartner ? TEXT(", the bracketing partner") : TEXT(""), Id);
+			const FVector Vel = DragonBridge::ToFVector(ShotVel) + FVector(0.0, 0.0, 9.81 * 0.5 * Tti);
+			const int32 Id = Projectiles.Launch(EHuntGear::HandNet, From + FVector(0.0, 0.0, 1.0), Vel, (float)Tti, INDEX_NONE, true);
+			if (Sh.bPartner) { ++S.PartnerShots; S.LastPartnerFromM = From; }
+			else { ++S.FrameShots; S.LastShotFromM = From; }
+			UE_LOG(LogDragon, Display, TEXT("[Hunt] %s throws a fleyg-net at %.0f m/s (tti %.2f s%s) net=%d"), *By.ToString(), Vel.Size(), Tti,
+				Sh.bPartner ? (By == F.Id ? TEXT(", the bracketing pair's second net (its partner is down)") : TEXT(", the bracketing partner")) : TEXT(""), Id);
 			if (WS) WS->AddFlag(FName(TEXT("frames.loosed")), 1);
 			bFirstThrowSeen = true;
 		}
 	}
 	// a net shed (rolled or waggled off): the story's "out of it"
-	static float PrevBind = 0.f;
+	float& PrevBind = S.PrevBind;
 	const float BindNow = Rc ? Rc->GetBind() : 0.f;
 	if (PrevBind > 0.f && BindNow <= 0.f && WS) { WS->AddFlag(FName(TEXT("bind.shed")), 1); UE_LOG(LogDragon, Display, TEXT("[Hunt] he is out of the net (bind 0)")); }
 	if (BindNow > 0.f && PrevBind <= 0.f && WS) WS->AddFlag(FName(TEXT("bind.taken")), 1);
@@ -523,7 +589,7 @@ void UDragonHuntSubsystem::TickTraps(float Dt)
 	// --- hides dry in sun and wind (game hours) --------------------------------------------------------------
 	if (S.Hides.Num())
 	{
-		static double LastH = -1.0;
+		double& LastH = S.HidesDriedH;
 		const double NowH = GameHoursNow();
 		if (LastH >= 0.0 && NowH > LastH)
 		{

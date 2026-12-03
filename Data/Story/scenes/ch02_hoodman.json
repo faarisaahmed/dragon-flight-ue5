@@ -1,5 +1,5 @@
 {
- "_note": "Ch II beat 5: a hood-man out on the shingle with a lantern, pressing clay into his prints. Body: tiund_watch (the Tíund's own look, STORY_BIBLE §6.3).",
+ "_note": "Ch II beat 5: a hood-man out on the shingle with a lantern, pressing clay into his prints. Body: tiund_watch (the Tíund's own look, STORY_BIBLE §6.3). FIX_Pass2: the lantern ('Hold the light still') is a scene lamp held by his fellow just off the close shot's left.",
  "format": 1,
  "id": "ch02_hoodman",
  "duration": 14.0,
@@ -61,6 +61,23 @@
     "yaw": 160,
     "act": "kneel",
     "body": "tiund_watch"
+   }
+  },
+  {
+   "t": 0,
+   "lamp": {
+    "at": [
+     -3.6,
+     9.6,
+     1.0
+    ],
+    "cd": 32,
+    "r": 16,
+    "color": [
+     1.0,
+     0.62,
+     0.32
+    ]
    }
   },
   {

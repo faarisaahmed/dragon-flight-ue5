@@ -33,6 +33,12 @@ namespace
 	namespace HW = DragonCore::Hunt::Wall;
 	namespace Sh = DragonCore::Hunt::Ship;
 	constexpr double WordEveryH = 3.0;          // game hours between the isles' word
+
+	const TCHAR* WordBoats_GroundName(uint8 G)
+	{
+		static const TCHAR* Names[] = { TEXT("grass"), TEXT("moor"), TEXT("sand"), TEXT("snow"), TEXT("rock"), TEXT("bracken"), TEXT("water") };
+		return G < UE_ARRAY_COUNT(Names) ? Names[G] : TEXT("ground");
+	}
 }
 
 int32 UDragonHuntSubsystem::GetFalseSticks() const
@@ -68,6 +74,7 @@ void UDragonHuntSubsystem::TickWordBoats(float Dt)
 		}
 		else
 		{
+			++S.TrueWords;
 			Wall.Record(HW::Sign::Sighting, NowH, PlayS, DragonBridge::ToVec3(Rr.WordAt), 25.0, Isle, bNight, true);
 			UE_LOG(LogDragon, Display, TEXT("[Hunt] word-boat from %s reaches %s: a true sighting on %s at (%.0f, %.0f)"),
 				*Rr.FromPlace.ToString(), *Rr.ToCamp.ToString(), *Rr.WordIsland.ToString(), Rr.WordAt.X, Rr.WordAt.Y);
@@ -92,8 +99,22 @@ void UDragonHuntSubsystem::TickWordBoats(float Dt)
 				const bool bFear = Tier == EDragonRegardTier::Fear;
 				if (!bKin && !bFear) continue;
 				if (S.Ships.ContainsByPredicate([Id](const FHuntShipRec& Rr) { return Rr.Role == FName(TEXT("word")) && Rr.FromPlace == Id && !Rr.bDone; })) continue;
-				// the nearest camp, and the sea off it
-				const FVector From = DragonBridge::ToFVector(St.Boats[0].PosM);
+				// the nearest camp, and the sea off it. The isle's boat is often drawn up on the shingle (Settlements.json puts
+				// færings at the nausts): it is launched into the nearest water a færing floats in (Pass 2: an isle whose first
+				// boat lay ashore never sent its word, the route planner starting on dry land).
+				FVector From = DragonBridge::ToFVector(St.Boats[0].PosM);
+				if (-Terrain.HeightAt(From.X, From.Y) < 1.2)
+				{
+					bool bWet = false;
+					for (double Rr = 10.0; Rr <= 900.0 && !bWet; Rr += 10.0)
+						for (int32 k = 0; k < 24 && !bWet; ++k)
+						{
+							const double A = k * UE_DOUBLE_PI / 12.0;
+							const FVector Q(From.X + FMath::Cos(A) * Rr, From.Y + FMath::Sin(A) * Rr, 0.0);
+							if (-Terrain.HeightAt(Q.X, Q.Y) >= 1.5) { From = Q; bWet = true; }
+						}
+					if (!bWet) continue;
+				}
 				int32 Best = 0;
 				for (int32 c = 1; c < Def.Camps.Num(); ++c)
 					if (FVector::Dist2D(Def.Camps[c].CentreM, From) < FVector::Dist2D(Def.Camps[Best].CentreM, From)) Best = c;
@@ -101,7 +122,12 @@ void UDragonHuntSubsystem::TickWordBoats(float Dt)
 				for (double Rr = 0.0; Rr < 3000.0 && -Terrain.HeightAt(To.X, To.Y) < 1.5; Rr += 50.0)
 					To = Def.Camps[Best].CentreM + (From - Def.Camps[Best].CentreM).GetSafeNormal2D() * Rr;
 				std::vector<DragonCore::Vec3> Route;
-				if (!Sh::PlanRoute(DragonBridge::ToVec3(From), DragonBridge::ToVec3(To), 1.0, Depth, Route, 100.0, 1500.0)) continue;
+				if (!Sh::PlanRoute(DragonBridge::ToVec3(From), DragonBridge::ToVec3(To), 1.0, Depth, Route, 100.0, 1500.0)
+					&& !Sh::PlanRoute(DragonBridge::ToVec3(From), DragonBridge::ToVec3(To), 1.0, Depth, Route, 150.0, 4000.0))   // round a headland
+				{
+					UE_LOG(LogDragon, Log, TEXT("[Hunt] word-boat: no sea route from %s to %s"), *Id.ToString(), *Def.Camps[Best].Id.ToString());
+					continue;
+				}
 				const int32 Idx = SpawnShip(Sh::Kind::WordBoat, FName(TEXT("word")), From, 0.f);
 				if (Idx == INDEX_NONE) continue;
 				FHuntShipRec& Rr = S.Ships[Idx];
@@ -133,7 +159,7 @@ void UDragonHuntSubsystem::TickWordBoats(float Dt)
 	}
 
 	// --- his own decoy wing-marks on a beach where he does not live ---------------------------------------------
-	static double PrevMarkKey = -1.0;
+	double& PrevMarkKey = S.PrevMarkKey;
 	const std::vector<DragonCore::Evidence::DragMark>& All = Pawn->GetDragMarks().All();
 	const double MarkKey = All.empty() ? 0.0 : (double)All.back().Day * 24.0 + All.back().Hours + All.back().PosM.X * 1e-3;
 	if (PrevMarkKey >= 0.0 && MarkKey != PrevMarkKey && !All.empty() && Wall.GetStoryReach() >= 1)
@@ -153,7 +179,7 @@ void UDragonHuntSubsystem::TickWordBoats(float Dt)
 	// --- a tracker reads his tracks: Gauti (the hound handler) walking within 25 m of a readable track ------------
 	if (PackState == EPackState::Out && HandlerActor)
 	{
-		static double NextReadS = 0.0;
+		double& NextReadS = S.NextTrackReadS;
 		if (PlayS >= NextReadS)
 		{
 			NextReadS = PlayS + 20.0;
@@ -163,8 +189,14 @@ void UDragonHuntSubsystem::TickWordBoats(float Dt)
 				const DragonCore::Hunt::Scent::Point& P = Scent.At(i);
 				if (!DragonCore::Hunt::Scent::Trail::TrackVisible(P, NowH, Rain)) continue;
 				if (FVector::Dist2D(DragonBridge::ToFVector(P.Pos), Handler.PosM) > 25.0) continue;
+				const int32 SticksBefore = (int32)Wall.GetSticks().size();
 				RecordSign(HW::Sign::Tracks, DragonBridge::ToFVector(P.Pos), true);
-				UE_LOG(LogDragon, Log, TEXT("[Hunt] Gauti reads his tracks at (%.0f, %.0f)"), P.Pos.X, P.Pos.Y);
+				const bool bCut = (int32)Wall.GetSticks().size() > SticksBefore;   // the wall takes one "tracks" stick per isle per 90 s
+				++S.TracksRead;
+				S.TrackSticks += bCut ? 1 : 0;
+				UE_LOG(LogDragon, Display, TEXT("[Hunt] Gauti reads his tracks at (%.0f, %.0f): %s, %.0f min old, %.0f m from him (%s; %d read this outing)"), P.Pos.X, P.Pos.Y,
+					WordBoats_GroundName((uint8)P.G), (NowH - P.T) * 60.0, FVector::Dist2D(DragonBridge::ToFVector(P.Pos), Handler.PosM),
+					bCut ? TEXT("a \"tracks read\" stick") : TEXT("the wall already has his tracks here this minute"), S.TracksRead);
 				break;
 			}
 		}

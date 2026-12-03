@@ -1,5 +1,5 @@
 {
- "_note": "Ch II's hook: a boat leaves the cove by night with half of Sǫlvi's tally and the clay casts, rowing south-south-east toward Lundr. Sǫlvi watches from the shingle (islander_oldman until M7).",
+ "_note": "FIX_Pass2: the second shot looks along the old line from 40 m instead of 95 m, a 30-degree lens: the rower fills a third of the frame.",
  "format": 1,
  "id": "ch02_night_boat",
  "duration": 14.0,
@@ -35,17 +35,17 @@
    "dur": 8,
    "static": {
     "at": [
-     -30,
-     -20,
-     14
+     -44,
+     18,
+     9
     ]
    },
    "lookAt": [
-    -63,
-    75,
-    0
+    -56,
+    52,
+    0.3
    ],
-   "fov": 35
+   "fov": 30
   }
  ],
  "events": [

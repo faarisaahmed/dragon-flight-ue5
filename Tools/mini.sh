@@ -50,7 +50,7 @@ sync() {
   [ -f Data/World/World.json ] && rsync -t Data/World/World.json "$HOST:$RP/Data/World/"
   [ -f Data/World/Hunt.json ] && rsync -t Data/World/Hunt.json "$HOST:$RP/Data/World/"
   # M3: settlements, places (and Tier 2 patches if baked); the dragon's look
-  for f in Settlements.json Places.json TerrainPatches.json GroundNoise_1024.png CampWear_camp_lundr.png CampWear_camp_lundr.json LairKit.json; do [ -f Data/World/$f ] && rsync -t Data/World/$f "$HOST:$RP/Data/World/"; done
+  for f in Settlements.json Places.json TerrainPatches.json GroundNoise_1024.png CampWear_camp_lundr.png CampWear_camp_lundr.json LairKit.json Masks2_4096.png; do [ -f Data/World/$f ] && rsync -t Data/World/$f "$HOST:$RP/Data/World/"; done
   [ -f Data/People/people_runtime.json ] && { $SSH "mkdir -p $RP/Data/People"; rsync -t Data/People/people_runtime.json "$HOST:$RP/Data/People/"; }
   [ -f Data/Dragon/look.json ] && { $SSH "mkdir -p $RP/Data/Dragon"; rsync -t Data/Dragon/look.json "$HOST:$RP/Data/Dragon/"; }
   # M4b: the wildlife tuning (the kits' .glb go with animal-assets)

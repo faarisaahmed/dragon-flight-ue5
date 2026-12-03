@@ -459,6 +459,7 @@ void UDragonHuntSubsystem::TickFreeRoam()
 {
 	const ADragonPawn* Pawn = PawnRef.Get();
 	if (!Pawn || bWallUnattended) { FreeRoamWhy = TEXT("unattended"); return; }
+	if (IsScenarioRunning()) { FreeRoamWhy = TEXT("scenario"); return; }
 	// A free-roam party out: go home when the line is lost twice, or after GiveUpS without contact (a bay).
 	if (PackState == EPackState::Out && bPartyIsFreeRoam)
 	{

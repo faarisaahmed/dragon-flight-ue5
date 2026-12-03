@@ -35,6 +35,7 @@
 #include "Materials/MaterialExpressionVertexColor.h"
 #include "Materials/MaterialExpressionLandscapeGrassOutput.h"
 #include "LandscapeGrassType.h"
+#include "EditorReimportHandler.h"
 #include "Materials/MaterialExpressionCameraPositionWS.h"
 #include "Materials/MaterialExpressionScalarParameter.h"
 #include "Materials/MaterialExpressionVectorParameter.h"
@@ -440,6 +441,37 @@ UTexture2D* FDragonArchipelagoBuilder::ImportTexture(const FString& File, const 
 // (FIX_Terrain F4/F8) the ground shader's noise (tileable, linear, uncompressed, mipped) and the hunt camp's
 // worn ground (linear, uncompressed, no mips; sampled at level 0 inside its square only). Also run by
 // -MaterialsOnly, since M_Archipelago binds both: a missing one fails the material (the grey grid).
+// The baked masks, read in the landscape material by world position. Also run by -MaterialsOnly (FIX_Pass2: Masks2's
+// alpha carries the lakes' beds for the grass map, Tools/WorldBake/lake_mask.py).
+static void ImportMaskTextures()
+{
+	TArray<FString> Masks;
+	IFileManager::Get().FindFiles(Masks, *(BakeDir() / TEXT("Masks*.png")), true, false);
+	for (const FString& F : Masks)
+	{
+		if (F.Contains(TEXT("_web"))) continue;   // the web game's original mask, kept for forests.py
+		const TCHAR* Name = F.StartsWith(TEXT("Masks2")) ? TEXT("T_Masks2") : F.StartsWith(TEXT("Masks3")) ? TEXT("T_Masks3") : TEXT("T_Masks");
+		// a kept mask is re-read from its PNG (the bake tools change them in place: lake_mask.py, naturalise.py)
+		const FString Obj = FString(TEXT("/Game/World/Data/")) + Name + TEXT(".") + Name;
+		UTexture2D* T = LoadObject<UTexture2D>(nullptr, *Obj, nullptr, LOAD_NoWarn | LOAD_Quiet);
+		if (T)
+		{
+			const bool bOk = FReimportManager::Instance()->Reimport(T, false, false, BakeDir() / F, nullptr, INDEX_NONE, false, true);
+			Log(FString::Printf(TEXT("mask %s re-read from %s: %s"), Name, *F, bOk ? TEXT("ok") : TEXT("FAILED (kept the old one)")));
+		}
+		else T = FDragonArchipelagoBuilder::ImportTexture(BakeDir() / F, TEXT("/Game/World/Data"), Name, false, true);
+		if (T)
+		{
+			T->CompressionSettings = TC_VectorDisplacementmap; // uncompressed RGBA8: masks must not block-compress
+			T->AddressX = TA_Clamp;
+			T->AddressY = TA_Clamp;
+			T->MipGenSettings = TMGS_NoMipmaps;
+			T->PostEditChange();
+			UEditorAssetLibrary::SaveLoadedAsset(T, false);
+		}
+	}
+}
+
 static void ImportGroundNoiseAndWear()
 {
 	for (const TCHAR* Pair : { TEXT("GroundNoise_1024.png|T_GroundNoise"), TEXT("CampWear_camp_lundr.png|T_CampWear") })
@@ -542,24 +574,7 @@ void FDragonArchipelagoBuilder::ImportGroundTextures()
 			}
 		}
 	}
-	// The baked masks, read in the landscape material by world position.
-	TArray<FString> Masks;
-	IFileManager::Get().FindFiles(Masks, *(BakeDir() / TEXT("Masks*.png")), true, false);
-	for (const FString& F : Masks)
-	{
-		if (F.Contains(TEXT("_web"))) continue;   // the web game's original mask, kept for forests.py
-		const TCHAR* Name = F.StartsWith(TEXT("Masks2")) ? TEXT("T_Masks2") : F.StartsWith(TEXT("Masks3")) ? TEXT("T_Masks3") : TEXT("T_Masks");
-		UTexture2D* T = ImportTexture(BakeDir() / F, TEXT("/Game/World/Data"), Name, false, true);
-		if (T)
-		{
-			T->CompressionSettings = TC_VectorDisplacementmap; // uncompressed RGBA8: masks must not block-compress
-			T->AddressX = TA_Clamp;
-			T->AddressY = TA_Clamp;
-			T->MipGenSettings = TMGS_NoMipmaps;
-			T->PostEditChange();
-			UEditorAssetLibrary::SaveLoadedAsset(T, false);
-		}
-	}
+	ImportMaskTextures();
 	ImportGroundNoiseAndWear();
 	Log(TEXT("ground textures imported"));
 }
@@ -1107,6 +1122,7 @@ void FDragonArchipelagoBuilder::CreateMasterMaterials()
 		UMaterialExpressionTime* Tm = Expr<UMaterialExpressionTime>(M, -1100, -280);
 		auto* Amp = Scalar(TEXT("WaveAmplitude"), bSea ? 1.f : 0.f, -200);
 		auto* Half = Scalar(TEXT("GridHalfM"), 1500.f, -120);
+		auto* GQ = Scalar(TEXT("GridQuads"), 224.f, -160);   // ADragonSea's wave grid (quads a side, |u|^1.6 warp): the vertex spacing
 		auto* DScale = Scalar(TEXT("DetailScale"), bSea ? 1.f : 0.45f, -40);
 		auto* Foam = Scalar(TEXT("FoamAmount"), bSea ? 1.f : 0.f, 40);
 		auto* WS = Scalar(TEXT("WorldSizeM"), 45000.f, 120);
@@ -1130,7 +1146,7 @@ void FDragonArchipelagoBuilder::CreateMasterMaterials()
 		UMaterialExpressionCustom* Disp = Expr<UMaterialExpressionCustom>(M, -600, -500);
 		Disp->Description = TEXT("Swell");
 		Disp->OutputType = CMOT_Float3;
-		In(Disp, { TEXT("P"), TEXT("O"), TEXT("T"), TEXT("Amp"), TEXT("Half"), TEXT("H"), TEXT("WS"), TEXT("C") });
+		In(Disp, { TEXT("P"), TEXT("O"), TEXT("T"), TEXT("Amp"), TEXT("Half"), TEXT("H"), TEXT("WS"), TEXT("C"), TEXT("GQ") });
 		Disp->Code = FString(GWaves) + TEXT(
 			"float3 p = P * 0.01; float2 o = O.xy * 0.01;\n"
 			"float r = max(abs(p.x - o.x), abs(p.y - o.y));\n"
@@ -1140,9 +1156,12 @@ void FDragonArchipelagoBuilder::CreateMasterMaterials()
 			"float2 muv = p.xy / WS + 0.5;\n"
 			"float ground = (Texture2DSampleLevel(H, HSampler, muv, 0).r * 65535.0 - 32768.0) / 32.0;\n"
 			"if (all(muv > 0.0) && all(muv < 1.0)) fade *= saturate((-ground - 0.5) / 7.0) * saturate((Texture2DSampleLevel(C, CSampler, muv, 0).r * 127.5 - 24.0) / 6.0);\n"
+			// (FIX_Pass2) the grid's vertices thin out toward its rim (|u|^1.6: ~21 m apart there): a train shorter than three
+			// vertex spacings cannot be drawn by them and aliased into a lattice of bumps; it is left to the normal
+			"float sp = Half * 3.2 / max(GQ, 16.0) * max(pow(pow(saturate(r / Half), 0.625), 0.6), 0.02);\n"
 			"float3 off = 0;\n"
 			"for (int i = 0; i < 12; i++) {\n"
-			"  float2 d = Wv[i].xy; float L = Wv[i].z; float A = Wv[i].w * fade * GROUP(i, p.xy);\n"
+			"  float2 d = Wv[i].xy; float L = Wv[i].z; float A = Wv[i].w * fade * GROUP(i, p.xy) * saturate((L / sp - 3.0) * 0.5);\n"
 			"  float k = 6.2832 / L; float c = sqrt(9.81 / k); float f = k * (dot(d, p.xy) - c * T) + i * 0.9;\n"
 			"  float Q = saturate(0.5 / (k * Wv[i].w * 12.0));\n"
 			"  off.xy += Q * A * d * cos(f); off.z += A * sin(f); }\n"
@@ -1156,6 +1175,7 @@ void FDragonArchipelagoBuilder::CreateMasterMaterials()
 		UMaterialEditingLibrary::ConnectMaterialExpressions(HT, TEXT(""), Disp, TEXT("H"));
 		UMaterialEditingLibrary::ConnectMaterialExpressions(WS, TEXT(""), Disp, TEXT("WS"));
 		UMaterialEditingLibrary::ConnectMaterialExpressions(CT, TEXT(""), Disp, TEXT("C"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(GQ, TEXT(""), Disp, TEXT("GQ"));
 		UMaterialEditingLibrary::ConnectMaterialProperty(Disp, TEXT(""), MP_WorldPositionOffset);
 
 		// Surface: normal (swell + ripples), foam, scattering by depth.
@@ -1163,7 +1183,7 @@ void FDragonArchipelagoBuilder::CreateMasterMaterials()
 		Surf->Description = TEXT("Sea surface");
 		Surf->OutputType = CMOT_Float3;
 		In(Surf, { TEXT("P"), TEXT("O"), TEXT("Cam"), TEXT("T"), TEXT("Amp"), TEXT("Half"), TEXT("DS"), TEXT("FoamAmt"), TEXT("WS"),
-			TEXT("Tex"), TEXT("FoamT"), TEXT("H"), TEXT("SS"), TEXT("SD"), TEXT("UV"), TEXT("VC"), TEXT("Flow"), TEXT("Cst"), TEXT("WakeT"), TEXT("WakeC"), TEXT("WakeS"), TEXT("RS") });
+			TEXT("Tex"), TEXT("FoamT"), TEXT("H"), TEXT("SS"), TEXT("SD"), TEXT("UV"), TEXT("VC"), TEXT("Flow"), TEXT("Cst"), TEXT("WakeT"), TEXT("WakeC"), TEXT("WakeS"), TEXT("RS"), TEXT("PX") });
 		Surf->AdditionalOutputs.Reset();
 		for (const TCHAR* N : { TEXT("FoamOut"), TEXT("Rough") }) { FCustomOutput O; O.OutputName = N; O.OutputType = CMOT_Float1; Surf->AdditionalOutputs.Add(O); }
 		{ FCustomOutput O; O.OutputName = TEXT("Scatter"); O.OutputType = CMOT_Float3; Surf->AdditionalOutputs.Add(O); }
@@ -1181,8 +1201,14 @@ void FDragonArchipelagoBuilder::CreateMasterMaterials()
 			"bool inWorld = all(muv > 0.0) && all(muv < 1.0);\n"
 			"float shoal = inWorld ? saturate((-ground - 0.5) / 7.0) : 1.0;\n"
 			"fade *= shoal;\n"
+			// (FIX_Pass2) each train only where the pixels can draw it: the analytic normal of a wave a few pixels long
+			// beat against the pixel grid into a regular moire lattice over the mid-distance sea. A train fades out
+			// below 4 pixels a wavelength (the textures' ripples are mipped and need no such care).
+			// (the footprint from the undisplaced plane: the swell's displaced positions jump across triangle edges, and a
+			// per-triangle footprint drew the grid's columns as rays fanning to the horizon)
+			"float fp = max(length(fwidth(PX.xy * 0.01)), 0.01);\n"
 			"for (int i = 0; i < 12; i++) {\n"
-			"  float2 d = Wv[i].xy; float L = Wv[i].z; float A = Wv[i].w * fade * GROUP(i, p.xy);\n"
+			"  float2 d = Wv[i].xy; float L = Wv[i].z; float A = Wv[i].w * fade * GROUP(i, p.xy) * saturate((L / fp - 6.0) / 6.0);\n"
 			"  float k = 6.2832 / L; float c = sqrt(9.81 / k); float f = k * (dot(d, p.xy) - c * T) + i * 0.9;\n"
 			"  float Q = saturate(0.5 / (k * Wv[i].w * 12.0));\n"
 			"  n.xy -= d * k * A * cos(f); n.z -= Q * k * A * sin(f); hz += A * sin(f); }\n"
@@ -1190,7 +1216,7 @@ void FDragonArchipelagoBuilder::CreateMasterMaterials()
 			// broken into packets, so the far sea is not ruled into rows)
 			"float far = (1.0 - fade) * Amp * 0.45 * shoal;\n"
 			"for (int j = 0; j < 5; j++) {\n"
-			"  float2 d = Wv[j].xy; float L = Wv[j].z; float A = Wv[j].w * far * GROUP(j, p.xy);\n"
+			"  float2 d = Wv[j].xy; float L = Wv[j].z; float A = Wv[j].w * far * GROUP(j, p.xy) * saturate((L / fp - 6.0) / 6.0);\n"
 			"  float k = 6.2832 / L; float c = sqrt(9.81 / k); float f = k * (dot(d, p.xy) - c * T) + j * 0.9;\n"
 			"  n.xy -= d * k * A * cos(f); }\n"
 			// ripples
@@ -1211,11 +1237,19 @@ void FDragonArchipelagoBuilder::CreateMasterMaterials()
 			"float vB = Texture2DSample(FoamT, FoamTSampler, c4 / 211.0 - T * float2(0.0017, 0.0009)).r;\n"
 			"float mixw = smoothstep(0.3, 0.7, vA);\n"
 			// macro ripples (cat's paws) the size of a field, so the far sea has gusty patches
-			"q += (Texture2DSample(Tex, TexSampler, c1 / (167.0 * DS) + T * float2(0.0031, 0.0019)).xy * 2 - 1) * 0.35 * Amp * (0.5 + vB);\n"
+			// (FIX_Pass2) the macro layer is two placings - 167 m turned one way, 241 m turned another, drifting apart - cross-faded
+			// by the 211 m noise: one 167 m tile repeated across the mid-distance sea was the regular lattice the dusk shots
+			// showed (a tile ~15 px across at 1-2 km); it also eases off far out, where the swell's own trains carry the light
+			"float2 qa = Texture2DSample(Tex, TexSampler, c1 / (167.0 * DS) + T * float2(0.0031, 0.0019)).xy * 2 - 1;\n"
+			"float2 qb = Texture2DSample(Tex, TexSampler, c3 / (241.0 * DS) - T * float2(0.0013, 0.0024)).xy * 2 - 1;\n"
+			"q += lerp(qa, qb, smoothstep(0.25, 0.75, vB)) * 0.35 * Amp * (0.5 + vB) * (1.0 - 0.55 * smoothstep(400.0, 2200.0, dist));\n"
 			"float2 mA = Texture2DSample(Tex, TexSampler, c2 / (29.3 * DS) + T * float2(0.010, 0.006)).xy * 2 - 1;\n"
 			"float2 mB = Texture2DSample(Tex, TexSampler, c3 / (37.9 * DS) + T * float2(-0.007, 0.009)).xy * 2 - 1;\n"
-			"q += lerp(mA, mB, mixw) * 0.62 * (0.6 + 0.7 * vB);\n"
-			"q += (Texture2DSample(Tex, TexSampler, c4 / (10.7 * DS) + T * float2(-0.019, 0.023)).xy * 2 - 1) * 0.45 * near * (0.55 + 0.8 * vA);\n"
+			// (FIX_Pass2) the 29-38 m and 10.7 m tiles fade out by ~1 km: two or three pixels a tile there, their repetition
+			// read as columns and rows of a lattice; the cross-faded macro placings and the swell carry the far sea
+			"float midFar = 1.0 - 0.85 * smoothstep(250.0, 1100.0, dist);\n"
+			"q += lerp(mA, mB, mixw) * 0.62 * (0.6 + 0.7 * vB) * midFar;\n"
+			"q += (Texture2DSample(Tex, TexSampler, c4 / (10.7 * DS) + T * float2(-0.019, 0.023)).xy * 2 - 1) * 0.45 * near * (0.55 + 0.8 * vA) * (1.0 - smoothstep(200.0, 900.0, dist));\n"
 			"q += (Texture2DSample(Tex, TexSampler, c1 / (3.3 * DS) + T * float2(0.047, -0.033)).xy * 2 - 1) * 0.35 * near * near;\n"
 			"float3 N = normalize(float3(n.xy / max(n.z, 0.2) + q * 0.32 * RS, 1.0));\n"
 			// ripples and wakes from ADragonWake's wave-equation field
@@ -1306,6 +1340,7 @@ void FDragonArchipelagoBuilder::CreateMasterMaterials()
 		Surf->RebuildOutputs();
 		Surf->PostEditChange();
 		UMaterialEditingLibrary::ConnectMaterialExpressions(WP, TEXT(""), Surf, TEXT("P"));
+		UMaterialEditingLibrary::ConnectMaterialExpressions(WPx, TEXT(""), Surf, TEXT("PX"));
 		UMaterialEditingLibrary::ConnectMaterialExpressions(OP, TEXT(""), Surf, TEXT("O"));
 		UMaterialEditingLibrary::ConnectMaterialExpressions(CP, TEXT(""), Surf, TEXT("Cam"));
 		UMaterialEditingLibrary::ConnectMaterialExpressions(Tm, TEXT(""), Surf, TEXT("T"));
@@ -2808,6 +2843,7 @@ bool FDragonArchipelagoBuilder::Build(const FDragonBuildOptions& Options)
 	}
 	if (Options.bMaterialsOnly)
 	{
+		ImportMaskTextures();         // FIX_Pass2: the masks (Masks2's alpha: the lakes' beds, no grass there)
 		ImportGroundNoiseAndWear();   // FIX_Terrain: kept assets are skipped, so this is cheap after the first run
 		ImportCliffTextures();        // FIX_WorldRealism: the same
 		CreateLandscapeMaterial();

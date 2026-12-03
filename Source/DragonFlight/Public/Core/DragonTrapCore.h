@@ -105,8 +105,9 @@ namespace DragonCore
 			{
 				Vec3 From;
 				Vec3 Vel;
+				Vec3 Target;                   // the point aimed at before the lead (him, or the partner's offset point)
 				double Tti = 1.0;
-				bool bPartner = false;         // the bracketing partner's shot
+				bool bPartner = false;         // the bracketing partner's shot (the game looses it from the partner frame)
 			};
 
 			/** One frame, one step: appends the nets loosed this step. */

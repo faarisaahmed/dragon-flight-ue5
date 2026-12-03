@@ -653,6 +653,8 @@ run + 4 ms (≈ 61.5 ms) and huntGT ≤ 1.0 ms**. The world's 57 ms at Ketill is
   the pen, the tar-boilers, the chart, the braziers, the falcons on their blocks and Bersi, but no new building.
 
 **Risks**
+- (**Pass 2**: the cause was the landscape grass - on the pit lake's bed, and seen from 45 m up; kettle_night is now
+  ~35 ms: `FIX_Pass2.md` §2.)
 - **Bench `kettle_night` is GPU-bound by the world, not M6b**: 57.4 ms with the hunt off (`-NoHunt`) at the bench's
   view over the pit floor; ProfileGPU puts 27.7 ms in Nanite's main-pass HW rasterize and 6.4 ms in the cloud shadow (the
   overcast). M6b adds 2.4-2.6 ms (60.0 ms), its fog and tar smoke within the run-to-run noise (`-KettleNoFog`,
@@ -668,6 +670,8 @@ run + 4 ms (≈ 61.5 ms) and huntGT ≤ 1.0 ms**. The world's 57 ms at Ketill is
   the net-curtain, Bracketing's paired frames, word-boat arrivals and Gauti reading tracks run in code (and their Core parts
   in `test_ships`/`test_traps`/`test_stickwall`) but the saga's autoplay drives the beats through their flags (`lure:spring`,
   `douse:next`, `bind.shed`), so none of them fired in a logged run. They need a person flying them.
+  (**Pass 2**: all of them now run in the game under scripted scenarios, `DragonFlight.Hunt.Scenario.*` /
+  `-HuntScenario=all`; the bugs they found are fixed: `FIX_Pass2.md` §1.)
 - **Shots to improve**: `story_ch04_braziers_fog` (dusk, not night fog; the dragon small) and the falcon at distance (§20.1).
 - **Story pacing**: Ch IV 58.7 and Ch V 54.1 min (targets ~50) on the minimum path: the snuff and the relay pars carry it; Act
   I 242.9 min (target 260 ± 30).

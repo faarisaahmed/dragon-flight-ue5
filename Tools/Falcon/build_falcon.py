@@ -526,9 +526,11 @@ def plumage_material(name, P=None):
     bars_up.inputs['Detail'].default_value = 2.0
     bars_up.inputs['Detail Scale'].default_value = 2.0
     L.new(co, bars_up.inputs['Vector'])
-    barsm = sm(bars_up.outputs['Fac'], 0.5, 0.62)
+    # (FIX_Pass2) bolder: at 5-50 m the fine dashes greyed out and she read as a white gull with dark wing-tips. A white
+    # gyr's back and upper wing are heavily marked: broad slate bars broken into chevrons, the marks bigger and darker
+    barsm = sm(bars_up.outputs['Fac'], 0.42, 0.58)
     mpc = N.new('ShaderNodeMapping')
-    mpc.inputs['Scale'].default_value = (30.0, 52.0, 30.0)
+    mpc.inputs['Scale'].default_value = (17.0, 28.0, 17.0)
     L.new(co, mpc.inputs['Vector'])
     vor = N.new('ShaderNodeTexVoronoi')
     vor.feature = 'DISTANCE_TO_EDGE'
@@ -550,7 +552,7 @@ def plumage_material(name, P=None):
     bars.inputs['Distortion'].default_value = 0.6
     L.new(co, bars.inputs['Vector'])
     tailm = mth('MULTIPLY', sm(mth('MULTIPLY', X, -1.0), 0.12, 0.14), sm(bars.outputs['Fac'], 0.75, 0.88))
-    upper_dens = mth('MULTIPLY', up, mth('ADD', 0.5, mth('MULTIPLY', wing, 0.45)))
+    upper_dens = mth('MULTIPLY', up, mth('ADD', 0.8, mth('MULTIPLY', wing, 0.5)))
     dark_up = mth('MULTIPLY', mth('MAXIMUM', dashes, mth('MULTIPLY', drop, 0.7)), upper_dens)
     under_drops = mth('MULTIPLY', drop, mth('MULTIPLY', mth('SUBTRACT', 1.0, up), mth('MULTIPLY', sm(X, -0.1, 0.0), 0.3)))
     # the primaries' dark tips (outer wing, toward the trailing edge) and the leading edge's grey
@@ -564,7 +566,7 @@ def plumage_material(name, P=None):
     dark = mth('MAXIMUM', mth('MULTIPLY', dark, mth('SUBTRACT', 1.0, mth('MULTIPLY', head, 0.55))), malar)
     white = col((0.78, 0.78, 0.76))
     slate = col((0.035, 0.037, 0.045))
-    c = mix(white, slate, mth('MINIMUM', mth('MULTIPLY', dark, 1.3), 1.0))
+    c = mix(white, slate, mth('MINIMUM', mth('MULTIPLY', dark, 1.6), 1.0))
     # yellow: the cere, the eye-ring, the feet; the beak horn-blue with a dark tip; the eye dark brown
     yellow = col((0.75, 0.52, 0.06))
     beakc = col((0.2, 0.23, 0.27))

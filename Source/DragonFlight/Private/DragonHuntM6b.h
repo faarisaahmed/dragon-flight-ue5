@@ -142,10 +142,17 @@ struct FHuntM6b
 	TWeakObjectPtr<ADragonHuntNetSheets> Sheets;
 	FVector PrevDragonM = FVector::ZeroVector;
 	bool bHavePrev = false;
+	float PrevBind = 0.f;                      // bind.taken / bind.shed edges
+	double HidesDriedH = -1.0;                 // the hides' last drying (game hours)
+	// what the frames and curtains did (telemetry and the scenarios)
+	int32 FrameShots = 0, PartnerShots = 0, DropNetsFell = 0, CurtainHits = 0;
+	FVector LastShotFromM = FVector::ZeroVector, LastPartnerFromM = FVector::ZeroVector;
 
 	// --- falcons -------------------------------------------------------------------------------------------
 	TArray<FHuntFalconRec> Falcons;
 	double FalconLastLostS = -1e9;
+	double NextPatrolS = -1.0;                 // Reach 2: the next falcon patrol may go up (play seconds; < 0: not yet set)
+	int32 PatrolsLaunched = 0;
 
 	// --- the beacon relay ----------------------------------------------------------------------------------
 	DragonCore::Hunt::Beacon::Relay Relay;
@@ -160,11 +167,17 @@ struct FHuntM6b
 	TWeakObjectPtr<AActor> TetherLine;
 	bool bChaseOut = false;
 	double ChaseStartS = 0.0;
+	double ChaseLostSinceS = -1.0;            // every chasing boat has lost him since (the 8 s before they turn for home)
 	int32 ShipSerial = 0;
+	int32 HarpoonStrikes = 0;
+	FString LastTetherEnd;
 
 	// --- word-boats and false sign --------------------------------------------------------------------------
 	double NextWordH = -1.0;
-	int32 WordBoatsSent = 0, FalseSticks = 0;
+	int32 WordBoatsSent = 0, FalseSticks = 0, TrueWords = 0;
+	double PrevMarkKey = -1.0;                 // his newest drag-mark (decoy wing-marks)
+	double NextTrackReadS = 0.0;               // Gauti reads a track at most every 20 s
+	int32 TracksRead = 0, TrackSticks = 0;
 
 	// --- footprints (his tracks on snow, sand, moor, grass: what a tracker reads) ----------------------------
 	struct FPrint { FVector PosM = FVector::ZeroVector; float YawDeg = 0.f; double LaidH = 0.0; double LifeH = 1.0; bool bOn = false; };

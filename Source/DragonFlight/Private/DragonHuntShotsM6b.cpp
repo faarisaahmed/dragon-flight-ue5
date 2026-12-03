@@ -59,20 +59,29 @@ void DragonHuntShotsM6b::Plan(UWorld* World, TArray<FDragonHuntShotSpec>& Out)
 	const FVector Pit = B_Pt(Hunt, TEXT("pit")), Rim = B_Pt(Hunt, TEXT("rim"));
 	{
 		// Ketill from above the north-north-east rim crag at dusk: the works on the pit floor, the road coiling down, the harbour beyond
-		FDragonHuntShotSpec& S = Add(TEXT("hunt_ketill_overview"), SOverview, 21.2f, 1, 4.f);
-		const FVector Mews = B_Pt(Hunt, TEXT("mews"));
-		S.CamM = Rim + FVector(-30.0, 20.0, 40.0);
-		S.CamRot = B_Look(S.CamM, Mews + FVector(0.0, 40.0, 0.0));
-		S.CamFov = 34.f;
+		// (FIX_Pass2) lower and nearer (it was 600 m off at the rim: a lake and a scatter of boxes): from 150 m over the pit's
+		// north floor the works fill the frame - the mews and the Great Mew's frame, Bersi's pen, the tar-boilers' smoke, the
+		// rope-walk, the hall - with the spiral road's lit braziers coiling up the wall behind in the dusk
+		FDragonHuntShotSpec& S = Add(TEXT("hunt_ketill_overview"), SOverview, 21.6f, 1, 4.f);
+		const FVector Mews = B_Pt(Hunt, TEXT("mews")), Pen = B_Pt(Hunt, TEXT("bear_pen"));
+		const FVector Mid = FMath::Lerp(Mews, Pen, 0.5);
+		S.CamM = Mid + (Rim - Mid).GetSafeNormal2D() * 150.0 + FVector(0.0, 0.0, 62.0);
+		S.CamRot = B_Look(S.CamM, Mid + (Mid - Rim).GetSafeNormal2D() * 40.0);
+		S.CamFov = 52.f;
 	}
 	{
 		// Ch IV's set piece: the braziers coiling down the road into the pit's sea fog at night, the dragon gliding a few metres over
 		// the road above a hood-man with a torch
-		FDragonHuntShotSpec& S = Add(TEXT("story_ch04_braziers_fog"), SBraziers, 23.6f, 5, 6.f);
-		const FVector A = B_Road(Hunt, 0.33f), B = B_Road(Hunt, 0.42f);
-		S.CamM = A + (A - Pit).GetSafeNormal2D() * 14.0 + FVector(0.0, 0.0, 11.0);
-		S.CamRot = B_Look(S.CamM, B + FVector(0.0, 0.0, -4.0));
-		S.CamFov = 70.f;
+		// (FIX_Pass2) past midnight, the darkest of the June night (at 23:36 the sky still held the dusk), and from behind him
+		// a little out over the pit at 16 m with a 55-degree lens (it was 70 degrees from 25 m: a dark speck): his black
+		// shape against the lit fog, the next braziers coiling down ahead of him into it
+		FDragonHuntShotSpec& S = Add(TEXT("story_ch04_braziers_fog"), SBraziers, 0.6f, 5, 6.f);
+		const FVector A = B_Road(Hunt, 0.38f), B = B_Road(Hunt, 0.42f);
+		const FVector Dir = (B - A).GetSafeNormal2D(), Wall = (A - Pit).GetSafeNormal2D();
+		const FVector D = A + FVector(0.0, 0.0, 7.0);
+		S.CamM = D - Dir * 15.0 - Wall * 6.0 + FVector(0.0, 0.0, 3.0);
+		S.CamRot = B_Look(S.CamM, D + Dir * 12.0 + FVector(0.0, 0.0, -2.5));
+		S.CamFov = 55.f;
 	}
 	{
 		// the stick-chart in Hettuskáli's porch by its lamp: the isles in soot on the sealskin, the sticks pegged, the fresh cluster
@@ -87,12 +96,15 @@ void DragonHuntShotsM6b::Plan(UWorld* World, TArray<FDragonHuntShotSpec>& Out)
 		S.CamFov = 50.f;
 	}
 	{
-		// the gyrfalcon under the cloud deck, waiting on; he climbs into the cloud above her and she loses him
+		// the gyrfalcon under the cloud deck, waiting on; he climbs into the cloud above her and she loses him.
+		// (FIX_Pass2) From below at 6 m she was a white bird with black wing-tips against grey: a gull. Now from a little
+		// above and behind her flank at 4.5 m, gliding, banked toward the lens: the slate-barred back and upper wings, the
+		// long pointed swept wings and the long tail of a falcon, the cloud deck beyond and the sea far below.
 		FDragonHuntShotSpec& S = Add(TEXT("hunt_falcon_cloud"), SFalcon, 14.f, 2, 5.f);
 		const FVector F(12600.0, 15600.0, 1150.0);
-		S.CamM = F + FVector(-5.5, 3.2, -2.2);
-		S.CamRot = B_Look(S.CamM, F + FVector(0.0, 0.0, 1.4));
-		S.CamFov = 48.f;
+		S.CamM = F + FVector(-3.3, 2.9, 1.5);
+		S.CamRot = B_Look(S.CamM, F + FVector(0.3, -0.1, 0.0));
+		S.CamFov = 40.f;
 	}
 	{
 		// Ch V: the fleyg-nets blooming in from the dunes while he rolls low over the boil
@@ -172,7 +184,7 @@ bool DragonHuntShotsM6b::Stage(UWorld* World, const FDragonHuntShotSpec& Spec)
 		const FVector F(12600.0, 15600.0, 1150.0);
 		GS.A = F;
 		if (Pawn) { Pawn->PhotoPose(F + FVector(30.0, -20.0, 95.0), 30.f); Pawn->PhotoSpeed(30.f); }
-		Hunt->DebugPoseFalcon(FName(TEXT("fonn")), F, FVector(18.0, -6.0, 1.0), -0.5f, 0.016f);
+		Hunt->DebugPoseFalcon(FName(TEXT("fonn")), F, FVector(18.0, -6.0, 0.0), 0.35f, 0.016f);
 		Hunt->SetFrozen(true);
 	}
 	else if (Spec.StageId == SFrames)
@@ -230,7 +242,7 @@ bool DragonHuntShotsM6b::Hold(UWorld* World, const FDragonHuntShotSpec& Spec, fl
 	if (Spec.StageId == SFalcon)
 	{
 		// she waits on, wings beating (the frozen hunt does not move her; her body is posed here)
-		Hunt->DebugPoseFalcon(FName(TEXT("fonn")), GS.A, FVector(18.0, -6.0, 1.0), -0.5f, Dt);
+		Hunt->DebugPoseFalcon(FName(TEXT("fonn")), GS.A, FVector(18.0, -6.0, 0.0), 0.35f, Dt);
 		if (Pawn) Pawn->PhotoPose(GS.A + FVector(30.0, -20.0, 95.0), 30.f);
 	}
 	if (Spec.StageId == SBraziers || Spec.StageId == SMarks || Spec.StageId == SStickwall || Spec.StageId == SOverview) Hunt->DebugM6b(TEXT("tick_sites"));

@@ -502,6 +502,20 @@ void ADragonSky::Apply(float DeltaSeconds)
 	// "Day for night": a generous blue fill at night so the land reads.
 	static float SkyFill = [] { float V = 1.f; FParse::Value(FCommandLine::Get(), TEXT("SkyFill="), V); return V; }();   // test: daytime sky-light multiplier
 	SkyLight->SetIntensity(FMath::Lerp(1.5f * SkyFill, 3.5f, Night) * (1.f + Live.SunDim * 0.4f));
+	// (FIX_Pass2) Twilight and night in the North Atlantic. With the sun a few degrees under the horizon (a June night up
+	// here never gets darker) the atmosphere's sky is a deep rose-violet, and the real-time sky light was lighting every
+	// rock, field and wave with it: the whole land went mauve. Ambient light at that hour reads cool grey-blue to the eye
+	// (the blue of the zenith, the eye's own shift toward blue at low light), so the sky light is cooled as the sun goes
+	// down; the sky itself, the sunset's gold and the clouds' pink are left as they are. Day: untouched (Low = 0 above 10°).
+	{
+		static const float SkyCool = [] { float V = 0.6f; FParse::Value(FCommandLine::Get(), TEXT("GradeSkyCool="), V); return V; }();   // test switch
+		static const float SunGold = [] { float V = 1.f; FParse::Value(FCommandLine::Get(), TEXT("GradeSunGold="), V); return V; }();
+		const float Low = 1.f - Smooth(SunElevation, 0.f, 10.f);
+		SkyLight->SetLightColor(FMath::Lerp(FLinearColor::White, FLinearColor(0.60f, 0.84f, 1.0f), SkyCool * Low));
+		// and the low sun itself: the atmosphere reddens it toward crimson; a North-Atlantic sunset lights the rock gold
+		// and orange. A little less red against green turns rose into gold (it stays warm; above 10° it is white again).
+		Sun->SetLightColor(FMath::Lerp(FLinearColor::White, FLinearColor(0.84f, 1.0f, 0.86f), SunGold * (1.f - Smooth(SunElevation, 1.f, 10.f))));
+	}
 
 	// Under heavy cloud the eye does not adapt it all back to a bright day: a storm reads
 	// dark, cold and drained of colour, a rainy day grey (exposure bias and grading follow
@@ -525,11 +539,21 @@ void ADragonSky::Apply(float DeltaSeconds)
 		}
 		Post->Settings.bOverride_WhiteTemp = true;
 		static float DayWB = [] { float V = 6900.f; FParse::Value(FCommandLine::Get(), TEXT("WhiteTemp="), V); return V; }();   // test switch
-		Post->Settings.WhiteTemp = FMath::Lerp(DayWB, 5600.f, Dusk);
+		// (FIX_Pass2) dusk and night: the white point follows the light down. At dusk the camera keeps a little of the
+		// sun's warmth (5600 K under a 4900 K sun: gold stays gold); in the twilight night (sun 3-9° under) it settles on the cool sky
+		// (5500 K): a blue night, never the warm 6900 K of noon, which with the rose sky made the night mauve.
+		static const float NightWB = [] { float V = 5500.f; FParse::Value(FCommandLine::Get(), TEXT("GradeNightWB="), V); return V; }();
+		static const float DuskWB = [] { float V = 5600.f; FParse::Value(FCommandLine::Get(), TEXT("GradeDuskWB="), V); return V; }();
+		static const float GainR = [] { float V = 0.10f; FParse::Value(FCommandLine::Get(), TEXT("GradeGainR="), V); return V; }();
+		static const float NightSat = [] { float V = 0.22f; FParse::Value(FCommandLine::Get(), TEXT("GradeNightSat="), V); return V; }();
+		const float Low = 1.f - Smooth(SunElevation, 0.f, 10.f);           // the sun low or down (0 by day)
+		const float NightK = 1.f - Smooth(SunElevation, -9.f, -3.f);       // the twilight night proper
+		Post->Settings.WhiteTemp = FMath::Lerp(FMath::Lerp(DayWB, DuskWB, Dusk), NightWB, NightK);
 		Post->Settings.bOverride_ColorSaturation = true;
-		Post->Settings.ColorSaturation = FVector4(1.f, 1.f, 1.f, (1.f - 0.35f * Gloom) * (1.f - 0.18f * Dusk));
+		Post->Settings.ColorSaturation = FVector4(1.f, 1.f, 1.f, (1.f - 0.35f * Gloom) * (1.f - 0.18f * Dusk) * (1.f - NightSat * NightK));
 		Post->Settings.bOverride_ColorGain = true;
-		Post->Settings.ColorGain = FVector4(1.f - 0.06f * Gloom, 1.f - 0.02f * Gloom, 1.f + 0.05f * Gloom, 1.f);
+		// the magenta out of the low light: a touch less red, a touch more green, under the sunset and through the night
+		Post->Settings.ColorGain = FVector4(1.f - 0.06f * Gloom - GainR * Low, 1.f - 0.02f * Gloom + 0.035f * Low, 1.f + 0.05f * Gloom, 1.f);
 	}
 
 	// Rain hangs in the air as a grey veil: the far islands fade to shapes, the near ones lose

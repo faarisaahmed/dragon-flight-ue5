@@ -566,6 +566,7 @@ void UDragonHuntSubsystem::Tick(float DeltaTime)
 	TickPack(Dt);                                       // M6a: Gauti and the hounds
 	TickWall(Dt);                                       // M6a: Heat, the stick-wall, doctrines, free-roam parties
 	TickM6b(Dt);                                        // M6b: Ketill, falcons, the relay, boats, set gear, word-boats
+	TickScenario(Dt);                                   // Pass 2: a scripted scenario driving him into the gear (tests, -HuntScenario)
 	CampT += Dt;
 	if (CampT >= 1.f) { CampT = 0.f; TickCamp(); }
 	Lap(7);
@@ -1363,6 +1364,9 @@ void UDragonHuntSubsystem::ResetLive(bool bCamp, bool bForgetSaga)
 			}
 		S6.Tether = DragonCore::Hunt::Ship::Tether();
 		S6.TetherRestraint = 0;
+		S6.ChaseLostSinceS = -1.0;
+		S6.PrevBind = 0.f;
+		if (ADragonHuntNetSheets* Sheets = S6.Sheets.Get()) Sheets->DrawLine(0, FVector::ZeroVector, FVector::ZeroVector, false);   // the harpoon's cord (Pass 2: it stayed drawn)
 		S6.bRelayStory = false;
 		S6.bChaseOut = false;
 		if (S6.bLureArmed || S6.bLureSprung) ArmLure(false);
@@ -1377,6 +1381,17 @@ void UDragonHuntSubsystem::ResetLive(bool bCamp, bool bForgetSaga)
 		Wall.P = Keep;
 		Scent.Clear();
 		KennelPack(FVector::ZeroVector, true);
+		ClearDoctrineHardware();
+		if (M6b.IsValid())
+		{
+			FHuntM6b& S6 = M6();
+			S6.NextPatrolS = -1.0;
+			S6.NextWordH = -1.0;
+			S6.PrevMarkKey = -1.0;
+			S6.NextTrackReadS = 0.0;
+			S6.TracksRead = 0;
+			S6.HidesDriedH = -1.0;
+		}
 		StockDay = DayNow();
 	}
 	if (bCamp) ResetCamp();

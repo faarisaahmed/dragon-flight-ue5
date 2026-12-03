@@ -252,7 +252,10 @@ void ADragonFalcon::Solve(const FPose& P, float Dt)
 				{
 					const float Th = 0.28f * Amp * Stroke(Phase - 0.16f) + Flex;
 					// the hand sweeps back on the upstroke (the falcon's flick) and folds in the stoop
-					const float Sw = FMath::DegreesToRadians(10.f) * FlapW * FMath::Max(0.f, -Stroke(Phase - 0.25f)) + FMath::DegreesToRadians(55.f) * StoopW;
+					// (FIX_Pass2) gliding, a falcon holds its hand swept back a little: the long pointed "anchor" outline, never
+					// the straight-out or crooked wing of a gull
+					const float Sw = FMath::DegreesToRadians(10.f) * FlapW * FMath::Max(0.f, -Stroke(Phase - 0.25f)) + FMath::DegreesToRadians(55.f) * StoopW
+						+ FMath::DegreesToRadians(16.f) * (1.f - FlapW) * (1.f - StoopW);
 					D = Sweep(s, Sw, ParAcc) * Raise(s, Th, ParAcc);
 				}
 				else if (i == BWing[s][3])
@@ -445,7 +448,8 @@ void UDragonHuntSubsystem::TickFalcons(float Dt)
 	// Reach 2 (free roam): the spotters fly patrols from the Tíund's camps when he is near and their isle is warm
 	if (!bM6bUnattended && Wall.GetStoryReach() >= 2)
 	{
-		static double NextPatrolS = 300.0;
+		double& NextPatrolS = S.NextPatrolS;
+		if (NextPatrolS < 0.0) NextPatrolS = PlayS + 300.0;   // not in the first five minutes of a session
 		if (PlayS >= NextPatrolS && !S.Falcons.ContainsByPredicate([](const FHuntFalconRec& F) { return F.bPatrol && F.Mind.M != Fa::Mode::Block; }))
 		{
 			NextPatrolS = PlayS + 30.0;
@@ -454,6 +458,9 @@ void UDragonHuntSubsystem::TickFalcons(float Dt)
 				if (FVector::Dist2D(C.CentreM, D) > 2500.0) continue;
 				if (Wall.GetHeat(DragonBridge::ToStd(C.Island)) < 2.0) continue;
 				LaunchFalcon(FName(*FString::Printf(TEXT("patrol_%s"), *C.Id.ToString())), FVector(C.CentreM.X, C.CentreM.Y, Terrain.HeightAt(C.CentreM.X, C.CentreM.Y) + 2.0), false);
+				++S.PatrolsLaunched;
+				UE_LOG(LogDragon, Display, TEXT("[Falcon] Reach 2 patrol from %s: he is %.0f m off, %s's Heat %.1f"), *C.Id.ToString(), FVector::Dist2D(C.CentreM, D), *C.Island.ToString(),
+					Wall.GetHeat(DragonBridge::ToStd(C.Island)));
 				NextPatrolS = PlayS + 900.0;
 				break;
 			}

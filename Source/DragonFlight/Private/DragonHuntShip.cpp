@@ -411,7 +411,10 @@ void UDragonHuntSubsystem::TickShips(float Dt)
 					{
 						Sh::Strike(S.Tether, DragonBridge::ToVec3(DragonBridge::ToFVector(Rr.Boat.Pos)));
 						S.TetherRestraint = Rid;
-						UE_LOG(LogDragon, Display, TEXT("[Ship] %s's harpoon: the spade head tangles in his wing webbing (it cannot cut); the drogue drags"), *Rr.Id.ToString());
+						++S.HarpoonStrikes;
+						S.LastTetherEnd.Reset();
+						UE_LOG(LogDragon, Display, TEXT("[Ship] %s's harpoon: the spade head tangles in his %s webbing (it cannot cut); the drogue drags (%.0f m off, he is %.0f m up)"),
+							*Rr.Id.ToString(), H.Attach == ERestraintAttach::WingL ? TEXT("left") : TEXT("right"), Dd, D.Z);
 						if (WS) WS->AddFlag(FName(TEXT("harpoon.struck")), 1);
 					}
 				}
@@ -445,8 +448,8 @@ void UDragonHuntSubsystem::TickShips(float Dt)
 	// the boats lost him (the skerries, fog, flat out): every chasing boat blocked or far for 8 s
 	if (S.bChaseOut && Chasing > 0)
 	{
-		static double LostSince = -1.0;
 		// every boat has lost him; or he is over the skerries (water under 3 m) and the knarrs cannot come: the oared boats turn back with them
+		double& LostSince = S.ChaseLostSinceS;
 		const double Under = -Terrain.HeightAt(D.X, D.Y);
 		const bool bInReefs = Under > 0.0 && Under < 3.0;
 		if (Lost == Chasing || (bInReefs && Knarrs > 0 && KnarrsLost == Knarrs)) { if (LostSince < 0.0) LostSince = PlayS; }
@@ -478,17 +481,32 @@ void UDragonHuntSubsystem::TickShips(float Dt)
 			const FVector A = DragonBridge::ToFVector(S.Tether.Drogue), B = D;
 			bBurnt = FMath::PointDistToSegment(S.LastBlastM, A, B) < 4.0;
 		}
-		const Sh::TetherEnd End = Sh::StepTether(S.Tether, Sh::TetherParams(), DragonBridge::ToVec3(D), DragonBridge::ToVec3(Pawn->GetVelocityM()), SeaZ,
-			Pawn->IsSwimming(), bBurnt, Dt);
 		UDragonRestraintComponent* Rc = Pawn->GetRestraint();
+		const Sh::TetherParams TP;
+		Sh::TetherEnd End = Sh::TetherEnd::None;
+		// the head is tangled in the net on his wing: when that net comes off (a roll, his teeth, a burn, the struggle, a load),
+		// the head and its line go with it (Pass 2: the line used to drag on, tiring him, after the net was gone)
+		if (!Rc || S.TetherRestraint <= 0 || !Rc->HasRestraint(S.TetherRestraint))
+		{
+			S.Tether = Sh::Tether();
+			End = Sh::TetherEnd::Shed;
+		}
+		else End = Sh::StepTether(S.Tether, TP, DragonBridge::ToVec3(D), DragonBridge::ToVec3(Pawn->GetVelocityM()), SeaZ, Pawn->IsSwimming(), bBurnt, Dt);
 		if (End != Sh::TetherEnd::None)
 		{
 			if (Rc && S.TetherRestraint > 0) Rc->RemoveRestraint(S.TetherRestraint, End == Sh::TetherEnd::Burnt);
 			S.TetherRestraint = 0;
-			UE_LOG(LogDragon, Display, TEXT("[Ship] the harpoon line: %s"), UTF8_TO_TCHAR(Sh::TetherEndName(End)));
+			S.LastTetherEnd = UTF8_TO_TCHAR(Sh::TetherEndName(End));
+			UE_LOG(LogDragon, Display, TEXT("[Ship] the harpoon line: %s (he is %.0f m up at %.0f m/s)"), UTF8_TO_TCHAR(Sh::TetherEndName(End)), D.Z, Pawn->GetVelocityM().Size());
 			if (WS) WS->AddFlag(FName(TEXT("harpoon.free")), 1);
 		}
-		else if (Rc && S.Tether.bTaut) Rc->AddWeariness((float)(S.Tether.DragFrac * Dt * 0.35));
+		else if (Rc)
+		{
+			// taut, the drogue drags: it tires him and its pull holds the wing harder (the bind follows the drag; never a flight
+			// term, never a wound: at most 1.2 x a hand-net's hold, still under the 35 a roll sheds)
+			if (S.Tether.bTaut) Rc->AddWeariness((float)(S.Tether.DragFrac * Dt * TP.WearPerS));
+			Rc->SetRestraintBindMul(S.TetherRestraint, 0.6f + 0.6f * (float)S.Tether.DragFrac);
+		}
 		if (ADragonHuntNetSheets* Sheets = S.Sheets.Get())
 			Sheets->DrawLine(0, S.Tether.bOn ? DragonBridge::ToFVector(S.Tether.Drogue) : FVector::ZeroVector, D, S.Tether.bOn);
 	}

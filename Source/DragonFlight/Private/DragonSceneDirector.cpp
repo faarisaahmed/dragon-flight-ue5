@@ -16,6 +16,7 @@
 #include "DragonWorldSubsystem.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -217,6 +218,7 @@ void ADragonSceneDirector::EndScene(bool bNotify, bool bRestoreWorld)
 			if (ADragonSky* Sky = WeatherSky.Get()) Sky->bAutoWeather = bSavedAutoWeather;
 	}
 
+	SetLamp(false, FVector::ZeroVector, 0.f, 0.f, FLinearColor::White);
 	PosedPawn.Reset();
 	PrevViewTarget.Reset();
 	WeatherSky.Reset();
@@ -533,6 +535,24 @@ void ADragonSceneDirector::FireEvent(const DragonCore::SceneEvent& E, bool bOnly
 		if (E.DurS > 0.0) LetterboxRate = 1.f / static_cast<float>(E.DurS);
 		else Letterbox = LetterboxTarget;
 	}
+	else if (E.Type == "lamp")   // visual: also on a seek (AutoShot holds) and a skip
+	{
+		const DragonCore::Json& V = E.Raw["lamp"];
+		if (E.Id == "off") SetLamp(false, FVector::ZeroVector, 0.f, 0.f, FLinearColor::White);
+		else if (V["at"].IsArray() && V["at"].Size() >= 3)
+		{
+			const DragonCore::Vec3 Local(V["at"][0].AsNumber(), V["at"][1].AsNumber(), V["at"][2].AsNumber());
+			const FVector W = DragonBridge::ToFVector(DragonCore::AnchorToWorld(Local, AnchorM, AnchorYawDeg));
+			// anchor-local z is above the ground there (as a cast's feet): the lamp sits that high over the ground under it
+			FVector At = W;
+			if (const UGameInstance* GI = GetGameInstance())
+				if (const UDragonWorldSubsystem* WS = GI->GetSubsystem<UDragonWorldSubsystem>())
+					At.Z = FMath::Max(0.0, WS->HeightAt(W.X * DragonUnits::M, W.Y * DragonUnits::M) / DragonUnits::M) + Local.Z;
+			FLinearColor C(1.f, 0.62f, 0.32f);   // a tallow lantern
+			if (V["color"].IsArray() && V["color"].Size() >= 3) C = FLinearColor((float)V["color"][0].AsNumber(), (float)V["color"][1].AsNumber(), (float)V["color"][2].AsNumber());
+			SetLamp(true, At, (float)V.Num("cd", 40.0), (float)V.Num("r", 14.0), C);
+		}
+	}
 	else if (bOnlyVisual)
 	{
 		return;
@@ -610,6 +630,27 @@ void ADragonSceneDirector::FireEvent(const DragonCore::SceneEvent& E, bool bOnly
 	{
 		if (UDragonMusicDirector* M = UDragonMusicDirector::Get(this)) M->StoryCue(DragonBridge::ToF(E.Id));
 	}
+}
+
+void ADragonSceneDirector::SetLamp(bool bOn, const FVector& AtM, float Candela, float RadiusM, const FLinearColor& Color)
+{
+	if (!bOn) { if (Lamp) Lamp->SetVisibility(false); return; }
+	if (!Lamp)
+	{
+		Lamp = NewObject<UPointLightComponent>(this, TEXT("SceneLamp"), RF_Transient);
+		Lamp->SetMobility(EComponentMobility::Movable);
+		Lamp->SetUsingAbsoluteLocation(true);
+		Lamp->SetIntensityUnits(ELightUnits::Candelas);
+		Lamp->SetCastShadows(true);
+		Lamp->SetSourceRadius(4.f);
+		Lamp->RegisterComponent();
+	}
+	Lamp->SetWorldLocation(AtM * DragonUnits::M);
+	Lamp->SetIntensity(Candela);
+	Lamp->SetAttenuationRadius(RadiusM * DragonUnits::M);
+	Lamp->SetLightColor(Color);
+	Lamp->SetVisibility(true);
+	UE_LOG(LogDragon, Display, TEXT("[Scene] %s: lamp %.0f cd r=%.0f m at (%.0f, %.0f, %.1f)"), *SceneId.ToString(), Candela, RadiusM, AtM.X, AtM.Y, AtM.Z);
 }
 
 void ADragonSceneDirector::StartFade(float To, float Dur)

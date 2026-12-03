@@ -127,6 +127,7 @@ namespace DragonCore
 					{
 						Shot Sh;
 						Sh.From = F.Pos;
+						Sh.Target = S.Dragon;
 						Sh.Vel = Lead(F.Pos, S.Dragon, S.DragonVel, P.NetSpeed, &Sh.Tti);
 						Out.push_back(Sh);
 						if (S.bBracketing)
@@ -137,7 +138,8 @@ namespace DragonCore
 							Shot B2 = Sh;
 							B2.bPartner = true;
 							const double Sign = (static_cast<int>(F.T * 10.0) & 1) ? 1.0 : -1.0;
-							B2.Vel = Lead(F.Pos, S.Dragon + Side * (P.LeadOffsetM * Sign), S.DragonVel, P.NetSpeed, &B2.Tti);
+							B2.Target = S.Dragon + Side * (P.LeadOffsetM * Sign);
+							B2.Vel = Lead(F.Pos, B2.Target, S.DragonVel, P.NetSpeed, &B2.Tti);
 							Out.push_back(B2);
 						}
 						F.S = FrameState::Loosed;

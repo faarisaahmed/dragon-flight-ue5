@@ -742,3 +742,19 @@ TEST_CASE("struggle: auto chance by difficulty (Gentle 0.8 / Watchful 0.6 / Rele
 		CHECK_NEAR((double)Off / N, Want[k], 0.05);
 	}
 }
+
+TEST_CASE("bind: SetBindMul - a held restraint's hold follows a pull (the harpoon's drogue), never past what a roll can shed (Pass 2)")
+{
+	B::Model M;
+	const int Id = M.Add(RestraintKind::HandNet, Attach::WingL, 0.6);
+	CHECK_NEAR(M.GetBind(), 24.0 * 0.6, 1e-9);
+	CHECK(M.SetBindMul(Id, 1.11));                                  // the drogue at its hardest pull (0.6 + 0.6 x 0.85)
+	CHECK_NEAR(M.GetBind(), 24.0 * 1.11, 1e-9);
+	CHECK(M.GetBind() < 35.0);                                      // still under the roll's 35
+	CHECK(M.Gates().WingL > 24.0 * 0.6 / 40.0);                      // the wing held harder
+	CHECK(!M.SetBindMul(Id + 7, 1.0));                              // gone: false
+	CHECK(M.SetBindMul(Id, std::nan("")));                          // a NaN is ignored
+	CHECK_NEAR(M.GetBind(), 24.0 * 1.11, 1e-9);
+	CHECK(M.SetBindMul(Id, -3.0));
+	CHECK_NEAR(M.GetBind(), 0.0, 1e-9);
+}
