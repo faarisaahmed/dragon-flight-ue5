@@ -96,7 +96,8 @@ north to south, ending under Kolbeinn's rope.
 rock; the lag-leader (`tiund_hornman`) on the top over Tóki's rope pointing; Kolbeinn (`tiund_lagleader`) on his. Ropes are
 engine cylinders with the hunt kit's `prop_cord` material: anchor -> lip draped over the ground (6 pieces), lip -> man.
 Skimming past within 60 m of Tóki: the four others wind up and throw their nets toward him (`WindUp` then `Throw`, 3 s), Tóki
-stays braced, the lag-leader points; once: `toki.refused` and the log line. (The nets are the pose, not projectiles: §12.)
+stays braced, the lag-leader points; once: `toki.refused` and the log line. Since §15 the other four cast real nets (the
+hunt's hand fleyg-net projectile) when he is within 50 m and out from the face.
 
 ### 3.3 The colonies (800 boids) and their LOD
 `Species.json`: Fuglabjarg's two colonies at 400 kittiwakes each (was 180). The flocks' colony draw now has a distance LOD
@@ -292,8 +293,9 @@ hover|pluck ...`, `[Rescue] left: his crew haul Kolbeinn out ...`; `[Story] flag
 - **Ch VII and Ch VIII** entirely: henbane smoke (`DragonSmoke.*`), the Reach 3 drive, the scripted capture and the pegged net,
   the hooded captivity (`DragonCaptivityHood.*`), the Great Mew site, sites `glodfell_ovens.json` and `ketill_mew.json`, music
   states Captive and Escape, Dawn Raid unlocked after Ch VIII, the lair relocation. `endings.json` closes ch06 until then.
-- **Nets at Fuglabjarg are poses, not projectiles**: the fowlers wind up and throw at him but nothing flies; "rolling under nets
-  thrust from ledges" in the storm run is not there (M6's projectiles could do it, with care for Bind in a story chapter).
+- ~~Nets at Fuglabjarg are poses, not projectiles~~: real casts since §15. Still not there: "rolling under nets thrust from
+  ledges" during the storm run itself (the run is at surf height, 130 m under the ropes; no fowler reaches it), and the story
+  autoplay never flies within reach of a fowler (it teleports onto Tóki's point; `DragonFlight.Story.Ch06Nets` covers the nets).
   The fleyg-frames on the top, the harpoon færings and Kolbeinn's crew boat before the fall are site points only (no props).
 - **Kolbeinn's falling pose** is the people's `Lying` act in mid-air (no fall animation); in the surf he floats `Lying`.
 - **The colonies in the storm shot** are too small to read at 250 m against the storm sky; the bird cliff reads (the guano
@@ -387,3 +389,60 @@ the same with `-NoNeeds`; `test "DragonFlight."` 36/36, `TEST COMPLETE. EXIT COD
 `kettle_night` 28.3 fps (35.3 ms, <= 36.7), `cliff_storm` 35.1 fps (28.5 ms, <= 31; 1% low 32.1). Local: `make -C Tests/Core` ALL PASS
 (33), `ip_grep`, `check_includes`, `check_ui_strings` clean, `Story/validate.py` pass (0 errors, 5 warnings as before).
 
+
+---
+
+## 15. The fowlers' nets fly (`Private/DragonActTwo.cpp` `TickFowlNets`)
+§12 listed the gap: the fowlers wound up and "threw" as a pose and nothing flew. Now the four hired fowlers (every rope but Tóki's)
+cast the hunt's own **hand fleyg-net** (`FDragonHuntProjectiles::Launch(EHuntGear::HandNet, ...)`, 26 m/s, the 6 m round net of M2/M6)
+with `Director::LeadThrow`'s lead on his flight, from the hand held out from the rock at the top of the swing. Nothing about the net
+is new: it flies, opens 0.45 s short of him with the snap, and hits geometrically exactly as a hunt net does; the hunt subsystem hands
+the hit to the restraint component (Bind 24 on a wing, the snare, "forces a glide"), and a roll (Bind < 35) sheds it; a miss (past,
+short, a bundle that bounced, or split by his spark) falls under verlet toward the sea. Non-lethal as every net: it is thrown, it
+never harms. With `-NoHunt` the old pose-only swing stays.
+
+**Who casts, and how often (fair):**
+- a fowler casts when the dragon is airborne, **within 50 m** of his hang and **at least 4 m out from the face** (along the rope's
+  anchor-to-hang line, so nobody throws into the rock); the nearest ready fowler winds up (`EHuntAct::WindUp`, 0.6 s), then
+  `Throw` and the net leaves (if he has gone out of reach or into the lee meanwhile, the man holds his net: 1.5 s);
+- **three nets** on each man's belt, **9 s** between one man's casts, **2.5 s** between any two casts, **one** fowler's net in the
+  air at a time, and **none while he is already netted** (two hand-nets would be Bind 48: no roll could shed them);
+- **Tóki never casts** (his rope is skipped); the refusal beat, `toki.refused`, the lag-leader's pointing and the
+  `[Fowl] he skims past the ropes ...` line are as before.
+- Story autoplay: if a fowler's net ever holds him, he rolls it off 3.2 s later (past the hit's snare) as a player's double tap of
+  the knife key (retried every 1.2 s while bound). The Ch VI autoplay (saved and `-Ch06Leave`) is teleported onto Tóki's point and
+  never comes out from the face within reach, so it sees no casts; its behaviour and timing are unchanged.
+
+**Flags and logs:** `fowl.casts`, `fowl.hits`, `fowl.misses`, `fowl.sheds` (counters); `UDragonActTwoSubsystem::GetFowlCasts/Hits/Misses/Sheds`,
+`GetLastFowlNet`. Lines: `[Fowl] npc_fowler_N casts a fleyg-net off rope_N at him D m out (26 m/s, he at V m/s; tti T s, net=I, n left on
+his belt)`, `[Fowl] npc_fowler_N's net hits: it drapes his left wing D m off the face ... (bind 24; a roll sheds it)`, `[Fowl]
+npc_fowler_N's net misses (by X m): it falls away toward the sea` (or `split by his spark, it burns as it falls`), `[Fowl] he sheds
+npc_fowler_N's net (bind now 0): it falls toward the sea`, `[Fowl] autoplay: he rolls to shed the net (bind B)`.
+
+**Test** `DragonFlight.Story.Ch06Nets` (`Private/Tests/DragonActTwoTest.cpp`): fowlers on; he hovers 34 m out from Tóki's rope (rope_2,
+rope_4 and rope_5 within reach) until a fowler's net drapes him; then flies out to sea and, past the snare, rolls (the knife key's
+double tap) until the net is off. Checks a cast, a hit with bind > 0, a shed with bind back to 0, `toki.refused`, and no cast while
+he was netted. (Sets `hunt_capture` for its run, since a saga before Ch V lets no net bind, and restores it.)
+
+**Shot** `story_ch06_fowl_net` (`DragonHuntShotsM8`, stage `m8_fowlnet`): the hunt is unfrozen for it, the fowlers go on the ropes on
+the dragon's clock, he hovers 36-38 m out from rope_4 and rope_5, and the first net to open (Bloom >= 0.35) is held in the air for
+the shutter (only the projectiles are frozen).
+Looked at (`Saved/mini/shots/story_ch06_fowl_net_nets1.png`): the four fowlers on their ropes down the face, rope_4's man in the
+throw pose with his arm out from the rock; the first net (it missed him by 0.1 m) falling as a sagging tarred mesh over the surf at
+the cliff foot; the dragon hovering out from the wall. The held net in flight (bloom 0.42, about 2.5 m across, 10 m short of him)
+**does not read**: dark cords against dark basalt at 40 m, it is a faint grey smudge under his tail. A net in flight wants a camera
+below it against the sky, or a later bloom; the falling miss reads better than the cast.
+
+**What is still weak:** the hand-net's flight is the hunt's (a 26 m/s low arc), so from 150 m up a cast at a dragon level with the
+man is nearly flat, not a looping fowler's throw; the fowler pose is the people kit's `WindUp`/`Throw` with no net in the hand
+(the net appears at the hand on release); the story autoplay never meets a net (the test does); the hit rate at a fast skimming pass is
+not measured (the test and the shot hover him; the lead is the hunt's `LeadThrow` at accuracy 0.8, plus its 0.10 floor); and nothing yet sends nets during the
+storm run itself (§12).
+
+**Gates** (mini, the final build; logs `Saved/mini/g8_*.log`): `-HuntSelfTest -NoSound` golden PASS frames=600 fnv=5b00a2d3104d0978,
+the same with `-NoNeeds` (ALL PASS); `test "DragonFlight."` **37/37** (+ `Story.Ch06Nets`), `TEST COMPLETE. EXIT CODE: 0`, `Story.Saga`
+`AUTOPLAY PASS chapter=ch06 beats=14 s=361.4`; Ch VI autoplay with `-Ch06Leave` `AUTOPLAY PASS ... s=42.2` (`kolbeinn_left=1`);
+`-HuntAutoplay -HuntAutoplayLoops=2` `[HuntAuto] PASS t=473s ensures=0`; benches `cliff_storm` 34.9 fps (28.7 ms, <= 31; act2GT avg
+0.002 ms), `hunt_camp` 30.8 fps (32.5 ms, <= 33.6), `vardvik_village` 34.0 fps (29.4 ms, <= 30.9), `kettle_night` 28.1 fps (35.6 ms,
+<= 36.7). Local: `make -C Tests/Core` ALL PASS (33), `ip_grep`, `check_includes`, `check_ui_strings` clean, `Story/validate.py` pass
+(0 errors, 5 warnings as before).

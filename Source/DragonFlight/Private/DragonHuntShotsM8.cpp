@@ -3,23 +3,27 @@
 #include "DragonActTwo.h"
 #include "DragonFire.h"
 #include "DragonFlock.h"
+#include "DragonHuntProjectiles.h"
+#include "DragonHuntSubsystem.h"
 #include "DragonPawn.h"
+#include "DragonRestraintComponent.h"
 #include "DragonSky.h"
 #include "DragonWorldSubsystem.h"
 #include "Engine/GameInstance.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/PlatformTime.h"
 
 // The M8a shots (IMPL_M8 §8): Fuglabjarg's face in the storm at surf height with the colonies bursting and a lightning
 // reveal (story_ch06_cliff_storm), Kolbeinn falling from his parted rope (story_ch06_kolbeinn_rope), the heather fire on
 // Mýrey with the dragon smothering its front (story_ch06_heather_fire), the fowlers braced on their ropes down the face
-// (story_ch06_fowlers_ropes). Planned with the hunt gallery (-AutoShotOnly=story_ch06...).
+// (story_ch06_fowlers_ropes), a fowler's real net in flight off the face at him (story_ch06_fowl_net, IMPL_M8 §15). Planned with the hunt gallery (-AutoShotOnly=story_ch06...).
 
 namespace
 {
-	const FName SStorm(TEXT("m8_storm")), SRope(TEXT("m8_rope")), SFire(TEXT("m8_fire")), SFowlers(TEXT("m8_fowlers"));
+	const FName SStorm(TEXT("m8_storm")), SRope(TEXT("m8_rope")), SFire(TEXT("m8_fire")), SFowlers(TEXT("m8_fowlers")), SNet(TEXT("m8_fowlnet"));
 
-	struct FM8State { FName Stage; FVector A = FVector::ZeroVector; float Yaw = 0.f; float T = 0.f; float NextStrike = 0.f; float Settle = 0.f; };
+	struct FM8State { FName Stage; FVector A = FVector::ZeroVector; float Yaw = 0.f; float T = 0.f; float NextStrike = 0.f; float Settle = 0.f; bool bNetHeld = false, bFowlersOn = false; double LastWall = 0.0; int32 Restarts = 0; };
 	FM8State GS8;
 
 	ADragonPawn* M8_Pawn(UWorld* W)
@@ -36,7 +40,7 @@ namespace
 	}
 }
 
-bool DragonHuntShotsM8::IsM8(FName S) { return S == SStorm || S == SRope || S == SFire || S == SFowlers; }
+bool DragonHuntShotsM8::IsM8(FName S) { return S == SStorm || S == SRope || S == SFire || S == SFowlers || S == SNet; }
 
 void DragonHuntShotsM8::Plan(UWorld* World, TArray<FDragonHuntShotSpec>& Out)
 {
@@ -93,6 +97,17 @@ void DragonHuntShotsM8::Plan(UWorld* World, TArray<FDragonHuntShotSpec>& Out)
 		S.CamRot = M8_Look(S.CamM, Toki + FVector(0.0, 2.0, 1.0));
 		S.CamFov = 66.f;
 	}
+	{
+		// a fowler's real net in flight: he hovers 36-38 m out from rope_4 and rope_5 (north of them), the nearest swings and casts;
+		// the net is held the moment it has opened (Bloom 0.6) short of him. From over the swell 40 m out from the throw's middle, level
+		// with the ropes. The fowlers go on the ropes on the dragon's clock (the stage waits for the scatter first).
+		FDragonHuntShotSpec& S = Add(TEXT("story_ch06_fowl_net"), SNet, 14.5f, 2, 6.f);
+		const FVector R4 = M8_Pt(A2, TEXT("rope3"));
+		const FVector Mid = FMath::Lerp(R4, FVector(-4875.0, -17880.0, 150.0), 0.5);
+		S.CamM = Mid + FVector(40.0, 12.0, 6.0);
+		S.CamRot = M8_Look(S.CamM, Mid);
+		S.CamFov = 62.f;
+	}
 }
 
 bool DragonHuntShotsM8::Stage(UWorld* World, const FDragonHuntShotSpec& Spec)
@@ -146,6 +161,14 @@ bool DragonHuntShotsM8::Stage(UWorld* World, const FDragonHuntShotSpec& Spec)
 		GS8.Yaw = 135.f;
 		if (Pawn) { Pawn->PhotoPose(GS8.A, GS8.Yaw); Pawn->PhotoSpeed(0.f); }
 	}
+	else if (Spec.StageId == SNet)
+	{
+		// the hunt is held still between AutoShots: the nets must fly for this one
+		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World)) Hunt->SetFrozen(false);
+		GS8.A = FVector(-4875.0, -17880.0, 150.0);
+		GS8.Yaw = -90.f;
+		if (Pawn) { Pawn->PhotoPose(GS8.A, GS8.Yaw); Pawn->PhotoSpeed(0.f); }
+	}
 	else if (Spec.StageId == SFowlers)
 	{
 		A2->StoryCommand(TEXT("fowlers:on"));
@@ -161,8 +184,24 @@ bool DragonHuntShotsM8::Hold(UWorld* World, const FDragonHuntShotSpec& Spec, flo
 	if (!IsM8(Spec.StageId) || Spec.StageId != GS8.Stage) return IsM8(Spec.StageId);
 	UDragonActTwoSubsystem* A2 = UDragonActTwoSubsystem::Get(World);
 	ADragonPawn* Pawn = M8_Pawn(World);
+	const double WallNow = FPlatformTime::Seconds();
+	const bool bGap = GS8.LastWall > 0.0 && WallNow - GS8.LastWall > 1.0;
+	GS8.LastWall = WallNow;
+	if (Spec.StageId == SNet && A2 && GS8.bFowlersOn && bGap && GS8.Restarts < 2)
+	{
+		// the photo director stopped calling (it waited for the scatter, then restarted its clock): the fowlers go again from fresh
+		++GS8.Restarts;
+		A2->StoryCommand(TEXT("fowlers:off"));
+		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World)) { Hunt->GetProjectiles().SetFrozen(false); Hunt->GetProjectiles().Reset(); }
+		if (Pawn && Pawn->GetRestraint()) Pawn->GetRestraint()->ResetAll();
+		GS8.bFowlersOn = GS8.bNetHeld = false;
+	}
 	GS8.T = SinceS;
-	if (Pawn && FVector::Dist(Pawn->GetPosM(), GS8.A) > 1.0) Pawn->PhotoPose(GS8.A, GS8.Yaw);
+	if (Pawn && FVector::Dist(Pawn->GetPosM(), GS8.A) > 1.0)
+	{
+		Pawn->PhotoPose(GS8.A, GS8.Yaw);
+		if (Spec.StageId == SNet) Pawn->PhotoSpeed(0.f);   // hovering: the nets lead nothing
+	}
 	if (Spec.StageId == SStorm && A2 && SinceS >= GS8.NextStrike)
 	{
 		// a run of strokes over the shutter (a stroke flickers for 0.36 s: one at a time, so the fork reads)
@@ -171,6 +210,20 @@ bool DragonHuntShotsM8::Hold(UWorld* World, const FDragonHuntShotSpec& Spec, flo
 		GS8.NextStrike = SinceS + 0.25f;
 	}
 	if (Spec.StageId == SRope && A2) A2->DebugHoldFall(22.f);
+	if (Spec.StageId == SNet && A2 && !GS8.bFowlersOn && SinceS >= 0.3f) { GS8.bFowlersOn = true; A2->StoryCommand(TEXT("fowlers:on")); }
+	if (Spec.StageId == SNet && A2 && !GS8.bNetHeld)
+		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World))
+			if (const FHuntNet* N = Hunt->GetProjectiles().Find(A2->GetLastFowlNet()))
+			{
+				if (N->State == EHuntNetState::Bloom && N->Bloom01 >= 0.35f)
+				{
+					// held open short of him for the shutter (only the nets: the hunt goes on)
+					Hunt->GetProjectiles().SetFrozen(true);
+					GS8.bNetHeld = true;
+					UE_LOG(LogDragon, Display, TEXT("[HuntShots] the fowler's net %d held in flight at (%.1f, %.1f, %.1f), %.1f s out, bloom %.2f, %.1f m from him"),
+						N->Id, N->CentreM.X, N->CentreM.Y, N->CentreM.Z, N->Age, N->Bloom01, Pawn ? FVector::Dist(N->CentreM, Pawn->GetPosM()) : -1.0);
+				}
+			}
 	if (Spec.StageId == SStorm && SinceS > GS8.Settle - 0.6f && GS8.T >= 0.f)
 		if (const ADragonFlocks* F = ADragonFlocks::Get(World))
 		{
@@ -196,6 +249,8 @@ void DragonHuntShotsM8::Finish(UWorld* World)
 {
 	if (GS8.Stage.IsNone()) return;
 	if (UDragonActTwoSubsystem* A2 = UDragonActTwoSubsystem::Get(World)) A2->StoryCommand(TEXT("act2:off"));
+	if (GS8.Stage == SNet)
+		if (UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World)) { Hunt->GetProjectiles().SetFrozen(false); Hunt->GetProjectiles().Reset(); }
 	if (ADragonFlocks* F = ADragonFlocks::Get(World)) F->SetForceActive(false);
 	GS8 = FM8State();
 }

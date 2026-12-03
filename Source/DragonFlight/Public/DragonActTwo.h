@@ -21,7 +21,10 @@ class UStaticMeshComponent;
  *   Fuglabjarg   "fowlers:on": the hired fowlers braced on ropes down the sheer east face (Data/Sites/fuglabjarg.json),
  *                Tóki on rope_3, the lag-leader on the top, Kolbeinn leading from his own rope further north over the surf;
  *                skimming past within 60 m the fowlers swing their nets and Tóki does not (flag toki.refused, his
- *                lag-leader shouts). "capelin:on": the capelin boil offshore. "storm:on": the storm locked, lightning
+ *                lag-leader shouts). The four others cast real hand fleyg-nets (the hunt's FDragonHuntProjectiles: a hit
+ *                drapes a wing exactly as a hunt net does, a roll sheds it, a miss falls to the sea) when he is within 50 m
+ *                and out from the face: three nets each, 9 s between one man's casts, 2.5 s between any two, one in the
+ *                air at a time and none while he is netted (IMPL_M8 §15; flags fowl.casts/hits/misses/sheds). "capelin:on": the capelin boil offshore. "storm:on": the storm locked, lightning
  *                reveals every 7-12 s on the cliff while he is within 3 km (ADragonSky::StrikeNear). The surf-height run
  *                along the face (flag run.points: run points passed under 30 m). "kolbeinn:part": his rope parts
  *                (DragonCore::Rescue): he falls into the surf, the timed choice opens: hover over him (saved by hover),
@@ -29,7 +32,7 @@ class UStaticMeshComponent;
  *                pluck when set down) or leave him (his crew boathook him into their færing). "kolbeinn:auto"
  *                (autoplay): a real pluck and set-down on the ledge, or with -Ch06Leave the window closes. "sinker:wash":
  *                the net-sinker on the ledge. "act2:off" clears it all.
- * World flags: myrey.brands, fire.* (DragonFire.h), fowlers.on, toki.refused, run.points, storm.on, kolbeinn.fell,
+ * World flags: myrey.brands, fire.* (DragonFire.h), fowlers.on, toki.refused, fowl.*, run.points, storm.on, kolbeinn.fell,
  * kolbeinn_saved (and kolbeinn.how 1 hover, 2 pluck) or kolbeinn_left, sinker.washed.
  * Logs: "[Fowl] ...", "[Storm] ...", "[Rescue] ...", "[Story] flag kolbeinn_saved=1 → ketill_regard +6 ...".
  */
@@ -58,6 +61,13 @@ public:
 	void DebugHoldFall(float ZM);
 	/** Shots and the bench: one lightning reveal now on the cliff in front of the camera. */
 	void DebugStrike(const FVector* AtM = nullptr);
+	/** The fowlers' real nets (IMPL_M8 §15): casts, hits (on him), misses (fell away) and sheds (a hit that came off) since fowlers:on. */
+	int32 GetFowlCasts() const { return FowlCasts; }
+	int32 GetFowlHits() const { return FowlHits; }
+	int32 GetFowlMisses() const { return FowlMisses; }
+	int32 GetFowlSheds() const { return FowlSheds; }
+	/** The id (FDragonHuntProjectiles) of the last net a fowler cast, or INDEX_NONE. */
+	int32 GetLastFowlNet() const { return LastFowlNet; }
 
 private:
 	bool LoadSites();
@@ -70,6 +80,9 @@ private:
 	void DrawRope(int32 Slot, const FVector& A, const FVector& B, float RadiusM);
 	void HideRopes();
 	void TickFowlers(float Dt, ADragonPawn* Pawn);
+	/** The fowlers' casts: wind up, cast a real hand fleyg-net (the hunt's projectile) with a lead, follow it to a hit or a miss. */
+	void TickFowlNets(float Dt, ADragonPawn* Pawn, const FVector& P);
+	void ResetFowlNets();
 	void TickKolbeinn(float Dt, ADragonPawn* Pawn);
 	void TickStorm(float Dt, ADragonPawn* Pawn);
 	void Saved(DragonCore::Rescue::How H, const FVector& AtM);
@@ -97,6 +110,21 @@ private:
 	bool bAutoplayPluck = false, bAutoLeave = false, bFallHeld = false, bSinkerKit = false, bHoldLoad = false;
 	float SwingT = 0.f, StrikeT = 3.f, CapelinT = 0.f, AutoT = 0.f, LastTickMs = 0.f, HeldFallZ = 0.f;
 	int32 RunNext = 0;
+	/** One fowler's cast state (Ropes index). */
+	struct FFowlCast
+	{
+		float CoolT = 0.f;          // until he may wind up again
+		float WindT = -1.f;         // winding up (>= 0): casts at 0
+		float PoseT = 0.f;          // the throw's follow-through, then braced again
+		int32 Nets = 0;             // nets left on his belt
+		int32 NetId = INDEX_NONE;   // the net he cast that is still being followed
+		int32 RestraintId = 0;      // ... and the restraint it became on him
+		bool bHit = false;
+		int32 Seq = 0;
+	};
+	TArray<FFowlCast> FowlState;
+	float FowlGapT = 0.f, AutoRollT = -1.f, AutoRollWait = 0.f;
+	int32 FowlCasts = 0, FowlHits = 0, FowlMisses = 0, FowlSheds = 0, LastFowlNet = INDEX_NONE;
 	DragonCore::Rescue::Swimmer Kolbeinn;
 	DragonCore::Rescue::Params RescueP;
 	FVector FallFromM = FVector::ZeroVector;

@@ -5,10 +5,14 @@
 #include "DragonFX.h"
 #include "DragonGrabComponent.h"
 #include "DragonHoard.h"
+#include "DragonHuntProjectiles.h"
+#include "DragonHuntSfx.h"
+#include "DragonHuntSubsystem.h"
 #include "DragonHuntTypes.h"
 #include "DragonIds.h"
 #include "DragonNeedsComponent.h"
 #include "DragonPawn.h"
+#include "DragonRestraintComponent.h"
 #include "DragonSettlementDirector.h"
 #include "DragonSky.h"
 #include "DragonStoryDirector.h"
@@ -30,6 +34,8 @@
 #include "Misc/Paths.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Core/DragonHuntCore.h"
+#include "Core/DragonHuntDirector.h"
 
 // Act II, Chapter VI (DragonActTwo.h; Docs/Design/IMPL_M8.md).
 
@@ -42,6 +48,18 @@ namespace
 	const FName LagId(TEXT("npc_fowl_leader"));
 	const FName KetillHarbour(TEXT("place_ketilshofn"));   // "his crew are Ketill men" (STORY_BIBLE §6: Ketill's harbour families)
 	constexpr float KetillRegard = 6.f;
+	// The fowlers' real nets (IMPL_M8 §15): a hand fleyg-net (the hunt's projectile, FDragonHuntProjectiles: it drapes a wing,
+	// Bind 24, a roll sheds it) cast off the ledge with Director::LeadThrow's lead on his flight. Fair: each fowler has three
+	// nets and a cooldown, only one of their nets is in the air at a time, none is cast while he is already in a net.
+	constexpr double FowlRangeM = 50.0;       // a hand net's reach off a rope (HandNetSpeed 26 m/s: 55 m)
+	constexpr double FowlOutM = 4.0;          // he must be out from the face (no cast into the rock)
+	constexpr float FowlWindS = 0.6f;         // the swing back
+	constexpr float FowlPoseS = 1.4f;         // the throw's follow-through, then braced again
+	constexpr float FowlCoolS = 9.f;          // per fowler, after a cast
+	constexpr float FowlGapS = 2.5f;          // between any two casts
+	constexpr int32 FowlNetsEach = 3;
+	constexpr double FowlAccuracy = 0.8;      // practised hands, but a 6 m net flung from a rope
+	constexpr float AutoRollAfterS = 3.2f;    // autoplay: rolls the net off once the hit's 2.5 s snare is past
 
 	bool A2_Load(const TCHAR* Name, TSharedPtr<FJsonObject>& Out)
 	{
@@ -364,6 +382,7 @@ void UDragonActTwoSubsystem::StartFowlers()
 		if (GetPoint(FName(TEXT("lagleader")), Lag)) SD->Cast(LagId, Lag, A2_YawTo(Lag, Ropes[TokiRope].HangM), FName(TEXT("point")), FName(TEXT("tiund_hornman")));
 	}
 	DrawRopeOver(Ropes.Num(), KolRope, KolRope.HangM + FVector(0.0, 0.0, 0.1));
+	ResetFowlNets();
 	if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this)) WS->SetFlag(FName(TEXT("fowlers.on")), 1);
 	UE_LOG(LogDragon, Display, TEXT("[Fowl] the hired fowlers are on their ropes down Fuglabjarg: %d ropes (Tóki on %s at %.0f m), Kolbeinn leading from his own at %.0f m, the lag-leader on the top"),
 		Ropes.Num(), Ropes.IsValidIndex(TokiRope) ? *Ropes[TokiRope].Id.ToString() : TEXT("-"), Ropes.IsValidIndex(TokiRope) ? Ropes[TokiRope].HangM.Z : 0.0, KolRope.HangM.Z);
@@ -420,6 +439,8 @@ void UDragonActTwoSubsystem::StopFowlers()
 	}
 	HideRopes();
 	bFowlers = false;
+	FowlState.Reset();
+	AutoRollT = -1.f;
 	if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this)) WS->SetFlag(FName(TEXT("fowlers.on")), 0);
 }
 
@@ -484,16 +505,20 @@ void UDragonActTwoSubsystem::TickFowlers(float Dt, ADragonPawn* Pawn)
 	UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this);
 	if (!Pawn || !SD || !Ropes.IsValidIndex(TokiRope)) return;
 	const FVector P = Pawn->GetPosM();
+	const UDragonHuntSubsystem* HuntSub = UDragonHuntSubsystem::Get(this);
+	const bool bRealNets = HuntSub && !UDragonHuntSubsystem::IsHuntDisabled() && FowlState.Num() == Ropes.Num();
 	// skimming past within 60 m of the ropes, the fowlers swing their nets out at him - all but Tóki
 	const double DToki = FVector::Dist(P, Ropes[TokiRope].HangM);
 	if (DToki < 60.0 && SwingT <= 0.f)
 	{
 		SwingT = 3.0f;
-		for (int32 i = 0; i < Ropes.Num(); ++i)
-		{
-			if (i == TokiRope) continue;
-			SD->SetCastPose(Ropes[i].Cast, Ropes[i].HangM - FVector(0.0, 0.0, 1.0), A2_YawTo(Ropes[i].HangM, P), EHuntAct::WindUp);
-		}
+		// the others' swings are real casts now (TickFowlNets); with no hunt (-NoHunt) they are the old pose
+		if (!bRealNets)
+			for (int32 i = 0; i < Ropes.Num(); ++i)
+			{
+				if (i == TokiRope) continue;
+				SD->SetCastPose(Ropes[i].Cast, Ropes[i].HangM - FVector(0.0, 0.0, 1.0), A2_YawTo(Ropes[i].HangM, P), EHuntAct::WindUp);
+			}
 		SD->SetCastPose(Ropes[TokiRope].Cast, Ropes[TokiRope].HangM - FVector(0.0, 0.0, 1.0), A2_YawTo(Ropes[TokiRope].HangM, P), EHuntAct::Brace);
 		FVector Lag;
 		if (GetPoint(FName(TEXT("lagleader")), Lag)) SD->SetCastPose(LagId, Lag, A2_YawTo(Lag, Ropes[TokiRope].HangM), EHuntAct::Point);
@@ -509,13 +534,18 @@ void UDragonActTwoSubsystem::TickFowlers(float Dt, ADragonPawn* Pawn)
 	{
 		const float Was = SwingT;
 		SwingT -= Dt;
-		if (Was > 2.2f && SwingT <= 2.2f)
+		if (!bRealNets && Was > 2.2f && SwingT <= 2.2f)
 			for (int32 i = 0; i < Ropes.Num(); ++i)
 				if (i != TokiRope) SD->SetCastPose(Ropes[i].Cast, Ropes[i].HangM - FVector(0.0, 0.0, 1.0), A2_YawTo(Ropes[i].HangM, P), EHuntAct::Throw);
 		if (SwingT <= 0.f)
 			for (int32 i = 0; i < Ropes.Num(); ++i)
-				SD->SetCastPose(Ropes[i].Cast, Ropes[i].HangM - FVector(0.0, 0.0, 1.0), A2_YawTo(Ropes[i].HangM, Ropes[i].AnchorM), EHuntAct::Brace);
+			{
+				// a fowler mid-cast keeps his own pose (TickFowlNets braces him after the follow-through)
+				const bool bBusy = bRealNets && i != TokiRope && FowlState.IsValidIndex(i) && (FowlState[i].WindT >= 0.f || FowlState[i].PoseT > 0.f);
+				if (!bBusy) SD->SetCastPose(Ropes[i].Cast, Ropes[i].HangM - FVector(0.0, 0.0, 1.0), A2_YawTo(Ropes[i].HangM, Ropes[i].AnchorM), EHuntAct::Brace);
+			}
 	}
+	if (bRealNets) TickFowlNets(Dt, Pawn, P);
 	// the surf-height run along the face: run points passed low, in order
 	if (Run.IsValidIndex(RunNext))
 	{
@@ -526,6 +556,164 @@ void UDragonActTwoSubsystem::TickFowlers(float Dt, ADragonPawn* Pawn)
 			if (WS) WS->SetFlag(FName(TEXT("run.points")), RunNext);
 			UE_LOG(LogDragon, Display, TEXT("[Fowl] the surf-height run: point %d of %d passed %.0f m up at %.0f m/s"), RunNext, Run.Num(), Agl, Pawn->GetSpeedMS());
 		}
+	}
+}
+
+void UDragonActTwoSubsystem::ResetFowlNets()
+{
+	FowlState.Reset();
+	FowlState.SetNum(Ropes.Num());
+	for (FFowlCast& F : FowlState) F.Nets = FowlNetsEach;
+	FowlGapT = 0.f;
+	AutoRollT = -1.f;
+	AutoRollWait = 0.f;
+	FowlCasts = FowlHits = FowlMisses = FowlSheds = 0;
+	LastFowlNet = INDEX_NONE;
+}
+
+void UDragonActTwoSubsystem::TickFowlNets(float Dt, ADragonPawn* Pawn, const FVector& P)
+{
+	namespace Dir = DragonCore::Hunt::Director;
+	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(this);
+	UDragonSettlementDirector* SD = UDragonSettlementDirector::Get(this);
+	UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this);
+	UDragonRestraintComponent* Rc = Pawn ? Pawn->GetRestraint() : nullptr;
+	if (!Hunt || !SD || !Pawn) return;
+	FDragonHuntProjectiles& Nets = Hunt->GetProjectiles();
+	FowlGapT = FMath::Max(0.f, FowlGapT - Dt);
+	auto Who = [this](int32 i) { return Ropes[i].Cast.ToString(); };
+
+	// 1. follow the nets already cast: on him (a hit), away from him (a miss), and a hit that came off (a shed)
+	bool bInAir = false;
+	for (int32 i = 0; i < FowlState.Num(); ++i)
+	{
+		FFowlCast& F = FowlState[i];
+		if (F.NetId == INDEX_NONE) continue;
+		const FHuntNet* N = Nets.Find(F.NetId);
+		if (!F.bHit)
+		{
+			if (N && N->State == EHuntNetState::Drape)
+			{
+				F.bHit = true;
+				F.RestraintId = N->RestraintId;
+				++FowlHits;
+				if (WS) WS->AddFlag(FName(TEXT("fowl.hits")), 1);
+				UE_LOG(LogDragon, Display, TEXT("[Fowl] %s's net hits: it drapes his %s %.0f m off the face at %.0f m/s (bind %.0f; a roll sheds it)"),
+					*Who(i), N->Attach == ERestraintAttach::WingR ? TEXT("right wing") : N->Attach == ERestraintAttach::WingL ? TEXT("left wing") : TEXT("back"),
+					FVector::Dist(P, Ropes[i].HangM), Pawn->GetSpeedMS(), Rc ? Rc->GetBind() : 0.f);
+				const UDragonStoryDirector* Story = UDragonStoryDirector::Get(this);
+				if (Story && Story->IsAutoplay()) AutoRollWait = AutoRollAfterS;
+			}
+			else if (!N || !N->bAtDragon || N->State == EHuntNetState::Falling || N->State == EHuntNetState::Ground || N->State == EHuntNetState::Burning)
+			{
+				++FowlMisses;
+				if (WS) WS->AddFlag(FName(TEXT("fowl.misses")), 1);
+				const TCHAR* How = !N ? TEXT("gone") : N->State == EHuntNetState::Burning ? TEXT("split by his spark, it burns as it falls")
+					: TEXT("it falls away toward the sea");
+				UE_LOG(LogDragon, Display, TEXT("[Fowl] %s's net misses (by %.1f m): %s"), *Who(i), N ? FMath::Max(0.f, N->ClosestM) : 0.f, How);
+				F.NetId = INDEX_NONE;
+			}
+			else bInAir = true;
+		}
+		else if (F.RestraintId > 0 && (!Rc || !Rc->HasRestraint(F.RestraintId)))
+		{
+			++FowlSheds;
+			if (WS) WS->AddFlag(FName(TEXT("fowl.sheds")), 1);
+			UE_LOG(LogDragon, Display, TEXT("[Fowl] he sheds %s's net (bind now %.0f): it falls toward the sea"), *Who(i), Rc ? Rc->GetBind() : 0.f);
+			F.NetId = INDEX_NONE;
+			F.RestraintId = 0;
+			F.bHit = false;
+		}
+		else if (F.RestraintId <= 0) { F.NetId = INDEX_NONE; F.bHit = false; }
+	}
+
+	// 2. autoplay (the story's): roll the net off once the snare is past, as a player's double tap of the knife key
+	if (AutoRollWait > 0.f && (AutoRollWait -= Dt) <= 0.f) AutoRollT = 0.f;
+	if (AutoRollT >= 0.f)
+	{
+		ADragonPawn::FDragonScript& Sc = Pawn->EditScript();
+		const float RT = AutoRollT;
+		if (Sc.bOn) Sc.Knife = (RT < 0.08f || (RT >= 0.16f && RT < 0.24f)) ? 1 : 0;
+		AutoRollT += Dt;
+		if (AutoRollT >= 0.26f)
+		{
+			AutoRollT = -1.f;
+			if (Sc.bOn) Sc.Knife = 0;
+			if (Rc && Rc->IsBound()) AutoRollWait = 1.2f;   // the roll did not take (a snare, a stall): again
+			UE_LOG(LogDragon, Display, TEXT("[Fowl] autoplay: he rolls to shed the net (bind %.0f)"), Rc ? Rc->GetBind() : 0.f);
+		}
+	}
+
+	// 3. new casts: the nearest ready fowler in reach with him out from the face; one net in the air, none while he is netted
+	int32 Winding = INDEX_NONE;
+	for (int32 i = 0; i < FowlState.Num(); ++i) if (FowlState[i].WindT >= 0.f) Winding = i;
+	const bool bBound = Rc && Rc->IsBound();
+	if (Winding == INDEX_NONE && !bInAir && !bBound && FowlGapT <= 0.f && !Pawn->IsGrounded())
+	{
+		int32 Best = INDEX_NONE;
+		double BestD = FowlRangeM;
+		for (int32 i = 0; i < Ropes.Num(); ++i)
+		{
+			const FFowlCast& F = FowlState[i];
+			if (i == TokiRope || F.CoolT > 0.f || F.Nets <= 0 || F.PoseT > 0.f) continue;
+			const FVector Out = (Ropes[i].HangM - Ropes[i].AnchorM).GetSafeNormal2D();
+			if (FVector::DotProduct(P - Ropes[i].HangM, Out) < FowlOutM) continue;
+			const double D = FVector::Dist(P, Ropes[i].HangM);
+			if (D < BestD) { BestD = D; Best = i; }
+		}
+		if (Best != INDEX_NONE)
+		{
+			FowlState[Best].WindT = FowlWindS;
+			SD->SetCastPose(Ropes[Best].Cast, Ropes[Best].HangM - FVector(0.0, 0.0, 1.0), A2_YawTo(Ropes[Best].HangM, P), EHuntAct::WindUp);
+		}
+	}
+
+	// 4. the swing, the cast, the follow-through
+	for (int32 i = 0; i < FowlState.Num(); ++i)
+	{
+		FFowlCast& F = FowlState[i];
+		F.CoolT = FMath::Max(0.f, F.CoolT - Dt);
+		if (F.PoseT > 0.f && (F.PoseT -= Dt) <= 0.f)
+			SD->SetCastPose(Ropes[i].Cast, Ropes[i].HangM - FVector(0.0, 0.0, 1.0), A2_YawTo(Ropes[i].HangM, Ropes[i].AnchorM), EHuntAct::Brace);
+		if (F.WindT < 0.f) continue;
+		F.WindT -= Dt;
+		if (F.WindT > 0.f) continue;
+		F.WindT = -1.f;
+		// he swung, but the dragon may have gone out of reach (or into the rock's lee) while he wound up: he holds his net
+		const FRope& R = Ropes[i];
+		const FVector Out = (R.HangM - R.AnchorM).GetSafeNormal2D();
+		if (FVector::Dist(P, R.HangM) > FowlRangeM * 1.15 || FVector::DotProduct(P - R.HangM, Out) < FowlOutM || (Rc && Rc->IsBound()))
+		{
+			SD->SetCastPose(R.Cast, R.HangM - FVector(0.0, 0.0, 1.0), A2_YawTo(R.HangM, R.AnchorM), EHuntAct::Brace);
+			F.CoolT = 1.5f;
+			continue;
+		}
+		// from his right hand, held out from the rock at the top of the swing
+		const FVector From = R.HangM + Out * 0.7 + FVector(0.0, 0.0, 0.7);
+		const FHuntDragonGeometry& G = Hunt->GetGeometry();
+		const FVector Target = G.bValid ? G.BodyM : P + FVector(0.0, 0.0, 1.45);
+		const FVector TVel = G.bValid ? G.VelM : Pawn->GetVelocityM();
+		DragonCore::Hunt::Rng Rr((uint32)(i * 7919 + F.Seq * 104729 + FowlCasts * 31 + 17));
+		double Tti = 0.0;
+		const FVector Vel = DragonBridge::ToFVector(Dir::LeadThrow(DragonBridge::ToVec3(From), FDragonHuntProjectiles::HandNetSpeed, DragonBridge::ToVec3(Target),
+			DragonBridge::ToVec3(TVel), FowlAccuracy, Rr, Tti));
+		const int32 Id = Nets.Launch(EHuntGear::HandNet, From, Vel, (float)Tti, INDEX_NONE, true);
+		SD->SetCastPose(R.Cast, R.HangM - FVector(0.0, 0.0, 1.0), A2_YawTo(R.HangM, P), EHuntAct::Throw);
+		F.PoseT = FowlPoseS;
+		if (Id == INDEX_NONE) { F.CoolT = 2.f; continue; }
+		--F.Nets;
+		++F.Seq;
+		F.CoolT = FowlCoolS;
+		F.NetId = Id;
+		F.bHit = false;
+		F.RestraintId = 0;
+		FowlGapT = FowlGapS;
+		++FowlCasts;
+		LastFowlNet = Id;
+		if (WS) WS->AddFlag(FName(TEXT("fowl.casts")), 1);
+		DragonHuntSfx::NetWhoosh(this, From * M);
+		UE_LOG(LogDragon, Display, TEXT("[Fowl] %s casts a fleyg-net off %s at him %.0f m out (%.0f m/s, he at %.0f m/s; tti %.1f s, net=%d, %d left on his belt)"),
+			*Who(i), *R.Id.ToString(), FVector::Dist(P, R.HangM), Vel.Size(), TVel.Size(), Tti, Id, F.Nets);
 	}
 }
 
