@@ -5,11 +5,15 @@
 #include "Core/DragonFireCore.h"
 #include "DragonFire.generated.h"
 
+class UProceduralMeshComponent;
+class UMaterialInstanceDynamic;
+
 /**
  * A heather fire on the 64 m grid (ROADMAP M8 "Heather fire spread (a 64 m grid)", "DragonFire.*"; STORY_BIBLE §8 VI beat 0
  * and §9; IMPL_M8 §2). The grid is DragonCore::Fire (UE-free, Tests/Core/test_fire.cpp); this actor gives it a wind, draws it
- * (flame and smoke sprites on the hunt's FX channel over the burning cells, a glow column over the fire seen from far) and
- * lets him fight it:
+ * (IMPL_M8 §14: a flame curtain along the front - the edges between burning and unburnt cells, ragged and taller downwind -
+ * with a burning line on the ground, charred ground (a draped dark sheet) with embers in the just-burned band behind it, sparks, smoke lit orange at its base and
+ * leaning downwind; a glow column over the fire seen from far) and lets him fight it:
  *   Smother   his wing-beat downwash pressed low over the flames (ADragonPawn::GetDownwash: a hover or a flare within
  *             ~20 m of the ground) knocks them down; a few seconds over a cell puts it out.
  *   Douse     wet wings (a skim, a plunge or a swim first: ADragonPawn::GetWet01) shaken down over the fire: each fresh soak
@@ -52,6 +56,14 @@ public:
 
 private:
 	void Draw(float Dt);
+	/** The front's mesh (curtain, ground line, smoulder band) rebuilt from the grid; Front is filled with (cell, edge) pairs. */
+	void DrawFront(bool bNight);
+	/** The charred ground: which cells have caught (BuildChar when one does), their embers cooling. */
+	void DrawChar(float Dt);
+	/** The char overlay: a draped sheet (M_FxSmoke, near black) over every cell that has caught, rebuilt when one catches. */
+	void BuildChar();
+	/** Points (metres, on the ground) along a front edge: the cell's edge e, displaced by a noise field so the line is ragged. */
+	const TArray<FVector>& FrontEdge(int32 Cell, int32 Edge);
 	void HandleEvents(const std::vector<DragonCore::Fire::Event>& Ev, bool bByHim);
 	double GroundM(double X, double Y) const;
 
@@ -62,5 +74,14 @@ private:
 	float WaterLoad = 0.f, LastWet = 0.f;
 	float LogT = 0.f, FlagT = 0.f, DrawT = 0.f, FarT = 0.f, LastTickMs = 0.f;
 	int32 DrawCursor = 0;
+	float FrontT = 0.f, CharT = 0.f, Clock = 0.f;
+	TArray<FIntPoint> Front;                   // (cell, edge 0..3) along the front this step
+	TMap<int32, TArray<FVector>> FrontPts;     // cell * 4 + edge -> its points (static: the ground does not move)
+	TArray<float> CharGlow;                    // per cell: its embers' glow 0..1 (-1: never caught)
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> FrontMesh;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> FrontMIDs;   // curtain, ground line, smoulder band
+	TMap<int32, TArray<FVector>> CharPts;      // cell -> its draped sheet's 9 x 9 points (metres)
+	UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> CharMesh;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> CharSheetMIDs;   // 4 seeds, so no two neighbours match
 	int32 PeakBurning = 0;
 };

@@ -62,9 +62,10 @@ Gives the grid its wind and the weather's rain (storm 1, rain 0.6), and lets him
 - **Smother**: `ADragonPawn::GetDownwash` over 0.15 within 24 m of the ground smothers a 20 m disc at the wash centre.
 - **Douse**: a fresh soak (his `GetWet01` rising past 0.3: a skim, a plunge, a swim) is one load of water; passing under 30 m
   over burning cells spends it (0.45/s, 1.2/s while he shakes) into a 14 m disc, with spray coming off him.
-- **Draw**: flame tongues along the burning cells' edges that face unburnt heather (the front), a few over the rest, a ground
-  glow, and smoke from a third of the cells each step (the hunt FX channel, raised to 480 sprites while it burns); past 1.2 km
-  a single glow (and the smoke) reads across the sound.
+- **Draw** (reworked in the polish pass, §14): a ragged flame curtain along the front (the edges between burning and unburnt
+  cells), taller and leaning on the downwind side, with a burning line on the ground and a smoulder band behind it; charred
+  ground over every cell that has caught; sparks, embers and smoke (lit orange at its base, leaning downwind) along the front
+  (the hunt FX channel, raised to 540 sprites while it burns); past 1.2 km a single glow (and the smoke) reads across the sound.
 - **Flags**: `fire.burning` (cells now), `fire.putout` (cells he put out), `fire.out` 1 (out, and he put cells out),
   `fire.burntout` 1 (it burned itself out), `fire.roofs` 1 (it reached the huts: the cutters beat it out at the walls).
 
@@ -106,7 +107,8 @@ air within 300 m.
 
 ### 3.4 The storm and the lightning reveal
 `storm:on` locks the weather to Storm (`UDragonWorldStateSubsystem::LockWeather`) and, while he is within 3 km of the run,
-a reveal every 7-12 s: `ADragonSky::StrikeNear(ground)` (new) - the bolt from the cloud base (`ADragonFX::LightningBolt`), the
+a reveal every 7-12 s: `ADragonSky::StrikeNear(ground)` (new) - the bolt from the cloud base (`ADragonFX::LightningBolt`: a
+forked, jagged channel since the polish pass, §14), the
 sky's cold directional flash (by day x30, so it out-shines the storm deck), a 2.5 km point flash at the stroke, and the thunder
 at the speed of sound. Strokes go into the sea 350-800 m ahead of him (or where a shot asks).
 
@@ -298,8 +300,9 @@ hover|pluck ...`, `[Rescue] left: his crew haul Kolbeinn out ...`; `[Story] flag
   ledges and the burst near the fowlers), not "clouds of wings" round him. A nearer burst would need a dedicated local flock.
 - **Sparks lighting heather in free roam** (STORY_BIBLE §3: "it lights dry tinder") and Mýrey's §9 side event (lightning fires)
   are not wired: the fire exists only in Ch VI. A creel spilling sea water is not a douse (only wet wings and downwash).
-- **The fire's look** is sprite tongues and smoke puffs: it reads as a fire front from 100 m, not as a close-up blaze; burnt
-  cells are not blackened.
+- **The fire's look** (after the §14 polish): a continuous flame line, charred ground and smoke from 100 m; still not a
+  close-up blaze (the curtain is a camera-independent strip, thin seen edge-on), and the char is an unlit sheet (no relief
+  shading of its own).
 - **The sun disc** shows through the storm deck when the camera faces it (the sky's storm preset).
 - Hover rescue and downwash smothering are proven by automation tests that pose him; neither has been flown by a person.
 - **Checkpoints inside Ch VI** restore the beat, not the set: a save resumed mid-fire has no fire (the choice then falls back
@@ -324,3 +327,63 @@ hover|pluck ...`, `[Rescue] left: his crew haul Kolbeinn out ...`; `[Story] flag
 | Flags for Ch VIII | `kolbeinn_saved` / `kolbeinn_left` (Kolbeinn's pin), `kolbeinn.how`, `toki.refused`, `myrey_fire_out` |
 | Music | `{"music":"tension"}`, `{"music":"hunt"}` (Captive and Escape go beside them) |
 | Shots and bench | `DragonHuntShotsM8` (stage ids `m8_*`), bench `cliff_storm` |
+
+---
+
+## 14. Polish: the fire's front and the forked bolt (presentation only)
+The `m8fin2` shots showed the heather fire as dozens of separate candle-like sprites dotted over green grass, and the lightning as one
+straight white beam. Both are redrawn here. The fire simulation (`DragonCore::Fire`), its flags and every `[Fire]`/`[Storm]` log are
+unchanged, and so are `StrikeNear`'s signature, its timing and its random draws (the same `FMath::FRand` calls, so nothing seeded moves).
+All new randomness is hashed (`Fire_Unit`, `Fire_Noise`) or comes from `ADragonFX`'s own LCG.
+
+**The fire** (`ADragonHeatherFire::Draw`, `DrawFront`, `DrawChar`, `BuildChar`, `FrontEdge`):
+- **The front** is every edge between a burning cell and unburnt fuel. Along each edge there is a point every 2 m, moved by a
+  displacement field over the ground (`Fire_Disp`: ±7 m at 23 m, ±2 m at 6 m). The field depends only on position, so corners
+  shared by two edges get the same point and the line stays joined. A `UProceduralMeshComponent` (rebuilt about 12 times a
+  second) draws three sections on `M_FxGlow`, with u held at 0.5 and v across, so the sprite's radial falloff becomes a soft band:
+  a **flame curtain** (each point its own height, a jagged crown re-drawn about 8 times a second, under a swell that moves
+  downwind; 4.5 m on the flanks, up to 12.5 m at the head where the edge faces downwind, 1.5 m at the back; leaning with the wind,
+  scaled by the cell's flame), a **burning line** on the ground (3-5.5 m across), and a dull red **smoulder band** 16 m back into
+  the burnt side.
+- **Charred ground**: every cell that has caught gets a draped sheet (17 x 17 points, 4 m apart, 1.2 m over the ground). Its points
+  are moved by the same field, so the black ends where the flame line stands and meets its burnt neighbours exactly. The sheets
+  are two layers of `M_FxSmoke` in charcoal (colour 0.022, Fade 1.8; the UVs sit in the sprite's opaque middle, so only its noise
+  holes show) with different seeds and orientations, so the holes seldom meet. Quads steeper than 5 m in 4 m are skipped, so no
+  sheet hangs down the ledge's cliff. The sheets sort under the flames and smoke (translucent sort priority -1). Built once per
+  newly caught cell. (Decals on `M_Scorch` were tried first: on this terrain only their emissive shows, and their base colour does
+  not darken the ground, so they are not used.)
+- **Sprites** along the front, each 0.2 s: 5 flame tongues, 8 sparks thrown up and downwind, 8 ember specks lying in the
+  just-burned band, 6 smoke puffs for the column (dark off dry heather, whiter when wet; rising, leaning downwind), 3 base puffs
+  lit orange from the flames, and one glow of fire-light. The hunt channel goes to 540 while it burns (was 480). The far glow is
+  unchanged.
+
+**The bolt** (`ADragonFX::LightningBolt`, `BoltPulse`; `ADragonSky`):
+- **The channel** is built by midpoint displacement over 9 levels (512 segments). The displacement is gentle at the top levels (8%
+  of the span) and rough at the small scales (30%), so a stroke 120 m away still kinks every few metres. It has 2-4 branches: one
+  low, in the bottom 14%, so a near stroke's fork is in frame; one in the lower half; the rest anywhere. Each branch wanders on its
+  own and thins from 0.55 to 0.06 of the core's width; 60% of them get a twig. A branch ends just above the ground.
+- **The look**: camera-facing ribbons in one of two bolt slots (`UProceduralMeshComponent`, on `M_FxGlow` with u held at 0.5): a
+  white-hot core (1.25 x width) and a violet halo (10 x width). The cloud base is lit where the channel leaves it (one glow).
+- **The flicker** is `ADragonFX::BoltPulse(t, Floor)`: three return strokes at 0, 0.1 and 0.2 s (1, 0.85, 0.6, each dying in about
+  0.05 s), and nothing after 0.36 s. The channel stays at 22% between strokes; the sky's directional flash (`ADragonSky::Tick`, which
+  replaces the old two-step envelope) stays at 30%. The point flashes from `LightningBolt` and `StrikeNear` flicker with the
+  strokes (`ADragonFX::Flash(..., bBoltPulse)`).
+- `StrikeNear`'s cloud point is now 1.15-1.4 km up (the volumetric deck's base is 1.2 km; it was 1.2-1.6 km), within ±120 m
+  horizontally. The storm shot strikes every 0.25 s (was 0.15 s), so one fork reads at a time.
+
+**Shots** (`Saved/mini/shots/story_ch06_heather_fire_pol7.png`, `story_ch06_cliff_storm_pol7.png`; looked at):
+- `story_ch06_heather_fire`: reads as a moorland fire from 100 m. A continuous ragged flame line along the head of the fire, with a
+  red-brown smoulder band, charcoal ground behind it over the whole burnt patch, green heather ahead, and grey smoke drifting off
+  the line. Weak: the char is a flat unlit veil (the relief shows through it only faintly); the smoke is thin by day; and the
+  flame curtain reads as a line rather than a blaze. The dark patch raises the auto-exposure, so the dragon reads paler than
+  in `m8fin2` (his mesh and materials are untouched).
+- `story_ch06_cliff_storm`: a forked, jagged bolt from the top of the frame into the sea in front of the face, a thinner branch
+  dying out toward the cliff foot, and the sea lit white under the stroke. It reads as lightning. The wall is lit a little less than in
+  `m8fin2` (the shot catches a random moment of the flicker).
+
+**Gates** (mini, the final build; logs `Saved/mini/p_*.log`): `-HuntSelfTest -NoSound` golden PASS frames=600 fnv=5b00a2d3104d0978,
+the same with `-NoNeeds`; `test "DragonFlight."` 36/36, `TEST COMPLETE. EXIT CODE: 0`; `-HuntAutoplay -HuntAutoplayLoops=2`
+`[HuntAuto] PASS t=485s ensures=0`; benches `hunt_camp` 31.2 fps (32.1 ms, <= 33.6), `vardvik_village` 34.3 fps (29.2 ms, <= 30.9),
+`kettle_night` 28.3 fps (35.3 ms, <= 36.7), `cliff_storm` 35.1 fps (28.5 ms, <= 31; 1% low 32.1). Local: `make -C Tests/Core` ALL PASS
+(33), `ip_grep`, `check_includes`, `check_ui_strings` clean, `Story/validate.py` pass (0 errors, 5 warnings as before).
+

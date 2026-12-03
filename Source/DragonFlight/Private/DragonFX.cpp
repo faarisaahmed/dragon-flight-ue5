@@ -14,6 +14,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
 
 namespace
 {
@@ -182,11 +183,21 @@ void ADragonFX::Tick(float Dt)
 		F.Age += Dt;
 		const float T = F.Age / F.Life;
 		if (T >= 1.f || !F.Light) { if (F.Light) { F.Light->SetVisibility(false); LightPool.Add(F.Light); } Flashes.RemoveAtSwap(i); continue; }
-		// A sharp peak, then a long orange tail, with the flicker of fire.
+		// A sharp peak, then a long orange tail, with the flicker of fire (lightning: its return strokes).
 		const float Env = FMath::Exp(-T * 6.f) * 0.85f + (1.f - T) * 0.15f;
 		const float Flick = 0.85f + 0.15f * FMath::Sin(F.Age * 47.f) * FMath::Sin(F.Age * 13.f + 1.f);
-		F.Light->SetIntensity(F.Peak * Env * Flick);
+		F.Light->SetIntensity(F.bPulse ? F.Peak * BoltPulse(F.Age) : F.Peak * Env * Flick);
 		F.Light->SetLightColor(FMath::Lerp(F.C0, F.C1, FMath::Clamp(T * 2.5f, 0.f, 1.f)));
+	}
+
+	for (int32 i = 0; i < BoltAge.Num(); ++i)
+	{
+		if (BoltAge[i] < 0.f) continue;
+		BoltAge[i] += Dt;
+		const float Pu = BoltPulse(BoltAge[i], 0.22f);
+		if (Pu <= 0.f || !BoltMeshes.IsValidIndex(i) || !BoltMeshes[i]) { BoltAge[i] = -1.f; if (BoltMeshes.IsValidIndex(i) && BoltMeshes[i]) BoltMeshes[i]->SetVisibility(false); continue; }
+		for (int32 m = 0; m < 2; ++m)
+			if (UMaterialInstanceDynamic* MID = BoltMIDs.IsValidIndex(i * 2 + m) ? BoltMIDs[i * 2 + m].Get() : nullptr) MID->SetScalarParameterValue(TEXT("Fade"), Pu);
 	}
 
 	for (int32 i = Marks.Num() - 1; i >= 0; --i)
@@ -202,7 +213,16 @@ void ADragonFX::Tick(float Dt)
 	}
 }
 
-void ADragonFX::Flash(const FVector& At, float Candelas, float RadiusCm, float Life, const FLinearColor& C0, const FLinearColor& C1)
+float ADragonFX::BoltPulse(float AgeS, float Floor)
+{
+	// a stroke is several return strokes down one ionised channel: 0, 0.1 and 0.2 s here, each flaring and dying in ~0.05 s
+	if (AgeS < 0.f || AgeS > 0.36f) return 0.f;
+	auto Stroke = [AgeS](float T0, float A) { const float X = AgeS - T0; return X < 0.f ? 0.f : A * FMath::Exp(-X * 30.f); };
+	const float V = Stroke(0.f, 1.f) + Stroke(0.1f, 0.85f) + Stroke(0.2f, 0.6f);
+	return FMath::Min(1.f, FMath::Max(V, Floor * (1.f - AgeS / 0.36f)));
+}
+
+void ADragonFX::Flash(const FVector& At, float Candelas, float RadiusCm, float Life, const FLinearColor& C0, const FLinearColor& C1, bool bBoltPulse)
 {
 	UPointLightComponent* L = nullptr;
 	if (LightPool.Num()) L = LightPool.Pop();
@@ -223,7 +243,7 @@ void ADragonFX::Flash(const FVector& At, float Candelas, float RadiusCm, float L
 	L->SetLightColor(C0);
 	L->SetIntensity(Candelas);
 	L->SetVisibility(true);
-	FFlash F; F.Light = L; F.Life = Life; F.Peak = Candelas; F.C0 = C0; F.C1 = C1;
+	FFlash F; F.Light = L; F.Life = Life; F.Peak = Candelas; F.C0 = C0; F.C1 = C1; F.bPulse = bBoltPulse;
 	Flashes.Add(F);
 }
 
@@ -573,52 +593,138 @@ void ADragonFX::PlasmaBlast(const FVector& At, const FVector& Normal, bool bWate
 
 void ADragonFX::LightningBolt(const FVector& Cloud, const FVector& To, float WidthCm)
 {
-	// A jagged channel: segments wander sideways by up to ~40% of their length, with a
-	// couple of forks that die out partway down. Each segment is a fixed glowing streak.
-	auto Channel = [&](FVector A, const FVector& B, int32 Segs, float Width, float Bright, int32 Depth)
+	// The channel: midpoint displacement (9 levels, 512 segments: gentle wanders high up, sharp kinks at every scale down to
+	// a few metres), with 2-4 branches off it (one low, so a near stroke shows its fork) that wander on their own and thin to nothing,
+	// a twig off some of them. Drawn as camera-facing ribbons on M_FxGlow (u held at 0.5, v across: the sprite's radial falloff
+	// becomes a soft band) - a white-hot core and a wide violet halo - flickering with BoltPulse (three return strokes).
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const FVector Cam = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : To + FVector(100000.f, 0.f, 20000.f);
+	auto Jag = [this](const FVector& A, const FVector& B, int32 Levels, float Rough)
 	{
-		const FVector Start = A;
-		const float SegLen = (B - A).Size() / Segs;
-		FVector Off = FVector::ZeroVector;
-		for (int32 i = 0; i < Segs; ++i)
+		TArray<FVector> P = { A, B };
+		float K = 0.08f;
+		for (int32 L = 0; L < Levels; ++L)
 		{
-			const float T1 = (i + 1.f) / Segs;
-			// wander sideways, pulled back toward the straight line so it still lands at B
-			const FVector J = RandDir(); Off = Off * 0.55f + FVector(J.X, J.Y, J.Z * 0.3f) * SegLen * 0.55f;
-			const FVector Next = i == Segs - 1 ? B : FMath::Lerp(Start, B, T1) + Off * (1.f - T1 * 0.6f);
-			const FVector D = Next - A;
-			FDragonPuff P;
-			P.Kind = EDragonPuff::Glow;
-			P.Pos = (A + Next) * 0.5f;
-			P.Axis = D.GetSafeNormal(); P.LengthCm = D.Size() + Width;
-			P.Size0 = P.Size1 = Width;
-			P.Life = 0.32f; P.FadeIn = 0.f;
-			P.Colour0 = FLinearColor(0.75f, 0.8f, 1.f) * Bright; P.Colour1 = FLinearColor(0.6f, 0.65f, 1.f) * Bright * 0.5f;
-			Spawn(P);
-			// a soft halo around the channel
-			FDragonPuff H = P; H.Size0 = H.Size1 = Width * 9.f; H.LengthCm = D.Size() + Width * 9.f;
-			H.Colour0 = FLinearColor(0.45f, 0.5f, 1.f) * Bright * 0.08f; H.Colour1 = H.Colour0 * 0.3f;
-			Spawn(H);
-			if (Depth < 1 && i > 1 && i < Segs - 3 && Rand() < 0.22f)
+			TArray<FVector> Q;
+			Q.Reserve(P.Num() * 2);
+			for (int32 i = 0; i + 1 < P.Num(); ++i)
 			{
-				const FVector Fork = Next + (RandDir() * 0.6f + FVector(0, 0, -1)).GetSafeNormal() * SegLen * (2.f + 3.f * Rand());
-				FVector FA = Next;
-				const int32 FS = 4;
-				for (int32 k = 0; k < FS; ++k)
-				{
-					const FVector FN = FMath::Lerp(Next, Fork, (k + 1.f) / FS) + RandDir() * SegLen * 0.3f;
-					FDragonPuff Q = P;
-					Q.Pos = (FA + FN) * 0.5f; Q.Axis = (FN - FA).GetSafeNormal(); Q.LengthCm = (FN - FA).Size() + Width;
-					Q.Size0 = Q.Size1 = Width * 0.5f; Q.Colour0 = P.Colour0 * 0.5f; Q.Colour1 = P.Colour1 * 0.3f;
-					Spawn(Q);
-					FA = FN;
-				}
+				const FVector S = P[i + 1] - P[i];
+				const FVector Perp = FVector::VectorPlaneProject(RandDir(), S.GetSafeNormal());
+				Q.Add(P[i]);
+				Q.Add((P[i] + P[i + 1]) * 0.5f + Perp * S.Size() * K * Rough);
 			}
-			A = Next;
+			Q.Add(P.Last());
+			P = MoveTemp(Q);
+			K = FMath::Min(0.3f, K + 0.04f);   // rougher at the small scales: a channel kinks every few metres
 		}
+		return P;
 	};
-	Channel(Cloud, To, 18, WidthCm, 60.f, 0);
-	Flash(FMath::Lerp(Cloud, To, 0.4f), 4.0e7f, 600000.f, 0.35f, FLinearColor(0.75f, 0.8f, 1.f), FLinearColor(0.6f, 0.65f, 1.f));
+	struct FStrand { TArray<FVector> P; float W0 = 1.f, W1 = 1.f; };
+	const TArray<FVector> Main = Jag(Cloud, To, 9, 1.f);
+	TArray<FStrand> Strands;
+	Strands.Add({ Main, 1.f, 0.8f });
+	const float Total = (To - Cloud).Size();
+	const int32 NB = 2 + FMath::Min(2, (int32)(Rand() * 3.f));
+	for (int32 b = 0; b < NB; ++b)
+	{
+		// one fork low (a near stroke's fork is in the frame), one in the lower half, the rest anywhere up the channel
+		const float T = b == 0 ? 0.86f + 0.07f * Rand() : b == 1 ? 0.55f + 0.25f * Rand() : 0.12f + 0.5f * Rand();
+		const int32 I = FMath::Clamp(FMath::RoundToInt(T * (Main.Num() - 1)), 2, Main.Num() - 3);
+		const FVector Dir = (Main[I + 2] - Main[I - 2]).GetSafeNormal();
+		const FVector Side = FVector::VectorPlaneProject(RandDir(), Dir).GetSafeNormal();
+		const float Ang = FMath::DegreesToRadians(22.f + 30.f * Rand());
+		const FVector BD = (Dir * FMath::Cos(Ang) + Side * FMath::Sin(Ang)).GetSafeNormal();
+		float BL = Total * (0.1f + 0.2f * Rand());
+		// a branch dies in the air: it never reaches lower than a few percent of the stroke over the ground
+		if (BD.Z < -0.05f) BL = FMath::Min(BL, (Main[I].Z - To.Z - Total * 0.012f) / -BD.Z);
+		if (BL < Total * 0.025f) continue;
+		FStrand Br;
+		Br.P = Jag(Main[I], Main[I] + BD * BL, 7, 1.15f);
+		Br.W0 = 0.55f; Br.W1 = 0.06f;
+		if (Rand() < 0.6f)
+		{
+			// a twig off the branch's middle
+			const int32 J = Br.P.Num() / 2;
+			const FVector TD = (BD + FVector::VectorPlaneProject(RandDir(), BD).GetSafeNormal() * 0.8f).GetSafeNormal();
+			FStrand Tw;
+			Tw.P = Jag(Br.P[J], Br.P[J] + TD * BL * (0.3f + 0.2f * Rand()), 5, 1.2f);
+			Tw.W0 = 0.28f; Tw.W1 = 0.03f;
+			Strands.Add(MoveTemp(Tw));
+		}
+		Strands.Add(MoveTemp(Br));
+	}
+
+	// a slot: an idle one, else the older stroke's
+	int32 Slot = INDEX_NONE;
+	for (int32 i = 0; i < BoltAge.Num(); ++i) if (BoltAge[i] < 0.f) { Slot = i; break; }
+	if (Slot == INDEX_NONE && BoltAge.Num() < 2) Slot = BoltAge.Num();
+	if (Slot == INDEX_NONE) Slot = BoltAge[0] >= BoltAge[1] ? 0 : 1;
+	while (BoltAge.Num() <= Slot) BoltAge.Add(-1.f);
+	if (!BoltMeshes.IsValidIndex(Slot) || !BoltMeshes[Slot])
+	{
+		if (!GlowMat) return;
+		UProceduralMeshComponent* PM = NewObject<UProceduralMeshComponent>(this, NAME_None, RF_Transient);
+		PM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		PM->SetCastShadow(false);
+		PM->bUseAsyncCooking = false;
+		PM->bAffectDistanceFieldLighting = false;
+		PM->SetAbsolute(true, true, true);
+		PM->SetupAttachment(RootComponent);
+		PM->RegisterComponent();
+		while (BoltMeshes.Num() <= Slot) BoltMeshes.Add(nullptr);
+		while (BoltMIDs.Num() < (Slot + 1) * 2) BoltMIDs.Add(nullptr);
+		BoltMeshes[Slot] = PM;
+		for (int32 m = 0; m < 2; ++m)
+		{
+			UMaterialInstanceDynamic* MID = UMaterialInstanceDynamic::Create(GlowMat, this);
+			MID->SetVectorParameterValue(TEXT("Colour"), m == 0 ? FLinearColor(0.82f, 0.86f, 1.f) * 48.f : FLinearColor(0.45f, 0.52f, 1.f) * 5.f);
+			MID->SetScalarParameterValue(TEXT("Seed"), 0.21f + m * 0.5f);
+			MID->SetScalarParameterValue(TEXT("Age"), 0.f);
+			BoltMIDs[Slot * 2 + m] = MID;
+		}
+	}
+	UProceduralMeshComponent* PM = BoltMeshes[Slot];
+	PM->SetWorldLocation(To);
+	for (int32 m = 0; m < 2; ++m)
+	{
+		const float WScale = m == 0 ? 1.25f : 10.f;
+		TArray<FVector> V; TArray<int32> Tri; TArray<FVector2D> UV;
+		for (const FStrand& St : Strands)
+		{
+			const int32 N = St.P.Num();
+			for (int32 i = 0; i < N; ++i)
+			{
+				const FVector D = (St.P[FMath::Min(i + 1, N - 1)] - St.P[FMath::Max(i - 1, 0)]).GetSafeNormal();
+				FVector S = FVector::CrossProduct(D, (Cam - St.P[i]).GetSafeNormal());
+				if (!S.Normalize()) S = FVector::RightVector;
+				const float HalfW = 0.5f * WidthCm * WScale * FMath::Lerp(St.W0, St.W1, i / FMath::Max(1.f, N - 1.f));
+				const int32 B = V.Num();
+				V.Add(St.P[i] - S * HalfW - To); V.Add(St.P[i] + S * HalfW - To);
+				UV.Add(FVector2D(0.5, 0.0)); UV.Add(FVector2D(0.5, 1.0));
+				if (i > 0) Tri.Append({ B - 2, B - 1, B, B - 1, B + 1, B });
+			}
+		}
+		PM->CreateMeshSection_LinearColor(m, V, Tri, TArray<FVector>(), UV, TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
+		if (UMaterialInstanceDynamic* MID = BoltMIDs[Slot * 2 + m])
+		{
+			MID->SetScalarParameterValue(TEXT("Fade"), 1.f);
+			PM->SetMaterial(m, MID);
+		}
+	}
+	PM->SetVisibility(true);
+	BoltAge[Slot] = 0.f;
+	// the cloud base lit from inside where the channel leaves it
+	{
+		FDragonPuff P;
+		P.Kind = EDragonPuff::Glow;
+		P.Pos = Cloud;
+		P.Size0 = P.Size1 = FMath::Clamp(Total * 0.35f, 15000.f, 60000.f);
+		P.Life = 0.3f; P.FadeIn = 0.f;
+		P.Colour0 = FLinearColor(0.55f, 0.6f, 0.9f) * 1.2f; P.Colour1 = P.Colour0 * 0.3f;
+		Spawn(P);
+	}
+	Flash(FMath::Lerp(Cloud, To, 0.4f), 4.0e7f, 600000.f, 0.36f, FLinearColor(0.75f, 0.8f, 1.f), FLinearColor(0.6f, 0.65f, 1.f), true);
 }
 
 #undef PlasmaHot

@@ -10,6 +10,7 @@ class UMaterialInterface;
 class UStaticMesh;
 class UPointLightComponent;
 class UDecalComponent;
+class UProceduralMeshComponent;
 
 /** How a sprite is drawn: glowing (additive light, fire, plasma) or smoke/spray (soft, lit by the sky). */
 UENUM()
@@ -65,8 +66,12 @@ public:
 
 	void Spawn(const FDragonPuff& P);
 
-	/** A light that flashes and dies away, colour moving from C0 to C1. */
-	void Flash(const FVector& At, float Candelas, float RadiusCm, float Life, const FLinearColor& C0, const FLinearColor& C1);
+	/** A light that flashes and dies away, colour moving from C0 to C1 (bBoltPulse: it flickers with a lightning stroke's BoltPulse instead). */
+	void Flash(const FVector& At, float Candelas, float RadiusCm, float Life, const FLinearColor& C0, const FLinearColor& C1, bool bBoltPulse = false);
+
+	/** A lightning stroke's flicker at AgeS: three return strokes down the same channel over ~0.3 s (1, 0.85, 0.6, each dying in
+	 *  ~0.05 s), the channel's afterglow between them never below Floor (0 for the sky's flash). 0 after 0.36 s. */
+	static float BoltPulse(float AgeS, float Floor = 0.f);
 
 	/** A burn mark on the ground, fading over a minute. */
 	void Scorch(const FVector& At, const FVector& Normal, float RadiusCm);
@@ -81,7 +86,8 @@ public:
 	void PlasmaStreak(const FVector& Head, const FVector& Vel, float Age);
 	void PlasmaTrail(const FVector& From, const FVector& To, const FVector& Vel);
 
-	/** A lightning stroke from the cloud base down to the ground or sea at To. */
+	/** A lightning stroke from the cloud base down to the ground or sea at To: a jagged channel (midpoint displacement, 512
+	 *  segments) with 2-4 branches that thin out, drawn as camera-facing ribbons (core and halo) flickering with BoltPulse. */
 	void LightningBolt(const FVector& Cloud, const FVector& To, float WidthCm);
 
 	/** Muzzle flash at the dragon's mouth. */
@@ -105,6 +111,7 @@ private:
 		TObjectPtr<UPointLightComponent> Light;
 		float Age = 0.f, Life = 1.f, Peak = 0.f;
 		FLinearColor C0, C1;
+		bool bPulse = false;
 	};
 	struct FMark
 	{
@@ -132,6 +139,10 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UMaterialInterface> ScorchMat;
 	UPROPERTY(Transient) TArray<TObjectPtr<UPointLightComponent>> LightPool;
 	UPROPERTY(Transient) TArray<TObjectPtr<UDecalComponent>> DecalKeep;
+	/** Lightning: two bolt slots (a new stroke takes the older), each a ribbon mesh with a core and a halo section. */
+	UPROPERTY(Transient) TArray<TObjectPtr<UProceduralMeshComponent>> BoltMeshes;
+	UPROPERTY(Transient) TArray<TObjectPtr<UMaterialInstanceDynamic>> BoltMIDs;   // 2 per slot: core, halo
+	TArray<float> BoltAge;   // per slot, -1 idle
 
 	uint32 Seed = 12345;
 	float Rand() { Seed = Seed * 1664525u + 1013904223u; return ((Seed >> 8) & 0xFFFF) / 65535.f; }

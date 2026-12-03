@@ -165,10 +165,10 @@ bool DragonHuntShotsM8::Hold(UWorld* World, const FDragonHuntShotSpec& Spec, flo
 	if (Pawn && FVector::Dist(Pawn->GetPosM(), GS8.A) > 1.0) Pawn->PhotoPose(GS8.A, GS8.Yaw);
 	if (Spec.StageId == SStorm && A2 && SinceS >= GS8.NextStrike)
 	{
-		// a run of strokes over the shutter (a stroke's flash is 0.3 s; frames offscreen are a third of a second)
+		// a run of strokes over the shutter (a stroke flickers for 0.36 s: one at a time, so the fork reads)
 		const FVector At(-4840.0 + FMath::FRandRange(-60.f, 60.f), -17980.0 + FMath::FRandRange(-40.f, 40.f), 0.0);
 		A2->DebugStrike(&At);
-		GS8.NextStrike = SinceS + 0.15f;
+		GS8.NextStrike = SinceS + 0.25f;
 	}
 	if (Spec.StageId == SRope && A2) A2->DebugHoldFall(22.f);
 	if (Spec.StageId == SStorm && SinceS > GS8.Settle - 0.6f && GS8.T >= 0.f)

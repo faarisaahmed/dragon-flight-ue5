@@ -443,8 +443,9 @@ void ADragonSky::TickWeatherFX(float DeltaSeconds)
 	if (BoltT >= 0.f)
 	{
 		BoltT += DeltaSeconds;
-		// Two strokes: 0-0.08 s and 0.16-0.3 s, then out.
-		const float F = BoltT < 0.08f ? 1.f : (BoltT > 0.16f && BoltT < 0.30f) ? 0.7f * (1.f - (BoltT - 0.16f) / 0.14f) : 0.f;
+		// Three return strokes down the one channel (0, 0.1, 0.2 s; the bolt's own flicker, ADragonFX::BoltPulse), the sky
+		// staying half-lit between them, then out.
+		const float F = ADragonFX::BoltPulse(BoltT, 0.3f);
 		Lightning->SetVisibility(F > 0.f);
 		Lightning->SetIntensity(F * 40.f * BoltFlash * FMath::Max(1.f, MoonLux * 20.f));
 		if (BoltT > 0.35f) { BoltT = -1.f; Lightning->SetVisibility(false); }
@@ -601,8 +602,9 @@ void ADragonSky::StrikeNear(const FVector& GroundCm, float Flash01)
 	BoltTimer = FMath::Max(BoltTimer, 5.f);   // no random stroke on top of this one
 	if (ADragonFX* FX = ADragonFX::Get(this))
 	{
-		FX->LightningBolt(GroundCm + FVector(FMath::FRandRange(-15000.f, 15000.f), FMath::FRandRange(-15000.f, 15000.f), FMath::FRandRange(120000.f, 160000.f)), GroundCm, FMath::Clamp(Dist * 0.0012f, 80.f, 700.f));
-		FX->Flash(GroundCm + FVector(0.f, 0.f, 3000.f), 4.0e6f * BoltFlash, 250000.f, 0.35f, FLinearColor(0.75f, 0.82f, 1.f), FLinearColor(0.4f, 0.45f, 0.7f));
+		// out of the storm deck's base (the volumetric layer starts at 1.2 km)
+		FX->LightningBolt(GroundCm + FVector(FMath::FRandRange(-12000.f, 12000.f), FMath::FRandRange(-12000.f, 12000.f), FMath::FRandRange(115000.f, 140000.f)), GroundCm, FMath::Clamp(Dist * 0.0012f, 80.f, 700.f));
+		FX->Flash(GroundCm + FVector(0.f, 0.f, 3000.f), 4.0e6f * BoltFlash, 250000.f, 0.36f, FLinearColor(0.75f, 0.82f, 1.f), FLinearColor(0.4f, 0.45f, 0.7f), true);
 	}
 	PendingThunder.Add(FVector2D(Dist / 34300.f, Dist));
 }
