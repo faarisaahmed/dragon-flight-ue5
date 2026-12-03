@@ -39,6 +39,8 @@ def discover(demos=False, only=None):
     for fn in sorted(os.listdir(d)):
         if not fn.endswith('.py') or (fn.startswith('_') and not demos and fn != only):
             continue
+        if fn.startswith('sketch_') and fn != only:
+            continue                     # candidate sketches: rendered by sketch.py, never shipped
         if only is not None and fn != only:
             continue
         path = os.path.join(d, fn)
@@ -147,7 +149,7 @@ def write_music_json(results):
     out = {'version': 1, 'sample_rate': 48000, 'cues': {}}
     for cid, r in sorted(results.items()):
         m = r.get('meta')
-        if not m or 'test' in m.get('tags', []):
+        if not m or 'test' in m.get('tags', []) or 'sketch' in m.get('tags', []):
             continue
         e = {k: m.get(k) for k in ('bpm', 'meter', 'bar_samples', 'category', 'act', 'loop_samples',
                                    'intro_samples', 'loop_bars', 'intro_bars', 'ending_bars', 'length_samples',

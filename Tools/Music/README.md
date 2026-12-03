@@ -120,6 +120,9 @@ Defined in `instruments.py`, which follows MUSIC.md §6. `Tools/Music/render_all
 | `mixer.py` | Virtual stage (balance, width, distance delay and air), OpenAIR rooms per act, reverb returns |
 | `dsp.py` | RBJ EQ, resonator banks, convolution, LUFS/LRA/true peak, look-ahead limiter, TPDF dither |
 | `render.py` | Cue → intro / steady-state loop / ending → master gain → files. A loop is rendered as a warm-up window (the last bars of the previous pass: longest note + room tail + 15 s one-shot ring), then two passes; the second pass is kept, and the seam check compares it with the first, which also proves the warm-up was long enough. The ending renders only that window of the body plus the ending bars |
+| `formcheck.py` | Melody and form: lead range and contour, hook count, phrases, harmonic rhythm, cadences, pulse clarity, lead vs accompaniment level, piano roll |
+| `sketch.py` | Renders `cues/sketch_*.py` listening sketches (balance, lead ride, master, m4a) with the form report |
+| `arrange.py` | Chord charts, voice-led voicings and bass lines for tune-led cues |
 | `check.py` | Loudness, true peak per stem combination, decoded-OGG checks, clipping, DC, stereo, loop seam, stem null test, ranges, motif rules, bell lock, density, originality n-grams |
 | `tests.py` | Chromatic and velocity tests for every articulation |
 | `make.py` | The one command. A cue module that fails to build is reported and skipped (a full run then exits non-zero), so one broken cue never blocks the others; each worker loads only its own cue file |
@@ -143,6 +146,51 @@ Every region of every SFZ is measured when it loads. Results are cached in `Data
 **Other.**
 - Leading near-silence in a sample (for example, slices with pre-roll) is skipped.
 - Releases are never shorter than 120 ms, because libraries that set their release by MIDI CC otherwise cut off abruptly.
+
+## Sketches and the melody/form check
+
+Candidate pieces for the user to choose from live in `cues/sketch_*.py`. They are linear listening pieces, not game cues: `make.py` skips them and they never reach `Data/Audio/music.json`.
+
+```
+Data/Downloads/MusicTools/venv/bin/python -I Tools/Music/sketch.py                    # render every sketch
+Data/Downloads/MusicTools/venv/bin/python -I Tools/Music/sketch.py sk_title_a --score-only
+Data/Downloads/MusicTools/venv/bin/python -I Tools/Music/sketch.py --deliver ~/Desktop/Some_Folder   # + .m4a copies
+```
+
+Output goes to `Data/Downloads/MusicRenders/sketches/<id>/`: `mix.wav` (24-bit), `mix.m4a` (AAC 192 kb/s by `afconvert`), `stem_lead.wav`, `stem_accomp.wav`, `pianoroll.png` (lead line in orange over the accompaniment, hook boxes, phrase starts, chords per bar, sections, and a lane with the lead's and the accompaniment's momentary loudness), `spectrogram.png` and `form.json`.
+
+A sketch cue sets `cue.analysis`:
+- `lead`: the tracks that carry the tune;
+- `hook`: the motif as `[(semitones, qn), ...]`;
+- `key`: `(tonic, mode)`, or `[(bar, tonic, mode), ...]` for a cue that modulates;
+- `balance`: `{track: dB}`, each accompanying track's level while it plays, relative to the lead's. The renderer gives every track its own stem, so this is a static fader move;
+- `ride`: `(target_db, max_boost_db)`, a smoothed fader ride that keeps the lead about `target_db` over the accompaniment.
+
+The mix is then mastered to −15 LUFS-I with a true-peak limiter at −1.2 dBTP.
+
+`formcheck.py` is the melody and form analyser. It reports:
+- the lead's range, peak and contour (steps and leaps);
+- hook occurrences (exact, sequenced or inverted) and the most repeated 4-note cell;
+- phrase lengths and repeated bar patterns;
+- harmonic rhythm: chord changes per bar, the longest unchanged bass, and the share of time on pedals longer than 4 bars;
+- the cadence at every phrase end;
+- pulse clarity and tempo stability, measured from the audio by onset autocorrelation;
+- the lead's level against the accompaniment, loudness, LRA, true peak and clipping.
+
+It runs on any cue. The MUSIC.md §11 diagnosis of the first title and hunt cues was made with it.
+
+`arrange.py` holds the arranging helpers: chord symbols, chord charts per bar, voice-led voicings (`Voicer`), bass lines (`Bass`) and chord tones.
+
+**Measured sample traps (use these numbers when choosing a lead):**
+
+| Instrument | Trap | What to do |
+|---|---|---|
+| VSCO violins ensemble (`vln1`/`vln2` `sus`) | D#6 and above sound at about −38 LUFS-M against −9 below (a 30 dB hole) | Keep section lines at or below D6; let `vln_solo` or `hardanger` take higher notes |
+| VSCO violins ensemble with `even` | The hole drags the fitted line, so `even` trims C5–D6 by −7 to −12 dB | Do not use `even` on `vln1`/`vln2` |
+| VSCO F horn sustain | Samples only at A3, C4, D5 and F5 above A2, so E4–B4 stretch 4–6 semitones | Keep horn lines at or below D4. The SSO layer in `hn` fills the gaps only 10 dB down |
+| VSCO flute (`lowflute`/`fl`) | E4–F#4 are about 15 dB under B4 | Use `even` plus `key_gain` (+6 dB on D4–F#4), or keep the tune above A4 |
+| Karoryfer cello (`vc_solo`) | Within ±3 dB from G3 to F5, with roots every 3 semitones | A safe solo lead |
+| Iowa violin (`hardanger` `sus_clean`) | Chromatic roots from A3 to A6 | A safe solo lead (non-vibrato) |
 
 ## What the checks cannot tell you
 

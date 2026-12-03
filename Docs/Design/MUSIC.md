@@ -955,3 +955,76 @@ Run by `Tools/Music/check.py` on every render:
 4. **[ask] `DragonSfx` horn pitches** (§5.4b) and the tuned resonant wind (§5.6 rule 8).
 5. **Ogg Vorbis in the runtime** (`stb_vorbis`) to cut music size about 8×.
 6. **Retiring the web build's flat-out "big cue"** (§4.7).
+
+---
+
+## 11. Revision after the first listening: tunes first
+
+**The verdict.** The user listened to the first renders. The title cues (`mus_title`, `mus_title_act2`) were "super boring, like no melody". The hunt (`mus_hunt`) "felt super not together and mostly random, not really a path". The long cues disappointed; the short stingers (`mus_st_spotted`, `mus_st_netloosed`, `mus_st_bound`, `mus_st_escaped`) were liked. Every technical check in §9 had passed, so those checks were measuring the wrong things. The new analyser `Tools/Music/formcheck.py` measures the right ones, and these are its numbers for the old cues.
+
+### 11.1 Why the old long cues failed
+
+**`mus_title`** (melody tracks: fiddle, low flute, bowed psaltery):
+- **No tune to hum.**
+  - Gestr is a 4-bar "wing" of stacked fifths (D–A–E). It is grown by sequence and fragmentation, never restated as a whole song.
+  - A third of its intervals are leaps of a fourth or more, and only 49 % are steps.
+  - By design it never cadences on its tonic (§2.1). The ear waits for an arrival that never comes.
+  - The most repeated 4-note cell is just three falling eighths (12 times). No hook stands out.
+- **The melody was passed around.** It moves between fiddle, flute, psaltery (and kulning) over D4–A6, a 31-semitone span across three timbres. The analyser's phrase lengths are 1.5, 2.5, 5.5, 2.5, 4, 9.5, 6.5, 1, 8.5 … bars: no regular 4- or 8-bar shape.
+- **The melody was buried.** Lead minus accompaniment is a median of only +0.8 dB, and below −5 dB for 10 % of the time.
+- **Harmony never moved.** The bass sits on pedals longer than 4 bars for 97 % of the cue, and one D bass lasts 55 bars. The upper chords change, but over a drone they read as colour, not progression.
+- **No pulse.**
+  - 72 bpm 3/4 with a springar lean (asymmetric beats) and long notes.
+  - Onset autocorrelation at the beat (pulse clarity) is 0.09, against 0.4 for anything with a groove.
+  - Only 22 % of 8-second windows find a tempo on the score grid.
+
+**`mus_hunt`** (melody tracks: the fiddle's Gestr fragments, violins, violas with the call motif):
+- **Fragments only.** Gestr is "never allowed to finish a phrase" by design, and the Tithe's motif appears only augmented, at fp, in the violas and trombones.
+  - The melody carriers are a median 6.3 dB under the accompaniment (p10 −12.7 dB) and sound only 40 % of the time.
+  - Their range is C3–A6 (45 semitones) across five tracks; 47 % of intervals are leaps; only 32 % of onsets fall on a beat.
+- **A tally, not a path.** The 7/8 (2+2+3) ostinato adds one accent per bar in 4-bar cycles, and the rope adds sixteenths across sections. The pulse is clear (0.44), but the accent pattern never settles, so the ear hears change without direction.
+  - The arc (seven sections, two climaxes in 84 bars) is too long to hear in a minute.
+  - 88 % of the cue sits on bass pedals.
+- **What the stingers do right.** Each is one gesture in 2–3 bars: a single rhythm, a clear start and stop, and a resolved shape. `st_escaped`, for example, falls a third and holds a bare fifth. Nothing has to be followed over time.
+
+**The root cause.** The design (§1) asked for withheld cadences, drones, wordless fragments, irregular metres and "silence as default". Every rule was obeyed and checked; no rule asked for a tune.
+
+### 11.2 Rules for melodic writing (binding for title, theme and hunt cues)
+1. **Write the tune first, as a song.**
+   - An 8- or 16-bar theme in 4-bar phrases (a a′ b a″).
+   - The antecedent ends on a half cadence; the consequent ends on the tonic.
+   - The peak note falls in the b phrase or at the return, 60–85 % of the way through.
+   - Range at most an octave and a fifth (19 semitones; a climactic restatement may add a fourth).
+   - At least 55 % stepwise motion, with a few characterful leaps (fourth, fifth, sixth), each followed by a step back.
+2. **A hook of 3–5 notes with its own rhythm, heard at least 4 times per statement**, exact or in sequence. The analyser counts it.
+3. **One lead voice at a time.** Hand-offs only at phrase or statement boundaries. Doubling only in unison or octaves by a section under the soloist.
+4. **The lead is clearly on top.** Its momentary loudness while playing is at least 3 dB over the rest of the music (median), and at least −3 dB at the 10th percentile. The lead sits in the register above the accompaniment.
+5. **Harmony moves.**
+   - A chord chart with about one change per bar (two per bar at cadences).
+   - Cadences at phrase ends: half, authentic, plagal or modal (bVII–I, bVI–bVII–I).
+   - Pedals only as a deliberate intro or tension section (at most about 15 % of a cue).
+6. **A steady tempo and metre** (3/4, 4/4 or 6/8), with no lean or rubato in titles and hunts. Something always marks the beat: a harp or arpeggio figure, an ostinato or a drum.
+7. **The form builds.**
+   - Titles: statement, then a fuller restatement (counter-melody, brass, percussion; a key lift is allowed), the climax at the return, then a short resolved ending.
+   - Hunts: SPOTTED (sparse and tense; the motif heard 2–3 times, nearer each time), CHASE (full pulse; the motif in call and answer between brass groups over a moving progression), CLOSING IN (the motif in sequence, one step higher every bar or two, over a rising bass, denser), ESCAPE (the drums stop; the motif transformed into major and resolved).
+   - Every section uses the motif, and the ostinato is cut from the motif.
+8. **Choose leads by measured sample quality**, not by name. See the trap table in `Tools/Music/README.md`: the VSCO violin-ensemble hole above D6, the horn samples gapped above C4, the weak low flute register. The Karoryfer cello and the Iowa violin are the most even soloists.
+9. **Mix to a balance spec, then check it.**
+   - Each track's level while it plays is set relative to the lead: counter-melody −7, pads −11, ostinato −5 to −6, drums −5 to −10 dB.
+   - A gentle lead ride follows, then mastering to −15 LUFS-I and −1.2 dBTP for listening files.
+   - `Tools/Music/sketch.py` does all of this and writes `form.json` and a piano roll with a level lane. The melody must be visible there as an orange line above the accompaniment, with repeated boxed hooks.
+
+**What the analyser still cannot tell.** Whether the tune is beautiful, whether it resembles an existing melody, and whether a sample sounds real. A human must listen.
+
+### 11.3 Candidate sketches (December 2026)
+Five short pieces in `Tools/Music/cues/sketch_*.py`, rendered by `Tools/Music/sketch.py` and given to the user to choose from. They depart from §1–§2 where those rules caused the failure: major keys, an F♯ over D in Title A, cadences on the tonic, no drones, 4/4 and 6/8 instead of 7/8. If one is chosen, §1–§2 and the leitmotif table will be rewritten around its tune. Every tune is original and composed from the rules above. None quotes or imitates a film or game score, and none uses the forbidden §1.5 gestures: no tin-whistle heroic lead, no Scottish-snap jig drive, no rising-sixth string "flight" tune, no braams, no chanting.
+
+| Sketch | Tempo, metre, key | Lead | Melody | Checks (lead range; hook count; phrases; harmony; lead over accompaniment median/p10; pulse clarity) |
+|---|---|---|---|---|
+| **Title A, Soaring** (`sk_title_a`) | 96 bpm 3/4, D major, Mixolydian close (C–G–D) | Solo cello (Karoryfer) for the statement; violins I with a solo violin leading for the restatement an octave up; the cello again for the coda | Hook D. E F♯ (long-short-long, rising by step). a: half close on V; a′: full close; b: the hook in sequence up to the peak E; a″: the hook turned downward into G–A–D | A3–E6 (each statement 19 st); hook ×17; 4-bar phrases; 1.14 chord changes per bar, no pedal; 4 half and 4 authentic cadences, plagal close; +3.5/+1.3 dB; pulse 0.10 (legato, harp eighths) |
+| **Title B, Ballad** (`sk_title_b`) | dotted quarter = 60, 6/8, E minor | Low flute for the statement; solo violin (vibrato) for the restatement; the flute again for the 3–2–1 coda | Hook E. G A (dotted quarter, quarter, eighth). The b phrase climbs on D (the ♭VII) to the peak B5; the restatement adds E6 | E4–E6 (theme 19 st); hook ×8; 4-bar phrases; 1.11 changes per bar; 3 half and 5 authentic cadences; +3.3/+0.6 dB; pulse 0.13 |
+| **Title C, Adventure** (`sk_title_c`) | 128 bpm 4/4, D Dorian, lifted to E Dorian | Hardanger-style fiddle (Iowa); the restatement adds violins I in unison | Hook D D A (two eighths and a fifth up). A march-reel over a 3+3+2 spiccato ostinato. Peak A5/B5 in the b phrase. The ending is a ♭VI–♭VII fanfare to E major | C4–B5; hook ×16; 4-bar phrases; 1.53 changes per bar; half, plagal, authentic and modal cadences; +3.3/−1.1 dB; pulse 0.38, tempo on grid 100 % |
+| **Hunt A, The Net Closes** (`sk_hunt_a`) | 144 bpm 4/4, C minor, escape in C major | The motif carriers: muted horn, cellos, horns and trombones in call and answer, then the violins | Motif G C~ D♭ C (up a fourth, the semitone above and back) with answer E♭ D C. The ostinato C C C D♭ C C G C. SPOTTED 1–8, CHASE 9–24 (C–A♭–F–C, then E♭, G), CLOSING 25–34 (the motif one step higher every bar, then G–A♭ hammered), ESCAPE 35–42 (G C D E in C major) | hook ×18 (all exact); 2-bar call and answer, then 1-bar stretto; 1.02 changes per bar; +3.2/−1.6 dB; pulse 0.21, tempo on grid 94 % |
+| **Hunt B, Riders on the Fell** (`sk_hunt_b`) | dotted quarter = 96, 6/8 gallop, D minor, escape in D major | Solo cello, clarinet and muted horn (SPOTTED); horns and trombones (CHASE); violins (CLOSING) | Motif A F D E♭ D (a falling minor triad catching on the ♭2), in the gallop's long-short rhythm. CHASE i–VI–iv–♭II–V; CLOSING the bass climbs D→G by semitones, then B♭–A hammered; ESCAPE D F♯ A B A in D major, then G–A–D | hook ×19 (all exact); 2-bar phrases; +3.1/−2.3 dB; pulse 0.55 |
+
+All five: −15.0 LUFS-I, true peak at most −1.25 dBTP after AAC decoding, no clipped samples, 71–76 s including the reverb tail. The section strings and the horns carry SSO layers 8–10 dB under VSCO (CC Sampling Plus 1.0), as does the col legno tick in Hunt A. The sketches are therefore tagged `no_promo`: fine for listening and for the game, never for a trailer.
