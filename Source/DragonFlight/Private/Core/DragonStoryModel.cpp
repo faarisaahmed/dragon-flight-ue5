@@ -243,11 +243,14 @@ namespace DragonCore
 				static const char* const Cmds[] = { "quiet", "wake", "kennel", "hounds", "recall", "thoka", "off",
 					// M6b (IMPL_M6 §19.1)
 					"ketill:night", "ketill:day", "falcon:fonn", "falcon:recall", "dropnets:on", "dropnets:off", "lure:arm", "lure:off",
-					"lure:spring", "relay:off", "douse:next", "boats:chase", "boats:home" };
+					"lure:spring", "relay:off", "douse:next", "boats:chase", "boats:home",
+					// M8a (IMPL_M8 §5.1): Ch VI
+					"myrey:brands", "myrey:off", "fire:douse", "fire:off", "fowlers:on", "fowlers:off", "capelin:on", "capelin:off",
+					"storm:on", "storm:off", "kolbeinn:part", "kolbeinn:auto", "sinker:wash", "act2:off" };
 				bool bKnown = A.Id.compare(0, 6, "reach:") == 0 || A.Id.compare(0, 5, "gear:") == 0 || A.Id.compare(0, 6, "snuff:") == 0
 					|| A.Id.compare(0, 6, "relay:") == 0;
 				for (const char* C : Cmds) bKnown = bKnown || A.Id == C;
-				if (!bKnown) return SetError(OutError, "hunt: unknown command '" + A.Id + "' (reach:N, quiet, wake, kennel, hounds, recall, thoka, off, gear:<id>, ketill:night|day, snuff:N, falcon:fonn|recall, dropnets:on|off, lure:arm|off|spring, relay:<post>|off, douse:next, boats:chase|home)");
+				if (!bKnown) return SetError(OutError, "hunt: unknown command '" + A.Id + "' (reach:N, quiet, wake, kennel, hounds, recall, thoka, off, gear:<id>, ketill:night|day, snuff:N, falcon:fonn|recall, dropnets:on|off, lure:arm|off|spring, relay:<post>|off, douse:next, boats:chase|home; M8a: myrey:brands|off, fire:douse|off, fowlers:on|off, capelin:on|off, storm:on|off, kolbeinn:part|auto, sinker:wash, act2:off)");
 				Out.push_back(std::move(A));
 				return true;
 			}
@@ -288,14 +291,14 @@ namespace DragonCore
 				A.Text = "idle";
 				if (const Json* Ac = V.Find("act"))
 				{
-					static const char* const Acts[] = { "idle", "walk", "tend", "sit", "work", "kneel", "point", "chat", "row", "stand" };
+					static const char* const Acts[] = { "idle", "walk", "tend", "sit", "work", "kneel", "point", "chat", "row", "stand", "brace", "lying", "cower" };
 					bool bOk = Ac->IsString();
 					if (bOk)
 					{
 						bOk = false;
 						for (const char* N : Acts) bOk = bOk || Ac->AsString() == N;
 					}
-					if (!bOk) return SetError(OutError, "cast: 'act' must be one of idle, walk, tend, sit, work, kneel, point, chat, row, stand");
+					if (!bOk) return SetError(OutError, "cast: 'act' must be one of idle, walk, tend, sit, work, kneel, point, chat, row, stand, brace, lying, cower");
 					A.Text = Ac->AsString();
 				}
 				if (const Json* B = V.Find("body"))

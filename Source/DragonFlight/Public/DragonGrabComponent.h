@@ -4,6 +4,7 @@
 #include "Components/ActorComponent.h"
 #include "GameFramework/Actor.h"
 #include "Core/DragonGroundCore.h"
+#include "Core/DragonRescueCore.h"
 #include "DragonGrabComponent.generated.h"
 
 class ADragonPawn;
@@ -28,7 +29,14 @@ public:
 	void PlaceOnGround(const FVector& GroundM, float YawDeg);
 	/** Hangs it from his claws: GripM (metres), his heading, and the swing (deg, pitch forward/back and roll). */
 	void Hang(const FVector& GripM, float YawDeg, float SwingPitch, float SwingRoll);
-	float GetMassKg() const { return DragonCore::Carry::CreelKg + (bPassenger ? DragonCore::Carry::PassengerKg : 0.0); }
+	float GetMassKg() const { return bRescue ? DragonCore::Rescue::KolbeinnKg : DragonCore::Carry::CreelKg + (bPassenger ? DragonCore::Carry::PassengerKg : 0.0); }
+	/**
+	 * M8a (IMPL_M8 §4): a person in his forefeet with no creel - Kolbeinn plucked from the surf in his mail (138 kg: the
+	 * short-lift band of DragonCore::Carry::LimitsFor, climb x0.35 and a Wind drain). The basket is hidden; the man hangs
+	 * under the grip, held under the arms.
+	 */
+	void SetRescue(bool bOn);
+	bool IsRescue() const { return bRescue; }
 	bool HasPassenger() const { return bPassenger; }
 	void SetPassenger(bool bOn);
 	/** (FIX_WorldRealism) logs the basket's and the passenger's parts (where, how big, shown or not). */
@@ -42,6 +50,7 @@ public:
 
 private:
 	bool bPassenger = true;
+	bool bRescue = false;
 };
 
 /**

@@ -154,6 +154,16 @@ namespace DragonHuntShotsM6b
 	DRAGONFLIGHT_API void Finish(UWorld* World);
 }
 
+/** M8a's shots (DragonHuntShotsM8.cpp; IMPL_M8 §8): the cliff in the storm, Kolbeinn's rope, the heather fire, the fowlers on their ropes. */
+namespace DragonHuntShotsM8
+{
+	DRAGONFLIGHT_API bool IsM8(FName Stage);
+	DRAGONFLIGHT_API void Plan(UWorld* World, TArray<FDragonHuntShotSpec>& Out);
+	DRAGONFLIGHT_API bool Stage(UWorld* World, const FDragonHuntShotSpec& Spec);
+	DRAGONFLIGHT_API bool Hold(UWorld* World, const FDragonHuntShotSpec& Spec, float SinceS);
+	DRAGONFLIGHT_API void Finish(UWorld* World);
+}
+
 /**
  * The hunt gallery (ROADMAP M2 acceptance): hunt_camp_day, hunt_camp_night, hunt_alert, hunt_net_bloom,
  * hunt_net_drape, hunt_knockdown, hunt_capture, hunt_cart_wake, hunt_hud_threats. Each shot FREEZES the

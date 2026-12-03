@@ -13,7 +13,11 @@ enum class EDragonMusicState : uint8
 {
 	Silence,
 	Explore,    // free roam: mus_x_sea_day (the composed Sea/Herring explore cue, Act I palette)
-	Wonder      // story wonder moments: mus_title (Gestr's wonder cue: the drop, the lit cairn, the naming)
+	Wonder,     // story wonder moments: mus_title (Gestr's wonder cue: the drop, the lit cairn, the naming)
+	// M8a (IMPL_M8 §6): the story's hooks for Act II. Their cues (mus_tension, mus_hunt) come with the music rewrite; until a
+	// render of them is found the state is held in silence (the previous cue fades out) and logged.
+	Tension,    // a threat building (Ch VI: the turf-cutters' brands)
+	Hunt        // the Tithe on him (Ch VI: the fowlers' ropes, the storm run)
 };
 
 /**
@@ -46,7 +50,7 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override;
 
-	/** A story cue: "explore", "wonder", "silence" (or a cue id, mus_...). */
+	/** A story cue: "explore", "wonder", "silence", "tension", "hunt" (or a cue id, mus_...). */
 	void StoryCue(const FString& Cue);
 	/** The systemic reasons (the needs' sleep, the HUD's arrival banner, the sky's dawn and dusk). */
 	void NoteReason(const TCHAR* Reason);
@@ -69,7 +73,7 @@ private:
 	void Feed(float Dt);
 	bool CanPlay() const;
 
-	FCue Explore, Wonder;
+	FCue Explore, Wonder, Tension, Hunt;
 	EDragonMusicState State = EDragonMusicState::Silence;
 	UPROPERTY(Transient) TObjectPtr<UAudioComponent> Voice;
 	UPROPERTY(Transient) TObjectPtr<USoundWaveProcedural> Wave;

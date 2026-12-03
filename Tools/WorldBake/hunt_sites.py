@@ -17,6 +17,7 @@ places_lib, never written), Places.json and World.json's village plots, and writ
                                Tíund's chain) with edges where two pyres see each other (< 12 km, the line clear of the ground)
 
     python3 Tools/WorldBake/hunt_sites.py [--check]
+    python3 Tools/WorldBake/hunt_sites.py --m8 [--check]   M8a: Data/Sites/fuglabjarg.json and myrey.json only (Ch VI)
 
 Positions are UE metres (x east, y south = web z) like every Data/Sites file; heights are the ground (the game snaps).
 Deterministic: the same bake gives the same files.
@@ -354,8 +355,211 @@ def beacons(W, ket):
     return posts
 
 
+# --- M8a: Mýrey and Fuglabjarg (Ch VI) ------------------------------------------------------------------------------
+
+def _face_station(W, y, depth, x0=-5300.0, x1=-3800.0):
+    """A rope station on Fuglabjarg's east face at latitude y: the sheer edge (the last high ground before the sea within
+    30 m), the anchor at the top of the sheer part (the highest ground within 70 m west of the edge), and the hang point
+    `depth` metres under the anchor on the face (1.2 m out from the rock, toward the sea)."""
+    edge = None
+    for x in np.arange(x0, x1, 2.0):
+        if W.h(x, y) > 40 and W.h(x + 30, y) < 0:
+            edge = x
+    if edge is None:
+        return None
+    top = max((W.h(edge - d, y), edge - d) for d in np.arange(0.0, 70.0, 2.0))
+    ax, ah = top[1], top[0]
+    z = ah - depth
+    hx = ax
+    for x in np.arange(ax, edge + 40.0, 0.5):
+        if W.h(x, y) <= z:
+            hx = x
+            break
+    foot = hx
+    while W.h(foot, y) > 0.0 and foot < hx + 80:
+        foot += 1.0
+    return {"anchor": [r1(ax), r1(y), r1(ah)], "hang": [r1(hx + 1.2), r1(y), r1(z)], "foot": [r1(foot), r1(y)]}
+
+
+def _lip(W, anchor, hang):
+    """Where a man's rope comes over the edge: it hangs straight from the top of the sheer face above him, so climb the face
+    from the rock behind him (1.2 m west of the hang point) while the ground keeps rising steeply (over 45 degrees), and
+    stop where it flattens: the lip (0.25 m proud). The rope runs anchor -> lip over the top, lip -> man down the face."""
+    y = hang[1]
+    x = hang[0] - 1.2
+    steps = 0
+    while steps < 400 and W.h(x - 0.5, y) - W.h(x, y) > 0.5 and x > anchor[0]:
+        x -= 0.5
+        steps += 1
+    return [r1(x), r1(y), r1(W.h(x, y) + 0.25)]
+
+
+def fuglabjarg(W):
+    # the fowlers' stretch of the face: the sheer wall where the second kittiwake colony nests (FindSeaCliffs puts
+    # colony_fuglabjarg_2's top at (-4982, -17865), looking east). At 150 m up the face runs as one wall from (-4930, -17875)
+    # to (-4895, -17850) (a scan of where the ground drops through 146-160 m going east): four ropes 8 m apart on it, Tóki
+    # on the second, and one more on the spur 20 m south. Each man braced 1.2 m off the rock; his anchor on the top of the
+    # sheer part (the highest ground within 60 m west).
+    def face_at(y, z):
+        for x in np.arange(-5010.0, -4850.0, 0.5):
+            if W.h(x, y) < z and W.h(x - 1.0, y) >= z and W.h(x - 25.0, y) > z + 15.0:
+                return x
+        return None
+    ropes = []
+    for i, (y, z) in enumerate([(-17890.0, 150.0), (-17873.0, 158.0), (-17865.0, 152.0), (-17857.0, 146.0), (-17849.0, 160.0)]):
+        x = face_at(y, z)
+        if x is None:
+            continue
+        top = max((W.h(x - d, y), x - d) for d in np.arange(0.0, 60.0, 2.0))
+        foot = x
+        while W.h(foot, y) > 0.0 and foot < x + 120:
+            foot += 1.0
+        a, h = [r1(top[1]), r1(y), r1(top[0])], [r1(x + 1.2), r1(y), r1(z)]
+        ropes.append({"anchor": a, "lip": _lip(W, a, h), "hang": h, "foot": [r1(foot), r1(y)], "id": "rope_%d" % (i + 1)})
+    # Kolbeinn leads from a rope further north and low, over the surf (he swings out with the frame-net; the rope frays
+    # over the sharp lip and parts): his fall goes 14 m out into the swell beyond the cliff foot
+    kol = _face_station(W, -17800.0, 0.0)
+    kol_hang_z = 34.0
+    k = _face_station(W, -17800.0, kol["anchor"][2] - kol_hang_z)
+    k["id"] = "rope_kolbeinn"
+    k["lip"] = _lip(W, k["anchor"], k["hang"])
+    fall = [r1(k["foot"][0] + 14.0), r1(-17800.0)]
+    # the ledge he can be set down on: the nearest low flat shelf over the sea (a storm beach at the face's foot)
+    ledge = [-4670.0, -17666.0]
+    ledge_h = W.h(*ledge)
+    # the run at surf height along the face's foot, north to south (the storm chase), 45 m out, ending under Kolbeinn's rope
+    run = []
+    for y in np.arange(-16650.0, -17900.0, -150.0):
+        edge = None
+        for x in np.arange(-5300.0, -3800.0, 2.0):
+            if W.h(x, y) > 40 and W.h(x + 30, y) < 0:
+                edge = x
+        if edge is not None:
+            run.append([r1(edge + 45.0), r1(y)])
+    # the fleyg-frames on the cliff top, the harpoon færings and Kolbeinn's crew boat below, the capelin run offshore
+    tops = [r["anchor"] for r in ropes]
+    frames = [[r1(t[0] - 14.0), r1(t[1] + 6.0)] for t in tops[::2]]
+    return {
+        "_note": "Fuglabjarg (STORY_BIBLE §8 VI beats 1-6; ROADMAP M8; IMPL_M8 §3). Written by Tools/WorldBake/hunt_sites.py --m8 from the "
+                 "bake: the fowlers' ropes down the sheer east face (anchor on the top of the sheer part, the man braced on the face at "
+                 "'hang', 1.2 m off the rock), Tóki on rope_3 (he will not swing), Kolbeinn's rope further north over the surf and where "
+                 "he falls (14 m out past the cliff foot), the low ledge he can be set down on, the surf-height run along the face for "
+                 "the storm chase, the fleyg-frames on the top, the crew boat, the capelin run offshore and the net-sinker's ledge. "
+                 "Positions are UE metres (x east, y south); z is metres above the sea.",
+        "format": 1,
+        "id": "fuglabjarg",
+        "ropes": ropes,
+        "toki": "rope_3",
+        "kolbeinn": k,
+        "fall": fall,
+        "ledge": [r1(ledge[0]), r1(ledge[1]), r1(ledge_h)],
+        "sinker": [r1(ledge[0] + 4.0), r1(ledge[1] - 3.0)],
+        "boat": [r1(k["foot"][0] + 70.0), r1(-17790.0)],
+        "faerings": [[r1(k["foot"][0] + 160.0), -17950.0], [r1(k["foot"][0] + 190.0), -17600.0]],
+        "frames": frames,
+        "capelin": [r1(k["foot"][0] + 260.0), -17850.0],
+        "run": run,
+        "stormFrom": [-9000.0, -17850.0],
+    }
+
+
+def myrey(W):
+    # the cliff-ledge above Mýrey's peat banks (the best ledge on the isle with a sheer drop on its sea side and gentle
+    # ground behind: scored in the M8a pass, (-7000, -11340)), the turf-cutters on the banks behind it with their
+    # tar-brands, the heather grid (16 x 16 cells of 64 m) round it with each cell's fuel and wetness from the ground
+    # (sea and lakes 0; cliff and scree 0.1; low wet flats by the shore a bog: fuel 0.25 wet 0.85; heather 1.0), and
+    # the turf-cutters' huts (the "turf roofs" the fire must not reach) downhill inland
+    lx, ly = -7000.0, -11340.0
+    lh = W.h(lx, ly)
+    # the drop's direction (toward the sea) and inland
+    drops = [(lh - W.h(lx + math.cos(a) * 35, ly + math.sin(a) * 35), a) for a in np.linspace(0, 2 * math.pi, 24, endpoint=False)]
+    d, a = max(drops)
+    sx, sy = math.cos(a), math.sin(a)
+    ix, iy = -sx, -sy
+    cutters = []
+    for k, (fw, side) in enumerate([(34.0, -16.0), (38.0, 3.0), (31.0, 19.0)]):
+        cx = lx + ix * fw + (-iy) * side
+        cy = ly + iy * fw + ix * side
+        cutters.append([r1(cx), r1(cy)])
+    # the ring of first fires round him (the tar-brands): three points 16-22 m inland of the ledge
+    brands = [[r1(lx + ix * 18 + (-iy) * s), r1(ly + iy * 18 + ix * s)] for s in (-20.0, 0.0, 20.0)]
+    cell = 64.0
+    n = 16
+    ox = r1(lx + ix * 400.0 - n * cell / 2)
+    oy = r1(ly + iy * 400.0 - n * cell / 2)
+    fuel, wet = [], []
+    for j in range(n):
+        frow, wrow = [], []
+        for i in range(n):
+            x = ox + (i + 0.5) * cell
+            y = oy + (j + 0.5) * cell
+            hh = W.h(x, y)
+            sl = W.slope(x, y)
+            if W.water(x, y):
+                f, w = 0.0, 1.0
+            elif sl > 0.9:
+                f, w = 0.1, 0.1
+            elif hh < 8.0 and sl < 0.12:
+                f, w = 0.25, 0.85
+            else:
+                f, w = 1.0, 0.05
+            frow.append(f)
+            wrow.append(w)
+        fuel.append(frow)
+        wet.append(wrow)
+    # the huts: the burnable cell furthest inland in the grid that is not bog (the fire runs toward them with the wind
+    # the story sets: blowing inland)
+    best = None
+    for j in range(n):
+        for i in range(n):
+            if fuel[j][i] < 0.9:
+                continue
+            x = ox + (i + 0.5) * cell
+            y = oy + (j + 0.5) * cell
+            along = (x - lx) * ix + (y - ly) * iy
+            if 380.0 < along < 560.0:
+                sc = -abs((x - lx) * (-iy) + (y - ly) * ix)
+                if best is None or sc > best[0]:
+                    best = (sc, x, y)
+    roofs = [r1(best[1]), r1(best[2])] if best else [r1(lx + ix * 450), r1(ly + iy * 450)]
+    return {
+        "_note": "Mýrey (STORY_BIBLE §8 VI beat 0, §9 'Put out a heather fire'; ROADMAP M8; IMPL_M8 §2). Written by "
+                 "Tools/WorldBake/hunt_sites.py --m8 from the bake: the cliff-ledge he lands on (a sheer drop to the sea on its "
+                 "seaward side, 'seaDir'), the turf-cutters on the peat banks behind it, where their tar-brands light the heather, "
+                 "the heather grid (DragonCore::Fire, 64 m cells: fuel 1 heather, 0.25 bog (wet 0.85), 0.1 rock, 0 water) and "
+                 "the turf-cutters' huts the fire must not reach ('roofs'). Positions are UE metres (x east, y south).",
+        "format": 1,
+        "id": "myrey",
+        "ledge": [r1(lx), r1(ly), r1(lh)],
+        "seaDir": [round(sx, 3), round(sy, 3)],
+        "drop": r1(d),
+        "cutters": cutters,
+        "brands": brands,
+        "roofs": roofs,
+        "grid": {"origin": [ox, oy], "cell": cell, "nx": n, "ny": n, "fuel": fuel, "wet": wet},
+        "wind": [round(ix * 7.0, 2), round(iy * 7.0, 2)],
+    }
+
+
 def main():
     W = World()
+    if "--m8" in sys.argv:
+        # M8a: only the two Ch VI sites (the M6b files above are left as they are)
+        fug = fuglabjarg(W)
+        myr = myrey(W)
+        print("fuglabjarg: %d ropes, kolbeinn hang %s fall %s, ledge %s, run %d points" % (len(fug["ropes"]), fug["kolbeinn"]["hang"], fug["fall"], fug["ledge"], len(fug["run"])))
+        g = myr["grid"]
+        burn = sum(1 for row in g["fuel"] for f in row if f >= 0.9)
+        print("myrey: ledge %s drop %.0f m, roofs %s, grid %dx%d at %s: %d heather cells" % (myr["ledge"], myr["drop"], myr["roofs"], g["nx"], g["ny"], g["origin"], burn))
+        if "--check" in sys.argv:
+            return
+        os.makedirs(SITES, exist_ok=True)
+        for name, data in (("fuglabjarg", fug), ("myrey", myr)):
+            with open(os.path.join(SITES, name + ".json"), "w") as f:
+                json.dump(data, f, indent=1, ensure_ascii=False)
+                f.write("\n")
+        print("wrote Data/Sites/fuglabjarg.json, Data/Sites/myrey.json")
+        return
     ket = ketill(W)
     ket["authored"] = KETILL_AUTHORED
     hag = hagey(W)

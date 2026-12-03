@@ -185,6 +185,23 @@ namespace
 				if (A.Id == "douse:next") W.Flags["relay.doused"] += 1;
 				if (A.Id == "boats:chase") { W.Flags["boats.out"] = 1; W.Flags["boats.lost"] = 0; }
 				if (A.Id == "boats:home") W.Flags["boats.out"] = 0;
+				// M8a (IMPL_M8 §5.1): Ch VI, as the game does it: the brands lit, the fire worked out by the autoplay, the fowlers
+				// on their ropes, the storm, Kolbeinn's rope parted and his rescue (or, with autoplay.leave_kolbeinn, his crew's
+				// boathook), the sinker washed up. Saved raises Ketill's harbour's Regard (DragonActTwo.cpp: his crew are Ketill men).
+				if (A.Id == "myrey:brands") { W.Flags["myrey.brands"] = 1; W.Flags["fire.burning"] = 3; }
+				if (A.Id == "fire:douse") { W.Flags["fire.putout"] += 3; W.Flags["fire.burning"] = 0; W.Flags["fire.out"] = 1; }
+				if (A.Id == "fowlers:on") W.Flags["fowlers.on"] = 1;
+				if (A.Id == "fowlers:off") W.Flags["fowlers.on"] = 0;
+				if (A.Id == "storm:on") W.Flags["storm.on"] = 1;
+				if (A.Id == "storm:off") W.Flags["storm.on"] = 0;
+				if (A.Id == "kolbeinn:part") W.Flags["kolbeinn.fell"] = 1;
+				if (A.Id == "kolbeinn:auto")
+				{
+					W.Flags["kolbeinn.fell"] = 1;
+					if (W.Flags["autoplay.leave_kolbeinn"]) W.Flags["kolbeinn_left"] = 1;
+					else { W.Flags["kolbeinn_saved"] = 1; W.Flags["kolbeinn.how"] = 2; W.Regard["place_ketilshofn"] += 6.0; }
+				}
+				if (A.Id == "sinker:wash") W.Flags["sinker.washed"] = 1;
 				break;
 			default: break;
 			}
@@ -333,7 +350,7 @@ TEST_CASE("saga: M5 actions parse, replay rules and the beat's autoplay/par")
 	CHECK(!DragonCore::ParseBeat(J, Beat, "t", Errors));
 }
 
-TEST_CASE("saga: New Saga autoplays from the Prologue to the end of Chapter V (Act I)")
+TEST_CASE("saga: New Saga autoplays from the Prologue to the end of Chapter VI (Act I and Fuglabjarg)")
 {
 	DragonCore::StoryData Data;
 	std::string Errors;
@@ -384,7 +401,16 @@ TEST_CASE("saga: New Saga autoplays from the Prologue to the end of Chapter V (A
 	}
 	REQUIRE_MSG(R.IsComplete(), (Why.empty() ? "time out on " + R.BeatId() : Why) + "\n" + Tail(A.Traces));
 	CHECK_EQ_STR(R.EndingId(), "end_to_be_continued");
-	CHECK(A.Chapters.size() == 6u);
+	CHECK(A.Chapters.size() == 7u);
+	// M8a: Chapter VI (Fuglabjarg): the heather fired and put out, the fowlers, the storm, Kolbeinn saved (the default autoplay),
+	// Ketill's Regard up, the net-sinker in the Hoard
+	CHECK(W.Flags["ch06_complete"] == 1);
+	CHECK(W.Flags["myrey.brands"] == 1 && W.Flags["fire.out"] == 1 && W.Flags["myrey_fire_out"] == 1);
+	CHECK(W.Flags["kolbeinn.fell"] == 1 && W.Flags["kolbeinn_saved"] == 1 && W.Flags["kolbeinn_left"] == 0);
+	CHECK(W.Regard["place_ketilshofn"] >= 6.0);
+	CHECK(A.Hoards.count("hoard_net_sinker") == 1u);
+	CHECK(A.Journals.count("j.ch06.saved") == 1u && A.Journals.count("j.ch06.fire_out") == 1u && A.Journals.count("j.ch06.words") == 1u);
+	CHECK(W.Flags["storm.on"] == 0 && W.Flags["fowlers.on"] == 0);
 	// M6b: Chapter IV (the Kettle): braziers snuffed, the wall read, Fǫnn lost in the cloud; Chapter V (the Lure): the drop-nets,
 	// the lure sprung, a net shed, the relay doused, the boats lost in the skerries, Reach 2
 	CHECK(W.Flags["ch04_complete"] == 1);
@@ -417,4 +443,54 @@ TEST_CASE("saga: New Saga autoplays from the Prologue to the end of Chapter V (A
 	CHECK(A.Performed["perch"] == 4);   // three roofs and the hall ridge
 	std::printf("    (saga autoplay: %d beats in the last chapter, %.0f s, %d checkpoints, %zu journal entries, %zu sketches)\n",
 		R.BeatsEntered(), T, A.Checkpoints, A.Journals.size(), A.Sketches.size());
+}
+
+TEST_CASE("saga: Chapter VI autoplays with Kolbeinn left to his crew, and still reaches its end")
+{
+	DragonCore::StoryData Data;
+	std::string Errors;
+	REQUIRE_MSG(LoadRealStory(Data, Errors), Errors);
+	SagaWorld W;
+	REQUIRE_MSG(LoadPlaces(W.Places), "Data/World/Places.json");
+	W.Flags["autoplay.leave_kolbeinn"] = 1;
+	SagaActions A(W);
+	StoryRunner R;
+	A.Runner = &R;
+	R.SetData(&Data);
+	REQUIRE(R.StartChapter("ch06", W, A));
+	const double Dt = 0.1;
+	double T = 0.0, Stall = 0.0, SceneAge = 0.0;
+	std::string Last = R.BeatId(), Why;
+	while (T < 1800.0 && R.IsRunning())
+	{
+		if (W.bScene) { SceneAge += Dt; if (SceneAge >= 1.0) { A.FinishScene(); SceneAge = 0.0; } }
+		R.AutoplayAssist(0.3, W, A);
+		DragonCore::AutoplayGoal G;
+		if (R.GetAutoplayGoal(W, G) && G.bMove && !W.bScene)
+		{
+			const bool bFar = DragonCore::Dist2D(W.Pos, G.PosM) > 2.0;
+			if (bFar || G.bGround != W.bGround)
+			{
+				W.Pos = Vec3(G.PosM.X, G.PosM.Y, 0.0);
+				W.bGround = G.bGround;
+				W.Agl = G.bGround ? 0.0 : G.AglM;
+			}
+			W.bInteract = G.bInteract;
+		}
+		W.Speed = 0.0;
+		W.StillS = W.bGround ? W.StillS + Dt : 0.0;
+		A.Advance(Dt);
+		R.Tick(Dt, W, A);
+		T += Dt;
+		if (R.BeatId() != Last) { Last = R.BeatId(); Stall = 0.0; }
+		else if ((Stall += Dt) > 160.0) { Why = "stalled on " + Last; break; }
+	}
+	REQUIRE_MSG(R.IsComplete(), (Why.empty() ? "time out on " + R.BeatId() : Why) + "\n" + Tail(A.Traces));
+	CHECK_EQ_STR(R.EndingId(), "end_to_be_continued");
+	CHECK(W.Flags["ch06_complete"] == 1);
+	CHECK(W.Flags["kolbeinn_left"] == 1 && W.Flags["kolbeinn_saved"] == 0);
+	CHECK(W.Regard["place_ketilshofn"] == 0.0);
+	CHECK(A.Journals.count("j.ch06.left") == 1u && A.Journals.count("j.ch06.saved") == 0u);
+	CHECK(A.Hoards.count("hoard_net_sinker") == 1u);   // either way the sinker washes up
+	std::printf("    (Chapter VI, Kolbeinn left: %d beats, %.0f s)\n", R.BeatsEntered(), T);
 }

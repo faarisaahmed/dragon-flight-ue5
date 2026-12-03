@@ -1,0 +1,65 @@
+{
+ "_note": "Ch VI beat 1 (STORY_BIBLE §8 VI.1): the fowlers on their ropes down Fuglabjarg's face. Anchor: Tóki's hang point on rope_3 (Data/Sites/fuglabjarg.json), world axes; the sea is east. Shot 1 from out over the sea, the ropes down the wall; shot 2 close on Tóki, braced, his net on its pole.",
+ "format": 1,
+ "id": "ch06_cliff",
+ "duration": 13.0,
+ "skipTo": 13.0,
+ "letterbox": true,
+ "anchor": {
+  "at": [
+   -4928.8,
+   -17866.0,
+   204.3
+  ],
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 7,
+   "static": {
+    "at": [
+     150,
+     30,
+     -40
+    ]
+   },
+   "lookAt": [
+    0,
+    10,
+    -15
+   ],
+   "fov": 48
+  },
+  {
+   "t": 7,
+   "dur": 6,
+   "static": {
+    "at": [
+     9,
+     5,
+     1.0
+    ]
+   },
+   "lookAt": [
+    -1,
+    0,
+    0.2
+   ],
+   "fov": 45
+  }
+ ],
+ "events": [
+  {
+   "t": 1.0,
+   "say": "d.ch06.fowl.1"
+  },
+  {
+   "t": 8.5,
+   "say": "d.ch06.toki.1"
+  }
+ ]
+}

@@ -9,11 +9,11 @@
     { "id": "herring", "kind": "fish", "lengthM": 0.3, "cruiseMS": 1.8, "maxMS": 4.0, "flapHz": 1.1, "count": 260 }
   ],
   "groups": {
-    "_note": "rafts: gannets over every herring shoal of UDragonForageSubsystem (Síldargrunn more); schools: herring at each shoal; colonies: kittiwakes on the best sea cliffs of these islands (DragonCore::Flock::FindSeaCliffs), one colony per site.",
+    "_note": "rafts: gannets over every herring shoal of UDragonForageSubsystem (Síldargrunn more); schools: herring at each shoal; colonies: kittiwakes on the best sea cliffs of these islands (DragonCore::Flock::FindSeaCliffs), one colony per site. M8a: Fuglabjarg 2 x 400 = 800 (the bird cliff of Ch VI; the flocks LOD them by distance, IMPL_M8 §3.3).",
     "raft": { "species": "gannet", "count": 30, "countSildargrunn": 140 },
     "school": { "species": "herring", "count": 180, "countSildargrunn": 320 },
     "colonies": [
-      { "isle": "isle_fuglabjarg", "sites": 2, "species": "kittiwake", "count": 180, "halfWidthM": 70 },
+      { "isle": "isle_fuglabjarg", "sites": 2, "species": "kittiwake", "count": 400, "halfWidthM": 90 },
       { "isle": "isle_mavastakkr", "sites": 1, "species": "kittiwake", "count": 200, "halfWidthM": 45 },
       { "isle": "isle_skarfasker", "sites": 1, "species": "kittiwake", "count": 110, "halfWidthM": 55 },
       { "isle": "isle_hellisey", "sites": 1, "species": "kittiwake", "count": 110, "halfWidthM": 55 }

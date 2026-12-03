@@ -127,3 +127,13 @@ end_coffer,ending,The Coffer,The Coffer,A chosen solitude.
 end_hunted,ending,Hunted,Hunted,"The Tithe stays, and the cairns are dark."
 end_kings_hall,ending,The King's Hall,The King's Hall,Not every saga ends where it should.
 end_test,ending,The End of the Test,The End of the Test,The test chapter ran to its end.
+npc_cutter_1,npc,A turf-cutter,A turf-cutter,a peat-cutter of Mýrey
+npc_cutter_2,npc,A turf-cutter's wife,A turf-cutter's wife,of Mýrey's peat banks
+npc_cutter_3,npc,A turf-cutter,A turf-cutter,a peat-cutter of Mýrey
+npc_fowl_leader,npc,The fowlers' lag-leader,The fowlers' lag-leader,an island fowler hired by the Tithe
+npc_fowl_crew,npc,A fowler,A fowler,of Kolbeinn's rope crew
+npc_fowler_1,npc,A fowler,A fowler,an island fowler on a rope
+npc_fowler_2,npc,A fowler,A fowler,an island fowler on a rope
+npc_fowler_4,npc,A fowler,A fowler,an island fowler on a rope
+npc_fowler_5,npc,A fowler,A fowler,an island fowler on a rope
+npc_wordboat,npc,A word-boat,A word-boat,a boat carrying news between the isles

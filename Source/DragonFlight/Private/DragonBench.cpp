@@ -18,6 +18,8 @@
 #include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/FileHelper.h"
+#include "DragonActTwo.h"
+#include "DragonFlock.h"
 #include "Misc/Paths.h"
 #include "HAL/FileManager.h"
 #include "RenderCore.h"
@@ -38,6 +40,8 @@ namespace
 	TArray<float> FrameMs;
 	TArray<double> VillageMs;   // M5: the vardvik_village leg's settlement-director ticks
 	TArray<double> KettleMs;    // M6b: the kettle_night leg's hunt game-thread ms (Ketill's crew, braziers, fog, smoke, the falcon)
+	TArray<double> CliffFlockMs, CliffActMs;   // M8a: the cliff_storm leg's flocks and Act II game-thread ms (800 kittiwakes, the fowlers, the storm)
+	int32 CliffKitti = 0;
 	double GameMs = 0, RenderMs = 0, GpuMs = 0; int32 Samples = 0;
 	float WorstMs = 0, WorstGame = 0, WorstRender = 0, WorstGpu = 0;
 	FString Spikes; int32 NSpikes = 0; float PrevDt = 0; double PrevT = 0;
@@ -104,6 +108,10 @@ void ADragonPlayerController::TickBench(float Dt)
 		// road's coil of braziers, in the overcast at 23:24, the pit's fog thick, the tar smoke, camp_ketill's watch with torches,
 		// Bersi, the tribute falcons, and Fǫnn waiting on overhead (IMPL_M6 §20). Its own budget, apart from hunt_camp's.
 		Legs.Add({ TEXT("kettle_night"), FVector(13075.0, 17180.0, 0), -100.f, 45.f, 23.4f, 2, false, 0.f });
+		// M8a: Fuglabjarg in the storm (Ch VI's set piece): hovering 30 m over the swell 100 m off the sheer east face under the
+		// second colony, facing the wall, at 15:00 in a storm, both of Fuglabjarg's colonies (800 kittiwakes) startled into the
+		// air, the fowlers on their ropes, lightning reveals every 7-12 s (IMPL_M8 §7). Budget in IMPL_M8 §7.
+		Legs.Add({ TEXT("cliff_storm"), FVector(-4700.0, -17860.0, 0), 180.f, 30.f, 15.f, 4, false, 0.f });
 		FString Only;
 		if (FParse::Value(FCommandLine::Get(), TEXT("BenchOnly="), Only))
 		{
@@ -165,6 +173,19 @@ void ADragonPlayerController::TickBench(float Dt)
 			}
 			KettleMs.Reset();
 		}
+		if (L.Name == TEXT("cliff_storm"))
+		{
+			Sc.Move = 0.f; Sc.Turn = 0.f; P->SetScript(Sc);
+			if (UDragonActTwoSubsystem* A2 = UDragonActTwoSubsystem::Get(GetWorld()))
+			{
+				A2->StoryCommand(TEXT("fowlers:on"));
+				A2->StoryCommand(TEXT("storm:on"));
+			}
+			if (ADragonFlocks* F = ADragonFlocks::Get(GetWorld()))
+				for (int32 i = 0; i < F->NumColonies(); ++i)
+					if (F->GetColony(i).Isle == FName(TEXT("isle_fuglabjarg"))) F->StartleColony(i, L.PosM);
+			CliffFlockMs.Reset(); CliffActMs.Reset(); CliffKitti = 0;
+		}
 		if (L.Name == TEXT("vardvik_village"))
 		{
 			Sc.Move = 0.f; Sc.Turn = 0.f; P->SetScript(Sc);
@@ -207,6 +228,11 @@ void ADragonPlayerController::TickBench(float Dt)
 		if (const UDragonSettlementDirector* Vil = UDragonSettlementDirector::Get(GetWorld())) VillageMs.Add(Vil->GetLastTickMs());
 	if (L.Name == TEXT("kettle_night"))
 		if (const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(GetWorld())) KettleMs.Add(Hunt->GetTelemetry().GameThreadMs);
+	if (L.Name == TEXT("cliff_storm"))
+	{
+		if (const ADragonFlocks* F = ADragonFlocks::Get(GetWorld())) { CliffFlockMs.Add(F->GetLastTickMs()); int32 G = 0, K = 0, H = 0; F->GetDrawn(G, K, H); CliffKitti = FMath::Max(CliffKitti, K); }
+		if (const UDragonActTwoSubsystem* A2 = UDragonActTwoSubsystem::Get(GetWorld())) CliffActMs.Add(A2->GetLastTickMs());
+	}
 	if (LegT < SETTLE + MEASURE) return;
 
 	TArray<float> Sorted = FrameMs; Sorted.Sort();
@@ -234,6 +260,19 @@ void ADragonPlayerController::TickBench(float Dt)
 		Out += FString::Printf(TEXT("%-22s huntGT avg=%.3f max=%.3f people=%d snuffed=%d\n"), TEXT("kettle_night"), KettleMs.Num() ? KSum / KettleMs.Num() : 0.0, KMax,
 			Hunt ? Hunt->GetPeople().Num() : 0, Hunt ? Hunt->GetKetillSnuffed() : 0);
 		if (UDragonHuntSubsystem* H2 = UDragonHuntSubsystem::Get(GetWorld())) H2->DebugM6b(TEXT("ketill:day"));
+	}
+	if (L.Name == TEXT("cliff_storm"))
+	{
+		double FSum = 0.0, FMax = 0.0, ASum = 0.0, AMax = 0.0;
+		for (double V : CliffFlockMs) { FSum += V; FMax = FMath::Max(FMax, V); }
+		for (double V : CliffActMs) { ASum += V; AMax = FMath::Max(AMax, V); }
+		int32 Birds = 0;
+		if (const ADragonFlocks* F = ADragonFlocks::Get(GetWorld()))
+			for (int32 i = 0; i < F->NumColonies(); ++i)
+				if (F->GetColony(i).Isle == FName(TEXT("isle_fuglabjarg"))) Birds += (int32)F->GetColony(i).Sim.Agents().size();
+		Out += FString::Printf(TEXT("%-22s flocksGT avg=%.3f max=%.3f act2GT avg=%.3f max=%.3f fuglabjarg birds=%d kittiwakes drawn max=%d\n"), TEXT("cliff_storm"),
+			CliffFlockMs.Num() ? FSum / CliffFlockMs.Num() : 0.0, FMax, CliffActMs.Num() ? ASum / CliffActMs.Num() : 0.0, AMax, Birds, CliffKitti);
+		if (UDragonActTwoSubsystem* A2 = UDragonActTwoSubsystem::Get(GetWorld())) A2->StoryCommand(TEXT("act2:off"));
 	}
 	++LegIdx; LegT = -1.0;
 	if (LegIdx >= Legs.Num())

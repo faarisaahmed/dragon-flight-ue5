@@ -80,6 +80,8 @@ void UDragonMusicDirector::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 	Explore.Id = TEXT("mus_x_sea_day");
+	Tension.Id = TEXT("mus_tension");
+	Hunt.Id = TEXT("mus_hunt");
 	Wonder.Id = TEXT("mus_title");
 	const TCHAR* Cmd = FCommandLine::Get();
 	bDisabled = FParse::Param(Cmd, TEXT("NoSound")) || FParse::Param(Cmd, TEXT("NoMusic"));
@@ -108,7 +110,7 @@ bool UDragonMusicDirector::CanPlay() const
 
 UDragonMusicDirector::FCue* UDragonMusicDirector::CueFor(EDragonMusicState S)
 {
-	return S == EDragonMusicState::Explore ? &Explore : S == EDragonMusicState::Wonder ? &Wonder : nullptr;
+	return S == EDragonMusicState::Explore ? &Explore : S == EDragonMusicState::Wonder ? &Wonder : S == EDragonMusicState::Tension ? &Tension : S == EDragonMusicState::Hunt ? &Hunt : nullptr;
 }
 
 bool UDragonMusicDirector::LoadCue(FCue& C)
@@ -133,7 +135,8 @@ void UDragonMusicDirector::Enter(EDragonMusicState S, const TCHAR* Why, bool bSt
 {
 	bStoryHeld = bStory && S != EDragonMusicState::Silence;
 	if (S == State && S != EDragonMusicState::Silence) return;
-	UE_LOG(LogDragon, Display, TEXT("[Music] state %s (%s)%s"), S == EDragonMusicState::Explore ? TEXT("explore") : S == EDragonMusicState::Wonder ? TEXT("wonder") : TEXT("silence"),
+	UE_LOG(LogDragon, Display, TEXT("[Music] state %s (%s)%s"), S == EDragonMusicState::Explore ? TEXT("explore") : S == EDragonMusicState::Wonder ? TEXT("wonder")
+		: S == EDragonMusicState::Tension ? TEXT("tension") : S == EDragonMusicState::Hunt ? TEXT("hunt") : TEXT("silence"),
 		Why, CanPlay() ? TEXT("") : TEXT(" [muted: unattended or -NoSound]"));
 	State = S;
 	if (S == EDragonMusicState::Silence)
@@ -144,7 +147,19 @@ void UDragonMusicDirector::Enter(EDragonMusicState S, const TCHAR* Why, bool bSt
 		return;
 	}
 	FCue* C = CueFor(S);
-	if (!CanPlay() || !C || !LoadCue(*C)) { Playing = nullptr; return; }
+	if (!CanPlay() || !C || !LoadCue(*C))
+	{
+		// (M8a) no render for this state yet (tension, hunt): the cue that was playing fades out, the state holds in silence
+		if (C && !C->bOk && (S == EDragonMusicState::Tension || S == EDragonMusicState::Hunt))
+		{
+			TargetGain = 0.f;
+			GainRate = 0.25f;
+			UE_LOG(LogDragon, Display, TEXT("[Music] %s has no render yet (%s): held in silence"), *C->Id, S == EDragonMusicState::Tension ? TEXT("tension") : TEXT("hunt"));
+			return;
+		}
+		Playing = nullptr;
+		return;
+	}
 	Playing = C;
 	bInLoop = false;
 	Cursor = 0;
@@ -171,6 +186,8 @@ void UDragonMusicDirector::StoryCue(const FString& Cue)
 {
 	if (Cue == TEXT("silence")) Enter(EDragonMusicState::Silence, TEXT("story"), true);
 	else if (Cue == TEXT("wonder") || Cue == TEXT("mus_title")) Enter(EDragonMusicState::Wonder, TEXT("story"), true);
+	else if (Cue == TEXT("tension") || Cue == TEXT("mus_tension")) Enter(EDragonMusicState::Tension, TEXT("story"), true);
+	else if (Cue == TEXT("hunt") || Cue == TEXT("mus_hunt")) Enter(EDragonMusicState::Hunt, TEXT("story"), true);
 	else Enter(EDragonMusicState::Explore, TEXT("story"), true);
 }
 

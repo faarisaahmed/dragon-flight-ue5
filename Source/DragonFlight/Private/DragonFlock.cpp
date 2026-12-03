@@ -397,12 +397,19 @@ void ADragonFlocks::Tick(float DeltaSeconds)
 				Cg.Sim.CountIn(DFl::Act::Roost), Cg.Sim.CountIn(DFl::Act::Launch), Cg.Sim.CountIn(DFl::Act::Wheel), Cg.Sim.CountIn(DFl::Act::Return),
 				Cg.Sim.IsStartled() ? 1 : 0, Cg.Sim.GetStartleT());
 		if (!Cg.bShown) continue;
+		// M8a (IMPL_M8 §3.3): the colony LOD, for Fuglabjarg's 800 birds on its 3 km cliff. Past 900 m a kittiwake is under a
+		// pixel across: the body alone (one instance, not three); past 1.8 km every second bird (the cloud reads the same).
+		const bool bWings = D < ColonyWingsM;
+		const int32 Every = D > ColonyHalfM ? 2 : 1;
+		int32 Ai = 0;
 		for (const DFl::Agent& A : Cg.Sim.Agents())
 		{
+			if ((Ai++ % Every) != 0) continue;
 			const DFl::Pose P = DFl::PoseOf(A, Cg.Sim.GetSpecies());
 			const double Sc = 0.92 + 0.16 * ((A.Seed >> 9) & 255) / 255.0;
 			const FTransform B = Flocks_Body(P, Sc);
 			XfKB.Add(B);
+			if (!bWings) continue;
 			XfKL.Add(Flocks_Wing(B, P, KittiShoulderM, true));
 			XfKR.Add(Flocks_Wing(B, P, KittiShoulderM, false));
 		}

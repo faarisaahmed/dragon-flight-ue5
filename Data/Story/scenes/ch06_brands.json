@@ -1,0 +1,69 @@
+{
+ "_note": "Ch VI beat 0 (STORY_BIBLE §8 VI.0): the turf-cutters fire the heather round him with tar-brands. Anchor: the cliff-ledge above Mýrey's peat banks (Data/Sites/myrey.json 'ledge'), world axes; inland is (-0.71, +0.71). Shot 1 from behind the cutters on the banks, the brand fires between them and the ledge, the drop to the sea beyond; shot 2 low by the ledge looking inland at the fire.",
+ "format": 1,
+ "id": "ch06_brands",
+ "duration": 12.0,
+ "skipTo": 12.0,
+ "letterbox": true,
+ "anchor": {
+  "at": [
+   -7000.0,
+   -11340.0,
+   55.1
+  ],
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 6.5,
+   "static": {
+    "at": [
+     -52,
+     50,
+     9
+    ]
+   },
+   "lookAt": [
+    0,
+    0,
+    2
+   ],
+   "fov": 52
+  },
+  {
+   "t": 6.5,
+   "dur": 5.5,
+   "static": {
+    "at": [
+     8,
+     -4,
+     4
+    ]
+   },
+   "lookAt": [
+    -30,
+    28,
+    1
+   ],
+   "fov": 55
+  }
+ ],
+ "events": [
+  {
+   "t": 0.8,
+   "say": "d.ch06.cutter.1"
+  },
+  {
+   "t": 4.2,
+   "say": "d.ch06.cutter.2"
+  },
+  {
+   "t": 8.0,
+   "say": "d.ch06.cutter.3"
+  }
+ ]
+}

@@ -586,3 +586,23 @@ void ADragonSky::Apply(float DeltaSeconds)
 		CloudMID->SetScalarParameterValue(TEXT("WindYaw"), WindYaw);
 	}
 }
+
+void ADragonSky::StrikeNear(const FVector& GroundCm, float Flash01)
+{
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	const FVector CamPos = PC && PC->PlayerCameraManager ? PC->PlayerCameraManager->GetCameraLocation() : GroundCm;
+	const float Dist = FVector::Dist(CamPos, GroundCm);
+	const FVector ToStroke = (GroundCm - CamPos).GetSafeNormal2D();
+	// the flash comes from the stroke's side, steep, and stronger than a far one
+	Lightning->SetWorldRotation(FRotator(-FMath::FRandRange(35.f, 60.f), ToStroke.Rotation().Yaw + 180.f, 0.f));
+	// a near stroke by day under a storm deck must still out-shine the overcast: x30 over the night-scaled flash
+	BoltFlash = FMath::Clamp(Flash01, 0.f, 1.5f) * (IsNight() ? 1.f : 30.f);
+	BoltT = 0.f;
+	BoltTimer = FMath::Max(BoltTimer, 5.f);   // no random stroke on top of this one
+	if (ADragonFX* FX = ADragonFX::Get(this))
+	{
+		FX->LightningBolt(GroundCm + FVector(FMath::FRandRange(-15000.f, 15000.f), FMath::FRandRange(-15000.f, 15000.f), FMath::FRandRange(120000.f, 160000.f)), GroundCm, FMath::Clamp(Dist * 0.0012f, 80.f, 700.f));
+		FX->Flash(GroundCm + FVector(0.f, 0.f, 3000.f), 4.0e6f * BoltFlash, 250000.f, 0.35f, FLinearColor(0.75f, 0.82f, 1.f), FLinearColor(0.4f, 0.45f, 0.7f));
+	}
+	PendingThunder.Add(FVector2D(Dist / 34300.f, Dist));
+}

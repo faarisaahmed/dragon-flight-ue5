@@ -94,6 +94,8 @@ private:
 	FVector GannetShoulderM = FVector(0.06, 0.08, 0.035);
 	FVector KittiShoulderM = FVector(0.03, 0.045, 0.03);
 	double SimRadiusM = 2600.0, ShowRadiusM = 3200.0;
+	/** M8a: the colonies' LOD (wings drawn under ColonyWingsM; every second bird past ColonyHalfM). */
+	double ColonyWingsM = 900.0, ColonyHalfM = 1800.0;
 	bool bBuilt = false, bForceActive = false, bTelemetry = false;
 	float RetryS = 0.f, TelemetryS = 0.f, LastTickMs = 0.f;
 

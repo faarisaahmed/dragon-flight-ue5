@@ -69,7 +69,7 @@ PARAM_DEFAULTS = {"r": 30.0, "hold": 1.0, "dwell": 1.5, "rest": 3.0, "distance":
 
 BEAT_KEYS = ("id", "type", "objective", "sub", "directions", "sky", "params", "enter", "trigger",
              "hold", "advance", "hints", "fallback", "exit", "next", "noSave", "incidents", "autoplay", "par")
-CAST_ACTS = ("idle", "walk", "tend", "sit", "work", "kneel", "point", "chat", "row", "stand")
+CAST_ACTS = ("idle", "walk", "tend", "sit", "work", "kneel", "point", "chat", "row", "stand", "brace", "lying", "cower")
 STORY_SFX = ("horn_lyngey", "horn_saetrey", "horn_vardvik", "calving", "bell", "bark", "wind_rush", "wings_open", "falcon_bells", "seal_cry", "crank")
 
 # The keys the code itself reads from DragonUI.csv (IMPL §5.7).
@@ -533,8 +533,8 @@ def check_actions(lst, where, rep, uses):
         elif k in ("rest", "music", "uncast", "deed", "sketch"):
             if not is_str(v, True):
                 return w + "%s: must be a non-empty string" % k
-            if k == "music" and v not in ("explore", "wonder", "silence") and not v.startswith("mus_"):
-                return w + "music: must be explore, wonder, silence or a cue id (mus_...)"
+            if k == "music" and v not in ("explore", "wonder", "silence", "tension", "hunt") and not v.startswith("mus_"):
+                return w + "music: must be explore, wonder, silence, tension, hunt or a cue id (mus_...)"
             if k == "deed":
                 uses.keys.append(("deed." + v, where))
             if k == "sketch":
@@ -545,7 +545,10 @@ def check_actions(lst, where, rep, uses):
         elif k == "hunt":
             # M6a (IMPL_M6 §5.1) + M6b (IMPL_M6 §19.1): one hunt command
             m6b = ("ketill:night", "ketill:day", "falcon:fonn", "falcon:recall", "dropnets:on", "dropnets:off", "lure:arm", "lure:off",
-                   "lure:spring", "relay:off", "douse:next", "boats:chase", "boats:home")
+                   "lure:spring", "relay:off", "douse:next", "boats:chase", "boats:home",
+                   # M8a (IMPL_M8 §5.1): Ch VI
+                   "myrey:brands", "myrey:off", "fire:douse", "fire:off", "fowlers:on", "fowlers:off", "capelin:on", "capelin:off",
+                   "storm:on", "storm:off", "kolbeinn:part", "kolbeinn:auto", "sinker:wash", "act2:off")
             if not is_str(v, True) or not (v in ("quiet", "wake", "kennel", "hounds", "recall", "thoka", "off") or v in m6b
                                            or (v.startswith("reach:") and v[6:].isdigit() and 0 <= int(v[6:]) <= 4)
                                            or (v.startswith("gear:") and v[5:] in ("fleyg", "harpoon", "sinker"))
@@ -553,7 +556,8 @@ def check_actions(lst, where, rep, uses):
                                            or (v.startswith("relay:") and v[6:] in ("hestr", "stedji", "varpa", "ketill", "lundr", "hagey"))):
                 return w + ("hunt: unknown command %r (reach:0-4, quiet, wake, kennel, hounds, recall, thoka, off, gear:fleyg|harpoon|sinker; "
                             "M6b: ketill:night|day, snuff:N, falcon:fonn|recall, dropnets:on|off, lure:arm|off|spring, relay:<post>|off, "
-                            "douse:next, boats:chase|home)" % (v,))
+                            "douse:next, boats:chase|home; M8a: myrey:brands|off, fire:douse|off, fowlers:on|off, capelin:on|off, storm:on|off, "
+                            "kolbeinn:part|auto, sinker:wash, act2:off)" % (v,))
         elif k == "chartInk":
             if v is not True:
                 return w + "chartInk: must be true"

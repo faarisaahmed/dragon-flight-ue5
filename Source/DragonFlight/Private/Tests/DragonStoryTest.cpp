@@ -315,7 +315,7 @@ bool FDragonStoryAutoplayTest::RunTest(const FString& Parameters)
 }
 
 
-// --- DragonFlight.Story.Saga (M5, M6a, M6b): New Saga plays itself from the Prologue to the end of Chapter V ---------
+// --- DragonFlight.Story.Saga (M5, M6a, M6b, M8a): New Saga plays itself from the Prologue to the end of Chapter VI ------
 // IMPL_M5 §6.2. The story.json "start" chapter in the test saga (9), autoplayed (DF.StoryAutoplay: every beat's goal
 // carried out for real, scenes skipped 1 s in, each beat's "autoplay" actions run), through ch00_prologue, ch01 and
 // ch02 and ch03 to end_to_be_continued, with no soft-lock (90 s of beat time without progress fails) and the story's
@@ -438,6 +438,14 @@ bool FDragonStorySagaTest::RunTest(const FString& Parameters)
 				TestTrue(TEXT("the lure sprung (Ch V)"), WS->GetFlag(TEXT("lure.sprung")) == 1);
 				TestTrue(TEXT("the relay doused (Ch V)"), WS->GetFlag(TEXT("relay.doused")) >= 1);
 				TestTrue(TEXT("the boats lost in the skerries (Ch V)"), WS->GetFlag(TEXT("boats.lost")) >= 1);
+				// M8a: Chapter VI (Fuglabjarg)
+				TestTrue(TEXT("Chapter VI complete"), WS->GetFlag(TEXT("ch06_complete")) == 1);
+				TestTrue(TEXT("the heather fired at Mýrey (Ch VI)"), WS->GetFlag(TEXT("myrey.brands")) == 1);
+				TestTrue(TEXT("the heather fire put out (Ch VI)"), WS->GetFlag(TEXT("fire.out")) == 1 && WS->GetFlag(TEXT("fire.putout")) >= 1);
+				TestTrue(TEXT("Kolbeinn's rope parted (Ch VI)"), WS->GetFlag(TEXT("kolbeinn.fell")) == 1);
+				TestTrue(TEXT("Kolbeinn saved by the pluck (Ch VI)"), WS->GetFlag(TEXT("kolbeinn_saved")) == 1 && WS->GetFlag(TEXT("kolbeinn.how")) == 2);
+				TestTrue(TEXT("Ketill's harbour's Regard up for Kolbeinn (Ch VI)"), WS->GetRegard(TEXT("place_ketilshofn")) >= 6.f);
+				TestTrue(TEXT("the net-sinker in the Hoard (Ch VI)"), WS->HasHoard(TEXT("hoard_net_sinker")));
 			}
 			if (const UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World))
 				TestEqual(TEXT("the Tíund's Reach after Ch V"), Hunt->GetWall().GetStoryReach(), 2);
@@ -460,3 +468,79 @@ bool FDragonStorySagaTest::RunTest(const FString& Parameters)
 }
 
 #endif
+
+// --- DragonFlight.Story.Ch06Left (M8a): Chapter VI autoplayed from its start with Kolbeinn left to his crew -------------
+// IMPL_M8 §5. The saga test above takes the default path (the fire put out, Kolbeinn plucked and set on the ledge); this one
+// starts ch06 in the test saga with the world flag autoplay.leave_kolbeinn (the game's "kolbeinn:auto" then lets the surf's
+// window close: his crew boathook him into their færing) and checks the chapter still reaches its end, the sinker still
+// washes up, and Ketill's Regard is not raised.
+IMPLEMENT_CUSTOM_SIMPLE_AUTOMATION_TEST(FDragonStoryCh06LeftTest, FDragonStorySagaTestBase, "DragonFlight.Story.Ch06Left", DRAGON_STORY_TEST_FLAGS)
+
+bool FDragonStoryCh06LeftTest::RunTest(const FString& Parameters)
+{
+	using namespace DragonStoryTest;
+	struct FState { int32 Step = 0; double StartedAt = 0.0; double PhaseAt = 0.0; float Regard0 = 0.f; EDragonPlayMode PrevMode = EDragonPlayMode::FreeFlight; int32 PrevSaga = 0; };
+	TSharedRef<FState> St = MakeShared<FState>();
+	St->StartedAt = FPlatformTime::Seconds();
+	auto Step = [this, St]() -> bool
+	{
+		const double Now = FPlatformTime::Seconds();
+		UWorld* World = FindGameWorld();
+		UDragonGameInstance* GI = World ? UDragonGameInstance::Get(World) : nullptr;
+		UDragonStoryDirector* SD = World ? UDragonStoryDirector::Get(World) : nullptr;
+		UDragonSaveSubsystem* SS = World ? UDragonSaveSubsystem::Get(World) : nullptr;
+		UDragonWorldStateSubsystem* WS = World ? UDragonWorldStateSubsystem::Get(World) : nullptr;
+		auto Cleanup = [&]() -> bool
+		{
+			if (SD) { SD->SetAutoplay(false); SD->StopStory(); }
+			if (WS) WS->SetFlag(FName(TEXT("autoplay.leave_kolbeinn")), 0);
+			if (SS) SS->DeleteSaga(DragonCore::Save::TestSaga);
+			if (GI)
+			{
+				if (St->PrevMode == EDragonPlayMode::Saga && St->PrevSaga != 0) GI->BeginSaga(St->PrevSaga, false);
+				else GI->EndSaga();
+			}
+			return true;
+		};
+		if (St->Step == 0)
+		{
+			if (!World || !GI || !SD || !SS || !WS || !FindDragon(World))
+			{
+				if (Now - St->StartedAt > 30.0) { AddError(TEXT("no game world with a dragon after 30 s")); return true; }
+				return false;
+			}
+			St->PrevMode = GI->GetPlayMode();
+			St->PrevSaga = GI->GetActiveSaga();
+			SS->DeleteSaga(DragonCore::Save::TestSaga);
+			GI->BeginSaga(DragonCore::Save::TestSaga, true);
+			SD->SetAutoplay(false);
+			if (!SD->IsLoaded()) SD->LoadAll();
+			WS->SetFlag(FName(TEXT("autoplay.leave_kolbeinn")), 1);
+			St->Regard0 = WS->GetRegard(TEXT("place_ketilshofn"));
+			if (!SD->StartChapter(FName(TEXT("ch06")))) { AddError(TEXT("StartChapter(ch06) failed: see the [Story] lines")); return Cleanup(); }
+			SD->SetAutoplay(true);
+			St->PhaseAt = Now;
+			St->Step = 1;
+			return false;
+		}
+		if (!SD) { AddError(TEXT("the story director went away")); return Cleanup(); }
+		if (SD->GetAutoplayResult() == 0)
+		{
+			if (Now - St->PhaseAt > 900.0) { AddError(FString::Printf(TEXT("autoplay gave no verdict in 900 s (%s)"), *SD->DescribeForReport())); return Cleanup(); }
+			return false;
+		}
+		TestEqual(TEXT("autoplay verdict"), SD->GetAutoplayResult(), 1);
+		TestEqual(TEXT("ending"), SD->GetEndingId().ToString(), FString(TEXT("end_to_be_continued")));
+		if (WS)
+		{
+			TestTrue(TEXT("Chapter VI complete"), WS->GetFlag(TEXT("ch06_complete")) == 1);
+			TestTrue(TEXT("Kolbeinn left to his crew"), WS->GetFlag(TEXT("kolbeinn_left")) == 1 && WS->GetFlag(TEXT("kolbeinn_saved")) == 0);
+			TestTrue(TEXT("Ketill's Regard not raised"), FMath::IsNearlyEqual(WS->GetRegard(TEXT("place_ketilshofn")), St->Regard0, 0.01f));
+			TestTrue(TEXT("the net-sinker in the Hoard either way"), WS->HasHoard(TEXT("hoard_net_sinker")));
+		}
+		AddInfo(SD->GetAutoplayReport());
+		return Cleanup();
+	};
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand(Step));
+	return true;
+}

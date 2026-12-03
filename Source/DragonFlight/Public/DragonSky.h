@@ -124,6 +124,11 @@ public:
 
 	UFUNCTION(BlueprintPure, Category = "Sky")
 	bool IsNight() const { return SunElevation < -4.f; }
+	/**
+	 * M8a (IMPL_M8 §3.4): a stroke at GroundCm now (the storm's lightning reveal at Fuglabjarg): the bolt from the cloud
+	 * base, the cold flash over the world (the cliff and the wings lit for a breath), a light at the stroke, the thunder.
+	 */
+	void StrikeNear(const FVector& GroundCm, float Flash01 = 1.f);
 
 	static ADragonSky* Get(const UObject* WorldContext);
 

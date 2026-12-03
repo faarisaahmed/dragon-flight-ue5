@@ -60,6 +60,13 @@ public:
 	void Cast(FName Id, const FVector& AtM, float YawDeg, FName Act, FName Body, const FVector* ToM = nullptr, float SpeedMS = 1.3f);
 	/** "*" removes every story person. */
 	void Uncast(FName Id);
+	/**
+	 * M8a (IMPL_M8 §3): a story person off the ground - a fowler braced on his rope down Fuglabjarg's face, a man in the surf:
+	 * his feet at ZM (metres) from now on; bOff false puts him back on the ground (or the sea).
+	 */
+	void SetCastHang(FName Id, bool bOn, double ZM = 0.0);
+	/** M8a: quietly moves a story person (metres; Z is the hang's or the ground's) and sets what he does (an EHuntAct; Count keeps it). */
+	void SetCastPose(FName Id, const FVector& AtM, float YawDeg, EHuntAct Act = EHuntAct::Count);
 	int32 NumCast() const { return CastMembers.Num(); }
 	bool HasCast(FName Id) const;
 	/** Where a cast member stands now (metres), false when there is none. */
@@ -94,6 +101,8 @@ private:
 		float SpeedMS = 1.3f;
 		EHuntAct RestAct = EHuntAct::Chat;
 		bool bBoat = false;
+		bool bHang = false;             // M8a: off the ground (SetCastHang)
+		double HangZ = 0.0;
 		TWeakObjectPtr<ADragonPerson> Actor;
 		TObjectPtr<UStaticMeshComponent> Boat = nullptr;
 	};

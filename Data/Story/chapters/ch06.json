@@ -1,0 +1,218 @@
+{
+  "_note": "ACT II, Chapter VI: Fuglabjarg (STORY_BIBLE §8 VI; ROADMAP M8 (M8a); IMPL_M8 §5). Mid-August. On his way north he lands on the cliff-ledge above Mýrey's peat banks (Data/Sites/myrey.json); the turf-cutters, who know him only from fearful word-boats, fire the heather round him with tar-brands ({\"hunt\":\"myrey:brands\"}) to drive him off the ledge and over the drop: a near thing, nobody hurt, nobody proud of it. The fire runs on inland on the wind toward their huts as a heather-fire event (DragonFire, the 64 m grid): he puts it out (downwash low over the flames, or wet wings shaken over it: flag fire.out) or leaves it. Then the capelin run north under Fuglabjarg ({\"hunt\":\"capelin:on\"}), where the Tíund has hired island fowlers for their rope-work ({\"hunt\":\"fowlers:on\"}: Data/Sites/fuglabjarg.json): crews braced on ropes down the face, fleyg-frames on the top, harpoon færings below. Tóki is on one of the ropes; skimming past, the others swing and he will not (flag toki.refused, his lag-leader shouts). A storm rolls in from the west ({\"hunt\":\"storm:on\"}: lightning reveals on the face) and he runs the cliff at surf height through the bursting colonies (800 kittiwakes). Kolbeinn, leading from a rope, swings out with a frame-net; his rope frays over the lip and parts ({\"hunt\":\"kolbeinn:part\"}); he is in the surf in his mail. The choice, timed by the surf: hover over him and take his weight, pluck him from the water and set him on a ledge (the rescue carry, the short-lift band), or leave him to his crew's boathook (flags kolbeinn_saved / kolbeinn_left; saved raises Ketill's Regard: his crew are Ketill men). His net-sinker bandolier tore loose: one incised soapstone sinker on the ledge for the Hoard. Word-boats carry the story south. Nobody dies; no animal is harmed.",
+  "id": "ch06",
+  "title": "@ch06.title",
+  "start": "b01_north",
+  "points": {
+    "ledge": [-7000.0, -11340.0],
+    "off_ledge": [-6880.0, -11460.0],
+    "brands": [-7012.7, -11327.3],
+    "cutters": [-7029.0, -11315.3],
+    "roofs": [-7314.8, -11025.2],
+    "capelin": [-4446.5, -17850.0],
+    "cliff": [-4780.0, -17860.0],
+    "toki": [-4928.8, -17866.0],
+    "run_start": [-3955.0, -16650.0],
+    "run_end": [-4773.0, -17850.0],
+    "kolbeinn": [-4711.3, -17800.0],
+    "fall": [-4692.5, -17800.0],
+    "cliff_ledge": [-4670.0, -17666.0],
+    "sinker": [-4666.0, -17669.0],
+    "south": [-4300.0, -15200.0]
+  },
+  "beats": [
+    {
+      "id": "b01_north",
+      "type": "custom",
+      "objective": "@ch06.b01.obj",
+      "sub": "@ch06.b01.sub",
+      "directions": "@ch06.b01.dir",
+      "sky": { "hour": 15.0, "weather": "fair", "lockWeather": true },
+      "enter": [ { "music": "explore" },
+                 { "marker": { "id": "m_ledge", "at": "pt:ledge", "label": "@ch06.m.ledge", "r": 60, "precise": false } } ],
+      "trigger": { "all": [ { "near": { "at": "pt:ledge", "r": 45 } }, { "grounded": true }, { "held": 2 } ] },
+      "exit": [ { "unmarker": "m_ledge" } ],
+      "incidents": [ "kittiwake_stream", "word_boat_myrey" ],
+      "_note": "par: north up the sounds past Hellisey to Mýrey's peat banks; a rest on the ledge over the sea",
+      "par": 600,
+      "next": "b02_brands"
+    },
+    {
+      "id": "b02_brands",
+      "type": "custom",
+      "objective": "@ch06.b02.obj",
+      "enter": [ { "hunt": "myrey:brands" }, { "music": "tension" }, { "scene": "ch06_brands" } ],
+      "trigger": { "sceneDone": "ch06_brands" },
+      "exit": [ { "journal": "j.ch06.brands" } ],
+      "next": "b03_scramble"
+    },
+    {
+      "id": "b03_scramble",
+      "type": "escape",
+      "objective": "@ch06.b03.obj",
+      "sub": "@ch06.b03.sub",
+      "params": { "from": "pt:ledge", "distance": 150 },
+      "autoplay": [ { "teleport": { "at": "pt:off_ledge", "ground": false, "agl": 40 } } ],
+      "_note": "par: smoke over the ledge, the flames between him and the heather, the drop behind: off the edge and down, wings wet with the spray",
+      "par": 40,
+      "next": "b04_fire"
+    },
+    {
+      "id": "b04_fire",
+      "type": "choice",
+      "objective": "@ch06.b04.obj",
+      "sub": "@ch06.b04.sub",
+      "directions": "@ch06.b04.dir",
+      "params": {
+        "options": [
+          { "id": "out", "when": { "flag": { "name": "fire.out", "ge": 1 } }, "goto": "b05a_out" },
+          { "id": "burnt", "when": { "flag": { "name": "fire.burntout", "ge": 1 } }, "goto": "b05b_left" },
+          { "id": "left", "when": { "not": { "near": { "at": "pt:ledge", "r": 2600 } } }, "goto": "b05b_left" }
+        ],
+        "default": "burnt"
+      },
+      "autoplay": [ { "hunt": "fire:douse" } ],
+      "fallback": { "after": 480, "complete": true },
+      "exit": [ { "journal": "lore.heather_fire" } ],
+      "_note": "par: a skim off the cliff foot for spray, low passes over the front shaking it down, a hover over the last of it",
+      "par": 480
+    },
+    {
+      "id": "b05a_out",
+      "type": "custom",
+      "objective": "@ch06.b05a.obj",
+      "enter": [ { "say": "d.ch06.cutter.out" }, { "flag": { "myrey_fire_out": 1 } } ],
+      "trigger": { "said": "d.ch06.cutter.out" },
+      "exit": [ { "journal": "j.ch06.fire_out" }, { "hunt": "myrey:off" } ],
+      "next": "b06_capelin"
+    },
+    {
+      "id": "b05b_left",
+      "type": "custom",
+      "objective": "@ch06.b05b.obj",
+      "enter": [ { "say": "d.ch06.cutter.left" } ],
+      "trigger": { "said": "d.ch06.cutter.left" },
+      "exit": [ { "journal": "j.ch06.fire_left" }, { "hunt": "myrey:off" } ],
+      "next": "b06_capelin"
+    },
+    {
+      "id": "b06_capelin",
+      "type": "search",
+      "objective": "@ch06.b06.obj",
+      "sub": "@ch06.b06.sub",
+      "params": { "at": "pt:capelin", "r": 320, "warmth": [ { "r": 7000, "word": "@ch06.warm.far" }, { "r": 3000, "word": "@ch06.warm.near" }, { "r": 1200, "word": "@ch06.warm.here" } ] },
+      "enter": [ { "music": "explore" }, { "hunt": "capelin:on" }, { "hunt": "fowlers:on" } ],
+      "hints": [ { "after": 60, "compass": true, "sub": "@ch06.b06.hint" }, { "after": 150, "preciseMarker": true } ],
+      "fallback": { "after": 420, "complete": true },
+      "incidents": [ "kittiwake_stream", "gannet_raft_fuglabjarg", "word_boat_myrey" ],
+      "_note": "par: north over the sound from Mýrey to the bird cliff, following the kittiwakes and gannets to the boil, fishing it",
+      "par": 480,
+      "next": "b07_cliff"
+    },
+    {
+      "id": "b07_cliff",
+      "type": "custom",
+      "objective": "@ch06.b07.obj",
+      "enter": [ { "scene": "ch06_cliff" } ],
+      "trigger": { "sceneDone": "ch06_cliff" },
+      "exit": [ { "journal": "j.ch06.fowlers" }, { "journal": "lore.fowlers" } ],
+      "next": "b08_toki"
+    },
+    {
+      "id": "b08_toki",
+      "type": "custom",
+      "objective": "@ch06.b08.obj",
+      "sub": "@ch06.b08.sub",
+      "directions": "@ch06.b08.dir",
+      "enter": [ { "music": "hunt" }, { "marker": { "id": "m_ropes", "at": "pt:toki", "label": "@ch06.m.ropes", "r": 40, "precise": false } } ],
+      "trigger": { "all": [ { "near": { "at": "pt:toki", "r": 55 } }, { "airborne": true } ] },
+      "fallback": { "after": 300, "complete": true },
+      "exit": [ { "unmarker": "m_ropes" }, { "say": "d.ch06.lag.swing" } ],
+      "_note": "par: in along the face past the ropes, nets swinging out at him; one does not",
+      "par": 300,
+      "next": "b09_storm"
+    },
+    {
+      "id": "b09_storm",
+      "type": "custom",
+      "objective": "@ch06.b09.obj",
+      "sub": "@ch06.b09.sub",
+      "directions": "@ch06.b09.dir",
+      "enter": [ { "say": "d.ch06.toki.no" }, { "hunt": "storm:on" }, { "toast": { "kind": "hunt", "text": "@toast.storm" } },
+                 { "marker": { "id": "m_run", "at": "pt:run_start", "label": "@ch06.m.run", "r": 80, "precise": false } } ],
+      "trigger": { "all": [ { "near": { "at": "pt:run_end", "r": 150 } }, { "aglMax": 30 } ] },
+      "fallback": { "after": 420, "complete": true },
+      "exit": [ { "unmarker": "m_run" }, { "journal": "j.ch06.storm" } ],
+      "_note": "par: up the face to its north end, then the whole wall south at surf height in the lightning, the colonies bursting off the ledges round him",
+      "par": 420,
+      "next": "b10_fall"
+    },
+    {
+      "id": "b10_fall",
+      "type": "custom",
+      "objective": "@ch06.b10.obj",
+      "enter": [ { "hunt": "kolbeinn:part" }, { "scene": "ch06_rope" } ],
+      "trigger": { "sceneDone": "ch06_rope" },
+      "next": "b11_choice"
+    },
+    {
+      "id": "b11_choice",
+      "type": "choice",
+      "objective": "@ch06.b11.obj",
+      "sub": "@ch06.b11.sub",
+      "directions": "@ch06.b11.dir",
+      "params": {
+        "options": [
+          { "id": "saved", "when": { "flag": { "name": "kolbeinn_saved", "ge": 1 } }, "goto": "b12a_saved" },
+          { "id": "left", "when": { "flag": { "name": "kolbeinn_left", "ge": 1 } }, "goto": "b12b_left" }
+        ],
+        "default": "left"
+      },
+      "enter": [ { "hunt": "kolbeinn:part" } ],
+      "autoplay": [ { "hunt": "kolbeinn:auto" } ],
+      "fallback": { "after": 150, "complete": true },
+      "_note": "par: the surf's window (75 s): low over him into the trough, or hovering over the swell with his rope in the claws",
+      "par": 90
+    },
+    {
+      "id": "b12a_saved",
+      "type": "custom",
+      "objective": "@ch06.b12a.obj",
+      "enter": [ { "scene": "ch06_saved" } ],
+      "trigger": { "sceneDone": "ch06_saved" },
+      "exit": [ { "journal": "j.ch06.saved" } ],
+      "next": "b13_sinker"
+    },
+    {
+      "id": "b12b_left",
+      "type": "custom",
+      "objective": "@ch06.b12b.obj",
+      "enter": [ { "say": "d.ch06.crew.boathook" } ],
+      "trigger": { "said": "d.ch06.crew.boathook" },
+      "exit": [ { "journal": "j.ch06.left" } ],
+      "next": "b13_sinker"
+    },
+    {
+      "id": "b13_sinker",
+      "type": "custom",
+      "objective": "@ch06.b13.obj",
+      "sub": "@ch06.b13.sub",
+      "enter": [ { "hunt": "sinker:wash" }, { "marker": { "id": "m_sinker", "at": "pt:sinker", "label": "@ch06.m.sinker", "r": 0, "precise": true } } ],
+      "trigger": { "all": [ { "near": { "at": "pt:sinker", "r": 8 } }, { "grounded": true }, { "held": 1 } ] },
+      "fallback": { "after": 240, "complete": true },
+      "exit": [ { "unmarker": "m_sinker" }, { "hoard": "hoard_net_sinker" }, { "journal": "j.ch06.sinker" } ],
+      "par": 90,
+      "next": "b14_words"
+    },
+    {
+      "id": "b14_words",
+      "type": "custom",
+      "objective": "@ch06.b14.obj",
+      "sub": "@ch06.b14.sub",
+      "enter": [ { "hunt": "storm:off" }, { "hunt": "fowlers:off" }, { "hunt": "capelin:off" }, { "music": "explore" }, { "say": "d.ch06.words" } ],
+      "trigger": { "said": "d.ch06.words" },
+      "exit": [ { "hunt": "act2:off" }, { "uncast": "*" }, { "flag": { "ch06_complete": 1 } }, { "journal": "j.ch06.words" } ],
+      "next": [ { "end": "auto" } ]
+    }
+  ]
+}

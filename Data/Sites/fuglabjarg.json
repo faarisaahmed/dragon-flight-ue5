@@ -1,0 +1,223 @@
+{
+ "_note": "Fuglabjarg (STORY_BIBLE §8 VI beats 1-6; ROADMAP M8; IMPL_M8 §3). Written by Tools/WorldBake/hunt_sites.py --m8 from the bake: the fowlers' ropes down the sheer east face (anchor on the top of the sheer part, the man braced on the face at 'hang', 1.2 m off the rock), Tóki on rope_3 (he will not swing), Kolbeinn's rope further north over the surf and where he falls (14 m out past the cliff foot), the low ledge he can be set down on, the surf-height run along the face for the storm chase, the fleyg-frames on the top, the crew boat, the capelin run offshore and the net-sinker's ledge. Positions are UE metres (x east, y south); z is metres above the sea.",
+ "format": 1,
+ "id": "fuglabjarg",
+ "ropes": [
+  {
+   "anchor": [
+    -5010.0,
+    -17890.0,
+    243.8
+   ],
+   "lip": [
+    -5010.0,
+    -17890.0,
+    244.0
+   ],
+   "hang": [
+    -4982.8,
+    -17890.0,
+    150.0
+   ],
+   "foot": [
+    -4941.0,
+    -17890.0
+   ],
+   "id": "rope_1"
+  },
+  {
+   "anchor": [
+    -4977.5,
+    -17873.0,
+    248.4
+   ],
+   "lip": [
+    -4938.5,
+    -17873.0,
+    210.6
+   ],
+   "hang": [
+    -4926.3,
+    -17873.0,
+    158.0
+   ],
+   "foot": [
+    -4915.5,
+    -17873.0
+   ],
+   "id": "rope_2"
+  },
+  {
+   "anchor": [
+    -4967.5,
+    -17865.0,
+    257.7
+   ],
+   "lip": [
+    -4916.5,
+    -17865.0,
+    176.4
+   ],
+   "hang": [
+    -4912.3,
+    -17865.0,
+    152.0
+   ],
+   "foot": [
+    -4901.5,
+    -17865.0
+   ],
+   "id": "rope_3"
+  },
+  {
+   "anchor": [
+    -4961.0,
+    -17857.0,
+    238.2
+   ],
+   "lip": [
+    -4916.0,
+    -17857.0,
+    183.2
+   ],
+   "hang": [
+    -4901.8,
+    -17857.0,
+    146.0
+   ],
+   "foot": [
+    -4822.0,
+    -17857.0
+   ],
+   "id": "rope_4"
+  },
+  {
+   "anchor": [
+    -4953.5,
+    -17849.0,
+    216.1
+   ],
+   "lip": [
+    -4900.0,
+    -17849.0,
+    184.2
+   ],
+   "hang": [
+    -4894.3,
+    -17849.0,
+    160.0
+   ],
+   "foot": [
+    -4802.5,
+    -17849.0
+   ],
+   "id": "rope_5"
+  }
+ ],
+ "toki": "rope_3",
+ "kolbeinn": {
+  "anchor": [
+   -4772.0,
+   -17800.0,
+   141.7
+  ],
+  "hang": [
+   -4711.3,
+   -17800.0,
+   34.0
+  ],
+  "foot": [
+   -4706.5,
+   -17800.0
+  ],
+  "id": "rope_kolbeinn",
+  "lip": [
+   -4722.5,
+   -17800.0,
+   70.4
+  ]
+ },
+ "fall": [
+  -4692.5,
+  -17800.0
+ ],
+ "ledge": [
+  -4670.0,
+  -17666.0,
+  4.4
+ ],
+ "sinker": [
+  -4666.0,
+  -17669.0
+ ],
+ "boat": [
+  -4636.5,
+  -17790.0
+ ],
+ "faerings": [
+  [
+   -4546.5,
+   -17950.0
+  ],
+  [
+   -4516.5,
+   -17600.0
+  ]
+ ],
+ "frames": [
+  [
+   -5024.0,
+   -17884.0
+  ],
+  [
+   -4981.5,
+   -17859.0
+  ],
+  [
+   -4967.5,
+   -17843.0
+  ]
+ ],
+ "capelin": [
+  -4446.5,
+  -17850.0
+ ],
+ "run": [
+  [
+   -3955.0,
+   -16650.0
+  ],
+  [
+   -3939.0,
+   -16950.0
+  ],
+  [
+   -3899.0,
+   -17100.0
+  ],
+  [
+   -4167.0,
+   -17250.0
+  ],
+  [
+   -4173.0,
+   -17400.0
+  ],
+  [
+   -4551.0,
+   -17550.0
+  ],
+  [
+   -4571.0,
+   -17700.0
+  ],
+  [
+   -4773.0,
+   -17850.0
+  ]
+ ],
+ "stormFrom": [
+  -9000.0,
+  -17850.0
+ ]
+}

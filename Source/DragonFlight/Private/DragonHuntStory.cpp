@@ -1,4 +1,5 @@
 #include "DragonHuntSubsystem.h"
+#include "DragonActTwo.h"
 #include "DragonFlight.h"
 #include "DragonCoreBridge.h"
 #include "DragonHuntStructure.h"
@@ -139,7 +140,15 @@ void UDragonHuntSubsystem::StoryCommand(const FString& Cmd)
 	{
 		if (UDragonWorldStateSubsystem* WS = UDragonWorldStateSubsystem::Get(this)) WS->SetFlag(FName(*(TEXT("gear.") + Cmd.Mid(5))), 1);
 	}
-	else if (!StoryCommandM6b(Cmd)) UE_LOG(LogDragon, Warning, TEXT("[Hunt] story command '%s' unknown"), *Cmd);
+	else if (StoryCommandM6b(Cmd)) {}
+	else
+	{
+		// M8a: Ch VI (DragonActTwo.h)
+		UDragonActTwoSubsystem* A2 = UDragonActTwoSubsystem::Get(GetWorld());
+		if (!A2 || !A2->StoryCommand(Cmd))
+			UE_LOG(LogDragon, Warning, TEXT("[Hunt] story command '%s' unknown (act2 %s in %s)"), *Cmd, A2 ? TEXT("did not take it") : TEXT("missing"),
+				GetWorld() ? *GetWorld()->GetName() : TEXT("no world"));
+	}
 }
 
 void UDragonHuntSubsystem::DebugArriveDoctrine(DragonCore::Hunt::Wall::Doctrine D)

@@ -1,0 +1,48 @@
+{
+ "_note": "Ch VI beat 3 (STORY_BIBLE §8 VI.3): Kolbeinn swings out with the frame-net; his rope frays over the lip and parts. Anchor: his hang point (Data/Sites/fuglabjarg.json 'kolbeinn'), world axes; the sea is east. From the swell 45 m out, looking up the face as he falls.",
+ "format": 1,
+ "id": "ch06_rope",
+ "duration": 7.0,
+ "skipTo": 7.0,
+ "letterbox": true,
+ "anchor": {
+  "at": [
+   -4711.3,
+   -17800.0,
+   34.0
+  ],
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 7,
+   "static": {
+    "at": [
+     46,
+     16,
+     -26
+    ]
+   },
+   "lookAt": [
+    6,
+    0,
+    -14
+   ],
+   "fov": 55
+  }
+ ],
+ "events": [
+  {
+   "t": 0.3,
+   "say": "d.ch06.kolbeinn.1"
+  },
+  {
+   "t": 3.0,
+   "say": "d.ch06.crew.1"
+  }
+ ]
+}

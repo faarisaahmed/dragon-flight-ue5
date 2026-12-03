@@ -67,6 +67,16 @@ void ADragonCreel::SetPassenger(bool bOn)
 	if (Head) Head->SetVisibility(bOn);
 }
 
+void ADragonCreel::SetRescue(bool bOn)
+{
+	bRescue = bOn;
+	if (Basket) Basket->SetVisibility(!bOn);
+	SetPassenger(true);
+	// held under the arms: his head just under the claws, his body hanging, a little forward of the grip
+	if (Torso) { Torso->SetRelativeLocation(FVector(0.05 * M, 0.0, bOn ? -0.62 * M : -0.72 * M)); Torso->SetRelativeRotation(FRotator(bOn ? 4.0 : -6.0, 0.0, 0.0)); Torso->SetRelativeScale3D(FVector(bOn ? 1.25 : 1.0)); }
+	if (Head) { Head->SetRelativeLocation(FVector(0.08 * M, 0.0, bOn ? -0.12 * M : -0.31 * M)); Head->SetRelativeScale3D(FVector(bOn ? 1.15 : 1.0)); }
+}
+
 void ADragonCreel::LogPassenger() const
 {
 	for (const UStaticMeshComponent* C : { Basket.Get(), Torso.Get(), Head.Get() })

@@ -66,6 +66,10 @@ namespace
 		if (A == TEXT("point")) return EHuntAct::Point;
 		if (A == TEXT("stand")) { bOutAlert = true; return EHuntAct::Guard; }
 		if (A == TEXT("walk")) return EHuntAct::Walk;
+		// M8a: a fowler braced on his rope, a man lying on a ledge, cowering from the fire
+		if (A == TEXT("brace")) return EHuntAct::Brace;
+		if (A == TEXT("lying")) return EHuntAct::Lying;
+		if (A == TEXT("cower")) return EHuntAct::Cower;
 		return EHuntAct::Chat;   // idle, chat
 	}
 
@@ -303,6 +307,40 @@ void UDragonSettlementDirector::Uncast(FName Id)
 	}
 }
 
+void UDragonSettlementDirector::SetCastHang(FName Id, bool bOn, double ZM)
+{
+	FCastMember* M = CastMembers.FindByPredicate([Id](const FCastMember& C) { return C.Id == Id; });
+	if (!M) return;
+	M->bHang = bOn && FMath::IsFinite(ZM);
+	M->HangZ = M->bHang ? ZM : 0.0;
+	if (M->bHang)
+	{
+		M->bTo = false;
+		if (M->Boat) { M->Boat->DestroyComponent(); M->Boat = nullptr; }
+		M->bBoat = false;
+		M->Rec.PosM.Z = ZM;
+	}
+}
+
+void UDragonSettlementDirector::SetCastPose(FName Id, const FVector& AtM, float YawDeg, EHuntAct Act)
+{
+	FCastMember* M = CastMembers.FindByPredicate([Id](const FCastMember& C) { return C.Id == Id; });
+	if (!M || !FMath::IsFinite(AtM.X) || !FMath::IsFinite(AtM.Y)) return;
+	M->bTo = false;
+	M->Rec.PosM.X = AtM.X;
+	M->Rec.PosM.Y = AtM.Y;
+	if (M->bHang && FMath::IsFinite(AtM.Z)) M->HangZ = AtM.Z;
+	M->Rec.YawRad = M->Rec.HeadYawRad = FMath::DegreesToRadians(YawDeg);
+	if (Act != EHuntAct::Count)
+	{
+		M->Rec.Act = Act;
+		M->RestAct = Act;
+		M->Rec.Sit = 0.f;
+		if (Act == EHuntAct::WindUp) M->Rec.WindUp = 0.01f;
+		if (Act == EHuntAct::Throw) M->Rec.ThrowT = 0.01f;
+	}
+}
+
 bool UDragonSettlementDirector::HasCast(FName Id) const
 {
 	return CastMembers.ContainsByPredicate([Id](const FCastMember& C) { return C.Id == Id; });
@@ -349,7 +387,7 @@ void UDragonSettlementDirector::TickCast(float Dt, const FVector& CamM, const FV
 			}
 		}
 		const double G = GroundM(R.PosM.X, R.PosM.Y);
-		R.PosM.Z = M.bBoat ? 0.35 : FMath::Max(0.0, G);
+		R.PosM.Z = M.bHang ? M.HangZ : M.bBoat ? 0.35 : FMath::Max(0.0, G);
 		R.Tier = FVector::Dist2D(CamM, R.PosM) < TierAM ? 0 : 1;
 		if (M.Boat)
 		{

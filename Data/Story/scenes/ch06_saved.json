@@ -1,0 +1,40 @@
+{
+ "_note": "Ch VI beat 5 (STORY_BIBLE §8 VI.5, saved): Kolbeinn on the ledge, coughing. He looks at Gest for a long time and says nothing. Anchor: the dragon (he set him down in front of his forefeet), world axes.",
+ "format": 1,
+ "id": "ch06_saved",
+ "duration": 9.0,
+ "skipTo": 9.0,
+ "letterbox": true,
+ "anchor": {
+  "at": "dragon",
+  "yaw": 0
+ },
+ "dragon": {
+  "mode": "keep"
+ },
+ "shots": [
+  {
+   "t": 0,
+   "dur": 9,
+   "static": {
+    "at": [
+     5,
+     6,
+     2.6
+    ]
+   },
+   "lookAt": [
+    0.5,
+    0,
+    0.8
+   ],
+   "fov": 50
+  }
+ ],
+ "events": [
+  {
+   "t": 2.5,
+   "say": "d.ch06.crew.saved"
+  }
+ ]
+}

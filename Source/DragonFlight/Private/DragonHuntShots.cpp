@@ -257,6 +257,7 @@ void DragonHuntShots::Plan(UWorld* World, TArray<FDragonHuntShotSpec>& Out)
 	}
 	DragonHuntShotsM6::Plan(World, Out);   // M6a: the hounds, the set piece, Lantern Season, sense mode, the measuring camp
 	DragonHuntShotsM6b::Plan(World, Out);  // M6b: Ketill at night, the chart, the falcon, the frames, the beacons, the knarr
+	DragonHuntShotsM8::Plan(World, Out);   // M8a: Fuglabjarg in the storm, Kolbeinn's rope, the heather fire, the fowlers
 	if (DragonPeopleShots::IsRequested()) DragonPeopleShots::Plan(World, Out);
 	UE_LOG(LogDragon, Display, TEXT("[HuntShots] planned %d shots round %s at %s"), Out.Num(), *C.Id.ToString(), *C.CentreM.ToString());
 }
@@ -268,6 +269,7 @@ void DragonHuntShots::Stage(UWorld* World, const FDragonHuntShotSpec& Spec)
 	if (DragonPeopleShots::Stage(World, Spec)) return;
 	if (DragonHuntShotsM6::Stage(World, Spec)) return;
 	if (DragonHuntShotsM6b::Stage(World, Spec)) return;
+	if (DragonHuntShotsM8::Stage(World, Spec)) return;
 	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World);
 	if (!Hunt || Hunt->GetWorldDef().Camps.Num() == 0) return;
 	const FHuntCampDef& C = Hunt->GetWorldDef().Camps[0];
@@ -369,6 +371,7 @@ void DragonHuntShots::Hold(UWorld* World, const FDragonHuntShotSpec& Spec, float
 	if (DragonPeopleShots::Hold(World, Spec, SinceS)) return;
 	if (DragonHuntShotsM6::Hold(World, Spec, SinceS)) return;
 	if (DragonHuntShotsM6b::Hold(World, Spec, SinceS)) return;
+	if (DragonHuntShotsM8::Hold(World, Spec, SinceS)) return;
 	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World);
 	ADragonPawn* Pawn = Shots_Pawn(World);
 	if (!Hunt || !Pawn || Spec.StageId != GShot.StageId || Hunt->GetWorldDef().Camps.Num() == 0) return;
@@ -517,6 +520,7 @@ void DragonHuntShots::Finish(UWorld* World)
 	DragonPeopleShots::Finish(World);
 	DragonHuntShotsM6::Finish(World);
 	DragonHuntShotsM6b::Finish(World);
+	DragonHuntShotsM8::Finish(World);
 	UDragonHuntSubsystem* Hunt = UDragonHuntSubsystem::Get(World);
 	ADragonPawn* Pawn = Shots_Pawn(World);
 	if (Pawn) Shots_ClearDragon(Pawn);

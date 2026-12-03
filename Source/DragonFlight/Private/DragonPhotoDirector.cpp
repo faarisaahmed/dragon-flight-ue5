@@ -864,7 +864,7 @@ void ADragonPhotoDirector::PlanShots()
 		{
 			TArray<FString> Keep; Only.ParseIntoArray(Keep, TEXT("+"));
 			for (const FString& K : Keep) bHuntShots |= K.StartsWith(TEXT("hunt")) || K.StartsWith(TEXT("people")) || K.StartsWith(TEXT("story_ch03"))
-				|| K.StartsWith(TEXT("story_ch04")) || K.StartsWith(TEXT("story_ch05"));
+				|| K.StartsWith(TEXT("story_ch04")) || K.StartsWith(TEXT("story_ch05")) || K.StartsWith(TEXT("story_ch06"));
 		}
 	}
 	if (bHuntShots)
