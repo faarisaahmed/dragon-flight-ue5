@@ -1,4 +1,5 @@
 #include "Modules/ModuleManager.h"
+#include "DragonCompiler.h"
 #include "DragonArchipelagoBuilder.h"
 #include "ToolMenus.h"
 #include "HAL/IConsoleManager.h"

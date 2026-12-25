@@ -26,6 +26,8 @@ UA = {"User-Agent": "dragon-flight-ue5 asset fetch"}
 # Ground layers the landscape material blends. key -> Poly Haven texture id.
 TEXTURES = {
     "Cliff": "seaside_rock",          # dark grey basalt-like sea cliff (was cliff_side: orange sandstone)
+    "Basalt": "dark_rock_02",         # the sea cliffs' rock
+    "CliffMacro": "marble_cliff_04",  # their joints and benches at 10-100 m
     "Scree": "rocky_terrain_02",
     "Grass": "leafy_grass",
     "Heath": "forrest_ground_01",   # darker moor turf and litter (sparse_grass was pale sand that bleached in sun)

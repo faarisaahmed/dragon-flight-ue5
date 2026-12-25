@@ -1,4 +1,5 @@
 #include "DragonFuloRig.h"
+#include "DragonCompiler.h"
 #include "DragonFuloRigData.inl"
 
 // ===========================================================================

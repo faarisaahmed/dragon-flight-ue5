@@ -1,4 +1,5 @@
 #include "Core/DragonTerrainPatch.h"
+#include "DragonCompiler.h"
 
 #include "Core/DragonJson.h"
 

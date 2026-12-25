@@ -1,5 +1,10 @@
 # Dragon Flight on Windows
 
+_This is the **test version** (branch `aaa-upgrade`: the story up to Chapter VI, the hunters, the people). The
+first install or update to it takes 1–2 hours. It uses the same folders as the older version and replaces
+the installed game only once it has built. To go back to the older one, delete `C:\DragonFlightBuild` first,
+then use the command from the `main` branch. There is no music yet._
+
 ## Install
 
 1. **Install Unreal Engine 5.8** (free; needs an Epic Games account). If
@@ -13,7 +18,7 @@
 2. **Open PowerShell** (Start menu → type `PowerShell` → Enter) and paste:
 
    ```
-   irm https://raw.githubusercontent.com/faarisaahmed/dragon-flight-ue5/main/Install.ps1 | iex
+   irm https://raw.githubusercontent.com/faarisaahmed/dragon-flight-ue5/aaa-upgrade/Install.ps1 | iex
    ```
 
    Leave the window open — the first time takes 1–2 hours (mostly compiling

@@ -1,4 +1,5 @@
 #include "Core/DragonHudCore.h"
+#include "DragonCompiler.h"
 
 #include <cmath>
 

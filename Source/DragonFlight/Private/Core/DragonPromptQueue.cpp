@@ -1,4 +1,5 @@
 #include "Core/DragonPromptQueue.h"
+#include "DragonCompiler.h"
 
 #include <algorithm>
 

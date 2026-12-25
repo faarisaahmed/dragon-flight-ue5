@@ -1,4 +1,5 @@
 #include "Core/DragonBindingsCore.h"
+#include "DragonCompiler.h"
 #include "Core/DragonJson.h"
 
 #include <algorithm>

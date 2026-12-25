@@ -20,7 +20,7 @@ OUT = os.path.join(ROOT, "Data", "World")
 
 
 DRAGON_TAG = "dragon-v1"
-ASSETS_TAG = "game-assets-v2"   # village kit + the web dragon (SK_Dragon.glb); v2: muted turf roofs and grass
+ASSETS_TAG = "game-assets-v3"   # village kit, both dragons; v3: + the Norse kit, the people, the hunt and animal kits
 DATA = os.path.join(ROOT, "Data")
 
 
@@ -95,7 +95,11 @@ def main():
                          ("Village.zip", os.path.join(DATA, "Village", "longhouse_a.glb")),
                          # the Night Fury by Fulonimation Studios (exported by Tools/DragonModel/export_fulo.py);
                          # optional: without it the game uses the web dragon
-                         ("DragonFulo.zip", os.path.join(DATA, "Dragon", "Fulo", "SK_DragonFulo.glb"))):
+                         ("DragonFulo.zip", os.path.join(DATA, "Dragon", "Fulo", "SK_DragonFulo.glb")),
+                         # the people (bodies, textures, clips)
+                         ("People.zip", os.path.join(DATA, "People", "Anims", "SK_People_Ref.fbx")),
+                         # Hunt, Wildlife, LairKit, Hound and Falcon
+                         ("Kits.zip", os.path.join(DATA, "Hound", "SK_Elkhound_LOD0.fbx"))):
         if os.path.exists(probe) and (acur == ASSETS_TAG or (acur == "" and ASSETS_TAG == "game-assets-v1")):
             continue
         z = os.path.join(DATA, zname)
@@ -113,7 +117,7 @@ def main():
     if ok:
         with open(astamp, "w") as f:
             f.write(ASSETS_TAG)
-    return 0
+    return 0 if ok else 1   # Setup.bat stops here rather than build a game with parts missing
 
 
 if __name__ == "__main__":

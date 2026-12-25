@@ -1,4 +1,5 @@
 #include "BuildArchipelagoCommandlet.h"
+#include "DragonCompiler.h"
 #include "DragonArchipelagoBuilder.h"
 #include "Misc/Parse.h"
 

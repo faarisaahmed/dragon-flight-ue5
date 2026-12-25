@@ -116,6 +116,16 @@ static void CopyRuntimeData()
 	CopyHuntData();
 	FDragonArchipelagoBuilder::CopyPeopleData();   // IMPL_People2 (WorldData was just wiped)
 	FDragonArchipelagoBuilder::CopyAnimalData();   // M4b
+	// The hunt's sites (Data/Sites) and the village kit's sizes and sockets (Data/Village/*.json): the game reads them from
+	// Data/ in the project, and a package has only these copies.
+	for (const TCHAR* Sub : { TEXT("Sites"), TEXT("Village") })
+	{
+		const FString From = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("Data") / Sub);
+		TArray<FString> Files;
+		FM.FindFiles(Files, *(From / TEXT("*.json")), true, false);
+		if (Files.Num() > 0) FM.MakeDirectory(*(Dst / Sub), true);
+		for (const FString& F : Files) FM.Copy(*(Dst / Sub / F), *(From / F));
+	}
 	// Story data: Data/Story -> Content/StoryData, staged NonUFS like WorldData. The game prefers
 	// Data/Story itself when it exists (editor and -game runs); a package has only this copy.
 	{
@@ -591,7 +601,7 @@ UMaterial* FDragonArchipelagoBuilder::CreateLandscapeMaterial()
 
 	UMaterialExpressionCustom* Cu = Expr<UMaterialExpressionCustom>(M, -400, 0);
 	Cu->Description = TEXT("Archipelago ground");
-	Cu->Code = GLandscapeHLSL;
+	Cu->Code = LandscapeHLSL();
 	Cu->OutputType = CMOT_Float3;
 	Cu->Inputs.Reset();
 	Cu->AdditionalOutputs.Reset();

@@ -2,7 +2,7 @@
 #
 # Paste this into PowerShell (Start menu -> type "PowerShell" -> Enter):
 #
-#   irm https://raw.githubusercontent.com/faarisaahmed/dragon-flight-ue5/main/Install.ps1 | iex
+#   irm https://raw.githubusercontent.com/faarisaahmed/dragon-flight-ue5/aaa-upgrade/Install.ps1 | iex
 #
 # It downloads the project into C:\DragonFlightBuild, builds the game (Setup.bat)
 # and installs it to %USERPROFILE%\Games\Dragon Flight with a desktop shortcut.
@@ -14,6 +14,8 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'   # Invoke-WebRequest is very slow with the progress bar
 
 $Repo  = 'faarisaahmed/dragon-flight-ue5'
+$Branch = 'aaa-upgrade'                   # the test version; the main branch has the older, stable one
+$ImportEpoch = '2'                        # raise it when kept imports would be stale: they are then made again once
 $Topic = 'dragonflight-b549fcbc08495fc8'    # where problem reports go (see Tools/fetch_reports.py)
 $Build = 'C:\DragonFlightBuild'            # short path: Unreal hits Windows' path-length limit in deep folders
 $Game  = Join-Path $env:USERPROFILE 'Games\Dragon Flight'
@@ -99,7 +101,9 @@ $(($tail -join "`n"))
 Say ''
 Say '  ==============================================' Cyan
 Say '    Dragon Flight - installer' Cyan
-if (Test-Path "$Build\Saved\IslandBuilt.txt") { Say '    Updating: usually 10-30 minutes.' Cyan } else { Say '    First time: 1-2 hours. Leave this window open.' Cyan }
+$epochFile = "$Build\Saved\ImportEpoch.txt"
+$sameEpoch = (Test-Path $epochFile) -and ((Get-Content $epochFile | Select-Object -First 1) -eq $ImportEpoch)
+if ((Test-Path "$Build\Saved\IslandBuilt.txt") -and $sameEpoch) { Say '    Updating: usually 10-30 minutes.' Cyan } else { Say '    First time for this version: 1-2 hours. Leave this window open.' Cyan }
 Say '  ==============================================' Cyan
 Say ''
 
@@ -115,20 +119,29 @@ Say '=== Downloading the project ===' Green
 $zip = Join-Path $env:TEMP 'dragon-flight.zip'
 $src = Join-Path $env:TEMP 'dragon-flight-src'
 # The exact commit, so reports can say which version this is.
-$sha = 'main'
-try { $sha = (Invoke-RestMethod "https://api.github.com/repos/$Repo/commits/main" -UseBasicParsing).sha } catch { }
+$sha = $Branch
+try { $sha = (Invoke-RestMethod "https://api.github.com/repos/$Repo/commits/$Branch" -UseBasicParsing).sha } catch { }
 Invoke-WebRequest "https://github.com/$Repo/archive/$sha.zip" -OutFile $zip -UseBasicParsing
 Remove-Tree $src
 Expand-Archive $zip -DestinationPath $src -Force
 $top = Get-ChildItem $src | Select-Object -First 1
+# Files this version no longer has must not be compiled in, and an older version's imported models and textures
+# must not be kept (the builder skips what is already there).
+Remove-Tree "$Build\Source"
+if (-not $sameEpoch) {
+    if (Test-Path "$Build\Content") { Say 'Clearing the older version''s imported files...' Yellow; Remove-Tree "$Build\Content" }
+    Remove-Item "$Build\Saved\IslandBuilt.txt" -ErrorAction SilentlyContinue
+}
 robocopy $top.FullName $Build /E /NFL /NDL /NJH /NJS /NP | Out-Null   # over an old build: keeps finished steps
 Remove-Item $zip -Force
 Remove-Tree $src
+New-Item -ItemType Directory -Force -Path "$Build\Saved" | Out-Null
+$ImportEpoch | Set-Content $epochFile
 
 # --- Rebuild the island only when what it is made from has changed.
 $inputs = @('Source\DragonFlightEditor', 'Config', 'Data\World', 'Data\Defaults', 'Data\Story', 'Data\Input', 'Data\Sites', 'Data\Hunt', 'Tools\fetch_world.py', 'Tools\fetch_assets.py') |
     ForEach-Object { Join-Path $Build $_ } | Where-Object { Test-Path $_ } |
-    ForEach-Object { Get-ChildItem $_ -Recurse -File | Where-Object { $_.Extension -notin '.r16', '.zip' -and $_.Name -ne 'Heightmap.release' } } |
+    ForEach-Object { Get-ChildItem $_ -Recurse -File | Where-Object { $_.Extension -notin '.r16', '.zip', '.glb', '.fbx' -and $_.Name -notlike 'Heightmap*' -and $_.Name -ne 'LandscapeRes.txt' } } |
     Sort-Object FullName | Get-FileHash -Algorithm MD5 | ForEach-Object { $_.Hash }
 $stamp = (Get-FileHash -InputStream ([IO.MemoryStream]::new([Text.Encoding]::UTF8.GetBytes(($inputs -join ''))))).Hash
 $stampFile = "$Build\Saved\IslandInputs.txt"

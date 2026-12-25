@@ -1,4 +1,5 @@
 #include "DragonStandInComponent.h"
+#include "DragonCompiler.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"

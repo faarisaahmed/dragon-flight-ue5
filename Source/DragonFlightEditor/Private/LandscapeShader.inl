@@ -13,7 +13,10 @@
 // (x0, y0, 1/size, on; metres). (FIX_WorldRealism) CliffD/N/A are bound to the basalt scan (dark_rock_02) and
 // CliffMD / CliffMN (marble_cliff_04) carry the cliffs' macro joints and benches.
 // Outputs: return = base colour; NormalWS, Rough, AmbOcc; GrassW, HerbW, (FIX F8) TrampW (grass-map weights).
-static const TCHAR* GLandscapeHLSL = TEXT(R"HLSL(
+// In parts, joined at run time by LandscapeHLSL(): MSVC allows at most 16 KB in one string literal and 64 KB
+// after joining adjacent ones (the whole shader as TCHAR is over that). Plain UTF-8 char.
+static const char* const GLandscapeHLSLParts[] = {
+R"HLSL(
 float3 pm = P * 0.01;
 float3 N = normalize(Nv);
 // Screen-space rates of change of the world position, taken here in uniform control flow.
@@ -137,7 +140,8 @@ wForest *= 1.0 - sn; wGrass *= 1.0 - sn; wHeath *= 1.0 - sn; wMud *= 1.0 - sn;
 // (the hard-edged green caps with their yellow halos were the clean band)
 #define SHARP(w) (w = saturate((w - 0.5) * 1.25 + 0.5 + (hn - 0.5) * 0.55 * (1.0 - abs(w - 0.5) * 1.6)), w = w * w * (3.0 - 2.0 * w))
 SHARP(wCliff); SHARP(wScree); SHARP(wSnow); SHARP(wSand); SHARP(wShingle); SHARP(wForest); SHARP(wGrass); SHARP(wHeath); SHARP(wMud);
-float wSum = wCliff + wScree + wSnow + wSand + wShingle + wForest + wGrass + wHeath + wMud + 1e-4;
+)HLSL",
+R"HLSL(float wSum = wCliff + wScree + wSnow + wSand + wShingle + wForest + wGrass + wHeath + wMud + 1e-4;
 
 // ---- Sampling ----------------------------------------------------------------
 float fd = smoothstep(25.0, 220.0, dist);   // near tile -> 4.3x tile with distance
@@ -253,7 +257,8 @@ TOPLAYER(Grass,   3.0, wGrass,   DESAT(0.85) * rush * lerp(lerp(turf, float3(0.3
 // summer night's pink sky the old purple-brown read violet over all of Varðvík's fell
 float fell = smoothstep(105.0, 160.0, h + nz * 25.0) * (1.0 - cold * 0.7);
 // (FIX F3) on the moors: bilberry green or ling, a dark olive-brown, in drifts a few metres across
-TOPLAYER(Heath,   4.0, wHeath,   DESAT(0.9) * lerp(lerp(lerp(lerp(float3(0.12, 0.22, 0.07), float3(0.18, 0.15, 0.10), smoothstep(0.45, 0.75, nz2 + nz * 0.3)), lerp(float3(0.16, 0.125, 0.09), float3(0.135, 0.11, 0.085), smoothstep(0.4, 0.7, nz2 + 0.5)), fell), float3(0.24, 0.28, 0.21), cold), lerp(float3(0.14, 0.17, 0.08), float3(0.14, 0.12, 0.08), smoothstep(0.3, 0.7, s97.b * 0.7 + (s230.g - 0.5) * 0.15 + 0.15)), bio.b) * (0.85 + 0.15 * nz2), 1.0, 1.0, lerp(1.0, 2.2, bio.b), 18.2)
+)HLSL",
+R"HLSL(TOPLAYER(Heath,   4.0, wHeath,   DESAT(0.9) * lerp(lerp(lerp(lerp(float3(0.12, 0.22, 0.07), float3(0.18, 0.15, 0.10), smoothstep(0.45, 0.75, nz2 + nz * 0.3)), lerp(float3(0.16, 0.125, 0.09), float3(0.135, 0.11, 0.085), smoothstep(0.4, 0.7, nz2 + 0.5)), fell), float3(0.24, 0.28, 0.21), cold), lerp(float3(0.14, 0.17, 0.08), float3(0.14, 0.12, 0.08), smoothstep(0.3, 0.7, s97.b * 0.7 + (s230.g - 0.5) * 0.15 + 0.15)), bio.b) * (0.85 + 0.15 * nz2), 1.0, 1.0, lerp(1.0, 2.2, bio.b), 18.2)
 TOPLAYER(Forest,  4.0, wForest,  DESAT(0.6) * float3(0.15, 0.19, 0.11), 1.0, 1.0, 0.9, 3.73)   // needle litter and moss in the shade of the pines
 TOPLAYER(Sand,    5.0, wSand,    lerp(float3(0.42, 0.42, 0.44), float3(0.10, 0.10, 0.11), bio.g), 1.0, 1.0, 1.0, 5.52)   // black sand on the volcanic isles
 TOPLAYER(Shingle, 4.0, wShingle, float3(0.62, 0.63, 0.65), 1.0, 1.0, 1.0, 16.4)
@@ -376,7 +381,8 @@ TOPLAYER(Mud,     3.0, wMud,     lerp(lerp(DESAT(0.75) * float3(0.24, 0.29, 0.14
 	}
 
 	// -- Streaks straight down the face (a noise of the horizontal position only), dark runoff and green algae
-	float sk = SG(GNoise, pm.xy / 2.7 + 0.29, GX.xy / 2.7, GY.xy / 2.7).b * 0.65 + SG(GNoise, pm.xy / 9.0 + 0.53, GX.xy / 9.0, GY.xy / 9.0).g * 0.35;
+)HLSL",
+R"HLSL(	float sk = SG(GNoise, pm.xy / 2.7 + 0.29, GX.xy / 2.7, GY.xy / 2.7).b * 0.65 + SG(GNoise, pm.xy / 9.0 + 0.53, GX.xy / 9.0, GY.xy / 9.0).g * 0.35;
 	float runoff = smoothstep(0.55, 0.75, sk) * smoothstep(0.35, 0.7, s97.g + 0.25);
 	c = lerp(c, c * float3(0.55, 0.62, 0.5), runoff * 0.6);
 	// -- Lichen: pale grey crusts in patches on the drier rock, orange Xanthoria where the birds sit
@@ -518,4 +524,12 @@ TrampW = saturate(cw.r * (1.0 - saturate(cw.g * 1.3 + cw.b)) * above);
 #undef TOPLAYER
 #undef DESAT
 return C;
-)HLSL");
+)HLSL",
+};
+
+static FString LandscapeHLSL()
+{
+	FString Code;
+	for (const char* Part : GLandscapeHLSLParts) Code += UTF8_TO_TCHAR(Part);
+	return Code;
+}

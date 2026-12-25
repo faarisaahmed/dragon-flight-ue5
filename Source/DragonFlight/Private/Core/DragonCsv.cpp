@@ -1,4 +1,5 @@
 #include "Core/DragonCsv.h"
+#include "DragonCompiler.h"
 
 #include <cstdio>
 #include <utility>

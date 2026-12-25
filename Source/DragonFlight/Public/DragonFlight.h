@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "DragonCompiler.h"
 
 DRAGONFLIGHT_API DECLARE_LOG_CATEGORY_EXTERN(LogDragon, Log, All);
 

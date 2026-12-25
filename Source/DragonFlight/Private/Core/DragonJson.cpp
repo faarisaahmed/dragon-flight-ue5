@@ -1,4 +1,5 @@
 #include "Core/DragonJson.h"
+#include "DragonCompiler.h"
 
 #include <cmath>
 #include <cstdio>

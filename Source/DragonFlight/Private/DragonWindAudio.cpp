@@ -1,4 +1,5 @@
 #include "DragonWindAudio.h"
+#include "DragonCompiler.h"
 #include "Sound/SoundWaveProcedural.h"
 
 namespace

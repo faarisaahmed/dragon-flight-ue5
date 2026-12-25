@@ -1,4 +1,5 @@
 #include "Core/DragonHuntState.h"
+#include "DragonCompiler.h"
 
 #include "Core/DragonJson.h"
 

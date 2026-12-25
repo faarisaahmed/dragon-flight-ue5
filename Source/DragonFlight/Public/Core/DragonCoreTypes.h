@@ -7,6 +7,7 @@
 // force-included (PI, check, verify, ensure, TEXT, IN, OUT, OPTIONAL, DELTA, SMALL_NUMBER...).
 
 #include <cmath>
+#include "DragonCompiler.h"
 #include <cstdint>
 #include <string>
 

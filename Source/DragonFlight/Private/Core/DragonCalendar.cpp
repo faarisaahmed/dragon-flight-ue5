@@ -1,4 +1,5 @@
 #include "Core/DragonCalendar.h"
+#include "DragonCompiler.h"
 
 #include <cmath>
 #include <cstdio>

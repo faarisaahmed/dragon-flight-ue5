@@ -1,4 +1,5 @@
 #include "DragonFlightModel.h"
+#include "DragonCompiler.h"
 
 namespace
 {

@@ -1,4 +1,5 @@
 #include "Core/DragonAtlasCore.h"
+#include "DragonCompiler.h"
 
 #include "Core/DragonJson.h"
 

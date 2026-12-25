@@ -113,7 +113,8 @@ namespace
 		static bool bLoaded = false;
 		if (bLoaded) return Kit;
 		bLoaded = true;
-		const FString Dir = FPaths::ProjectDir() / TEXT("Data/Village");
+		FString Dir = FPaths::ProjectDir() / TEXT("Data/Village");
+		if (!FPaths::DirectoryExists(Dir)) Dir = FPaths::ProjectContentDir() / TEXT("WorldData/Village");   // a package
 		for (const TCHAR* Name : { TEXT("kit_stats.json"), TEXT("kit_norse_stats.json") })
 		{
 			std::string Text;

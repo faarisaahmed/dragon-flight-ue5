@@ -1,4 +1,5 @@
 #include "DragonPersonAnimInstance.h"
+#include "DragonCompiler.h"
 #include "DragonPeopleLibrary.h"
 #include "Animation/AnimNodeBase.h"
 #include "Animation/AnimSequence.h"
