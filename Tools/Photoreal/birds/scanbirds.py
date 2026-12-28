@@ -694,7 +694,10 @@ def eider_paint(name):
     Lw, rw = evenlight(b, L, white, 30, 0.55)
     Ld, rd = evenlight(b, L, dark, 30, 0.5)
     ln = lambda q: np.interp(q[:, 2], *((np.array([-0.05, 0.02, 0.12, 0.20]), [0.030, 0.030, 0.026, 0.010]) if not standing else (np.array([0.0, 0.1, 0.22, 0.28]), [0.030, 0.030, 0.026, 0.010])))  # noqa: E731
-    T = tiles(b, ln, mask=(head < 0.6), seed=3, asp=0.72 if female else 0.62, gap=0.34)
+    if female:                                                                  # feathers grow small up the neck and turn into streaks bit by bit
+        head = smooth(21.0, 28.0, z + 0.2 * (x - 12) + 2.6 * (n1 - 0.5) + 2.0 * (n3 - 0.5))
+        ln = (lambda q: np.interp(q[:, 2], [0.0, 0.08, 0.16, 0.215, 0.25], [0.027, 0.027, 0.022, 0.015, 0.009])) if standing else (lambda q: np.interp(q[:, 2], [-0.05, 0.02, 0.09, 0.14, 0.17], [0.027, 0.027, 0.022, 0.015, 0.009]))  # noqa: E731
+    T = tiles(b, ln, mask=(head < (0.93 if female else 0.6)), seed=3, asp=0.72 if female else 0.62, gap=0.34)
     h, step, shaft, under = vane(b, T)
     hb = barbs(b, 0.00030, 0.006)
     on = (T["i"] >= 0) * (1 - head) * (1 - bill)
@@ -717,15 +720,16 @@ def eider_paint(name):
         tipc = np.array([0.34, 0.35, 0.24])
     else:
         t, s_ = T["t"], T["s"]
-        q = t + 0.16 * s_ ** 2 + 0.05 * (n1 - 0.5)
-        buff = mix(np.array([0.37, 0.235, 0.115])[None] * np.ones((len(x), 1)), np.array([0.50, 0.375, 0.215]), np.clip(r_ * 0.8 + 0.3 * (n3 - 0.5), 0, 1))
+        q = t + 0.16 * s_ ** 2 + 0.10 * (n1 - 0.5) + 0.07 * (n2 - 0.5) + 0.035 * hb + 0.08 * (r_ - 0.5)
+        buff = mix(np.array([0.285, 0.168, 0.080])[None] * np.ones((len(x), 1)), np.array([0.40, 0.285, 0.160]), np.clip(r_ * 0.9 + 0.5 * (n3 - 0.5), 0, 1))
+        buff = mix(buff, np.array([0.46, 0.36, 0.235]), 0.55 * smooth(0.86, 0.98, t))                              # worn pale tips
         buff = mix(buff, np.array([0.30, 0.175, 0.085]), smooth(10, 6, z) * 0.6)
-        ink = np.array([0.030, 0.0225, 0.018])
-        bar = np.maximum(smooth(0.50, 0.56, q) * smooth(0.80, 0.74, q), 0.92 * smooth(0.22, 0.27, q) * smooth(0.45, 0.40, q))
+        ink = np.array([0.042, 0.031, 0.025]) * (0.75 + 0.6 * n1)[:, None]
+        bar = np.maximum(0.93 * smooth(0.50, 0.59, q) * smooth(0.80, 0.71, q), 0.84 * smooth(0.21, 0.29, q) * smooth(0.45, 0.37, q))
         c = mix(buff, ink, bar)
         # the head: fine dark streaks on buff grey
-        st = lic(b.P, b.F, 0.0010, 0.010, 41)
-        hd_ = mix(np.array([0.315, 0.235, 0.145])[None] * np.ones((len(x), 1)), np.array([0.060, 0.043, 0.032]), smooth(0.40, 0.62, st + 0.10 * (n1 - 0.5) + 0.16 * smooth(33, 35, z)))
+        st = 0.6 * lic(b.P, b.F, 0.0005, 0.006, 41) + 0.4 * lic(b.P, b.F, 0.0011, 0.009, 42)
+        hd_ = mix(np.array([0.265, 0.185, 0.112])[None] * np.ones((len(x), 1)), np.array([0.088, 0.062, 0.046]), smooth(0.36, 0.64, st + 0.10 * (n1 - 0.5) + 0.16 * smooth(33, 35, z)))
         c = mix(c, hd_, np.maximum(head, 1 - (T["i"] >= 0)))
         # folded wing: plain dark flight feathers with pale edges, two thin white lines
         wing = smooth(-11, -14.5, x) * smooth(6.5, 9.0, z)
@@ -762,7 +766,7 @@ def eider_paint(name):
         if standing:
             col = (0.46, 0.43, 0.22) if not female else (0.34, 0.33, 0.24)
             webbed_feet(pt, sh, [(-3.4, 4.4, 5.6), (-3.4, -4.4, 5.6)], 0.066, col, webcol=(0.13, 0.13, 0.10), r=0.0046, hind=0.22, leg_to=[(-2.6, 4.3, 0), (-3.6, -4.3, 0)], clawlen=0.009, flat=1.2)
-        eye_pair(pt, sh, (cl, cr), (nl, nr), 0.47, (0.10, 0.065, 0.045), 0.5, (0.05, 0.045, 0.045) if not female else (0.18, 0.14, 0.11), (0.035, 0.035, 0.04) if not female else (0.22, 0.17, 0.13), opens=(52, 44, 50), reach=1.08, sink=0.3)
+        eye_pair(pt, sh, (cl + 0.05 * nl, cr + 0.05 * nr), (nl, nr), 0.58, (0.10, 0.065, 0.045), 0.5, (0.05, 0.045, 0.045) if not female else (0.18, 0.14, 0.11), (0.035, 0.035, 0.04) if not female else (0.22, 0.17, 0.13), opens=(52, 44, 50), reach=1.08, sink=0.3)
     ship(b, name, "eider_female" if female else "eider_male", rgb, rough, height, fe, hard(parts))
 
 
@@ -941,6 +945,21 @@ def gull_base():
     return s
 
 
+def kitti_base():
+    """The gull, with the chin made good that went with its big lower jaw."""
+    s = gull_base()
+    at = lambda u, dz, w, h: (*(KB + KD * u + [0, 0, dz]), w, h)  # noqa: E731
+    V, F = loft([at(-3.4, -1.0, 1.1, 1.0), at(-2.0, -0.95, 1.12, 0.95), at(-0.9, -0.72, 0.86, 0.72), at(0.0, -0.52, 0.56, 0.50), at(0.55, -0.42, 0.34, 0.33), at(0.95, -0.36, 0.13, 0.14)], 60, 40)
+    c = s.V[s.F].mean(1) / CM
+    ok = np.nonzero(np.linalg.norm(c - (KB - KD * 3.0 - [0, 0, 1.6]), axis=1) < 1.6)[0]              # its colour: the throat's
+    _, i = cKDTree(c[ok]).query(V[F].mean(1))
+    i = ok[i]
+    s.uv, s.im = np.concatenate([s.uv, s.uv[i]]), np.concatenate([s.im, s.im[i]])
+    s.F = np.concatenate([s.F, F + len(s.V)])
+    s.V = np.concatenate([s.V, V * CM])
+    return s
+
+
 def kitti_shape(P):
     q = P * np.array([1, 0.84, 1.0])
     return q
@@ -959,7 +978,7 @@ def kitti_sit(P):
 
 
 for _n, _p in (("kittiwake_standing", kitti_stand), ("kittiwake_sitting", kitti_sit)):
-    PREP[_n] = lambda _p=_p: pose_scan(gull_base(), _p)
+    PREP[_n] = lambda _p=_p: pose_scan(kitti_base(), _p)
     OPT[_n] = dict(tris=56000, pose=_p)
 
 GULL_FLOW = [[(13, 3.6, 25.5), (11, 2.6, 28), (7, 1, 26.5), (3, 0.5, 23), (-3, 0.5, 20), (-9, 0.5, 14.5), (-14, 0.5, 9.5), (-19, 0.5, 7)],
@@ -1038,7 +1057,15 @@ def kitti_paint(name):
             pt.mesh.v[i] = q.astype(np.float32)
         if standing:
             webbed_feet(pt, sh, [k0[0] + [0, 0, 0.8], k0[1] + [0, 0, 0.8]], 0.040, (0.085, 0.08, 0.078), webcol=(0.075, 0.07, 0.07), r=0.0025, hind=0, leg_to=[(k0[0][0] + 0.5, k0[0][1], 0), (k0[1][0] + 0.2, k0[1][1], 0)], clawlen=0.007)
-        eye_pair(pt, sh, (cl - 0.09 * nl, cr - 0.09 * nr), (nl, nr), 0.40, (0.075, 0.05, 0.038), 0.55, (0.30, 0.065, 0.035), (0.50, 0.48, 0.47), opens=(52, 42, 46), reach=1.05, sink=0.35, rim_share=0.16)
+        out = []
+        for c_, n_ in ((cl, nl), (cr, nr)):                                          # both balls seated to the same depth in the skin around them
+            q = b.v / CM - c_
+            t = q @ n_
+            d = np.linalg.norm(q - t[:, None] * n_, axis=1)
+            k = (np.abs(t) < 0.8) & (d > 0.34) & (d < 0.60)
+            out.append(c_ + n_ * (np.median(t[k]) + 0.12))
+            print("eye seat", np.round(np.median(t[k]), 3), int(k.sum()))
+        eye_pair(pt, sh, out, (nl, nr), 0.40, (0.075, 0.05, 0.038), 0.55, (0.30, 0.065, 0.035), (0.50, 0.48, 0.47), opens=(52, 42, 46), reach=1.05, sink=0.35, rim_share=0.16)
     ship(b, name, "kittiwake", rgb, rough, height, fe, hard(parts))
 
 

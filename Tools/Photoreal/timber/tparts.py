@@ -2,16 +2,21 @@
 split planks, doors, light holes, hearths, stairs, racks, wood piles. All in the house frame: ridge along X, ground at z 0."""
 import numpy as np
 
+import os
+
 import tb as B
 from tb import DW, EG, LB, SP, TP, Z3, NZ, norm, smooth, tint, st
 
-import build as BT      # the stone-and-turf artist's recipes: their stones, sods and grass are used as they are
+import borrow as BO     # a faering and split cod from the harbour kit
+import build as BT      # the stone-and-turf artist's recipes (frozen copy in lib/): their stones, sods and grass are used as they are
+import carve as CV
 import props as R
 import stones as X
 import turf as T
 from st import Geo, Path
 
-INSIDE = (.62, .55, .47)
+FAST = bool(os.environ.get("TB_FAST"))
+BT.SHORE = X.ROCK
 
 
 class Roof:
@@ -58,7 +63,8 @@ class Roof:
             top = np.where(np.abs(P[:, 0] - self.x0) > self.L / 2 - .25, self.z(P[:, 0], np.minimum(y, self.hw(P[:, 0]))), under)
             d = top - P[:, 2]
             out = np.maximum(np.abs(P[:, 0] - self.x0) - self.L / 2, y - self.hw(P[:, 0]))
-            return np.clip(1 - d / (reach * (1 - .55 * np.clip(out / .4, 0, 1))), 0, 1)
+            r = np.clip(1 - d / (reach * (1 - .55 * np.clip(out / .4, 0, 1))), 0, 1)
+            return np.where((P[:, 0] > self.x2 - .012) | (P[:, 0] < self.x1 + .012), .12 + .25 * (NZ(P + 5, .9, 2) > .25), r)      # wind boards stand in the rain
         B.INSIDE = None if self.floor is None else self.inside
         return f
 
@@ -120,7 +126,7 @@ def log_house(g, rng, L, W, z0, He, roof, h=.235, w=.185, proj=.26, ops=(), x0=0
                         a, b = -q, q
             gab = (not long_) and roof is not None and zc >= He - h * .2
             if not gab:
-                a += rng.normal(0, .022); b += rng.normal(0, .022)
+                a -= rng.normal(0, .035) + (rng.random() < .15) * rng.uniform(.03, .09); b += rng.normal(0, .035) + (rng.random() < .15) * rng.uniform(.03, .09)
             segs = [(a, b, True, True)]
             for s_, c, wd, oz0, oz1 in ops:
                 if s_ == side and zc + hh * .30 > oz0 and zc - hh * .30 < oz1:
@@ -143,14 +149,14 @@ def log_house(g, rng, L, W, z0, He, roof, h=.235, w=.185, proj=.26, ops=(), x0=0
             butt = 1 if k % 2 else -1
             for (p0, p1, e0, e1) in segs:
                 wk = w * rng.uniform(.93, 1.06)
-                neck = [] if gab else [(c - p0, w * .62, .86) for c in (-hl, hl) if p0 < c < p1]
+                neck = [] if gab else [(c - p0, w * .58, rng.uniform(.76, .84)) for c in (-hl, hl) if p0 < c < p1]
                 pa, pb = O + D * p0 + Z3 * zc, O + D * p1 + Z3 * zc
                 j = out * rng.normal(0, .006)
                 if e0 and e1 and rng.random() < .5:
                     pa, pb, neck = pb, pa, [((p1 - p0) - s, q, r) for s, q, r in neck]
                     e0, e1 = e1, e0
                 B.log(g, pa + j, pb + j, wk, hh, rng, mat, p=p, col=tint(rng, *col), checks=max(1, int(rng.poisson(checks * (p1 - p0) / (2 * hl + .5)))), ends=(e0, e1), taper=.07 * butt * (0 if gab else 1), bow=.0012, wob=.06,
-                      neck=neck, clip=clip if gab or zc + hh / 2 > He - .06 else None, ds=ds, nc=22, crack_sides=[np.arctan2(.35, d) for d in (1, -1)], deep=.034, wide=.007)
+                      neck=neck, clip=clip if gab or zc + hh / 2 > He - .06 else None, ds=ds, nc=22, crack_sides=[np.arctan2(.35, d) for d in (1, -1)], deep=.036, wide=.0065, cut=.13)
                 if moss and not gab:
                     moss_.append((O + D * (p0 + .02) + Z3 * (zc + h / 2), O + D * (p1 - .02) + Z3 * (zc + h / 2), out, wk))
             k += 1
@@ -166,20 +172,6 @@ def log_house(g, rng, L, W, z0, He, roof, h=.235, w=.185, proj=.26, ops=(), x0=0
             r = np.clip(.011 + .010 * nn + .004 * NZ(q * 9, 1.0, 2), .001, .03) * moss
             st.tube(g, "Moss", q + s * out * (wk * .5 * .69 - .004), r, 5, np.array([.52, .46, .40]) if s < 0 else np.array([.70, .62, .50]), cap=False, wob=.4, seed=rng.random() * 9)
     return h
-
-
-def corner_stones(g, rng, L, W, z0, x0=0.0, mid=(), mix=None, s=.62, prop=.0):
-    """A stack of flat stones under each corner (and along the walls at mid), up to z0."""
-    pts = [(x0 + sx * (L / 2), sy * (W / 2)) for sx in (-1, 1) for sy in (-1, 1)] + list(mid)
-    for i, (x, y) in enumerate(pts):
-        z = -.12
-        k = 0
-        while z < z0 - .02:
-            left = z0 - z
-            t = left if left < .26 else min(left - .10, rng.uniform(.16, .27)) if left > .36 else left / 2
-            q = s * (1.12 - .10 * k) * rng.uniform(.92, 1.08)
-            R.slab(g, (x + rng.normal(0, .02), y + rng.normal(0, .02)), q, q * rng.uniform(.8, .95), t * 1.10, rng, z + t / 2, rng.random() * 6.28, mix, tilt=.012)
-            z += t; k += 1
 
 
 # ------------------------------------------------------------------------------------------------ boarded walls
@@ -212,7 +204,7 @@ def board_wall(g, rng, path, z0, top, ops=(), style="stave", w=(.20, .34), t=.04
             return
         o = out(s)
         a, b = pt(s, yy, za), pt(s, yy, zt)
-        B.plank(g, a, b, wd, tt, o, rng, LB if mat == SP and rng.random() < .45 else mat, tint(rng, *col), splits=rng.poisson(spl), top=None if tl is None else (tl, tr), ends=(style == "batten", False), jag=.010, nf=6)
+        B.plank(g, a, b, wd, tt, o, rng, LB if mat == SP and rng.random() < .40 else mat, tint(rng, *col), splits=rng.poisson(spl), top=None if tl is None else (tl, tr), ends=(style == "batten", False), jag=.010, nf=6)
 
     def pieces(s, wd, yy, tt, spl, jag=0.0):
         """one board, split by the openings it meets"""
@@ -242,6 +234,8 @@ def board_wall(g, rng, path, z0, top, ops=(), style="stave", w=(.20, .34), t=.04
                 wd = b - s
             if style == "stave":
                 pieces(s + wd / 2, wd - .005, y + rng.normal(0, .005), t * rng.uniform(.9, 1.1), splits)
+                if s > a:                                               # the tongue behind the joint: no daylight through the wall
+                    pieces(s, .075, y - t * .62, .022, 0)
             else:
                 pieces(s + wd / 2, wd - rng.uniform(.012, .035), y + rng.normal(0, .003), t * .8, splits)
                 if s > a:
@@ -312,7 +306,7 @@ def door(g, at, w, h, rng, ajar=.0, jamb=.15, mat=SP, col=(.66, .95), iron=True,
     return la
 
 
-def light(g, at, w, h, rng, shutter="open", mat=SP, col=(.62, .92), jamb=.075, deep=.12):
+def light(g, at, w, h, rng, shutter="open", mat=SP, col=(.62, .92), jamb=.098, deep=.12):
     """A light hole: frame, a mullion, a shutter hanging on wooden pins (open, half, none)."""
     for s in (-1, 1):
         B.beam(g, at(s * (w / 2 + jamb / 2), .0, -.02), at(s * (w / 2 + jamb / 2), .0, h + .02), jamb, deep, rng, up=at.v(0, 1, 0), col=tint(rng, .6, .85), checks=1, ds=.05, p=4, ends=(False, False))
@@ -341,7 +335,7 @@ def light(g, at, w, h, rng, shutter="open", mat=SP, col=(.62, .92), jamb=.075, d
 
 
 # ------------------------------------------------------------------------------------------------ roofs
-def roof_wood(g, rng, rf, purlins=3, boards=(.16, .27), t=.030, ridge=.20, rafters=0.0, mat=SP, over=.10, pr=.085, dark=(.42, .37, .31), fine=1.25, ends=True):
+def roof_wood(g, rng, rf, purlins=3, boards=(.16, .27), t=.030, ridge=.20, rafters=0.0, mat=SP, over=.10, pr=.085, dark=(.78, .62, .46), fine=1.25, ends=True, holes=()):
     """Ridge beam and purlins whose heads look out at the gables, and split boards running down the slope. Everything seen from below."""
     x1, x2 = rf.x1 + .06, rf.x2 - .06
     hw = float(rf.hw(np.array(rf.x0)))
@@ -366,7 +360,8 @@ def roof_wood(g, rng, rf, purlins=3, boards=(.16, .27), t=.030, ridge=.20, rafte
             Ln = float(rf.len(xc)) + rng.normal(0, .012)
             _, nn = rf.frame(np.array([xc]), sg)
             j = rng.normal(0, .003)
-            a, m, b = (rf.at(xc, d, sg, -t / 2 + j) for d in (.02, max(Ln - fine, Ln * .3), Ln))
+            d0 = max([.02] + [y1 * np.sqrt(1 + float(rf.slope(np.array(xc))) ** 2) for x0_, x1_, y0, y1 in holes if x0_ < xc < x1_])
+            a, m, b = (rf.at(xc, d, sg, -t / 2 + j) for d in (d0, max(Ln - fine, Ln * .3), Ln))
             B.plank(g, m, b, wd - .006, t, nn[0], rng, mat, c * tint(rng, .8, 1.25), splits=rng.poisson(.4), ds=.16, ends=(False, True), nf=4)
             B.plank(g, a, m, wd - .006, t, nn[0], rng, mat, c * tint(rng, .8, 1.25), splits=0, ds=.7, ends=(False, False), nf=3)
             x += wd
@@ -375,89 +370,6 @@ def roof_wood(g, rng, rf, purlins=3, boards=(.16, .27), t=.030, ridge=.20, rafte
             for sg in (-1, 1):
                 a, b = rf.at(x, .05, sg, -t - .055), rf.at(x, float(rf.len(x)) - over, sg, -t - .055)
                 B.beam(g, a, b, .10, .11, rng, up=rf.frame(np.array([x]), sg)[1][0], col=tint(rng, .5, .75), checks=1, ds=.16, nc=12)
-
-
-def hall_grass(g, rng, S, dens, ok, L=.27, seed=0, heads=5, dead=.5, W=.0085):
-    """Roof grass for the big halls: fewer, longer and wider blades with fewer triangles each, a flattened mat below, standing tufts above."""
-    ar = np.linalg.norm(np.cross(S[1:, 1:] - S[:-1, :-1], S[:-1, 1:] - S[1:, :-1]), axis=-1).sum() / 2
-    p, N, _ = T.scatter(rng, S, int(ar * dens))
-    if ok is not None:
-        k = ok(p); p, N = p[k], N[k]
-    j = rng.random(len(p)) < .46
-    T.sward(g, rng, p[j], N[j], L=L * .85, W=W * 1.9, dead=min(dead + .15, .8), seed=seed + 1, upright=0, segs=2, paint=.85, tint=.55, sink=.004)
-    T.sward(g, rng, T.clumped(rng, p[~j], share=.55, k=9), N[~j], L=L, W=W * 1.1, dead=dead, seed=seed, upright=.3, segs=2, tint=.72)
-    k = rng.random(len(p)) < heads / dens
-    T.seedheads(g, rng, p[k], N[k], (L * 1.0, L * 1.7))
-
-
-def turf_roof(g, rng, rf, thick=.17, dens=900, L=.20, seed=0, pole=.075, hooks=1.05, heads=6, dead=.52, W=.0046, bark=True, res=.085, moss=.28, hold="pole", ok=None, bare=0.0):
-    """Sods on birch bark, held at the eaves by a pole or plank on wooden crooks."""
-    nx = int((rf.x2 - rf.x1) / res)
-    x = np.linspace(rf.x1 + .035, rf.x2 - .035, nx)
-    nu = 74
-    u = np.linspace(-1, 1, nu)
-    d = (np.abs(u)[None] ** 1.0) * (rf.len(x)[:, None] - .085)
-    nz = st.Noise(700 + seed)
-    P = np.where((u < 0)[None, :, None], rf.at(x[:, None], d, -1, thick), rf.at(x[:, None], d, 1, thick))
-    # round over the ridge, thinner towards the eaves, lumpy
-    k = np.exp(-(d / .30) ** 2)
-    P[..., 2] = P[..., 2] - k * .5 * thick * .55 + .045 * nz(P[..., :2], .55, 3) - .035 * smooth(np.abs(u), .55, 1.0)[None]
-    mid = np.abs(d) < 1e-9
-    y = np.where((u < 0)[None], -1, 1) * d / np.sqrt(1 + rf.slope(x)[:, None] ** 2)
-    P[..., 1] = y * 1.0 + (P[..., 1] - y) * smooth(d, .0, .5)
-    P[..., 1] += .025 * nz(np.stack([P[..., 0] * 1.4, np.sign(P[..., 1]), 0 * P[..., 0]], -1), 1.0, 2) * smooth(np.abs(u), .8, 1)[None]
-    S, N = T.sod_sheet(g, rng, P, seed=20 + seed, amp=.026, col=np.array([.62, .74, .58]) if B.COARSE > 1 else .80)
-    for e, sg in ((0, -1), (-1, 1)):
-        E = S[:, e]
-        o = np.repeat([[0, float(sg)]], len(E), 0)
-        F = E if sg < 0 else E[::-1]
-        T.sod_edge(g, rng, F, o, h=thick * (.74 if thick > .2 and hold else .92), seed=seed + e, under=.02)
-        T.fringe(g, rng, E - [0, 0, .005], o, max(3, int(11 * res / .1)), .19, .0052, dead=.6)
-        T.fringe(g, rng, E - [0, 0, .06], o, max(2, int(5 * res / .1)), .14, .0046, dead=.9, paint=.9)
-        if bark:
-            for q in (0, 1):
-                xx = np.arange(rf.x1 + .05, rf.x2 - .05, .05)
-                bark_edge(g, rng, rf, xx, sg, .008 + .010 * q, reach=.075 - .02 * q)
-        if hold:
-            eaves_pole(g, rng, rf, sg, pole, hooks, thick, hold)
-    for e, sg in ((0, -1), (-1, 1)):
-        E = S[e]
-        o = np.repeat([[float(sg), 0]], len(E), 0)
-        T.sod_edge(g, rng, E if sg > 0 else E[::-1], o, h=thick * 1.02, seed=seed + 5 + e, under=.02)
-        T.fringe(g, rng, E - [0, 0, .005], o, 9, .16, .005, dead=.6)
-    f = ok
-    if bare:                                                         # places where the sod is thin and mossy
-        nb = st.Noise(3100 + seed)
-        f = lambda p: (nb(p[:, :3], .75, 3) > -.62 + .3 * bare) & (True if ok is None else ok(p))  # noqa: E731
-    (hall_grass if B.COARSE > 1 else BT._grass_roof)(g, rng, S, dens, f, L=L, seed=seed, heads=heads, dead=dead, W=W)
-    if moss:
-        ar = np.linalg.norm(np.cross(S[1:, 1:] - S[:-1, :-1], S[:-1, 1:] - S[1:, :-1]), axis=-1).sum() / 2
-        p, n, _ = T.scatter(rng, S, int(ar * moss * 22))
-        k = nz(p + 60, .7, 3) > .12
-        moss_lumps(g, rng, p[k], n[k], (.03, .11))
-        p, n, _ = T.scatter(rng, S, min(2 if B.COARSE > 1 else 6, int(ar * moss * .25) + 1))
-        T.cushions(g, rng, p, n, (.6, 1.5), tint=.85)
-    return S
-
-
-def bark_edge(g, rng, rf, xx, sg, up, reach=.07):
-    s = xx[0]
-    while s < xx[-1] - .06:
-        w = rng.uniform(.30, .75)
-        q = np.linspace(s, min(s + w, xx[-1]), 11)
-        v = np.array([-.55, -.10, 0, .35, .7, 1.0])
-        r = reach * rng.uniform(.5, 1.25)
-        jag = 1 + .35 * NZ(np.stack([q * 11, 0 * q, 0 * q + s * 3], -1), 1.0, 2)
-        jag[0] *= .6; jag[-1] *= .55
-        Ln = rf.len(q)
-        d = Ln[:, None] + np.where(v < 0, v * .35, v * r)[None] * np.where(v > 0, jag[:, None], 1)
-        curl = rng.uniform(-.018, .03)
-        P = rf.at(q[:, None], d, sg, up) + np.array([0, 0, 1.0]) * (-curl * np.clip(v, 0, 1) ** 2 * 1.0 + .004 * np.sin(q * 23 + s)[:, None] * np.clip(v, 0, 1))[..., None]
-        P = P + np.array([0, 0, .0025]) * rng.normal()
-        c = tint(rng, .30, .85, .06)
-        fl = np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0])[2] < 0
-        st.sheet(g, "BirchBark", P, np.stack(np.broadcast_arrays(q[:, None] / .8 + rng.random(), d / .8), -1), c, flip=fl)
-        s += w * rng.uniform(.82, .97)
 
 
 def eaves_pole(g, rng, rf, sg, r, hooks, thick, hold):
@@ -487,7 +399,7 @@ def eaves_pole(g, rng, rf, sg, r, hooks, thick, hold):
         st.tube(g, LB, P, np.linspace(.026, .019, 22) * rng.uniform(.85, 1.15), 9, tint(rng, .5, .85), wob=.18, seed=rng.random() * 9)
 
 
-def barge(g, rng, rf, w=.24, t=.045, top=.10, ends=(True, True), cross=.35, lift=0.0, mat=SP, col=(.75, 1.0), cap=False, carve=None, x_off=.03, low=.02, tail=.10, pegs=True):
+def barge(g, rng, rf, w=.24, t=.045, top=.10, ends=(True, True), cross=.35, lift=0.0, mat=SP, col=(.75, 1.0), cap=False, carve=None, x_off=.019, low=.02, tail=.10, pegs=True):
     """Wind boards along the gable edges; crossed at the ridge by 'cross' metres. top: how far they stand above the roof boards."""
     for e, sx in ((0, -1), (1, 1)):
         if not ends[e]:
@@ -524,73 +436,94 @@ def barge(g, rng, rf, w=.24, t=.045, top=.10, ends=(True, True), cross=.35, lift
                 B.plank(g, a, b, .20, .032, nn[0], rng, mat, tint(rng, *col), splits=2)
 
 
-def shake_roof(g, rng, rf, w=(.085, .145), L=.50, expo=.175, t=.017, tip="round", tar=(.30, .20, .135), age=.5, mat=SP, moss=.4, miss=.004, slip=.012, ridge="boards", curl=.012, sides=(-1, 1), d0=.10, green=.5, seed=0, xr=None, nu=5, nv=5, under=.0, fresh=.02):
-    """Riven shakes in overlapping rows, each its own width, thickness, tint and warp."""
-    x1, x2 = xr or (rf.x1 - .02, rf.x2 + .02)
-    nz = st.Noise(5100 + seed)
-    tar = np.array(tar)
+def shake_roof(g, rng, rf, w=(.08, .20), L=.52, expo=.18, t=.019, tip="axe", age=.62, mat=SP, moss=.5, miss=.010, slip=.02, ridge="boards", curl=.010, sides=(-1, 1), d0=.06, green=.4, seed=0, xr=None, nu=5, nv=4,
+               holes=(), runs=(), fresh=.015):
+    """Riven shakes: no two alike in width, length or tone, rows that wander, some split, slipped or gone, a mended patch or two. runs: x of louvres
+    (soot and water streaks below them)."""
+    x1, x2 = xr or (rf.x1 - .015, rf.x2 + .015)
+    nz, k_ = st.Noise(5100 + seed), Geo()
+    brown, silver = np.array([.50, .375, .27]), np.array([.88, .89, .88])
+    n_old = rng.integers(1, 4)
+    mend = [(rng.uniform(x1, x2), rng.uniform(.6, 4.0), rng.choice([-1, 1]), rng.uniform(.35, .9)) for _ in range(n_old)]
     for sg in sides:
         O, W_, Ls, Ys, Ns, Cs = [], [], [], [], [], []
         xm = np.linspace(x1, x2, 40)
         Lmax = float(rf.len(xm).max())
         nrow = int((Lmax - d0) / expo) + 1
-        for r in range(nrow):
-            x = x1 - rng.random() * w[1] * .8
-            xs, ws = [], []
+        ex = np.cumsum(np.r_[0, expo * rng.uniform(.90, 1.10, nrow + 2)])
+        for r in range(nrow + 1):
+            x = x1 - rng.random() * w[0]
+            xs, ws, dd = [], [], []
             while x < x2:
-                ww = rng.uniform(*w)
-                xs.append(x + ww / 2); ws.append(ww)
-                x += ww + rng.uniform(.001, .007)
-            xs, ws = np.array(xs), np.array(ws)
-            k = (xs - ws / 2 > x1 - .03) & (xs + ws / 2 < x2 + .03) & (rng.random(len(xs)) > miss)
-            xs, ws = xs[k], ws[k]
+                ww = w[0] + (w[1] - w[0]) * rng.beta(1.6, 2.4)
+                if rng.random() < .05:                                             # split in the weather: two halves, one slipped a little
+                    f = rng.uniform(.3, .7)
+                    xs += [x + ww * f / 2, x + ww * (f + (1 - f) / 2)]; ws += [ww * f - .005, ww * (1 - f) - .005]; dd += [0, rng.uniform(.0, .05)]
+                else:
+                    xs.append(x + ww / 2); ws.append(ww); dd.append(0)
+                x += ww + rng.uniform(.002, .011)
+            xs, ws, dd = np.array(xs), np.array(ws), np.array(dd)
+            k = (xs - ws / 2 > x1 - .03) & (xs + ws / 2 < x2 + .02 + .02 * (r % 2)) & (rng.random(len(xs)) > miss)
+            xs, ws, dd = xs[k], ws[k], dd[k]
             n = len(xs)
-            dl = rf.len(xs) + .045 - r * expo + rng.normal(0, .006, n) + .010 * nz(np.column_stack([xs * .8, 0 * xs + r * .4]), 1.0, 2)
+            wander = .026 * nz(np.column_stack([xs * .45, 0 * xs + r * .22]), 1.0, 2) + .010 * nz(np.column_stack([xs * 1.7, 0 * xs + r * .9]), 1.0, 1)
+            dl = rf.len(xs) + .05 - ex[r] + (rng.normal(0, .013, n) + wander) * min(1, .35 + r * .3) + dd
             k = rng.random(n) < slip
-            dl = dl + k * rng.uniform(.02, .10, n)
-            l = L * rng.uniform(.93, 1.06, n)
+            dl = dl + k * rng.uniform(.03, .13, n)
+            l = L * rng.uniform(.86, 1.12, n)
             ok = dl > d0 + .05
-            xs, ws, dl, l, n = xs[ok], ws[ok], dl[ok], l[ok], int(ok.sum())
+            xs, ws, dl, l, k, n = xs[ok], ws[ok], dl[ok], l[ok], k[ok], int(ok.sum())
             if not n:
                 continue
-            up0 = np.where(dl - l > 0, .004, .004)
             l = np.minimum(l, dl)
+            th = t * rng.uniform(.8, 1.35, n)
             a = rf.at(xs, dl - l, sg, .004)
-            b = rf.at(xs, dl, sg, t * 2.05 if r else t * .9)
+            b = rf.at(xs, dl, sg, (th * 1.25 + t * .8) if r else t * .9)
             y = norm(b - a)
             _, nn = rf.frame(xs, sg)
             nn = norm(nn - y * (nn * y).sum(1, keepdims=True))
-            rot = (rng.normal(0, .012, n) + k[ok] * rng.normal(0, .06, n))[:, None]
             xd = norm(np.cross(y, nn))
-            y = norm(y + xd * rot)
-            e = np.clip(age + .32 * nz(np.column_stack([xs, dl]), .55, 3) + rng.normal(0, .17, n), 0, 1)[:, None]
-            c = tar * rng.uniform(.75, 1.35, (n, 1)) * (1 - e) + np.array([.86, .84, .80]) * rng.uniform(.72, 1.0, (n, 1)) * e
+            nn = norm(nn + xd * rng.normal(0, .035, (n, 1)))                         # none lies quite flat
+            nn = norm(nn - y * (nn * y).sum(1, keepdims=True)); xd = norm(np.cross(y, nn))
+            y = norm(y + xd * (rng.normal(0, .016, n) + k * rng.normal(0, .09, n))[:, None])
+            e = np.clip(age + .42 * nz(np.column_stack([xs * .8, dl]), .55, 3) + rng.normal(0, .20, n), 0, 1)[:, None]
+            c = brown * rng.uniform(.62, 1.25, (n, 1)) * (1 - e) + silver * rng.uniform(.60, 1.04, (n, 1)) * e
+            c = c * (1 + .20 * nz(np.column_stack([xs * 3.2, dl * .22]), 1.0, 2))[:, None]          # water runs
+            c = c * np.clip(1 + rng.normal(0, .04, (n, 3)) * [1, .3, 1.3], .8, 1.2)
+            for mx, md, ms, mr in mend:
+                q = (np.hypot(xs - mx, (dl - md) * 1.3) < mr) & (ms == sg) & (rng.random(n) < .85)
+                c[q] = np.array([.93, .80, .62]) * rng.uniform(.70, 1.0, (q.sum(), 1))
             fr = rng.random(n) < fresh
-            c[fr] = np.array([.95, .74, .50]) * rng.uniform(.7, 1, (fr.sum(), 1))
-            gr = np.clip(green * (.45 + .9 * nz(np.column_stack([xs + 50, dl]), .7, 3)), 0, .85)[:, None]
-            c = c * (1 - gr) + c * np.array([.80, .95, .52]) * gr
-            O.append(a); W_.append(ws); Ls.append(l); Ys.append(y); Ns.append(nn); Cs.append(c)
+            c[fr] = np.array([.93, .77, .56]) * rng.uniform(.7, 1, (fr.sum(), 1))
+            for rx in runs:
+                q = np.exp(-((xs - rx) / (.32 + .10 * dl)) ** 2) * np.exp(-dl / 3.2) * (.55 + .45 * nz(np.column_stack([xs * 5, dl * .3]), 1.0, 2))
+                c = c * (1 - .55 * np.clip(q, 0, 1))[:, None]
+            gr = np.clip(green * (.35 + .9 * nz(np.column_stack([xs + 50, dl]), .7, 3) + .35 * (dl / Lmax - .5)) * (1.25 if sg > 0 else .75), 0, .85)[:, None]
+            c = c * (1 - gr) + c * np.array([.72, .82, .46]) * gr
+            O.append(a); W_.append(ws); Ls.append(l); Ys.append(y); Ns.append(nn); Cs.append(np.clip(c, .13, 1))
         O, W_, Ls, Ys, Ns, Cs = map(np.concatenate, (O, W_, Ls, Ys, Ns, Cs))
-        B.shakes(g, (O, norm(np.cross(Ys, Ns)), Ys, Ns), W_, Ls, t, rng, mat, tip, np.clip(Cs, 0, 1), curl=curl, nu=nu, nv=nv)
-        if moss:                                                     # cushions sit in the steps between the rows
-            m = rng.poisson(moss * 9 * (x2 - x1) * Lmax)
+        B.shakes(k_, (O, norm(np.cross(Ys, Ns)), Ys, Ns), W_, Ls, t, rng, mat, tip, np.clip(Cs, 0, 1), curl=curl, nu=nu, nv=nv)
+        if moss:                                                     # cushions sit in the steps between the rows, along the wet lower edge and in patches
+            m = rng.poisson(moss * 14 * (x2 - x1) * Lmax)
             i = rng.integers(0, len(O), m)
-            wet = nz(np.column_stack([O[i, 0] + 80, O[i, 1], O[i, 2]]), .5, 3) > rng.uniform(-.1, .55, m)
+            wet = nz(np.column_stack([O[i, 0] + 80, O[i, 1], O[i, 2]]), .5, 3) + .25 * (Ls[i] < 0) > rng.uniform(.02, .5, m)
             i = i[wet]
-            p = O[i] + Ys[i] * (Ls[i] - expo - rng.uniform(-.01, .03, len(i)))[:, None] + Ns[i] * t * 1.3 + np.cross(Ys[i], Ns[i]) * (rng.uniform(-.5, .5, len(i)) * W_[i])[:, None]
-            moss_lumps(g, rng, p, norm(Ns[i] + [0, 0, .4]), (.012, .045))
-            j = i[:min(0 if B.COARSE > 1 else 4, rng.poisson(moss * .12 * (x2 - x1) * Lmax))]
-            T.cushions(g, rng, O[j] + Ys[j] * (Ls[j] - .03)[:, None] + Ns[j] * .01, norm(Ns[j] + [0, 0, .4]), (.5, 1.2), tint=.85)
-    if ridge == "boards":
+            p = O[i] + Ys[i] * (Ls[i] - expo - rng.uniform(-.004, .022, len(i)))[:, None] + Ns[i] * t * 1.15 + np.cross(Ys[i], Ns[i]) * (rng.uniform(-.5, .5, len(i)) * W_[i])[:, None]
+            moss_lumps(k_, rng, p, norm(Ns[i] + [0, 0, .4]), (.008, .030))
+    if ridge == "boards":                                             # two boards that lie on the top row, one edge under the other
         n = max(1, int((x2 - x1) / 4.2))
         for i in range(n):
-            a, b = x1 + (x2 - x1) * i / n - (.08 if i else .04), x1 + (x2 - x1) * (i + 1) / n + .04
+            a, b = x1 + (x2 - x1) * i / n - (.08 if i else .03), x1 + (x2 - x1) * (i + 1) / n + .03
             for sg in (-1, 1):
-                q = [rf.at(x, .085, sg, t * 3.0 + .022 + (.026 if sg > 0 else 0)) for x in (a, b)]
-                B.plank(g, q[0], q[1], .23, .030, rf.frame(np.array([a]), sg)[1][0], rng, SP, tint(rng, .55, .85), splits=2, wane=.008)
+                if any(h0 - .3 < q < h1 + .3 for h0, h1, _, _ in holes for q in (a, b)):
+                    pass
+                q = [rf.at(x, .100 if sg > 0 else .085, sg, t * 1.75 + .013 + (.004 if i % 2 else 0)) for x in (a, b)]
+                B.plank(k_, q[0], q[1], .24, .028, rf.frame(np.array([a]), sg)[1][0], rng, SP, tint(rng, .6, .95), splits=2, wane=.010)
         for x in np.arange(x1 + .4, x2, .9):
             for sg in (-1, 1):
-                B.trenail(g, rf.at(x + rng.normal(0, .05), .12, sg, t * 3 + .038 + (.026 if sg > 0 else 0)), rf.frame(np.array([x]), sg)[1][0], rng, .012, .012)
+                B.trenail(k_, rf.at(x + rng.normal(0, .05), .14, sg, t * 1.75 + .028), rf.frame(np.array([x]), sg)[1][0], rng, .012, .012)
+    cut_rect(k_, holes)
+    g.join(k_)
 
 
 def plank_roof(g, rng, rf, w=(.20, .32), t=.032, col=(.70, 1.0), mat=SP, ridge=True, moss=.5, stones=0.0, bars=(), age=1.0):
@@ -613,7 +546,7 @@ def plank_roof(g, rng, rf, w=(.20, .32), t=.032, col=(.70, 1.0), mat=SP, ridge=T
         for i in range(n):
             a, b = rf.x1 + (rf.x2 - rf.x1) * i / n - .05, rf.x1 + (rf.x2 - rf.x1) * (i + 1) / n + .05
             for sg in (-1, 1):
-                q = [rf.at(x, .09, sg, t * 2.9 + (.028 if sg > 0 else 0)) for x in (a, b)]
+                q = [rf.at(x, .10 if sg > 0 else .085, sg, t * 2.35 + .010) for x in (a, b)]
                 B.plank(g, q[0], q[1], .26, .034, rf.frame(np.array([a]), sg)[1][0], rng, SP, tint(rng, *col), splits=2, wane=.01)
 
 
@@ -645,9 +578,11 @@ def moss_lumps(g, rng, p, N, s=(.03, .09), col=(.62, .56, .40)):
 
 
 # ------------------------------------------------------------------------------------------------ inside, around
-def floor(g, x1, x2, y1, y2, z, rng, mat="ST_Trodden", col=.95):
+def floor(g, x1, x2, y1, y2, z, rng, mat="TB_Trodden", col=.95, hw=None):
+    """hw(x): half width of the walls; the floor then follows them and stops inside"""
     n, m = max(4, int((x2 - x1) / .25)), max(4, int((y2 - y1) / .25))
-    X_, Y_ = np.meshgrid(np.linspace(x1, x2, n), np.linspace(y1, y2, m), indexing="ij")
+    X_, V = np.meshgrid(np.linspace(x1, x2, n), np.linspace(0, 1, m), indexing="ij")
+    Y_ = y1 + (y2 - y1) * V if hw is None else (2 * V - 1) * hw(X_)
     P = np.stack([X_, Y_, z + .02 * NZ(np.stack([X_, Y_], -1), 1.6, 3)], -1)
     st.sheet(g, mat, P, np.stack([X_, Y_], -1) / st.tile(mat), col)
 
@@ -660,7 +595,7 @@ def hearth(g, rng, c, a=.75, b=.5, z=0.0):
     x = np.linspace(-1, 1, 16)
     X_, Y_ = np.meshgrid(x * a, x * b, indexing="ij")
     P = np.stack([c[0] + X_, c[1] + Y_, z + .03 + .05 * (1 - smooth(np.hypot(X_ / a, Y_ / b), .3, 1.0)) + .01 * NZ(np.stack([X_, Y_], -1), 6, 2)], -1)
-    st.sheet(g, "AshCharcoal", P, np.stack([X_, Y_], -1), .9)
+    st.sheet(g, "AshCharcoal", P, np.stack([X_, Y_], -1), 1.0)
     for k in range(4):
         q = rng.random() * 3.14
         d = np.array([np.cos(q), np.sin(q), .10]) * min(a, b) * .55
@@ -760,25 +695,30 @@ def tub(g, at, rng, **k):
     R.tub(g, at, rng, **k)
 
 
-def louvre(g, rng, rf, x, w=.95, d=.62, h=.42, soot=True):
-    """A smoke hole astride the ridge under its own little two-sided roof on short posts."""
-    zr = float(rf.ridge(np.array(x)))
+def hole(x, w=.95, d=.62):
+    """the opening under a louvre, for roof_wood / turf_roof / shake_roof"""
+    return (x - w / 2 + .02, x + w / 2 - .02, -d / 2 + .02, d / 2 - .02)
+
+
+def louvre(g, rng, rf, x, w=.95, d=.62, h=.42, soot=True, lift=.0):
+    """A smoke hole astride the ridge under its own little two-sided roof on short posts. The roof below is open: one looks down on to the ridge beam."""
+    zr = float(rf.ridge(np.array(x))) + lift
+    c = np.array([.50, .41, .33])
     for sx in (-1, 1):
         for sy in (-1, 1):
-            p = np.array([x + sx * (w / 2 - .05), sy * (d / 2 - .04), zr - .18])
-            B.beam(g, p, p + [0, 0, h + .18], .075, .075, rng, up=(0, 1, 0), col=(.36, .31, .27), checks=1, ds=.08)
+            p = np.array([x + sx * (w / 2 - .05), sy * (d / 2 - .04), zr - .30])
+            B.beam(g, p, p + [0, 0, h + .30], .075, .075, rng, up=(0, 1, 0), col=c * tint(rng, .8, 1.2), checks=1, ds=.08)
+    zl = float(rf.z(np.array(x), d / 2)) + lift
     for sy in (-1, 1):
-        B.plank(g, (x - w / 2 - .02, sy * d / 2, zr + .02), (x + w / 2 + .02, sy * d / 2, zr + .02), .30, .03, (0, sy, 0), rng, SP, (.40, .34, .29), splits=1)
+        B.plank(g, (x - w / 2 - .03, sy * d / 2, (zr + .13 + zl - .12) / 2), (x + w / 2 + .03, sy * d / 2, (zr + .13 + zl - .12) / 2), zr + .13 - zl + .12, .032, (0, sy, 0), rng, SP, c * tint(rng, .8, 1.2), splits=1)
     for sx in (-1, 1):
-        B.plank(g, (x + sx * w / 2, -d / 2, zr + .06), (x + sx * w / 2, d / 2, zr + .06), .24, .03, (sx, 0, 0), rng, SP, (.38, .33, .28), splits=1)
-        B.plank(g, (x + sx * w / 2, -d / 2 - .02, zr + h - .02), (x + sx * w / 2, d / 2 + .02, zr + h - .02), .09, .03, (sx, 0, 0), rng, SP, (.38, .33, .28), splits=0)
-    q = np.array([[x - w / 2, -d / 2, zr + .0], [x + w / 2, -d / 2, zr + .0], [x + w / 2, d / 2, zr + .0], [x - w / 2, d / 2, zr + .0]])
-    g.add("Peat", q, [(0, 1, 2), (0, 2, 3)], q[:, :2], .06, np.repeat([[0, 0, 1.0]], 4, 0))
+        B.plank(g, (x + sx * w / 2, -d / 2, zr + .0), (x + sx * w / 2, d / 2, zr + .0), .28, .032, (sx, 0, 0), rng, SP, c * tint(rng, .8, 1.2), splits=1)
+        B.plank(g, (x + sx * w / 2, -d / 2 - .02, zr + h - .02), (x + sx * w / 2, d / 2 + .02, zr + h - .02), .09, .03, (sx, 0, 0), rng, SP, c * tint(rng, .8, 1.2), splits=0)
     r2 = Roof(w, d, zr + h, zr + h + d * .36, oe=.16, og=.13, sag=0, x0=x)
-    shake_roof(g, rng, r2, w=(.09, .15), L=.30, expo=.13, t=.014, tip="axe", moss=0, age=.35, d0=.02, seed=int(abs(x) * 10))
+    shake_roof(g, rng, r2, w=(.09, .17), L=.30, expo=.13, t=.014, moss=0, age=.6, d0=.02, seed=int(abs(x) * 10))
     if soot:
-        c = np.array([x, 0, zr])
-        g.paint(lambda P, N: (1 - .62 * np.exp(-(((P[:, 0] - c[0] - .2) / .75) ** 2 + (P[:, 1] / .8) ** 2)) * (P[:, 2] > zr - .7))[:, None], (SP, LB, TP, "LivingTurf"))
+        q = np.array([x, 0, zr])
+        g.paint(lambda P, N: (1 - .45 * np.exp(-(((P[:, 0] - q[0] - .2) / .6) ** 2 + (P[:, 1] / .55) ** 2)) * (P[:, 2] > zr - .5))[:, None], (SP, LB, TP))
 
 
 # ------------------------------------------------------------------------------------------------ more wood
@@ -794,118 +734,6 @@ def horn(k, o, down, nn, L, lift=.16, thin=.45):
             p = p + nn * (v * (f - 1) + lift * s ** 2)[:, None]
             q.append((p.astype("f4"), n, uv, c, t, u1))
         k.p[m] = q
-
-
-def braid(kind="ring", dense=260):
-    """Strands of an interlace that repeats every 2 units along s, across -1..1. -> list of (s, v, height) polylines, height .35 .. 1 for under .. over"""
-    t = np.linspace(0, 2, dense, endpoint=False)
-    out = []
-    if kind == "ring":                                        # Borre ring-chain: two strands cross, a ring binds every crossing
-        for ph in (0, 1):
-            out.append((t, .74 * np.sin(np.pi * (t + ph)), .72 + .28 * np.sin(2 * np.pi * t * 2 + np.pi * ph)))
-        a = np.linspace(0, 2 * np.pi, dense)
-        for c in (0.0, 1.0):
-            out.append((c + .31 * np.cos(a), .52 * np.sin(a), .72 + .28 * np.sin(4 * a + .8 + np.pi * c)))
-    else:                                                     # Jelling-like ribbon: two slack loops with thin tendrils
-        for ph in (0, 1):
-            out.append((t + .16 * np.sin(2 * np.pi * (t + ph / 2)), .66 * np.sin(np.pi * (t + ph)), .7 + .3 * np.sin(2 * np.pi * t + .8 + np.pi * ph)))
-        for ph in (0, 1):
-            out.append((t, -.30 * np.sin(np.pi * (t + ph)) + .42 * np.sin(2 * np.pi * (t + ph)) * .8, .62 + .3 * np.sin(2 * np.pi * t + 2.2 + np.pi * ph)))
-    return out
-
-
-def relief(S, V, kind, hw=.115):
-    """height 0..1 of the carving at (S, V) in interlace units; the upper band cuts the one it crosses"""
-    from scipy.spatial import cKDTree
-    P = np.stack([np.mod(S, 2).ravel(), V.ravel()], 1)
-    best, H_ = np.full(len(P), -1.0), np.zeros(len(P))
-    for s, v, h in braid(kind):
-        q = np.concatenate([np.stack([s + k, v], 1) for k in (-2, 0, 2)])
-        d, i = cKDTree(q).query(P)
-        x = d / hw
-        hh = np.tile(h, 3)[i]
-        prof = np.clip(1.25 * np.sqrt(np.clip(1 - (x * .95) ** 2, 0, 1)), 0, 1) - .55 * np.exp(-((np.abs(x) - .42) / .13) ** 2)      # a flat band with two scored lines
-        k = (x < 1.45) & (hh > best)
-        H_ = np.where(k, np.where(x < 1.05, np.clip(prof, 0, 1) * (.35 + .65 * hh), 0), H_)
-        best = np.where(k, hh, best)
-    return H_.reshape(S.shape)
-
-
-def carved(g, rng, a, b, w, t, up, rng_s=None, kind="ring", mat=SP, col=None, depth=.017, ds=.0075, nz_=38, rim=.13, scale=None, fine=None, wane=.004, worn=.25):
-    """A plank with cut relief on its good face. fine: (s0, s1) the carved stretch; elsewhere it is plain."""
-    a, b, up = np.asarray(a, float), np.asarray(b, float), np.asarray(up, float)
-    L = float(np.linalg.norm(b - a))
-    M = st.frame(x=b - a, y=up)
-    s0, s1 = fine or (.04, L - .04)
-    xs = np.unique(np.concatenate([np.linspace(0, L, max(3, int(L / .09))), np.arange(s0 - .03, s1 + .03, ds)]).clip(0, L).round(5))
-    e = .004
-    zf = np.linspace(-1, 1, nz_) * (w / 2 - e)
-    nr = len(xs)
-    sc = scale or w * (1 - rim) / 2 * 1.08
-    S, V = np.meshgrid((xs - s0) / (sc * 1.75), zf / (w / 2 * (1 - rim)), indexing="ij")
-    h = relief(S, np.clip(V, -1.3, 1.3), kind)
-    ins = smooth(xs, s0, s0 + .02) * (1 - smooth(xs, s1 - .02, s1))
-    fld = (np.abs(V) < 1.02) * ins[:, None]
-    wr = 1 - worn * np.clip(.5 + NZ(np.stack([S * .5, V, 0 * S], -1), 1.0, 2), 0, 1)
-    Yf = t / 2 - fld * depth * (1 - h * wr)
-    o1 = np.ones((nr, 1))
-    sd = rng.random() * 50
-    Z = np.concatenate([np.repeat(zf[None], nr, 0), o1 * w / 2, o1 * w / 2, o1 * w / 2 * .9, -o1 * w / 2 * .9, -o1 * w / 2, -o1 * w / 2], 1)
-    Y = np.concatenate([Yf, o1 * (t / 2 - e), o1 * (-t / 2 + e), -o1 * t / 2, -o1 * t / 2, o1 * (-t / 2 + e), o1 * (t / 2 - e)], 1)
-    X_ = np.repeat(xs[:, None], Z.shape[1], 1)
-    zz = Z / (w / 2)
-    Z = Z + np.sign(zz) * np.clip((np.abs(zz) - .8) / .2, 0, 1) * wane * NZ(np.stack([X_ * 1.2 + sd, np.sign(zz) * 5, 0 * X_], -1), 1.0, 3)
-    Y = Y + .0012 * NZ(np.stack([X_ * 3 + sd, Z * 30, 0 * X_], -1), 1.0, 2)
-    P = a + np.stack([X_, Y, Z], -1) @ M.T
-    c0 = tint(rng, .85, 1.0) if col is None else np.asarray(col, float)
-    dk = np.zeros_like(Z)
-    dk[:, :nz_] = fld * (1 - smooth(h, .06, .40))
-    C = np.clip(c0 * (1 - .74 * dk)[..., None], 0, 1)
-    per = np.concatenate([[0], np.cumsum(np.hypot(np.diff(np.append(Z[0], Z[0, 0])), np.diff(np.append(Y[0], Y[0, 0]))))])
-    tl = st.tile(mat)
-    u0, v0 = rng.random(2)
-    B.skin(g, mat, P, np.repeat(per[None], nr, 0) / tl + u0, np.concatenate([X_, X_[:, :1]], 1) / tl + v0, C)
-    for i, s in ((0, -1), (-1, 1)):
-        F = B._strip_cap(nz_, P.shape[1])
-        Q = P[i]
-        if (np.cross(Q[F[:, 1]] - Q[F[:, 0]], Q[F[:, 2]] - Q[F[:, 0]]) @ (M[:, 0] * s)).sum() < 0:
-            F = F[:, ::-1]
-        g.add(EG, Q, F, np.stack([.5 + Z[i] * 1.6, .62 + Y[i] * 1.6], 1), C[i] * .8, np.repeat((M[:, 0] * s)[None], len(Q), 0))
-
-
-def jamb_carver(kind="ring"):
-    def f(g, at, x, w, h, rng):
-        B.beam(g, at(x, -.05, -.02), at(x, -.05, h + .04), w * .92, .16, rng, up=at.v(0, 1, 0), checks=1, col=(.7, .66, .6), p=8)
-        carved(g, rng, at(x, .05, .02), at(x, .05, h + .02), w, .075, at.v(0, 1, 0), kind=kind, fine=(.22, h - .05), col=tint(rng, .85, 1.0), ds=.006, nz_=36)
-    return f
-
-
-def carved_barge(g, rng, rf, w=.34, t=.055, top=.12, cross=.75, ends=(True, True), kind="ring", len_=2.6, foot=1.0, tail=.12, lift=.22):
-    """Wind boards with cut interlace near the crossing and at the foot, their crossed ends swept up."""
-    for e, sx in ((0, -1), (1, 1)):
-        if not ends[e]:
-            continue
-        x = rf.x2 + .03 if sx > 0 else rf.x1 - .03
-        for i, sg in enumerate((-1, 1)):
-            down, nn = rf.frame(np.array([x]), sg)
-            down, nn = down[0], nn[0]
-            Ln = float(rf.len(np.array(x))) + tail
-            o = rf.at(x, 0.0, sg, top - w / 2) + [sx * t * 1.06 * i, 0, 0]
-            k = Geo()
-            if len_:
-                carved(k, rng, o - down * cross, o + down * len_, w, t, (sx, 0, 0), kind=kind, fine=(cross + (.34 if i == 0 else .04), cross + len_ - .06))
-                horn(k, o, down, nn, cross, lift, .42)
-                m = o + down * (len_ - .02)
-                f = Ln - foot if foot else Ln
-                B.plank(k, m - np.array([sx, 0, 0]) * .012, o + down * (f + .05), w * .985, t * .92, (sx, 0, 0), rng, SP, tint(rng, .8, 1), splits=2, wane=.006, nf=8, jag=.004)
-                if foot:
-                    carved(k, rng, o + down * f, o + down * Ln, w, t, (sx, 0, 0), kind=kind, fine=(.05, foot - .06))
-            else:
-                B.plank(k, o - down * cross, o + down * Ln, w, t, (sx, 0, 0), rng, SP, tint(rng, .8, 1), splits=3, wane=.007, nf=8)
-                horn(k, o, down, nn, cross, lift, .42)
-            g.join(k)
-            for q in np.arange(.5, Ln - .2, .8):
-                B.trenail(g, o + down * q + np.array([sx * t / 2, 0, 0]) + nn * w * .43, (sx, 0, 0), rng, .012, .012)
 
 
 def rail(g, rng, pts, h=.95, posts=1.2, mid=True):
@@ -931,122 +759,349 @@ def coil(g, c, rng, R0=.24, d=.024, turns=6, layers=3, mat="TarredRope", up=(0, 
         st.rope(g, q @ M.T + c, d, mat, 7, col)
 
 
-def hung_fish(g, rng, at, L, z, step=(.12, .2), sides=(1,), tail=1.0):
-    """Split cod by their tails over a pole that runs along at's x from -L/2 to L/2 at height z (the pole too)."""
-    st.pole(g, LB, at(-L / 2 - .15, 0, z), at(L / 2 + .15, 0, z), .028, rng, sides=8, col=tint(rng, .7, .95))
+# ------------------------------------------------------------------------------------------------ carving (see carve.py)
+def carved(g, rng, a, b, w, t, up, strip=0, ds=.0090, s0=None, scale=None, plain=(0.0, 0.0), col=(.92, 1.0)):
+    """A plank with cut relief on its good face: strip 0 ring-chain, 1 ribbon, 2 small chain. plain: uncarved lengths at the two ends (m)."""
+    a, b, up = np.asarray(a, float), np.asarray(b, float), np.asarray(up, float)
+    L = float(np.linalg.norm(b - a))
+    M = st.frame(x=b - a, y=up)
+    k = scale or w / CV.W                                              # the pattern scales with the board
+    D = CV.DEPTH * min(1.0, k * 1.15)
+    n, m = max(4, int(L / ds)), max(6, int(w / ds))
+    x, z = np.meshgrid(np.linspace(0, L, n), np.linspace(-w / 2, w / 2, m), indexing="ij")
+    s0 = rng.random() * CV.LEN if s0 is None else s0
+    v = s0 + x / k
+    h = CV.sample(strip, z / k, v)
+    fl = np.maximum(1 - smooth(x, plain[0], plain[0] + .004), smooth(x, L - plain[1] - .004, L - plain[1])) if any(plain) else 0 * x
+    str_ = np.where(fl.mean(1) > .5, 3, strip)
+    h = np.maximum(h, fl)
+    y = t / 2 - D * (1 - h) + .0012 * NZ(np.stack([x * 2 + s0, z * 9, 0 * x], -1), 1.0, 2)
+    P = a + np.stack([x, y, z], -1) @ M.T
+    uv = np.stack([(strip + .5 + np.clip(z / k / CV.W, -.496, .496)) * .25, v / CV.LEN], -1)
+    c = tint(rng, *col, .02)
+    T_ = st.grid_tris(n, m)
+    q = P.reshape(-1, 3)
+    if (np.cross(q[T_[:, 1]] - q[T_[:, 0]], q[T_[:, 2]] - q[T_[:, 0]]) @ up).sum() < 0:
+        T_ = T_[:, ::-1]
+    N = np.repeat(up[None], len(q), 0)                                  # flat: the relief is in the normal map, the mesh gives outline and parallax
+    pl = (str_ == 3)[np.arange(n)][:, None].repeat(m, 1).ravel()[T_].all(1)
+    uvp = np.stack([(3.5 + np.clip(z / k / CV.W, -.47, .47)) * .25, v / CV.LEN], -1)
+    g.add("TB_Carve", q, T_[~pl], uv.reshape(-1, 2), c, N)
+    if pl.any():
+        g.add("TB_Carve", q, T_[pl], uvp.reshape(-1, 2), c, N)
+    cc = tint(rng, .85, 1)
+    B.plank(g, a - up * (D + .0015) / 2, b - up * (D + .0015) / 2, w - .001, t - D - .0015, up, rng, SP, cc, splits=0, wane=0, jag=0, cup=0, wear=0, round_=.0006, ds=.2, nf=3)
+    lo = lambda q: q - up * ((q - a) @ up - (t / 2 - D - .003))[..., None]  # noqa: E731
+    for E_, o in ((P[:, 0], -M[:, 2]), (P[:, -1], M[:, 2]), (P[0], -M[:, 0]), (P[-1], M[:, 0])):
+        Q = np.stack([E_, lo(E_)], 1)
+        s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(E_, axis=0), axis=1))]
+        st.sheet(g, SP, Q, np.stack([np.repeat(np.array([[0, .015]]), len(s), 0) + .3, np.repeat(s[:, None], 2, 1)], -1), cc, out=np.broadcast_to(o, Q.shape))
+
+
+def jamb_carver(strip=1):
+    def f(g, at, x, w, h, rng):
+        B.beam(g, at(x, -.05, -.02), at(x, -.05, h + .04), w * .94, .16, rng, up=at.v(0, 1, 0), checks=1, col=(.8, .78, .74), p=8)
+        carved(g, rng, at(x, .05, .02), at(x, .05, h + .02), w, .075, at.v(0, 1, 0), strip, s0=.1 if x > 0 else .9, plain=(.20, .03))
+    return f
+
+
+def carved_barge(g, rng, rf, w=.34, t=.055, top=.12, cross=.75, ends=(True, True), strip=0, len_=2.6, foot=1.0, tail=.12, lift=.22):
+    """Wind boards with cut interlace near the crossing and at the foot, their crossed ends swept up."""
+    for e, sx in ((0, -1), (1, 1)):
+        if not ends[e]:
+            continue
+        x = rf.x2 + .022 if sx > 0 else rf.x1 - .022
+        for i, sg in enumerate((-1, 1)):
+            down, nn = rf.frame(np.array([x]), sg)
+            down, nn = down[0], nn[0]
+            Ln = float(rf.len(np.array(x))) + tail
+            o = rf.at(x, 0.0, sg, top - w / 2) + [sx * t * 1.03 * i, 0, 0]
+            k = Geo()
+            carved(k, rng, o - down * cross, o + down * len_, w, t, (sx, 0, 0), strip, plain=(cross * .45 if i else cross + w * .72, .05))
+            horn(k, o, down, nn, cross, lift, .42)
+            f = Ln - foot if foot else Ln
+            B.plank(k, o + down * len_, o + down * f, w * .985, t * .94, (sx, 0, 0), rng, SP, tint(rng, .8, 1), splits=2, wane=.004, nf=8, jag=.0)
+            if foot:
+                carved(k, rng, o + down * f, o + down * Ln, w, t, (sx, 0, 0), strip, plain=(.05, .06))
+            g.join(k)
+            for q in np.arange(.5, Ln - .2, .8):
+                B.trenail(g, o + down * q + np.array([sx * t / 2, 0, 0]) + nn * w * .455, (sx, 0, 0), rng, .012, .008)
+
+
+# ------------------------------------------------------------------------------------------------ joints
+def bind(g, ca, a, ha, cb, b, hb, rng, turns=4, d=.012, mat="HempRope", col=(.66, .62, .55), tail=True, both=True):
+    """Rope drawn tight round two timbers that lie on each other: centre lines through ca, cb along a, b; ha, hb = (half width, half height towards the
+    other). Each turn follows the outline of both, so there is no slack anywhere."""
+    ca, cb, a, b = np.asarray(ca, float), np.asarray(cb, float), norm(np.asarray(a, float)), norm(np.asarray(b, float))
+    n = norm(np.cross(a, b))
+    if n @ (cb - ca) < 0:
+        n = -n
+    c = ca + a * ((cb - ca) @ a) if abs(a @ b) < .3 else ca
+    th = np.linspace(0, 2 * np.pi, 33)
+    for sg in ((1, -1) if both else (1,)):
+        u = norm(a + sg * b); w = np.cross(n, u)
+        S = []
+        for cc, ax, h in ((0.0, a, ha), (float((cb - ca) @ n), b, hb)):
+            e = h[0] / max(.35, np.linalg.norm(np.cross(ax, u)))              # the timber cut on the slant
+            r = np.sqrt((e * np.cos(th)) ** 2 + (h[1] * np.sin(th)) ** 2) + 1e-9
+            S.append((np.column_stack([e * e * np.cos(th) / r, cc + h[1] ** 2 * np.sin(th) / r]), r + cc * np.sin(th)))
+        q = np.where((S[0][1] > S[1][1])[:, None], S[0][0], S[1][0]) + np.column_stack([np.cos(th), np.sin(th)]) * d * .46
+        # even steps along the taut line
+        L_ = np.r_[0, np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]
+        m = 20
+        t = np.linspace(0, 1, m * turns + 1)
+        f = (t * turns) % 1
+        px, pn = np.interp(f * L_[-1], L_, q[:, 0]), np.interp(f * L_[-1], L_, q[:, 1])
+        off = (t - .5) * turns * d * 1.02 + rng.normal(0, .0006, len(t))
+        Q = c + u * px[:, None] + n * pn[:, None] + w * off[:, None]
+        if sg < 0:
+            Q = Q + n * (np.sign(pn - q[:, 1].mean()) * d * .55)[:, None]
+        st.rope(g, Q, d, mat, 6, np.asarray(col) * rng.uniform(.88, 1.05))
+    if tail:
+        p = Q[-1]
+        dn = norm(n * .5 + w * rng.normal(0, .5) + np.array([0, 0, -1.2]))
+        l = rng.uniform(.05, .13)
+        st.rope(g, np.array([p, p + n * d * .8 + dn * l * .4, p + n * d * .6 + dn * l + [0, 0, -.01]]), d * .92, mat, 5, col)
+
+
+def wrap(g, c, ax, r, n, rng, d=.010, mat="HempRope", col=(.72, .64, .52)):
+    """n turns laid close round one pole"""
+    F = st.frame(x=ax, y=(1, 0, 0) if abs(ax[0]) < .5 else (0, 1, 0))
+    t = np.linspace(0, 2 * np.pi * n, 16 * n)
+    st.rope(g, np.stack([(t / t[-1] - .5) * n * d * 1.03, np.cos(t) * (r + d * .45), np.sin(t) * (r + d * .45)], 1) @ F.T + np.asarray(c, float), d, mat, 6, col)
+
+
+def stack(g, rng, xy, z0, z1, s=.6, mix=None, down=.75):
+    """A pillar of flat stones from below the ground to z1, each bedded on the one under it and wedged with chips."""
+    x, y = xy
+    hs = []
+    z = z0 - .12
+    while z < z1 - .02:
+        left = z1 - z
+        h = left if left < .24 else min(left - .11, rng.uniform(.15, .25))
+        hs.append((z, h)); z += h
+    for i, (z, h) in enumerate(hs):
+        q = s * (1.14 - .16 * i / max(1, len(hs))) * rng.uniform(.93, 1.08)
+        if i == len(hs) - 1:
+            q = s * rng.uniform(1.0, 1.1)
+        T_ = h * 1.12 / .825                                                 # the worn top of a slab lies .32 of its height over its middle
+        R.slab(g, (x + rng.normal(0, .015), y + rng.normal(0, .015)), q, q * rng.uniform(.82, .96), T_, rng, z + .5 * T_ - .10 * h, rng.random() * 6.28, mix, tilt=.006)
+        if i:
+            for _ in range(3):
+                a = rng.random() * 6.28
+                X.loose(g, (x + np.cos(a) * q * .36, y + np.sin(a) * q * .34), rng.uniform(.09, .15), rng, z=z - .03, sink=.0, flat=.5, lod=3, mix=mix)
+    if down:
+        root(g, rng, xy, s, down, mix)
+
+
+def root(g, rng, xy, s=.55, down=.75, mix=None):
+    """what carries a pad on sloping ground: two coarse blocks below it, normally buried"""
+    for z in (-.08 - down / 3, -.08 - down * .85):
+        R.slab(g, xy, s * 1.1, s * 1.05, down * .78, rng, z, rng.random() * 6.28, mix, tilt=.01)
+
+
+def corner_stones(g, rng, L, W, z0, x0=0.0, mid=(), mix=None, s=.62, prop=.0):
+    """Pillars under the corners (and along the walls at mid), up to z0."""
+    for (x, y) in [(x0 + sx * (L / 2), sy * (W / 2)) for sx in (-1, 1) for sy in (-1, 1)] + list(mid):
+        stack(g, rng, (x, y), 0.0, z0, s, mix)
+
+
+def footing(g, rng, path, off=.08, down=.62, size=.62):
+    """The part of a stone footing that is normally underground: big stones, coarse, for sites that slope."""
+    F = X.Face(path.L, -.05, rng, closed=path.closed, base=-down - .05, size=lambda z: (size, .36), maxh=.5, tries=40, big=.3)
+    F.build(g, X.OnPath(path, off + .02, .06), rng, X.ROCK, depth=(.3, .42), boost=2, pins=False)
+
+
+# ------------------------------------------------------------------------------------------------ turf roofs
+def cut_rect(k, rects):
+    """opens the roof bag k where the smoke goes out: drops every triangle whose middle lies in one of the (x0, x1, y0, y1)"""
+    for m in k.p:
+        q = []
+        for (p, n, uv, c, t, u1) in k.p[m]:
+            o = p[t].mean(1)
+            bad = np.zeros(len(t), bool)
+            for x0, x1, y0, y1 in rects:
+                bad |= (o[:, 0] > x0) & (o[:, 0] < x1) & (o[:, 1] > y0) & (o[:, 1] < y1)
+            q.append((p, n, uv, c, t[~bad], u1))
+        k.p[m] = q
+
+
+def turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=True, hold="pole", budget=.75e6, cover=.80, green=.0, tall=1.0, holes=(), ends=(True, True)):
+    """Sods on birch bark: a matted, tussocky skin (round 2 of the stone kit), straw and green in patches, its cut edge showing at eaves and gables with
+    grass hanging over, held by a pole on wooden crooks. budget: triangles for the grass."""
+    F = T.Sward(40 + seed, green - .07)
     k = Geo()
-    x = -L / 2 + .06
-    while x < L / 2 - .04:
-        if rng.random() < .9:
-            l = rng.uniform(.44, .64)
-            t = np.linspace(0, 1, 13)
-            wd = np.interp(t, [0, .05, .13, .22, .45, .72, .93, 1], [.052, .040, .013, .028, .062, .080, .070, .045]) * rng.uniform(.85, 1.15)
-            u = np.linspace(-1, 1, 7)
-            ya, cv = rng.normal(0, .8), rng.uniform(.25, .75) * rng.choice([-1, 1])
-            lo = np.stack([u[None] * wd[:, None], cv * (np.abs(u[None]) ** 1.6) * wd[:, None] + (.025 * np.sin(t * 2.6 + ya))[:, None], np.repeat(-(t * l)[:, None], 7, 1)], -1)
-            lo += .006 * NZ(lo * 14 + rng.random(3) * 50, 1.0, 3)[..., None]
-            lo = lo @ st.rotz(ya).T
-            P = at(x, .035 * rng.choice([-1, 1]), z - .005) + lo @ at.M.T
-            n = norm(np.cross(P[1:-1, 2:] - P[1:-1, :-2], P[2:, 1:-1] - P[:-2, 1:-1]))
-            n = np.pad(n, ((1, 1), (1, 1), (0, 0)), mode="edge")
-            th = (.011 * (1 - .75 * np.abs(u) ** 3))[None, :, None] + .003
-            tl = st.tile("RawHide")
-            uv = np.stack([lo[..., 0] / tl + rng.random(), lo[..., 2] / tl + rng.random()], -1)
-            cc = np.array([.74, .62, .44]) * rng.uniform(.6, 1.0) * (1 - .35 * (1 - np.abs(u)) ** 3)[None, :, None] * (.8 + .3 * NZ(lo * 20 + 5, 1.0, 2))[..., None]
-            st.sheet(k, "RawHide", P + n * th, uv, np.clip(cc, 0, 1)); st.sheet(k, "RawHide", P - n * th, uv, np.clip(cc * [.62, .60, .60], 0, 1), flip=True)
-            for q in (0, -1):
-                st.sheet(k, "RawHide", np.stack([(P + n * th)[:, q], (P - n * th)[:, q]], 1), np.stack([uv[:, q], uv[:, q] + .01], 1), .5, flip=q == 0)
-            a = np.linspace(0, 6.283, 9)
-            st.rope(k, np.array([at(x + np.sin(q) * .008, np.cos(q) * .034, z + .010 + np.sin(q) * .034) for q in a]), .007, "HempRope", 4, (.6, .55, .45))
-        x += rng.uniform(*step)
+    nx = max(12, int((rf.x2 - rf.x1) / .12))
+    x = np.linspace(rf.x1 + .01, rf.x2 - .01, nx)
+    u = np.linspace(-1, 1, 81)
+    d = np.abs(u)[None] * (rf.len(x)[:, None] - .045)
+    P = np.where((u < 0)[None, :, None], rf.at(x[:, None], d, -1, thick), rf.at(x[:, None], d, 1, thick))
+    y = np.sign(u)[None] * d / np.sqrt(1 + rf.slope(x)[:, None] ** 2)
+    P[..., 1] = y + (P[..., 1] - y) * smooth(d, .0, .5)                                                    # rounded over the ridge
+    P[..., 2] -= np.exp(-(d / .30) ** 2) * thick * .30
+    nz = st.Noise(700 + seed)
+    P[..., 2] += .035 * nz(P[..., :2], .55, 3) - .02 * smooth(np.abs(u), .6, 1)[None]
+    P[..., 1] += .045 * nz(np.stack([P[..., 0] * .8, np.sign(P[..., 1]), 0 * P[..., 0]], -1), 1.0, 2) * (np.abs(u)[None] ** 4)
+    ar = np.linalg.norm(np.cross(P[1:, 1:] - P[:-1, :-1], P[:-1, 1:] - P[1:, :-1]), axis=-1).sum() / 2
+    S, N, _ = T.sod_sheet(k, rng, P, F=F, uv="arc", amp=.85, d=float(np.clip(np.sqrt(ar / 45000), .035, .065)))
+    wide = float(np.clip(cover * 16500 * ar / budget, 1.0, 2.1))
+    dens = min(cover, budget * wide / (16500 * ar))
+    if FAST:
+        dens *= .4
+    for e, sg in ((0, -1), (-1, 1)):
+        E = S[:, e]
+        o = np.repeat([[0, float(sg)]], len(E), 0)
+        T.sod_edge(k, rng, E, o, h=thick * .86, seed=seed + e)
+        T.lip(k, rng, E, o, L=.25 * L, per=150 / wide * (.5 if FAST else 1), wide=min(wide, 1.6))
+        if bark:
+            BT._bark(k, rng, (E if sg < 0 else E[::-1]) - [0, 0, thick * .92], o)
+        if hold:
+            eaves_pole(k, rng, rf, sg, pole, hooks, thick, hold)
+    for e, sg in ((0, -1), (-1, 1)):
+        if ends[e]:
+            E = S[e]
+            o = np.repeat([[float(sg), 0]], len(E), 0)
+            T.sod_edge(k, rng, E, o, h=thick * .95, seed=seed + 5 + e)
+            T.lip(k, rng, E, o, L=.21 * L, per=140 / wide * (.5 if FAST else 1), wide=min(wide, 1.6))
+    T.grow(k, rng, S, F, dens, L=L, wide=wide, tall=tall)
+    xs = np.linspace(rf.x1 + .04, rf.x2 - .04, 40)
+    BT.ridge_sods(k, rng, S, np.column_stack([xs, 0 * xs]), F, w=.27, seed=seed, wide=min(wide, 1.6))
+    cut_rect(k, holes)
     g.join(k)
+    return S
+
+
+# ------------------------------------------------------------------------------------------------ fish, coils, walls
+def hung_fish(g, rng, at, L, z, step=(.11, .17), **_):
+    """Split cod in pairs over a pole along at's x at height z."""
+    a, b = at(-L / 2 - .15, 0, z), at(L / 2 + .15, 0, z)
+    st.pole(g, LB, a, b, .024, rng, sides=9, bow=.004, col=tint(rng, .75, .95))
+    BO.cod_rail(g, rng, at(-L / 2, 0, z), at(L / 2, 0, z), .024, step=step)
 
 
 def fish_rack(g, rng, at, L=3.4, h=2.05, bays=None):
-    """Hjell: crossed poles in pairs, long poles between them, cod hung by the tail in two heights."""
+    """Hjell: crossed poles in pairs lashed where they cross, long poles in the crotches and lower down, cod in pairs."""
     n = bays or max(2, int(L / 1.8) + 1)
+    r = .046
     for i in range(n):
         x = -L / 2 + L * i / (n - 1)
+        q = []
         for s in (-1, 1):
-            B.log(g, at(x + s * .03, s * .72, -.12), at(x + s * .03 + rng.normal(0, .03), -s * .12, h + .26), .095, .095, rng, DW, up=at.v(1, 0, 0), checks=2, col=tint(rng, .7, 1.0), taper=.25, nc=12, ds=.12, bow=.006)
-        c = np.linspace(0, 6.283 * 3.5, 40)
-        st.rope(g, np.array([at(x + np.cos(q) * .075, np.sin(q) * .085, h + .03 + q * .003) for q in c]), .014, "HempRope", 6, (.62, .56, .46))
-    for z in (h + .02, h * .60):
-        for s in ((0,) if z > h else (-1, 1)):
-            y = s * .72 * (1 - z / (h + .1)) * .95 + s * .05
-            hung_fish(g, rng, R.At(at(0, y, 0), at.v(0, 1, 0)), L, z)
+            p0, p1 = at(x + s * r, s * .72, -.55), at(x + s * r, -s * .14, h + .24)
+            B.log(g, p0, p1, 2 * r, 2 * r, rng, LB, up=at.v(1, 0, 0), checks=2, col=tint(rng, .7, 1.0), taper=.15, nc=12, ds=.12, bow=.0)
+            q.append((p0, norm(p1 - p0)))
+        t = (.72 / .86) * (h + .79)
+        zc = -.55 + t
+        bind(g, at(x - r, 0, zc), q[0][1], (r, r), at(x + r, 0, zc), q[1][1], (r, r), rng, 4, .013)
+    zt = -.55 + (.72 / .86) * (h + .79)
+    hung_fish(g, rng, R.At(at(0, 0, 0), at.v(0, 1, 0)), L, zt + .095)
+    for s in (-1, 1):
+        zl = h * .56
+        y = s * (.72 - .86 * (zl + .55) / (h + .79))
+        hung_fish(g, rng, R.At(at(0, y + s * .070, 0), at.v(0, 1, 0)), L, zl)
 
 
-def sod_wall(g, rng, path, Hw, foot=.42, seed=0, ops=(), res=1.0, batter=.10, moss=.55, size=None):
-    """Turf wall on a stone footing along a path (outside on the right). Hw: height or function of (n, 2) points. ops: (centre s, half width) gaps."""
+def sod_wall(g, rng, path, Hw, foot=.42, seed=0, ops=(), res=1.0, batter=.10, size=None, mossy=-.42):
+    """Herringbone turf wall (klambra) on a stone footing along a path (outside on the right). Hw: height or function of (n, 2) points."""
     fz = lambda s: foot + .09 * NZ(np.column_stack([np.asarray(s, float) * .55, 0 * np.asarray(s, float) + seed]), 1.0, 2)  # noqa: E731
     F = X.Face(path.L, fz, rng, closed=path.closed, blocked=[(c - w, c + w, 9.0) for c, w in ops], size=size or (lambda z: (.42, .28)), maxh=.42, big=.2)
     pl = X.OnPath(path, 0, batter)
-    F.build(g, pl, rng, X.ROCK, jut=.045, depth=(.3, .48))
-    X.core(g, pl, path.L, lambda s: fz(s) + .02, rng, back=.20, closed=path.closed, col=.45)
+    F.build(g, pl, rng, X.ROCK, depth=(.3, .48), boost=1 if path.L > 40 else 0)
+    X.core(g, pl, path.L, lambda s: fz(s) + .02, rng, back=.20, closed=path.closed)
+    footing(g, rng, path, 0)
     Hs = BT.outline(path, Hw, 30 + seed, .035)
-    mz = st.Noise(12 + seed)
     skip = (lambda s, z: np.any([np.abs(np.asarray(s) - c) < w for c, w in ops], 0)) if ops else None
-    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=lambda s, z: float(np.clip(moss + 1.0 * mz(np.array([[s * .4, z, 0]]), 1.0, 2)[0], .2, .97)), skip=skip, res=res * (.72 if B.COARSE > 1 else 1), tufts=.45 if path.L > 40 else 1.0)
-    X.core(g, X.OnPath(path, -.10, batter), path.L, lambda s: np.where(skip(s, 0), .02, Hs(s)) if skip else Hs(s), rng, back=.06, mat="Peat", closed=path.closed, col=.45)
+    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=mossy, skip=skip, seed=seed, res=res * (.44 if path.L > 40 else 1), tufts=(.40 if path.L > 40 else .9) * (.3 if FAST else 1))
+    X.core(g, X.OnPath(path, -.10, batter), path.L, Hs, rng, back=.08, closed=path.closed, skip=(lambda s: skip(s, 0)) if skip else None)
     return Hs
 
 
-def lash(g, c, a, b, r, rng, turns=5, d=.012, mat="HempRope", col=(.72, .64, .52)):
-    """Rope wound crosswise round two poles that cross at c, along directions a and b."""
-    a, b = norm(np.asarray(a, float)), np.asarray(b, float)
-    b = norm(b - a * (a @ b))
-    n = np.cross(a, b)
-    t = np.linspace(0, 2 * np.pi * turns, 13 * turns)
-    f = 1.0 + .12 * np.sin(t * .37)
-    for sg in (1, -1):
-        u, v = norm(a + sg * b), n
-        q = np.asarray(c) + np.outer(np.cos(t) * f, u) * r * 1.55 + np.outer(np.sin(t) * f, v) * r * 2.05 + np.outer((t / t[-1] - .5) * d * turns * 1.1, norm(a - sg * b))
-        st.rope(g, q, d, mat, 6, col)
+def mud(g, rng, c, r, h=None, seed=0, mat="ST_Earth", stretch=(1, 1), col=1.0):
+    """Trodden ground, its edge broken up by the alpha test."""
+    c = np.asarray(c, float)[:2]
+    e = np.array([max(0, stretch[0] - stretch[1]), max(0, stretch[1] - stretch[0])]) * r
+    T.earth(g, rng, [(tuple(c - e), tuple(c + e), r * min(stretch))], seed=seed, mat=mat, col=col, tufts=.4)
 
 
-def stilts(g, rng, PL, PW, zf, xs, ys, deck=(.18, .30), down=.5, brace=True, col=(.62, .95)):
-    """Posts, crossed braces, beams, joists and a plank deck. The posts run on below ground for sloping shores."""
-    tops = {}
+
+# ------------------------------------------------------------------------------------------------ platforms on posts
+def stilts(g, rng, PL, PW, zf, xs, ys, deck=(.18, .30), down=1.0, brace=True, col=(.62, .95)):
+    """Posts, braces halved on to them and pegged, beams, joists and a plank deck. The posts run on below ground for sloping shores."""
+    ax = {}
     for x in xs:
         for y in ys:
-            lean = rng.normal(0, .035, 2)
-            p, q = np.array([x + lean[0], y + lean[1], -down]), np.array([x, y, zf - .24])
-            r = rng.uniform(.115, .145)
-            B.log(g, p, q, r * 2, r * 2, rng, LB, up=(0, 1, 0), checks=5, col=tint(rng, *col), taper=.12, ends=(False, True), bow=.003, wob=.07)
-            tops[x, y] = q
-            X.loose(g, (x + lean[0] + rng.normal(0, .1), y + lean[1] + rng.normal(0, .1)), rng.uniform(.34, .55), rng, z=-.10, sink=.1)
-            for _ in range(2):
-                a = rng.random() * 6.28
-                X.loose(g, (x + np.cos(a) * .3, y + np.sin(a) * .3), rng.uniform(.18, .34), rng, z=-.05)
+            lean = rng.normal(0, .03, 2)
+            p, q = np.array([x + lean[0] * 1.4, y + lean[1] * 1.4, -down]), np.array([x, y, zf - .24])
+            r = rng.uniform(.105, .15)
+            B.log(g, p, q, r * 2, r * 2, rng, LB, up=(0, 1, 0), checks=5, col=tint(rng, *col), taper=.10, ends=(False, True), bow=.0, wob=.08)
+            ax[x, y] = (p, q, r)
+            for i in range(4):
+                a = i * 1.57 + rng.random() * 1.2
+                X.loose(g, (x + lean[0] + np.cos(a) * (r + .12), y + lean[1] + np.sin(a) * (r + .12)), rng.uniform(.22, .44), rng, z=-.08, sink=.12)
+    on = lambda k, z: ax[k][0] + (ax[k][1] - ax[k][0]) * (z - ax[k][0][2]) / (ax[k][1][2] - ax[k][0][2])  # noqa: E731
+
+    def strut(k0, z0, k1, z1, out):
+        """a pole flattened where it lies on the posts, let in 3 cm, two pegs at each end"""
+        out = np.asarray(out, float)
+        w, t = rng.uniform(.11, .15), rng.uniform(.075, .095)
+        e = [on(k, z) + out * (ax[k][2] + t / 2 - .032) for k, z in ((k0, z0), (k1, z1))]
+        d = norm(e[1] - e[0])
+        B.log(g, e[0] - d * .20, e[1] + d * .20, w, t, rng, LB, up=out, p=2.7, checks=3, col=tint(rng, *col), nc=16, ds=.10, bow=.002, wob=.07, facet=.6)
+        for c in e:
+            for s in (-.028, .028):
+                B.trenail(g, c + d * s * 1.5 + np.cross(d, out) * s * .7 + out * t * .47, out, rng, .015, .016)
     if brace:
         for y in ys:
+            if y == 0 and len(ys) > 2:
+                continue
+            o = (0, np.sign(y) or 1, 0)
             for i, (x0, x1) in enumerate(zip(xs[:-1], xs[1:])):
-                s = 1 if i % 2 else -1
-                o = .15 * np.sign(y) if y else .15
-                a, b = (x0, x1) if s > 0 else (x1, x0)
-                B.log(g, (a, y + o, .30), (b, y + o, zf - .50), .10, .10, rng, LB, checks=2, col=tint(rng, *col), nc=12, ds=.12, bow=.004)
-                for x_, z_ in ((a + (b - a) * .02, .33), (b, zf - .52)):
-                    B.trenail(g, (x_, y + o * 1.35, z_), (0, np.sign(o), 0), rng, .016, .02)
+                lo, hi = (x0, x1) if (i + (y > 0)) % 2 else (x1, x0)
+                strut((lo, y), .32 + rng.random() * .15, (hi, y), zf - .50, o)
+            strut((xs[0], y), zf * .47, (xs[-1], y), zf * .47 + rng.normal(0, .02), (0, -o[1], 0))          # a rail on the inner side
         for x in (xs[0], xs[-1]):
-            for y0, y1 in zip(ys[:-1], ys[1:]):
-                o = .15 * np.sign(x)
-                B.log(g, (x + o, y0, zf - .5), (x + o, y1, .32), .10, .10, rng, LB, checks=2, col=tint(rng, *col), nc=12, ds=.12, bow=.004)
+            o = (np.sign(x), 0, 0)
+            for i, (y0, y1) in enumerate(zip(ys[:-1], ys[1:])):
+                lo, hi = (y0, y1) if i % 2 else (y1, y0)
+                strut((x, lo), .32 + rng.random() * .15, (x, hi), zf - .52, o)
     for y in ys:
         B.beam(g, (xs[0] - .38, y, zf - .13), (xs[-1] + .38, y, zf - .13), .23, .23, rng, col=tint(rng, *col), checks=5, p=3.4)
     x = -PL / 2 + .08
     while x < PL / 2:
-        B.log(g, (x, -PW / 2 - rng.uniform(.03, .12), zf + .045), (x, PW / 2 + rng.uniform(.03, .12), zf + .045), .13, .13, rng, LB, p=2.8, checks=3, col=tint(rng, *col), nc=14, ds=.12, bow=.002)
-        x += rng.uniform(.60, .72)
+        B.log(g, (x, -PW / 2 - rng.uniform(.03, .15), zf + .045), (x, PW / 2 + rng.uniform(.03, .15), zf + .045), rng.uniform(.115, .145), .13, rng, LB, p=2.8, checks=3, col=tint(rng, *col), nc=14, ds=.12, bow=.002)
+        x += rng.uniform(.58, .72)
     y = -PW / 2 + .02
     while y < PW / 2 - .08:
         w = min(rng.uniform(*deck), PW / 2 - y)
-        s = rng.uniform(-.4, .4)                                              # a joint somewhere in the length
-        x0, x1 = -PL / 2 - rng.uniform(.03, .14), PL / 2 + rng.uniform(.03, .14)
-        for a, b in ((x0, s * PL / 2), (s * PL / 2, x1)):
-            B.plank(g, (a, y + w / 2, zf + .133 + rng.normal(0, .003)), (b, y + w / 2, zf + .133 + rng.normal(0, .003)), w - rng.uniform(.008, .02), .045, (0, 0, 1), rng, SP, tint(rng, .8, 1.0), splits=rng.poisson(2), wane=.008)
+        s = rng.uniform(-.4, .4)
+        x0, x1 = -PL / 2 - rng.uniform(.03, .16), PL / 2 + rng.uniform(.03, .16)
+        for a, b in ((x0, s * PL / 2 - .003), (s * PL / 2 + .003, x1)):
+            B.plank(g, (a, y + w / 2, zf + .133 + rng.normal(0, .003)), (b, y + w / 2, zf + .133 + rng.normal(0, .003)), w - rng.uniform(.008, .025), .045, (0, 0, 1), rng, SP, tint(rng, .75, 1.0), splits=rng.poisson(2.5), wane=.009)
         y += w
     return zf + .156
+
+
+def slats(g, rng, a, b, out, z0, z1, rails, spacing=.16, w=(.06, .095), t=.032, lash_every=3, skip=None, off=.066, mat=SP, col=(.68, 1.0), rope_d=.010, rr=.055):
+    """Split laths standing on end, tied to the rails behind them (Faroese hjallur). off: rail centre to lath centre; rr: rail radius."""
+    a, b, out = np.array([*a, 0.0]), np.array([*b, 0.0]), norm(np.array([*out, 0.0]))
+    L = np.linalg.norm(b - a); D = (b - a) / L
+    n = int(L / spacing)
+    for i in range(n + 1):
+        s = L * i / n + rng.normal(0, spacing * .10)
+        if skip and skip(s):
+            continue
+        wd, th = rng.uniform(*w) * (rng.uniform(1.25, 1.7) if rng.random() < .12 else 1), t * rng.uniform(.75, 1.3)
+        o_ = rr + th / 2 - .002
+        p = a + D * s + out * o_
+        tl = D * rng.normal(0, .022)
+        zt = z1 + rng.normal(0, .02) - (rng.random() < .06) * rng.uniform(.1, .5)
+        B.plank(g, p - tl + Z3 * (z0 + rng.uniform(-.05, .05)), p + tl + Z3 * zt, wd, th, out, rng, LB if rng.random() < .3 else mat, tint(rng, *col), splits=rng.poisson(1.0), nf=4, ds=.14, wane=.011, jag=.02, taper=(rng.uniform(.85, 1), rng.uniform(.7, 1)))
+        if (i + rng.integers(0, 2)) % lash_every == 0:
+            for z in rails:
+                if z0 < z < zt - .05:
+                    k = -tl + 2 * tl * (z - z0) / (z1 - z0)
+                    c = a + D * s + k + Z3 * z
+                    bind(g, c, D, (rr, rr), c + out * o_, Z3, (wd / 2, th / 2), rng, 3, rope_d, col=(.66, .63, .56), tail=rng.random() < .35, both=rng.random() < .5)
 
 
 def pent_roof(g, rng, x1, x2, y0, z0, y1, z1, cover="shakes", **k):
@@ -1058,30 +1113,10 @@ def pent_roof(g, rng, x1, x2, y0, z0, y1, z1, cover="shakes", **k):
     while x < x2 - .02:
         wd = min(rng.uniform(.17, .28), x2 - x)
         Ln = float(hr.len(np.array(x + wd / 2)))
-        B.plank(q, hr.at(x + wd / 2, .0, 1, -.015), hr.at(x + wd / 2, Ln - .02, 1, -.015), wd - .006, .03, hr.frame(np.array([x]), 1)[1][0], rng, SP, np.array([.42, .37, .31]) * tint(rng, .8, 1.2), splits=1, nf=4, ds=.2, ends=(False, True))
+        B.plank(q, hr.at(x + wd / 2, .0, 1, -.015), hr.at(x + wd / 2, Ln - .02, 1, -.015), wd - .006, .03, hr.frame(np.array([x]), 1)[1][0], rng, SP, np.array([.78, .62, .46]) * tint(rng, .8, 1.2), splits=1, nf=4, ds=.2, ends=(False, True))
         x += wd
     shake_roof(q, rng, hr, sides=(1,), ridge=None, xr=(x1 - .03, x2 + .03), d0=.0, **k)
     g.join(q.moved(np.eye(3), (0, y0, 0)))
     return hr
 
 
-def slats(g, rng, a, b, out, z0, z1, rails, spacing=.16, w=(.06, .095), t=.032, lash_every=3, skip=None, off=.066, mat=SP, col=(.68, 1.0), rope_d=.010, rr=.055):
-    """Split laths standing on end, tied to the rails behind them (Faroese hjallur)."""
-    a, b, out = np.array([*a, 0.0]), np.array([*b, 0.0]), norm(np.array([*out, 0.0]))
-    L = np.linalg.norm(b - a); D = (b - a) / L
-    n = int(L / spacing)
-    for i in range(n + 1):
-        s = L * i / n + rng.normal(0, .008)
-        if skip and skip(s):
-            continue
-        p = a + D * s + out * (off + rng.normal(0, .003))
-        tl = D * rng.normal(0, .010)
-        B.plank(g, p - tl + Z3 * (z0 + rng.normal(0, .02)), p + tl + Z3 * (z1 + rng.normal(0, .015)), rng.uniform(*w), t * rng.uniform(.85, 1.2), out, rng, mat, tint(rng, *col), splits=rng.poisson(.8), nf=4, ds=.14, wane=.006, jag=.012)
-        if i % lash_every == 0:
-            for z in rails:
-                if z0 < z < z1:
-                    c = p - out * off * .5 + Z3 * z
-                    q = np.linspace(0, 2 * np.pi * 2.6, 26)
-                    k = off * .5 + rr * .62
-                    dd = norm(D + Z3 * (1 if (i // lash_every) % 2 else -1))
-                    st.rope(g, c + np.outer(np.cos(q) * (w[1] * .72), dd) + np.outer(np.sin(q) * k * 1.25, out) + np.outer((q / q[-1] - .5) * .035, np.cross(dd, out)), rope_d, "HempRope", 5, (.74, .67, .55))

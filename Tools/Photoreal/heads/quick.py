@@ -27,7 +27,7 @@ def rast(S, Z, UV, tex, alpha, zb, ti, bb, base):
 
 
 def cam(tg, az, el, dist, lens, W, H):
-    a, e = np.radians(az), np.radians(el); d = np.array([np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)]); o = tg + d * dist; f = -d; r = np.cross(f, [0, 0, 1.]); r /= np.linalg.norm(r); u = np.cross(r, f); k = lens / 24 * H if H >= W else lens / 36 * W; return o, r, u, f, k
+    a, e = np.radians(az), np.radians(el); d = np.array([np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)]); o = tg + d * dist; f = -d; r = np.cross(f, [0, 0, 1.]); r /= np.linalg.norm(r); u = np.cross(r, f); k = lens / 36 * max(W, H); return o, r, u, f, k
 
 
 def proj(V, c, W, H): o, r, u, f, k = c; q = V - o; z = q @ f; return np.stack([W / 2 + (q @ r) / z * k, H / 2 - (q @ u) / z * k], -1), z
@@ -43,7 +43,7 @@ def person(cid, az=-30, dist=.5, dz=-.03, size=(720, 900), el=0, hide=(), clay=F
     import eyes as EY, json; S = json.load(open(K.ROOT + "/Tools/Photoreal/heads/people.json"))[cid]; ds = np.radians(S.get("squint", .6))
     for i, sd in enumerate((1, -1)):
         q = EY.meshes(D["eyec"][i], float(D["eyer"][i]), D["P"][D[f"rim{i}"]], D[f"up{i}"], sd, -sd * ds); et = lin(im(T + "eye_BaseColor.png"))
-        for k in ("ball", "caruncle", "fold"): v, t, u = q[k]; n = G.vnormals(v, t); parts.append((v[t], n[t], u[t], et, None, None, .15 if k == "ball" else .3))
+        for k in ("ball", "caruncle"): v, t, u = q[k]; n = G.vnormals(v, t); parts.append((v[t], n[t], u[t], et, None, None, .15 if k == "ball" else .3))
     hp = K.CACHE + f"/out/{cid}_hair.npz"
     if os.path.exists(hp):
         Q = np.load(hp)

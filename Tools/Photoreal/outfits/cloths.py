@@ -112,7 +112,7 @@ def _img(f, gray=False):
 
 
 SCANS = {  # name: (colour, height, width in metres of the picture, height amplitude in metres, high-pass sigma in m)
-    "herring": ("polyhaven/tex/poly_wool_herringbone/diff.jpg", "polyhaven/tex/poly_wool_herringbone/disp.png", 0.30, 0.00055, 0.01),
+    "herring": ("polyhaven/tex/poly_wool_herringbone/diff.jpg", "polyhaven/tex/poly_wool_herringbone/disp.png", 0.30, 0.00026, 0.006),
     "twill": ("ambientcg/Fabric077/*Color.jpg", "ambientcg/Fabric077/*Displacement.jpg", 0.150, 0.00055, 0.01),
     "linen": ("polyhaven/tex/rough_linen/diff.jpg", "polyhaven/tex/rough_linen/disp.png", 0.27, 0.00035, 0.01),
     "hessian": ("polyhaven/tex/hessian_380/diff.jpg", "polyhaven/tex/hessian_380/disp.png", 0.22, 0.0005, 0.01),
@@ -127,10 +127,34 @@ SCANS = {  # name: (colour, height, width in metres of the picture, height ampli
 }
 
 
+def _fit(a, m, n):
+    """Resize a tiling picture to m x n texels, wrapping at its borders (box-filtered when it gets smaller)."""
+    H, W = a.shape
+    pad = [max(4, int(np.ceil(4 * max(H / m, 1)))), max(4, int(np.ceil(4 * max(W / n, 1))))]
+    b = np.pad(a, [(pad[0], pad[0]), (pad[1], pad[1])], mode="wrap").astype(np.float32)
+    im = Image.fromarray(b)
+    return np.asarray(im.resize((n, m), Image.LANCZOS if n < W else Image.BICUBIC, box=(pad[1], pad[0], pad[1] + W, pad[0] + H)))
+
+
+def tile(name, px):
+    """A tile of tiles.py at texels of about px metres: (colour, height, cover, size)."""
+    k = (name, round(px * 1e6), "tile")
+    if k not in _T:
+        z = np.load(os.path.join(CACHE, "tiles", name + ".npz"))
+        sz = z["size"]
+        n, m = max(8, int(round(sz[0] / px))), max(8, int(round(sz[1] / px)))
+        _T[k] = (np.stack([_fit(z["rgb"][..., i], m, n) for i in range(3)], -1), _fit(z["h"], m, n), np.clip(_fit(z["a"], m, n), 0, 1), tuple(sz))
+    return _T[k]
+
+
 def scan(name, px):
     """(relative colour (mean 1), height) filtered to texels of px metres."""
     k = (name, round(px * 1e6))
     if k in _T:
+        return _T[k]
+    if name in ("wadmal", "wadmalh", "flax"):
+        c, h, _, sz = tile({"flax": "linen"}.get(name, name), px)
+        _T[k] = (np.clip(c, 0.1, 3), h, sz)
         return _T[k]
     c, h, w, amp, hp = SCANS[name]
     f = glob.glob(os.path.join(PC, c))[0]
@@ -278,12 +302,12 @@ def sew(p, a, r, h, thread=(0.42, 0.36, 0.27), hem=0.015, hemst=True, thick=0.00
 
 # ------------------------------------------------------------------ the materials. each returns albedo (linear), rough, metal, height, alpha
 def wool(p, col, weave="herring", contrast=0.8, scale=1.0, angle=0.0, amp=1.0):
+    weave = {"twill": "wadmal"}.get(weave, weave)
     C, H, sz = scan(weave, p.px / scale)
-    uv = rot(p.uv, angle) / scale
-    c, h = samp(C, uv, sz), samp(H, uv, sz) * amp * scale
-    if weave == "twill":
-        c = np.repeat((c.mean(-1, keepdims=True)) ** 0.62, 3, -1)
-    base = lin(col) * np.power(c, contrast)
+    w = fbm(p.uv, 0.10, 2, 91 + p.seed)[..., None] * 0.004                     # hand-woven: the threads wander
+    uv = rot(p.uv + w, angle) / scale
+    c, h = np.maximum(samp(C, uv, sz), 0.02), samp(H, uv, sz) * amp * scale
+    base = lin(col) * np.power(c, contrast * (1.25 if weave == "herring" else 1.0))
     # natural wool is a blend: stray pale and dark fibres
     f = fbm(uv * [1, 3.2], 0.0035, 2, 3)
     base = base * (1 + 0.13 * f)[..., None]
@@ -302,9 +326,10 @@ def m_wadmal(p):
     th = tuple(0.5 * np.array((0.60, 0.53, 0.42)) + 0.5 * np.asarray(p.col))                 # wool sewing yarn, close to the cloth
     a, r, h = sew(p, a, r, h, thread=p.opt.get("thread", th), hemst=not p.opt.get("wrap"), hem=0.0 if p.opt.get("wrap") else 0.015)
     # crumpling at the size of a few centimetres that no drape keeps
-    cr = fbm(p.uv, 0.05, 3, 77 + p.seed, ridged=True)
-    h = h + 0.0024 * cr + 0.0030 * fbm(p.uv, 0.11, 2, 79 + p.seed)
-    a = a * (1 + 0.10 * cr)[..., None]
+    cr = fbm(p.uv, 0.07, 2, 77 + p.seed)
+    h = h + 0.0016 * cr + 0.0024 * fbm(p.uv, 0.13, 2, 79 + p.seed)
+    nap = st(0.10, 0.65, fbm(p.uv, 0.05, 4, 78 + p.seed))                      # where it is worn the nap has felted over the weave
+    a = a * (1 + 0.05 * cr)[..., None] * (1 + 0.10 * nap)[..., None]
     a, r, h = wear(p, a, r, h, hem=p.opt.get("hem"), mud=p.opt.get("mud", 1), soot=p.opt.get("soot", 0), salt=p.opt.get("salt", 1), grime=p.opt.get("grime", 1.0))
     if "patch" in p.opt:
         pass
@@ -322,7 +347,7 @@ def m_quilt(p):
     var = 1 + 0.28 * fbm(np.stack([i * 0.31, v], -1), 0.10, 3, 7 + p.seed)
     dl = (1 - f) * q / 2                                            # metres to the stitch line
     puck = np.sin(v * TAU / 0.0135 + 2.1 * np.sin(v * 31 + i * 1.7)) * np.exp(-dl / 0.0055)
-    h = h + 0.0072 * puff * var + 0.00110 * puck + 0.0009 * fbm(p.uv, 0.03, 3, 78 + p.seed, ridged=True)
+    h = h + 0.0072 * puff * var + 0.00110 * puck + 0.0008 * fbm(p.uv, 0.05, 2, 78 + p.seed)
     th = tuple(0.42 * np.array((0.60, 0.53, 0.42)) + 0.58 * np.asarray(p.col))
     m = stitches(v, dl, 0.0, 0.0078, 0.0050, 0.0010)
     a = a * (1 - 0.38 * np.exp(-(dl / 0.0022) ** 2))[..., None]
@@ -340,12 +365,13 @@ def m_quilt(p):
 
 
 def m_linen(p):
-    C, H, sz = scan(p.opt.get("weave", "linen"), p.px)
-    c, h = samp(C, p.uv, sz), samp(H, p.uv, sz)
+    C, H, sz = scan(p.opt.get("weave", "flax"), p.px)
+    wv = fbm(p.uv, 0.09, 2, 92 + p.seed)[..., None] * 0.003
+    c, h = np.maximum(samp(C, p.uv + wv, sz), 0.02), samp(H, p.uv + wv, sz)
     L = np.repeat(c.mean(-1, keepdims=True), 3, -1)
     a = lin(p.col) * L ** 0.9
-    cr = fbm(p.uv, 0.035, 4, 41 + p.seed, ridged=True)
-    h = h + 0.0022 * cr + 0.0010 * fbm(p.uv * [1, 0.4], 0.02, 3, 42, ridged=True)
+    cr = fbm(p.uv, 0.040, 3, 41 + p.seed, ridged=True)
+    h = h + 0.0013 * cr + 0.0006 * fbm(p.uv * [1, 0.4], 0.02, 2, 42, ridged=True)
     a = a * (1 + 0.09 * cr)[..., None]
     a, r, h = sew(p, a, 0.82 + 0 * h, h, thread=tuple(0.55 * np.array((0.72, 0.66, 0.54)) + 0.45 * np.asarray(p.col)), hem=0.0 if p.opt.get("plain") else 0.009, thick=0.0007)
     a, r, h = wear(p, a, r, h, sun=0.3, hem=p.opt.get("hem"), mud=p.opt.get("mud", 1), grime=1.1)
@@ -460,32 +486,104 @@ def m_shoe(p):
     return a * (1 - 0.35 * wet)[..., None], np.clip(r - 0.25 * wet, 0.3, 0.95), 0, h, None
 
 
-def m_sealfur(p):
-    """Short, dense hair lying down the garment; pale with the dark rings of a harbour seal."""
+@njit(cache=True, fastmath=True)
+def _strokes(X, R, T0, T1, Zb, Zs, tone, hgt, alp, soft):
+    """Hairs as tapering half-round strokes, later ones over earlier ones. X (n, m, 2) texels, R (n, m) half width, T0/T1 tone at root and
+    tip (n, 3), Zb base height, Zs height gained towards the tip."""
+    H, W = hgt.shape
+    n, m = X.shape[0], X.shape[1]
+    for k in range(n):
+        for s in range(m - 1):
+            x0, y0, x1, y1 = X[k, s, 0], X[k, s, 1], X[k, s + 1, 0], X[k, s + 1, 1]
+            r0, r1 = R[k, s], R[k, s + 1]
+            rm = max(r0, r1) + soft
+            a0, a1 = int(max(0, np.floor(min(x0, x1) - rm))), int(min(W - 1, np.ceil(max(x0, x1) + rm)))
+            b0, b1 = int(max(0, np.floor(min(y0, y1) - rm))), int(min(H - 1, np.ceil(max(y0, y1) + rm)))
+            dx, dy = x1 - x0, y1 - y0
+            l2 = dx * dx + dy * dy + 1e-9
+            for y in range(b0, b1 + 1):
+                for x in range(a0, a1 + 1):
+                    t = ((x - x0) * dx + (y - y0) * dy) / l2
+                    if (t < 0 and s > 0) or t > 1.0001 and s < m - 2:
+                        if t > 1.0001 or t < -0.0001:
+                            continue
+                    t = min(1.0, max(0.0, t))
+                    d = ((x - x0 - t * dx) ** 2 + (y - y0 - t * dy) ** 2) ** 0.5
+                    r = r0 + (r1 - r0) * t
+                    c = (r + soft - d) / (2 * soft)
+                    if c <= 0:
+                        continue
+                    c = min(1.0, c)
+                    q = min(1.0, d / max(r, 1e-6))
+                    u = (s + t) / (m - 1)
+                    sh = 0.78 + 0.22 * (1 - q * q) ** 0.5
+                    for ch in range(3):
+                        tone[y, x, ch] = tone[y, x, ch] * (1 - c) + (T0[k, ch] * (1 - u) + T1[k, ch] * u) * sh * c
+                    hgt[y, x] = hgt[y, x] * (1 - c) + (Zb[k] + Zs[k] * u + 0.5 * r * (1 - q * q) ** 0.5) * c
+                    if c > alp[y, x]:
+                        alp[y, x] = c
+
+
+def affine(uv):
+    """texel -> uv of a regular chart: origin, 2x2 matrix (columns: per texel x, per texel y)."""
+    h, w = uv.shape[:2]
+    return uv[0, 0].copy(), np.stack([(uv[0, -1] - uv[0, 0]) / max(w - 1, 1), (uv[-1, 0] - uv[0, 0]) / max(h - 1, 1)], 1)
+
+
+def pelt(p, col, dark, length=0.013, width=0.00042, spots=1.0, dens=1.0):
+    """A hair coat drawn hair by hair. Markings are chosen per hair at its root, so their edges are hairy, not blurred."""
     uv = p.uv
-    flow = 0.22 * fbm(uv, 0.22, 2, 14 + p.seed)
-    d = np.stack([np.sin(flow), -np.cos(flow)], -1)
-    ac = uv[..., 0] * d[..., 1] - uv[..., 1] * d[..., 0]
-    al = uv[..., 0] * d[..., 0] + uv[..., 1] * d[..., 1]
-    q = np.stack([ac, al * 0.26], -1)
-    s1, s2, s3 = fbm(q, 0.0018, 2, 15), fbm(q + 3.1, 0.0036, 2, 16), fbm(np.stack([ac, al * 0.5], -1), 0.012, 3, 17)
-    tuft = 0.5 * s1 + 0.45 * s2 + 0.35 * s3
-    a = lin(p.col) * (1 + 0.30 * tuft)[..., None]
-    if p.opt.get("spots", 1):
-        f = fbm(uv * [1.0, 0.7], 0.036, 3, 18 + p.seed)
-        ring = st(0.16, 0.34, f + 0.07 * tuft) * 0.95 - st(0.40, 0.55, f + 0.05 * tuft) * 0.45
-        big = st(-0.45, 0.35, fbm(uv, 0.28, 2, 19 + p.seed))
-        ring = ring * (0.35 + 0.65 * big) * p.opt.get("spots", 1)
-        a = a * (1 - ring[..., None] * np.array([0.66, 0.70, 0.74], np.float32))
-    h = 0.00045 * s1 + 0.0006 * s2 + 0.0010 * s3
-    r = 0.60 - 0.16 * np.clip(tuft, -1, 1)
+    h, w = uv.shape[:2]
+    o, A = affine(uv)
+    Ai = np.linalg.inv(A)
+    rng = np.random.default_rng(100 + p.seed)
+    # lock-sized strokes when texels are coarse
+    wd = max(width, p.px * 0.62)
+    area = h * w * p.px ** 2
+    n = int(min(dens * area / (wd * length * 0.17), 2.2e6))
+    P = np.column_stack([rng.uniform(-8, w + 8, n), rng.uniform(-8, h + 8, n)])
+    U = o + P @ A.T
+    fl = p.opt.get("flow", "down")
+    d = np.tile([0.0, -1.0], (n, 1)) if fl == "down" else U / np.maximum(np.linalg.norm(U, axis=1, keepdims=True), 1e-6)
+    a = 0.34 * fbm(U[None], 0.10, 3, 14 + p.seed)[0] + 0.16 * fbm(U[None], 0.022, 2, 15 + p.seed)[0] + rng.normal(0, 0.11, n)
+    d = np.column_stack([d[:, 0] * np.cos(a) - d[:, 1] * np.sin(a), d[:, 0] * np.sin(a) + d[:, 1] * np.cos(a)])
+    # upper hairs lie over the lower ones: draw from the tips' end of the coat upwards
+    key = (U[:, 1] if fl == "down" else -np.linalg.norm(U, axis=1)) + rng.normal(0, length * 0.28, n)
+    k = np.argsort(key)
+    U, d, P = U[k], d[k], P[k]
+    ln = length * rng.uniform(0.65, 1.2, n)
+    # markings
+    q = (U * [1.0, 0.8])[None]
+    f = 0.75 * fbm(q, 0.055, 2, 18 + p.seed)[0] + 0.42 * fbm(q + 7, 0.021, 2, 19 + p.seed)[0]
+    big = fbm(U[None], 0.22, 2, 20 + p.seed)[0]
+    m = st(0.24, 0.29, f + 0.20 * big + rng.normal(0, 0.018, n)) * spots
+    fine = st(0.40, 0.44, fbm(q + 3, 0.012, 1, 21 + p.seed)[0]) * 0.75 * spots * (big > -0.1)
+    m = np.maximum(m, fine)
+    warm = fbm(U[None], 0.14, 3, 22 + p.seed)[0]
+    c = lin(col) * (1 + 0.10 * warm)[:, None] * (1 + np.array([0.05, 0.0, -0.10]) * (0.5 + warm)[:, None])
+    c = c * (1 - m[:, None]) + lin(dark) * m[:, None]
+    c = c * np.exp(rng.normal(0, 0.17, n))[:, None]
+    B = np.array([0.0, 0.35, 0.7, 1.0])
+    cv = rng.normal(0, 0.10, n)[:, None]
+    X = U[:, None] + (d * ln[:, None])[:, None] * B[None, :, None] + (np.column_stack([-d[:, 1], d[:, 0]]) * ln[:, None])[:, None] * (cv * B ** 2)[..., None]
+    X = (X - o) @ Ai.T
+    R = (wd / p.px * 0.5) * rng.uniform(0.7, 1.3, n)[:, None] * np.array([1.0, 1.0, 0.75, 0.22])
+    T = np.ones((h, w, 3)) * lin(col) * 0.35; Z = np.zeros((h, w)); Al = np.zeros((h, w))
+    _strokes(X, R, c * 0.55, c * 1.22, np.zeros(n), np.full(n, 0.0011 / p.px), T, Z, Al, 0.5)
+    return T.astype(np.float32), (Z * p.px).astype(np.float32)
+
+
+def m_sealfur(p):
+    """Sealskin worn hair side out: short, stiff, silvery hair lying down the garment, dark blotches, greased and rubbed at the edges."""
+    a, h = pelt(p, p.col, (0.205, 0.180, 0.155), spots=p.opt.get("spots", 1))
+    rub = st(0.25, 0.6, fbm(p.P, 0.11, 4, 24 + p.seed))
+    a = a * (1 - 0.12 * rub[..., None] * np.array([0.6, 0.9, 1.3], np.float32))
+    h = h + 0.0012 * fbm(p.uv, 0.035, 3, 17)
+    r = 0.52 + 0.10 * rub + 0.0 * h
     if p.opt.get("shoe") is None:
-        a, r, h = sew(p, a, r, h, thread=(0.34, 0.27, 0.19), hem=0.0, hemst=False, thick=0.0022, top=0.0055)
-        if p.d_open is not None:       # hair standing past the cut edge, darker skin side
-            e = np.exp(-p.d_open / 0.003)
-            a = a * (1 - 0.35 * e)[..., None]
-        a, r, h = wear(p, a, r, h, mud=0, damp=0, sun=0.5, grime=1.0, soot=p.opt.get("soot", 0))
-    return a, np.clip(r, 0.4, 0.9), 0, h, None
+        a, r, h = sew(p, a, r, h, thread=(0.34, 0.27, 0.19), hem=0.0, hemst=False, thick=0.0026, top=0.0055)
+        a, r, h = wear(p, a, r, h, mud=0, damp=0, sun=0.4, grime=0.9, soot=p.opt.get("soot", 0))
+    return a, np.clip(r, 0.36, 0.9), 0, h, None
 
 
 @njit(cache=True, parallel=True, fastmath=True)
@@ -532,19 +630,10 @@ def _curls(U, cell, seed):
 
 
 def m_fleece(p):
-    C, H, sz = scan("teddy", p.px)
-    c, hs = samp(C, p.uv, sz), samp(H, p.uv, sz)
-    w = np.stack([fbm(p.uv, 0.02, 3, 81), fbm(p.uv + 5, 0.02, 3, 82)], -1) * 0.0042      # nothing in wool is a clean circle
-    u = (p.uv + w).reshape(-1, 2).astype(np.float64)
-    big, sml = _curls(u, 0.0165, 5 + p.seed).reshape(*hs.shape, 4), _curls(u + 0.07, 0.0085, 9 + p.seed).reshape(*hs.shape, 4)
-    fib = fbm(p.uv + w, 0.0022, 2, 83)
-    h = 0.0052 * big[..., 0] + 0.0011 * big[..., 1] * big[..., 0] + 0.0014 * sml[..., 0] + 0.0004 * sml[..., 1] + 0.00025 * fib + 0.25 * hs
-    deep = np.clip(1.05 - big[..., 0] - 0.25 * sml[..., 0], 0, 1) * 0.9 + 0.50 * (1 - big[..., 3])
-    deep = np.clip(deep - 0.12, 0, 1)
-    a = lin(p.col) * np.clip(1.0 + 0.10 * big[..., 1] + 0.10 * fib + 0.22 * (big[..., 2] - 0.5) + 0.3 * (c.mean(-1) - 1), 0.4, 1.3)[..., None]
-    a = a * (1 - deep[..., None] * np.array([0.46, 0.55, 0.66], np.float32))              # yolk-yellow and dark towards the skin
-    a, r, h = wear(p, a, 0.92 + 0 * h, h, mud=0.0, damp=0, sun=0, grime=1.2)
-    return a, r, 0, h, None
+    """The bed of the fleece: what shows between the locks is wool in shade, yolk-yellow towards the skin."""
+    n1, n2 = fbm(p.uv, 0.018, 3, 81), fbm(p.uv * [1, 0.45], 0.0045, 3, 83)
+    a = lin(p.col) * (0.50 + 0.16 * n1 + 0.16 * n2)[..., None] * np.array([1.0, 0.90, 0.72], np.float32)
+    return a, 0.94 + 0 * n1, 0, 0.0022 * n1 + 0.0006 * n2, None
 
 
 def m_iron(p):
@@ -609,34 +698,27 @@ def rings(uv, d=0.0088, wire=0.00125, seed=0, tilt=0.36):
 
 
 def m_mail(p):
-    # supersample 3x3: the wire is barely two texels wide
-    n = 3
-    acc = None
-    for a in range(n):
-        for b in range(n):
-            o = (np.array([a, b]) + 0.5) / n - 0.5
-            H, c, I, R = rings(p.uv + o * p.px, seed=p.seed)
-            q = np.stack([np.where(c > 0, H, -0.0022), c, I * c, R], -1)
-            acc = q if acc is None else acc + q
-    h, c, I, R = np.moveaxis(acc / n ** 2, -1, 0)
-    I = I / np.maximum(c, 0.1)
+    C, H, Av, sz = tile("mail", p.px)
+    uv = p.uv.astype(np.float64)
+    c3, h, c = samp(C, uv, sz), samp(H, uv, sz), np.clip(samp(Av, uv, sz), 0, 1)
+    k = c3.mean(-1) / np.maximum(c, 0.2)
+    rid = np.mod(np.sin(np.floor(uv[..., 0] / (sz[0] / 8)) * 12.99 + np.floor(uv[..., 1] / (sz[1] / 8)) * 78.2) * 43758.5, 1)
     N1 = fbm(p.P, 0.10, 5, 33 + p.seed)
-    rust = st(0.18, 0.72, 0.75 * N1 + 0.55 * (I - 0.35) + 0.5 * (1 - p.ao)) * p.opt.get("rust", 0.8)
-    a = np.array([0.245, 0.238, 0.228], np.float32) * (0.72 + 0.55 * I)[..., None]
-    a = a * (1 - rust[..., None]) + np.array([0.130, 0.058, 0.026], np.float32) * (0.7 + 0.7 * I)[..., None] * rust[..., None]
-    k = np.clip(h / 0.0018 * 0.5 + 0.62, 0.15, 1.15)
-    a = a * k[..., None]
+    rust = st(0.22, 0.75, 0.75 * N1 + 0.35 * (rid - 0.35) + 0.5 * (1 - p.ao)) * p.opt.get("rust", 0.75)
+    a = np.array([0.255, 0.248, 0.238], np.float32) * (1 + 0.30 * (rid - 0.5))[..., None]
+    a = a * (1 - rust[..., None]) + np.array([0.135, 0.062, 0.028], np.float32) * (0.75 + 0.6 * rid)[..., None] * rust[..., None]
+    a = a * np.clip(k, 0.12, 1.5)[..., None]
     under = np.array(p.opt.get("under", (0.035, 0.030, 0.026)), np.float32)
-    cc = np.clip(c * 1.25 - 0.10, 0, 1)
-    a = a * cc[..., None] + under * (1 - cc[..., None])
-    r = (0.40 + 0.18 * I) * (1 - rust) + 0.80 * rust
-    r = r * cc + 0.92 * (1 - cc)
+    a = a * c[..., None] + under * (1 - c[..., None])
+    r = (0.36 + 0.16 * rid) * (1 - rust) + 0.80 * rust
+    r = r * c + 0.94 * (1 - c)
+    h = np.where(c > 0.02, h, -0.0016)
     al = None
     if p.opt.get("alpha"):
-        al = np.clip(c * 1.5 - 0.1, 0, 1)
+        al = np.clip(c * 1.3 - 0.05, 0, 1)
     elif p.d_open is not None:
-        al = np.where(p.d_open < 0.006, np.clip(c * 1.5 - 0.1, 0, 1), 1.0)
-    return a, r, np.clip(cc * (1 - 0.85 * rust), 0, 1), h * 0.85, al
+        al = np.where(p.d_open < 0.007, np.clip(c * 1.3 - 0.05, 0, 1), 1.0)
+    return a, r, np.clip(c * (1 - 0.85 * rust), 0, 1), h, al
 
 
 def m_felt(p):
@@ -791,37 +873,41 @@ def _hsh(i, k=0.0):
     return np.mod(np.sin(i * 127.1 + k * 311.7) * 43758.5453, 1)
 
 
+TUFT = (0.058, 0.032, 6)           # length, width, how many different ones
+
+
 def m_tuft(p):
-    """A lock of wool on a card: u along the lock (0..0.036), v across (0.022), four different ones side by side in v.
-    Every lock is some thirty crimped fibres that start spread out and gather towards the tip."""
-    L, W = 0.036, 0.022
-    k = np.clip(np.floor(p.uv[..., 1] / W), 0, 3)
-    u, v = np.clip(p.uv[..., 0] / L, 0, 1), p.uv[..., 1] / W - k - 0.5
-    z, sh = np.full(u.shape, -1.0, np.float32), np.zeros(u.shape, np.float32)
-    al = np.zeros(u.shape, np.float32)
-    rng = np.random.default_rng(11)
-    for q in range(4):
-        m = k == q
-        U, V = u[m], v[m]
-        Z, S, A = z[m], sh[m], al[m]
-        ph, fr, bend = rng.uniform(0, 6.28), rng.uniform(13, 17), rng.uniform(-0.22, 0.22)
-        for f in range(34):
-            y0 = rng.uniform(-0.36, 0.36)
-            tipl = rng.uniform(0.62, 1.0)
-            t = U / tipl
-            c = y0 * (1 - 0.72 * t ** 1.3) + bend * U ** 2 + (0.055 + 0.03 * U) * np.sin(fr * U + ph + rng.normal(0, 0.55)) + 0.012 * np.sin(41 * U + rng.uniform(0, 6))
-            w = 0.024 * (1 - 0.45 * t)
-            d = np.abs(V - c) / w
-            a = np.clip((1 - d) * 2.2, 0, 1) * (t < 1)
-            h = rng.uniform(0.2, 1.0) + 0.5 * np.sqrt(np.clip(1 - d ** 2, 0, 1))
-            on = (a > 0.3) & (h > Z)
-            S[on] = (0.80 + 0.32 * rng.uniform()) * (0.72 + 0.28 * np.sqrt(np.clip(1 - d[on] ** 2, 0, 1))); Z[on] = h[on]
-            A = np.maximum(A, a)
-        z[m], sh[m], al[m] = Z, S, A
-    sh = np.where(sh == 0, 0.8, sh)
-    a = lin(p.col) * sh[..., None]
-    a = a * (1 - np.clip(0.55 - 1.2 * u, 0, 1)[..., None] * np.array([0.34, 0.44, 0.58], np.float32))
-    return a, 0.92 + 0 * u, 0, 0.0004 * np.clip(z, 0, 2), al
+    """Staples of a double-coated northern sheep: wavy strands of crimped fibres, wide and soft at the root, twisted to a point.
+    u runs along the lock, v across; TUFT[2] different ones side by side in v."""
+    L, W, nk = TUFT
+    h, w = p.uv.shape[:2]
+    o, A = affine(p.uv); Ai = np.linalg.inv(A)
+    T = np.ones((h, w, 3)) * lin(p.col) * 0.6; Z = np.zeros((h, w)); Al = np.zeros((h, w))
+    rng = np.random.default_rng(12)
+    B = np.linspace(0, 1, 60)
+    for q in range(nk):
+        ns = rng.integers(4, 7)
+        bend, ph, wl = rng.uniform(-0.24, 0.24), rng.uniform(0, TAU), rng.uniform(4.6, 6.4)
+        for pas, sc in ((0, 0.80), (1, 1.0)):                                    # an under layer in shade, then the strands on top
+            for s_ in rng.permutation(ns):
+                y0 = ((s_ + 0.5) / ns - 0.5) * 0.74
+                tip = rng.uniform(0.74, 0.99) if s_ % 2 else rng.uniform(0.60, 0.92)
+                am, p1 = rng.uniform(0.050, 0.085), ph + rng.normal(0, 0.55)
+                m = 84
+                off = rng.normal(0, 1, m); start = rng.uniform(0, 0.30, m) ** 1.0 * (0.4 + pas)
+                fr = rng.normal(0, 0.34, m); tone = np.exp(rng.normal(0, 0.10, m)) * rng.uniform(0.92, 1.07)
+                t = start[:, None] + (tip * rng.uniform(0.86, 1.02, m) - start)[:, None] * B
+                rel = t / tip
+                sp = 0.052 * (1 - 0.90 * np.clip(rel, 0, 1) ** 1.6)              # the strand closes to a point
+                y = y0 * (1 - 0.74 * t ** 1.15) + bend * t ** 2 + am * (0.5 + 0.8 * t) * np.sin(TAU * wl * t + p1 + fr[:, None]) + sp * off[:, None] * 0.80 + 0.010 * np.sin(TAU * 17 * t + off[:, None] * 5)
+                U = np.stack([t * L, (y + 0.5 + q) * W], -1)
+                X = (U - o) @ Ai.T
+                R = np.maximum(0.00011 / p.px, 0.36) * (0.55 + 0.45 * (1 - np.clip(rel, 0, 1) ** 4)) * np.clip((t - start[:, None]) / 0.05 + 0.35, 0, 1)
+                c = lin(p.col) * tone[:, None] * sc
+                edge = np.exp(-(off / 0.8) ** 2)[:, None]
+                yolk = np.array([0.80, 0.70, 0.50], np.float32)
+                _strokes(X, R, c * yolk * (0.75 + 0.25 * edge), c * (0.78 + 0.34 * edge), np.full(m, (0.6 + 0.8 * edge[:, 0]) * (0.4 + pas) * 0.0011 / p.px), np.full(m, 0.0004 / p.px), T, Z, Al, 0.5)
+    return T.astype(np.float32), 0.92 + 0 * T[..., 0].astype(np.float32), 0, (Z * p.px).astype(np.float32), Al.astype(np.float32)
 
 
 def m_hairs(p):

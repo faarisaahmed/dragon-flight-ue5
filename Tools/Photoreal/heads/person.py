@@ -46,6 +46,14 @@ def noise3(P, seed, scale, octaves=3):
     return o / np.sqrt(14)
 
 
+def bulge(v, r):
+    """how much further out than the ball the wet surface stands in direction v (from the centre of the eye): cornea and the widened white"""
+    import eyes as EY
+    d = v / np.linalg.norm(v, axis=-1, keepdims=True); lo, hi = np.full(d.shape[:-1], r * .98), np.full(d.shape[:-1], r * 1.32); ok = (d[..., 1] < -.12) & (np.abs(d[..., 2]) < .75)
+    for _ in range(16): m = (lo + hi) / 2; inside = d[..., 1] * m > EY.front(d[..., 0] * m, np.clip(d[..., 2] * m, -r * .98, r * .98), r); lo, hi = np.where(inside, m, lo), np.where(inside, hi, m)
+    return np.where(ok, np.maximum(lo - r, 0), 0)
+
+
 def harmonic(fix, D, soft=1e-9):
     """Spread displacements of the fixed vertices over the rest of the body mesh."""
     m = np.zeros(N, bool); m[fix] = True; a, b = np.nonzero(~m)[0], np.nonzero(m)[0]; A = LAP[a][:, a] + soft * sp.eye(len(a))
@@ -83,11 +91,13 @@ def shape(cid, S):
         top, bot = np.percentile(dz[up], 95), -np.percentile(dz[~up], 5); tilt = es.get("tilt", 1.2) / 1000; line2 = (np.clip((u * side) / wid + .5, 0, 1) - .5) * tilt
         hu = es.get("up", 4.2) / 1000 + es.get("up_" + nm, 0) / 1000; hl = es.get("low", 5.2) / 1000
         zc = (ci[2] + co[2]) / 2 + .0006; z = line2 + np.where(up, dz / top * (hu + .0002), dz / bot * hl)
+        for g_ in (up, ~up):                                              # an even arc instead of the kinks of the base mesh
+            k_ = g_ | (np.abs(u) > wid * .47); co_ = np.polyfit(u[k_] / wid, z[k_], 6, w=1 + 4 * (np.abs(u[k_]) > wid * .47)); z[g_] = z[g_] * .15 + .85 * np.polyval(co_, u[g_] / wid)
         # ball centre: so that the lid margins keep their mean depth
-        d2 = np.clip((r + .00012) ** 2 - u ** 2 * (1 - .20 * K.smooth(.0075, .0135, np.abs(u))) - z ** 2, 1e-7, None); dep = np.sqrt(d2); cy = np.median(p[:, 1] + dep) + es.get("deep", .6) / 1000; c = np.array([cx, cy, zc])
+        d2 = np.clip((r + .00012) ** 2 - u ** 2 * (1 - .20 * K.smooth(.0075, .0135, np.abs(u))) - z ** 2, 1e-7, None); import eyes as EY; dep = .00018 - EY.front(u, z, r); cy = np.median(p[:, 1] + dep) + es.get("deep", .6) / 1000; c = np.array([cx, cy, zc])
         q = np.c_[cx + u, cy - dep, zc + z]; q[:, 1] = np.maximum(q[:, 1], cy - dep)
         # corners beyond the ball: keep them just in front of its side
-        d = np.linalg.norm(q - c, axis=1); q = c + (q - c) / d[:, None] * np.maximum(d, r + .00012)[:, None]
+        d = np.linalg.norm(q - c, axis=1); q = c + (q - c) / d[:, None] * d[:, None]
         # a lid has thickness: a flat wet edge of 1.5-2 mm standing on the ball, then the lashes, then skin lying over the curve of the ball
         ri = RINGS[i - 3]; o_ = {int(v): k for k, v in enumerate(rim)}; j = np.array([o_[int(v)] for v in ri[0]]); q0, u0, up0 = q[j], u[j], up[j]; nr = q0 - c; dn = np.linalg.norm(nr, axis=1, keepdims=True); nr = nr / dn; ce = np.clip(np.abs(u0) / wid * 2, 0, 1); taper = 1 - .72 * ce ** 5
         tv = np.stack([.55 * u0 / (wid / 2), 0 * u0, np.where(up0, 1., -1.) * (1 - .55 * ce ** 4)], 1); tv = tv - nr * (tv * nr).sum(1, keepdims=True); tv /= np.linalg.norm(tv, axis=1, keepdims=True); thk = es.get("thick", 1.0) * taper
@@ -99,5 +109,5 @@ def shape(cid, S):
         eyes.append(dict(ring1=ri[1], ring0=ri[0], upr=up0, side=nm, c=c, r=r, rim=rim, sock=sock, up=up, w0=abs(xo - xi), h0=top + bot))
     # nothing of the lids may dip into the ball
     for e in eyes:
-        k = np.setdiff1d(np.nonzero(np.linalg.norm(P - e["c"], axis=1) < e["r"] + .0009)[0], np.r_[e["sock"], e["ring1"]]); v = P[k] - e["c"]; P[k] = e["c"] + v / np.linalg.norm(v, axis=1)[:, None] * (e["r"] + .0009)
+        a_ = P - e["c"]; ne = np.nonzero(np.linalg.norm(a_, axis=1) < .017)[0]; rq = e["r"] + .0011 + bulge(a_[ne], e["r"]); k = ne[np.linalg.norm(a_[ne], axis=1) < rq]; k = np.setdiff1d(k, np.r_[e["sock"], e["ring1"]]); v = P[k] - e["c"]; P[k] = e["c"] + v / np.linalg.norm(v, axis=1)[:, None] * (e["r"] + .0011 + bulge(v, e["r"]))[:, None]
     return P, eyes, D

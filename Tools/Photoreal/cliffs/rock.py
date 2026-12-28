@@ -188,8 +188,10 @@ def stackup(master, flows, rng, back=None, jit=.45, lean=(-.01, .05), fine=(2.2,
             r = X.clean(r)
         if q.get("kind") != "tuff":
             r = X.ragged(r, rng, fine, fstep)
-        r = X.clean(r)
+        r = X.clean(X.opened(X.clean(r)))
         if back is not None:
+            i = int(np.argmin(r[:, 0] - r[:, 1] * 3))
+            r = np.roll(r, -i, 0)
             r[:, 1] = np.where(r[:, 1] > back - 2.5, back, r[:, 1])
         n = normals2(r)
         rings.append(r)

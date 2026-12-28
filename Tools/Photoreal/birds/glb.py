@@ -61,6 +61,8 @@ def write(npz, out, size=None, cut=0.4, name=None, quality=93):
         return len(textures) - 1, kind
     at = dict(POSITION=accessor(v, "VEC3", 5126, 34962, True), NORMAL=accessor(n, "VEC3", 5126, 34962), TEXCOORD_0=accessor(uv, "VEC2", 5126, 34962))
     for i, (m, t) in enumerate(zip(meta["mats"], meta["tex"])):
+        if not (mi == i).any():                                                 # a wing cut from a bird has no use for the head's material
+            continue
         c, k = image(t + "_BaseColor.png", "rgba")
         o, nn = image(t + "_ORM.png", "orm")[0], image(t + "_Normal.png", "n")[0]
         d = dict(name=m, doubleSided=True, pbrMetallicRoughness=dict(baseColorTexture=dict(index=c), metallicRoughnessTexture=dict(index=o), metallicFactor=1.0, roughnessFactor=1.0),
@@ -68,7 +70,7 @@ def write(npz, out, size=None, cut=0.4, name=None, quality=93):
         if k == "rgba":
             d.update(alphaMode="MASK", alphaCutoff=cut)
         mats.append(d)
-        prims.append(dict(attributes=at, indices=accessor(f[mi == i].astype("<u4").ravel(), "SCALAR", 5125, 34963), material=i))
+        prims.append(dict(attributes=at, indices=accessor(f[mi == i].astype("<u4").ravel(), "SCALAR", 5125, 34963), material=len(mats) - 1))
     name = name or os.path.splitext(os.path.basename(out))[0]
     g = dict(asset=dict(version="2.0", generator="bird workshop"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name=name)], meshes=[dict(name=name, primitives=prims)],
              materials=mats, textures=textures, images=images, samplers=[dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)], accessors=acc, bufferViews=views,

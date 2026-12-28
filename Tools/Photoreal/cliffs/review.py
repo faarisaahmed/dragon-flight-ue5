@@ -42,6 +42,15 @@ def wet(m):
     nt.links.new(src, mu.inputs[0]); nt.links.new(mr.outputs["Result"], mu.inputs[1]); nt.links.new(mu.outputs[0], b.inputs["Roughness"])
 
 
+def light_maps(n):
+    """Point the pieces' maps at the copies of n pixels made by 'sets.py light': a review must not fill the machine's memory."""
+    d = os.path.join(S.ROOT, "Data/Photoreal/_cache/cliffs_tex", str(n))
+    for im in bpy.data.images:
+        g = os.path.join(d, os.path.basename(bpy.path.abspath(im.filepath)))
+        if os.sep + "rock" + os.sep in im.filepath.replace("/", os.sep) and os.path.exists(g):
+            im.filepath = g
+
+
 def get(name):
     if name not in _lib:
         known = {m.name: m for m in bpy.data.materials}
@@ -91,7 +100,7 @@ def put(name, x=0, y=0, z=0, turn=0, sc=1, plants=True, near=None, col=None):
             me = plant(n)
             for px, py, pz, yaw, s, nx, ny, nz in L:
                 p = M @ Vector((px, py, pz))
-                if near and min((p - c).length for c in near) > (45 if "drift" in n else 90):
+                if near and min((p - c).length for c in near) > (45 if "drift" in n else 75):
                     continue
                 o = bpy.data.objects.new(n, me)
                 q = Vector((0, 0, 1)).rotation_difference(Vector((nx, ny, nz))).to_matrix().to_4x4()
@@ -104,10 +113,10 @@ def sea():
     bpy.ops.mesh.primitive_plane_add(size=1)
     o = bpy.context.object
     m = o.modifiers.new("ocean", "OCEAN")
-    m.geometry_mode, m.repeat_x, m.repeat_y = "GENERATE", 9, 7
-    m.resolution, m.spatial_size, m.size = 15, 130, 1.
+    m.geometry_mode, m.repeat_x, m.repeat_y = "GENERATE", 7, 6
+    m.resolution, m.spatial_size, m.size = 11, 130, 1.
     m.wave_scale, m.choppiness, m.wind_velocity, m.time, m.wave_alignment = 1.0, 1.05, 9., 3.7, .3
-    o.location = (-500, -640, 0)
+    o.location = (-455, -640, 0)
     mt = bpy.data.materials.new("sea")
     mt.use_nodes = True
     nt = mt.node_tree
@@ -236,13 +245,18 @@ OUT = [("sea_stack_c", -128, -74, 0, 30), ("sea_arch", -62, -96, 0, 12), ("sea_s
 COAST = {"far": ((-40, -245, 24), (-6, -5, 33), 30), "air": ((-190, -180, 105), (0, -6, 24), 30), "boat": ((-6, -100, 3.2), (-22, 0, 27), 24), "near": ((-34, -17.5, 4.6), (-20, -2, 12), 26), "foot": ((-66, -31, 3.4), (-52, -6, 7.), 26)}
 
 
-def coast(near):
+def coast(near, cams=()):
+    """near: camera places (plants are put only round them). cams: names; close views build only the pieces within 130 m."""
+    close = cams and all(c in ("near", "foot") for c in cams)
+    far = lambda x, y: close and min(math.hypot(x - c.x, y - c.y) for c in near) > 95
     x = -sum(WIDTH[n] - 1.5 for n, _, _ in ROW) / 2
     for n, y, t in ROW:
-        put(n, x + WIDTH[n] / 2, y, 0, t, near=near)
+        if not far(x + WIDTH[n] / 2, y):
+            put(n, x + WIDTH[n] / 2, y, 0, t, near=near)
         x += WIDTH[n] - 1.5
     for q in OUT:
-        put(*q, near=near)
+        if not far(q[1], q[2]):
+            put(*q, near=near)
     hill()
 
 
@@ -283,13 +297,15 @@ def main():
         sc.render.use_simplify = True
         sc.cycles.texture_limit_render = tex
         if spec == "coast":
+            names = list(cams)
             cams = ["%g,%g,%g>%g,%g,%g>%g" % (*COAST[c][0], *COAST[c][1], COAST[c][2]) for c in (cams or [])] or ["%g,%g,%g>%g,%g,%g>%g" % (*e, *t, l) for e, t, l in COAST.values()]
         C = [[list(map(float, w.split(","))) for w in c.split(">")] for c in cams]
         if spec == "coast":
-            coast([Vector(c[0]) for c in C])
+            coast([Vector(c[0]) for c in C], names)
         for p in spec.split("+") if spec != "coast" else []:
             w = p.split(",")
             put(w[0], *map(float, w[1:]), plants=pl, near=[Vector(c[0]) for c in C])
+        light_maps(int(tex))
         if human:
             h = S.load(os.path.join(S.ROOT, "Data", "People", "islander_oldman_LOD1.glb"))
             for o in h:

@@ -82,3 +82,19 @@ def quilt(src, n, cells, seed, maxrot=3.14159, sharp=6.0, hk=6.0, nc=3, hc=9):
     s = A(src)
     L.quilt(s, s.shape[0], s.shape[2], nc, hc, out, n, cells, seed, maxrot, sharp, hk)
     return out
+
+
+L.spl_strata.argtypes = [f, i, i, I, u, I, f, f, f, f, I, F, F, F, F]
+L.eikonal.argtypes = [f, f, u, I, I, F, I]
+
+
+def spl_strata(h, rec, topo, sea, acc, K, tilt, ktab, z0, m, cell, dt):
+    h = A(h).copy()
+    L.spl_strata(h, rec, topo, len(topo), A(sea, np.uint8), h.shape[1], A(acc), A(K), A(tilt), A(ktab), len(ktab), z0, m, cell, dt)
+    return h
+
+
+def eikonal(G, m, block, cell, rounds=3):
+    G = A(G).copy()
+    L.eikonal(G, A(m), A(block, np.uint8), *G.shape, cell, rounds)
+    return G

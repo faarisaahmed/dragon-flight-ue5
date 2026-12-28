@@ -96,48 +96,97 @@ def rim_edges(F):
     return e[c[inv.ravel()] == 1]
 
 
+def near_w(src, W, x, k=6, e=0.004):
+    d, i = cKDTree(src).query(x, k=k)
+    w = 1 / (d + e); w /= w.sum(1, keepdims=True)
+    return np.einsum("nk,nkb->nb", w, W[i]), d[:, 0]
+
+
+def keep_look(B, q, W):
+    """New weights must not change the drape: standing still it looks as it was draped."""
+    S = B.skinmats(B.clip_loc("idle", 0))
+    q["bind"] = unlbs(S, W, lbs(S, q["W"], q["bind"]))
+    q["W"] = W
+
+
+def slim_breeks(D, g, hem):
+    """Inside the skirt the breeches are drawn close to the leg: there they are never seen, but they would push through it."""
+    q = g["breeks"]; x = q["bind"]; B = D.B
+    leg = np.isin(np.array([b.split("_")[0] for b in B.bones])[np.argmax(D.W, 1)], ["thigh", "calf", "pelvis"])
+    P, N = D.co[leg], D.no[leg]
+    d, i = cKDTree(P).query(x, k=4)
+    w = 1 / (d + 0.002); w /= w.sum(1, keepdims=True)
+    t = np.einsum("nk,nki->ni", w, P[i] + N[i] * 0.0045)
+    a = np.clip((x[:, 2] - (hem - 0.015)) / 0.07, 0, 1); a = (a * a * (3 - 2 * a))[:, None]
+    q["bind"] = x * (1 - a) + t * a
+    A = fitw.adj(q["F"], len(x))
+    for _ in range(6):
+        q["bind"] += 0.5 * a * (A(q["bind"]) - q["bind"])
+
+
 def refit(cid, D, g):
-    """Weights from the clips; each outer layer starts from what the layer below does."""
+    """One field of motion for all layers: the main garment's weights are solved over the clips, everything that lies on it takes the
+    weights of the very point under it, so the layers keep their order in every pose."""
     B, L = D.B, D.B.L
     top = L["waist_z"] - 0.045
-    under = []
-    for n in ("breeks", "tunic", "coat", "kirtle", "jerkin", "mail", "apron"):
+    main = next(n for n in ("coat", "tunic", "kirtle") if n in g)
+    if "breeks" in g:
+        slim_breeks(D, g, np.percentile(g[main]["bind"][:, 2], 0.5))
+    m = g[main]
+    under = [(g["breeks"]["bind"][::2], g["breeks"]["W"][::2])] if "breeks" in g else []
+    m["W"] = fitw.fit(B, m["bind"], m["F"], m["W"], under, top=top, name=f"{cid}/{main}")
+    mx, mw = m["bind"], m["W"]
+    for n in ("jerkin", "mail", "apron"):
         if n not in g:
             continue
         q = g[n]
-        if n == "breeks":
-            under.append((q["bind"][::2], q["W"][::2]))
-            continue
-        if n in ("jerkin", "mail", "apron"):
-            b = g.get("coat") or g.get("kirtle")
-            d, i = cKDTree(b["bind"]).query(q["bind"], k=6)
-            w = 1 / (d + 0.004); w /= w.sum(1, keepdims=True)
-            Wn = np.einsum("nk,nkb->nb", w, b["W"][i])
-            a = np.clip((L["waist_z"] + 0.03 - q["bind"][:, 2]) / 0.05, 0, 1)[:, None]
-            q["W"] = q["W"] * (1 - a) + Wn * a
-        q["W"] = fitw.fit(B, q["bind"], q["F"], q["W"], [u for u in under if n in ("jerkin", "mail", "apron")][-1:], top=top, name=f"{cid}/{n}")
-        if n != "breeks":
-            s = np.arange(len(q["bind"])) % 2 == 0
-            under.append((q["bind"][s], q["W"][s]))
-
-
-    for n, below in (("sash", ("jerkin", "mail", "coat")), ("bandolier", ("jerkin", "coat")), ("cape", ("jerkin", "coat")), ("cloak", ("kirtle", "tunic"))):
+        W, _ = near_w(mx, mw, q["bind"])
+        A = fitw.adj(q["F"], len(W))
+        for _ in range(3):
+            W = 0.5 * W + 0.5 * A(W)
+        keep_look(B, q, W / W.sum(1, keepdims=True))
+    for n, below in (("sash", ("jerkin", "mail", "coat")), ("bandolier", ("jerkin", "coat")), ("cape", ("jerkin", "mail", "coat"))):
         b = [g[k] for k in below if k in g]
         if n not in g or not b:
             continue
         q = g[n]                                      # where it lies on the cloth below it moves with that cloth; where it hangs free it keeps its own
-        bx, bw = np.vstack([k["bind"] for k in b]), np.vstack([k["W"] for k in b])
-        d, i = cKDTree(bx).query(q["bind"], k=8)
-        w = 1 / (d + 0.006); w /= w.sum(1, keepdims=True)
-        a = np.clip((0.055 - d[:, 0]) / 0.035, 0, 1)[:, None] * (0.75 if n in ("cape", "cloak") else 0.9)
-        W = q["W"] * (1 - a) + np.einsum("nk,nkb->nb", w, bw[i]) * a
+        Wn, d = near_w(np.vstack([k["bind"] for k in b]), np.vstack([k["W"] for k in b]), q["bind"], 8, 0.006)
+        a = np.clip((0.075 - d) / 0.045, 0, 1)[:, None]
+        W = q["W"] * (1 - a) + Wn * a
         A = fitw.adj(q["F"], len(W))
-        for _ in range(45 if n in ("cape", "cloak") else 14):
+        for _ in range(8 if n != "cape" else 14):
             W = 0.5 * W + 0.5 * A(W)
+        keep_look(B, q, W / W.sum(1, keepdims=True))
+    if "cloak" in g:                                  # a cloak rests on collar bones and back; the arm only nudges it
+        q = g["cloak"]; x = q["bind"]
+        low = [B.bi[b] for b in B.bones if b.startswith(("lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb"))]
+        up = [B.bi[b] for b in ("upperarm_l", "upperarm_r")]
+        src = mw[:, low].sum(1) < 0.05
+        W, d = near_w(mx[src], mw[src], x, 16, 0.02)
+        W[:, low] = 0
+        k = 0.30 if cid == "islander_oldman" else 0.34
+        cut = W[:, up] * (1 - k); W[:, up] -= cut
+        for c_, s_ in zip(cut.T, "lr"):
+            W[:, B.bi[f"clavicle_{s_}"]] += 0.55 * c_; W[:, B.bi["spine_03"]] += 0.45 * c_
+        W[:, [B.bi["head"], B.bi["neck_01"]]] *= 0.3
+        for s_ in "lr":                               # nor does the calf pull at it
+            W[:, B.bi[f"thigh_{s_}"]] += 0.5 * W[:, B.bi[f"calf_{s_}"]]; W[:, B.bi["pelvis"]] += 0.5 * W[:, B.bi[f"calf_{s_}"]]; W[:, B.bi[f"calf_{s_}"]] = 0
         W /= W.sum(1, keepdims=True)
-        S = B.skinmats(B.clip_loc("idle", 0))         # new weights must not change the drape: standing still it looks as it was draped
-        q["bind"] = unlbs(S, W, lbs(S, q["W"], q["bind"]))
-        q["W"] = W
+        A = fitw.adj(q["F"], len(W))
+        for _ in range(110):
+            W = 0.4 * W + 0.6 * A(W)
+        W /= W.sum(1, keepdims=True)
+        keep_look(B, q, W)
+        fr = [f for f in fitw.FRAMES if f[0] not in ("sit", "cower", "kneel_tend")] + [("carry", 10), ("walk_f", 10), ("walk_f", 40)]
+        h = np.clip((L["shoulder_z"] - 0.02 - q["bind"][:, 2]) / 0.16, 0, 1)
+        ob = [(mx[::3], mw[::3]), (B.co, B.W)]
+        q["W"] = fitw.fit(B, q["bind"], q["F"], q["W"], ob, name=f"{cid}/cloak", bset=fitw.CLOAK, body=False, frames=fr, hold=h, rad=0.022, reach=0.16, off=0.010, lam=0.004)
+    if "kertail" in g:                                # hangs from the knot on the head, lies on the back
+        q = g["kertail"]; z = q["bind"][:, 2]
+        a = np.clip((z.max() - 0.03 - z) / 0.14, 0, 1)[:, None] * 0.75
+        W = np.zeros_like(q["W"]); W[:, B.bi["head"]] = 1
+        t = np.zeros(W.shape[1]); t[B.bi["neck_01"]] = 0.45; t[B.bi["spine_03"]] = 0.55
+        keep_look(B, q, W * (1 - a) + t * a)
 
 
 def press(K, g):
@@ -190,7 +239,7 @@ def off_skull(K, D):
     if not caps:
         return
     dome = next(p for p in caps if p["name"] == "cap")
-    H = D.B.co[D.B.co[:, 2] > dome["x"][:, 2].min() + 0.01]
+    H = D.co[D.co[:, 2] > dome["x"][:, 2].min() + 0.01]
     c = np.array([*H[:, :2].mean(0), dome["x"][:, 2].min() + 0.02])
     a = unit(dome["x"] - c); ra = np.linalg.norm(dome["x"] - c, axis=1)
     h = unit(H - c); rh = np.linalg.norm(H - c, axis=1)
@@ -346,7 +395,7 @@ def dress_kit(cid, D, g):
     return K
 
 
-COVER = {"coat": ("jerkin", "mail", "cape"), "tunic": ("cloak",), "kirtle": ("cloak", "apron"), "jerkin": ("cape",), "mail": (), "breeks": (), "sash": ("cape",), "bandolier": ("cape",), "cape": ("hood",)}
+COVER = {"coat": ("jerkin", "mail", "cape", "sash"), "tunic": ("cloak",), "kirtle": ("cloak", "apron"), "jerkin": ("cape", "sash"), "mail": ("sash", "aventail"), "breeks": (), "sash": ("cape",), "bandolier": ("cape",), "cape": ("hood",)}
 
 
 def tuck(s, g, L):
@@ -433,30 +482,33 @@ def over_all(K, g, D):
         print(f"   {n} laid over belt and cloth: at most {100 * tot:.1f} cm out", flush=True)
 
 
+MARGIN = {"cloak": 0.11, "cape": 0.055, "hood": 0.03, "apron": 0.035, "sash": 0.030, "bandolier": 9, "jerkin": 0.035, "mail": 0.035}
+
+
 def cull(g, D):
-    """Drop cloth that lies well under an outer layer (never seen, never needed)."""
+    """Drop cloth that lies under an outer layer: it is never seen, and what is not there cannot push through."""
     for n, outs in COVER.items():
         if n not in g:
             continue
-        x, F = g[n]["x"], g[n]["F"]
+        x, F = g[n]["bind"], g[n]["F"]
         hid = np.zeros(len(x), bool)
         N = vnormals(x, F)
         for o in outs:
             if o not in g:
                 continue
-            y, Fy = g[o]["x"], g[o]["F"]
-            e = np.sort(np.concatenate([Fy[:, [0, 1]], Fy[:, [1, 2]], Fy[:, [2, 0]]]), 1)
-            u, c = np.unique(e, axis=0, return_counts=True)
-            bd = np.unique(u[c == 1])
+            y, Fy = g[o]["bind"], g[o]["F"]
+            db = cKDTree(g[o]["rimx"]).query(x)[0]
             d, i = cKDTree(y).query(x)
             q = y[i] - x
             h = (q * N).sum(1)
+            Ny = vnormals(y, Fy)[i]
+            h2 = (q * Ny).sum(1)
             tang = np.sqrt(np.maximum((q ** 2).sum(1) - h ** 2, 0))
-            db = cKDTree(y[bd]).query(x)[0]
-            hid |= (h > 0) & (h < 0.05) & (tang < 0.012) & (db > {"cloak": 0.12, "apron": 0.15}.get(o, 0.075))
+            ok = (np.maximum(h, h2) > -0.004) & (d < (0.09 if o in ("cloak", "cape") else 0.05)) & (tang < (0.05 if o in ("cloak", "cape") else 0.016)) & ((N * Ny).sum(1) > 0.1)
+            hid |= ok & (db > MARGIN.get(o, 0.05))
         k = ~hid[F].all(1)
         if k.sum() < len(F):
-            print(f"   {n}: {len(F) - k.sum()} hidden tris dropped")
+            print(f"   {n}: {len(F) - k.sum()} of {len(F)} hidden tris dropped")
         for a in ("F", "uv", "pid"):
             g[n][a] = g[n][a][k]
 
@@ -710,10 +762,8 @@ GEARCOL = dict(leather=(0.24, 0.155, 0.10), thong=THONG, cord=CORD, horn=(0.70, 
 def geo(cid):
     t0 = time.time()
     D = Dresser(cid)
+    D.use_real_head()
     g = load_drape(cid)
-    for n in g:
-        if "ast" in n:
-            pass
     if "jerkin" in g:
         round_hem(g["jerkin"])
     if "apron" in g:                                  # its top is folded in behind the belt

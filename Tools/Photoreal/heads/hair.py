@@ -14,7 +14,10 @@ def attach(cid, S, D, arm, mesh, bind, mat, tex):
         if k + "_V" not in H: continue
         V, T, U, N, R = (H[f"{k}_{q}"] for q in "VTUNR"); mt = hairmat(cid, k, mat, tex); ob = mesh(f"{cid}_{k}", V, T, U, [mt]); ob.data.normals_split_custom_set_from_vertices(N.tolist()); W = None
         far = V[:, 2] < D["heads"][bones.index("neck_01")][2] + .02
-        if k in ("hair", "beard") and far.any():                          # a plait on the shoulder or a long beard follows neck and spine
+        st = S.get("groom", {}).get("hair", {}).get("style"); A = H[f"{k}_A"]
+        if k == "hair" and st in ("plait", "bun", "tied"):                # gathered hair moves with the skull; a plait hands over to neck and back along its length
+            h, n1, s3 = (bones.index(b) for b in ("head", "neck_01", "spine_03")); W = np.zeros((len(V), len(bones)), "f4"); a, b = K.smooth(.045, .115, A), K.smooth(.10, .21, A); W[:, h] = 1 - a; W[:, n1] = a * (1 - b); W[:, s3] = a * b
+        elif k in ("hair", "beard") and far.any():                          # a plait on the shoulder or a long beard follows neck and spine
             W = np.zeros((len(V), len(bones)), "f4"); h, n1 = bones.index("head"), bones.index("neck_01"); z = V[:, 2]; nz = D["heads"][n1][2]
             if k == "beard": t = K.smooth(nz + .02, nz - .10, z) * .25; W[:, h] = 1 - t; W[:, n1] = t
             else:

@@ -91,7 +91,7 @@ def quad(x, y0, z, p):
     eu, ev, ew, er = eye_uv(u, y, w, E); R = m[4]
     if er < R * 3.4 and ew > 0:
         q = R / .0185; al = almond(eu, ev, op); sh = er - (R + .0014 * q); k = 1 - ss(.0025 * q, m[26] * q, al); d += (sh - d) * k * ss(0., .5 * R, ew); f = m[15]
-        d += f * (.0012 * q * gauss(al - .0060 * q, .0016 * q) * (1.2 if ev > 0 else .75) + .0006 * q * gauss(al - .0110 * q, .0020 * q)) - .0006 * q * gauss(al - .0022 * q, .0018 * q); d = smax(d, -max(al, R * .992 - er), .0010 * q)
+        d += f * (.0012 * q * gauss(al - .0060 * q, .0016 * q) * (1.2 if ev > 0 else .75) + .0006 * q * gauss(al - .0110 * q, .0020 * q)) - .0006 * q * gauss(al - .0022 * q, .0018 * q); d = smax(d, -max(al, R * .94 - er), .0010 * q)
     if m[9] > 0:
         e, t, c = ear_d(u, y, w, EA, EW, m); d = smin(d, e, m[17] * (1 - ss(.10, .45, t)) + .0008)
     if len(HN) > 2:

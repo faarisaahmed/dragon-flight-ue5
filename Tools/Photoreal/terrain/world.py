@@ -21,6 +21,9 @@ O = lambda f: os.path.join(C.OUT, f)  # noqa: E731
 OLD = lambda f: os.path.join(C.OLD, f)  # noqa: E731
 
 
+SPRING = 7.0                                                              # hectares a stream needs to be drawn: three or four orders of tributaries
+
+
 def name(t):
     return t["names"][0] if t["names"] else f"skerry_{t['k']}"
 
@@ -79,6 +82,7 @@ def water():
     H = C.read_r16(O("Heightmap_8129.r16"))
     T, big = tiles(old)
     rivers, falls = [], []
+    joined = total = 0
     flow = np.zeros((N, N), np.float32)
     lakes_m = np.zeros((N, N), bool)
     for t in T:
@@ -95,7 +99,7 @@ def water():
         sh = h.shape
         r = rec.ravel()
         A, F, SEA = ha.ravel(), fill.ravel(), sea.ravel()
-        chan = np.nonzero((A > 26) & ~SEA)[0]
+        chan = np.nonzero((A > SPRING) & ~SEA)[0]
         # stems: every channel cell with no channel cell flowing into it is a spring; the longest catchment keeps the name
         isch = np.zeros(A.size, bool); isch[chan] = True
         into = np.zeros(A.size, bool); into[r[chan][r[chan] >= 0]] = True
@@ -120,13 +124,15 @@ def water():
                 q.append(v)
                 if taken[v]:
                     break
-            if len(q) < 28:                                            # shorter than about 150 m: a rill, the ground shows it
+            if len(q) < 16:                                            # shorter than about 100 m: a rill, the ground shows it
                 continue
             taken[np.array(q)] = True
             q = np.array(q)
+            joined += int(not SEA[q[-1]])
+            total += 1
             jj, ii = np.divmod(q, sh[1])
             y = np.minimum.accumulate(np.maximum(F[q], 0))
-            ww = np.clip(1.5 + 0.62 * np.maximum(A[q], 1) ** 0.31, 2.0, 7.5)
+            ww = np.clip(0.45 + 0.62 * np.maximum(A[q], 1) ** 0.36, 1.2, 7.5)
             x, z = (ii + c) * CELL - S / 2, (jj + a) * CELL - S / 2
             xs, zs = ndimage.gaussian_filter1d(x, 1.6, mode="nearest"), ndimage.gaussian_filter1d(z, 1.6, mode="nearest")
             sel = sorted(set(range(0, len(q), 5)) | {len(q) - 1})
@@ -147,7 +153,7 @@ def water():
                     k = e + 1
                 else:
                     k += 1
-    rivers.sort(key=lambda q: -q[0] * 0 - len(q[1]))
+    rivers.sort(key=lambda q: -len(q[1]))
     ford = W["rivers"][117]["pts"]                                      # Hunt.json's ford: this stream stays, under its number
     f0 = np.array([p[:2] for p in ford])
     keepers = []
@@ -156,17 +162,17 @@ def water():
         near = min(np.hypot(f0[:, None, 0] - q[None, :, 0], f0[:, None, 1] - q[None, :, 1]).min(1).mean(), 1e9)
         if near > 25:
             keepers.append(dict(pts=p))
-    keepers = keepers[:420]
+    keepers = keepers[:900]
     keepers.insert(117, dict(pts=ford))
     W["rivers"], W["falls"] = keepers, sorted(falls, key=lambda f: f["bottom"] - f["top"])
-    W["riversNote"] = "Tools/Photoreal/terrain/world.py: streams with a catchment over 26 ha on the new land; index 117 is the old Lundr stream (Hunt.json's ford)."
+    W["riversNote"] = "Tools/Photoreal/terrain/world.py: streams with a catchment over 7 ha on the new land, each tributary ending on a point of the stream it joins; index 117 is the old Lundr stream (Hunt.json's ford)."
     W["landNote"] = "Relief from ArcticDEM v4.1 (Polar Geospatial Center, CC BY 4.0), bent to this world. See Data/Photoreal/World/MANIFEST_terrain.json."
     json.dump(W, open(O("World.json"), "w"), separators=(",", ":"))
     for f in ("Places.json", "Settlements.json", "Hunt.json", "Masks_4096.png", "Masks2_4096.png", "Masks3_4096.png", "GroundNoise_1024.png"):
         if os.path.exists(OLD(f)):
             shutil.copyfile(OLD(f), O(f))
     np.save(os.path.join(C.CACHE, "flow_ha.npy"), flow)
-    print(len(keepers), "rivers", len(falls), "falls", sum(len(r["pts"]) for r in keepers), "points")
+    print(total, "streams,", joined, "of them join another;", len(keepers), "kept", len(falls), "falls", sum(len(r["pts"]) for r in keepers), "points")
     ice(H)
     tool("lakes")
     # the old "lakes" list is square water bodies for the builder's water-plugin path: rewrite it from the lakes the new land holds

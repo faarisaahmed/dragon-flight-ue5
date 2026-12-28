@@ -64,9 +64,10 @@ def ground(kind="turf", **k):
     if person:
         for o in _load(os.path.join(S.ROOT, "Data", "People", "islander_oldman_LOD1.glb")):
             if not o.parent:
-                o.location = (person[0], person[1], person[2] if len(person) > 2 else 0)
+                o.location = (person[0], person[1], person[2] if len(person) > 2 else .35)
                 if len(person) > 3:
                     o.rotation_euler = (o.rotation_euler[0], 0, person[3])
+    k["z"] = .35                                              # the timber files stand on z = .35 (see timber.py)
     return _ground(kind, **k)
 
 

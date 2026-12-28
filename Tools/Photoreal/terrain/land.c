@@ -131,3 +131,20 @@ void quilt(const f32 *src, i32 sn, i32 ch, i32 nc, i32 hc, f32 *out, i32 n, i32 
             f32 *o = out + ((size_t)y * n + x) * ch; for (int c = 0; c < ch; c++) o[c] = acc[c] / W;
         } });
 }
+// ---- landscape evolution: implicit stream power whose hardness follows the lava pile. zt = height + tilt; ktab[] = erodibility per metre of zt (from z0) ----
+void spl_strata(f32 *h, const i32 *rec, const i32 *topo, i32 n, const u8 *sea, i32 ni, const f32 *acc, const f32 *K, const f32 *tilt, const f32 *ktab, i32 nt, f32 z0, f32 m, f32 cell, f32 dt) {
+    for (i32 t = n - 1; t >= 0; t--) { i32 k = topo[t], r = rec[k]; if (r < 0) continue; f32 hr = sea[r] ? 0.f : h[r]; if (h[k] <= hr) continue;
+        f32 dist = (abs(r - k) == 1 || abs(r - k) == ni) ? cell : cell * 1.41421356f; i32 q = (i32)(h[k] + tilt[k] - z0); q = q < 0 ? 0 : q >= nt ? nt - 1 : q;
+        f32 c = K[k] * ktab[q] * dt * powf(acc[k] * cell * cell, m) / dist; h[k] = (h[k] + c * hr) / (1 + c); }
+}
+// ---- |grad G| = m by fast sweeping: G holds its sources on entry (big where unknown); lower envelope, isotropic ----
+void eikonal(f32 *G, const f32 *m, const u8 *block, i32 nj, i32 ni, f32 cell, i32 rounds) {
+    for (i32 it = 0; it < rounds * 4; it++) {
+        int fj = it & 1, fi = (it >> 1) & 1;
+        for (i32 a = 0; a < nj; a++) { i32 j = fj ? nj - 1 - a : a; f32 *g = G + (size_t)j * ni; const f32 *mm = m + (size_t)j * ni; const u8 *bl = block + (size_t)j * ni;
+            for (i32 b = 0; b < ni; b++) { i32 i = fi ? ni - 1 - b : b; if (bl[i]) continue;
+                f32 l = i > 0 ? g[i - 1] : 1e9f, r = i < ni - 1 ? g[i + 1] : 1e9f, u = j > 0 ? g[i - ni] : 1e9f, d = j < nj - 1 ? g[i + ni] : 1e9f;
+                f32 x = l < r ? l : r, y = u < d ? u : d; if (x > y) { f32 t = x; x = y; y = t; } f32 f = mm[i] * cell, s;
+                if (x > 5e8f) continue; if (y - x >= f) s = x + f; else { f32 q = 2 * f * f - (x - y) * (x - y); s = 0.5f * (x + y + sqrtf(q > 0 ? q : 0)); }
+                if (s < g[i]) g[i] = s; } } }
+}

@@ -78,7 +78,7 @@ def paint(which, kind, p, P, N, D, mk, seed):
     # face: lids, nostrils, lips, whisker roots
     ld = mk[:, 0]; near = mk[:, 1] > -.002; rim = S(.0055 * s, .0012 * s, ld) * near; ring = S(.030 * s, .004 * s, ld) * near; col = mix(B_DARK * 1.2, rim); col = mix((.05, .04, .032) if kind != 'pup' else (.10, .088, .075), ring * (1 - rim) * (.45 if kind != 'pup' else .40)); rough = rough * (1 - rim) + .16 * rim
     E = p[2][0]; q = refl(P); tear = np.exp(-((q[:, 0] - E[0] - .012 * s - .30 * (E[2] - q[:, 2])) / (.0085 * s)) ** 2) * S(E[2] + .002, E[2] - .014 * s, q[:, 2]) * S(E[2] - .070 * s, E[2] - .025 * s, q[:, 2]) * (u > -.01 * s) * (.55 + .4 * mid); col *= (1 - .55 * tear)[:, None]; rough = rough * (1 - tear) + .22 * tear
-    nd = mk[:, 2]; nose = S(.0135 * s, .0045 * s, nd + .002 * s * mid); col = mix(np.array([.030, .025, .022]), nose * .95); hole = S(.0012 * s, -.0012 * s, nd); col = mix((.004, .003, .003), hole); rough = rough * (1 - nose) + .24 * nose
+    nd = mk[:, 2]; nose = S(.0135 * s, .0045 * s, nd + .002 * s * mid); col = mix(np.array([.030, .025, .022]), nose * .95); hole = S(.0012 * s, -.0012 * s, nd); col = mix((.004, .003, .003), hole); rough = rough * (1 - nose) + .36 * nose
     lip = np.exp(-(mk[:, 3] / (.0032 * s)) ** 2) * S(m[17] - .010 * s, m[17] + .006 * s, u); col = mix((.022, .017, .015), lip * .92); rough = rough * (1 - lip) + .22 * lip; hs = np.clip(1 - rim - nose - lip - .35 * fl, 0, 1)
     return col, rough, hs, wet, dict(streak=streak, fine=fine, clump=clump)
 
@@ -127,7 +127,7 @@ def save(path, a, q=93):
 
 def build(which, size=4096, fast=False, out=None):
     t0 = time.time(); kind = which.split('_')[0]; p = Q.make(kind, POSES[which]['arm']); s = p[8][2]; h = dict(bull=.0050, cow=.0042, pup=.0026)[kind] * (1.5 if fast else 1.); v, f = Q.sculpt(p, h); print(which, 'sculpt', len(f), '%.0fs' % (time.time() - t0), flush=True)
-    v, f = simplify(v, f, dict(bull=130000, cow=120000, pup=60000)[kind] // (2 if fast else 1)); v = project(Q.seal, v, p, 5); N0 = nrm(grad(Q.seal, v, p, .0012)); hx, hz = p[8][0], p[8][1]; E = p[2]
+    v, f = simplify(v, f, dict(bull=130000, cow=120000, pup=60000)[kind] // (2 if fast else 1)); v = project(Q.seal, v, p, 5); N0 = nrm(grad(Q.seal, v, p, .0012)); from beast import closed, eye_clear; closed(v, f); eye_clear(v, f, lambda X: Q.marks(X, p)); hx, hz = p[8][0], p[8][1]; E = p[2]
     zoom = lambda P: 1 + 1.1 * S(hx - .16 * s, hx - .03 * s, P[:, 0]) + 1.2 * S(.055 * s, .02 * s, np.linalg.norm(refl(P) - E[0], axis=1)) + .3 * S(.03, .0, Q.marks(P, p)[:, 5]); mi, fu, uv = unwrap(v, f, zoom, size); v = v[mi]; f = fu; vn = rast.vnormals(v, f); g = nrm(N0[mi]); vn = np.where((vn * g).sum(1, keepdims=True) > .5, g, vn); print('  low', len(f), '%.0fs' % (time.time() - t0), flush=True)
     tx = Texels(v, vn, f, uv, size); P = project(Q.seal, tx.P, p, 3, maxd=.004); n = nrm(grad(Q.seal, P, p, .0005)); bad = (n * tx.N).sum(1) < .2; n[bad] = tx.N[bad]; mk = Q.marks(P, p); D = flow(P, tx.N, p, mk); seed = dict(cow_a=100, cow_b=200, bull_a=300, bull_b=400, pup=500)[which]; col, rough, hs, wet, H = paint(which, kind, p, P, tx.N, D, mk, seed); print('  painted', len(P), '%.0fs' % (time.time() - t0), flush=True)
     # hair relief: height differences across and along the coat

@@ -222,8 +222,8 @@ def small():
     wx, wy = noise(rng, 9, 9) * 70 + noise(rng, 34, 34) * 16, noise(rng, 9, 9) * 70 + noise(rng, 34, 34) * 16
     f1 = map_coordinates(noise(rng, 190, 16) * .8 + noise(rng, 60, 9) * .7, [yy + wy, xx + wx], order=1, mode="wrap") + .8 * noise(rng, 26, 26, 1.0)
     h = .0030 * f1 / 2 + .0006 * noise(rng, 420, 60)
-    c = np.array([.50, .455, .37], "f4") * (.80 + .16 * f1 + .05 * noise(rng, 500, 80))[..., None] * (1 - .22 * smooth(noise(rng, 7, 7), .5, 1.6)[..., None] * np.array([.5, .8, 1.0]))
-    save("HB_Fleece", np.clip(c, .1, .75), normal(h, .4 / S, .8), np.clip(.85 + .2 * f1, .35, 1), np.full((S, S), .95, "f4"), h, np.ptp(h), .4, "Raw wool in locks.", [dict(id="grown pattern", licence="own work", page="")], two=True)
+    c = np.array([.80, .745, .63], "f4") * (.84 + .11 * f1 + .05 * noise(rng, 500, 80))[..., None] * (1 - .22 * smooth(noise(rng, 7, 7), .5, 1.6)[..., None] * np.array([.5, .8, 1.0]))
+    save("HB_Fleece", np.clip(c, .25, .84), normal(h, .4 / S, .8), np.clip(.95 + .1 * f1, .75, 1), np.full((S, S), .95, "f4"), h, np.ptp(h), .4, "Raw wool in locks.", [dict(id="grown pattern", licence="own work", page="")], two=True)
     # ---- coals: charcoal with a skin of ash; the glow lives in the cracks (extra Emissive map)
     a = rd(f"{MD}/AshCharcoal/T_AshCharcoal_BaseColor.jpg"); nn = rd(f"{MD}/AshCharcoal/T_AshCharcoal_Normal.jpg", col=False); o = rd(f"{MD}/AshCharcoal/T_AshCharcoal_ORM.jpg", col=False)
     ash = smooth(noise(rng, 24, 24, 1.0), .1, 1.2)

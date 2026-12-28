@@ -65,9 +65,9 @@ def blocks(b, W, n, rng, look, y=(-7., -.5), z=(-1.6, .2), size=(1.0, 3.6)):
     it = []
     for _ in range(n):
         s = size[0] + (size[1] - size[0]) * rng.random() ** 2.4
-        k = rng.choice(list("ABCF"), p=[.36, .36, .16, .12])
+        k = rng.choice(list("KABCF"), p=[.55, .16, .13, .08, .08])
         yy = rng.uniform(*y)
-        it.append((k, 0, 12000 if s > 1.6 else 3000, (rng.uniform(-W / 2 + 2, W / 2 - 2), yy, rng.uniform(*z)), s, rotm(rng, .4), np.array([1, rng.uniform(.75, 1.1), rng.uniform(.7, 1.1)]), .12))
+        it.append((k, int(rng.integers(6)), 12000 if s > 1.6 else 3000, (rng.uniform(-W / 2 + 2, W / 2 - 2), yy, rng.uniform(*z)), s, rotm(rng, .4), np.array([1, rng.uniform(.75, 1.1), rng.uniform(.7, 1.1)]), .12))
     b.stones(it, dict(look or {}, tide=True))
 
 
@@ -216,7 +216,7 @@ def sea_arch(b, h, t):
     """64 m, Drangarnir: one wedge of rock, its whole back a single grass slope, with the sea running through its foot."""
     rng = np.random.default_rng(166)
     r = np.array([(-33, -4.5), (-22, -8), (-6, -8.8), (10, -9.2), (24, -8.4), (31, -4), (32.5, 3), (25, 8), (8, 9), (-10, 8), (-26, 6.2), (-33.5, 1.)])
-    hole = np.array([(-15.2, -9.), (-3.6, -9.), (-3.2, 4.), (-3.9, 9.2), (-5.8, 13.4), (-8.6, 15.8), (-10.6, 15.2), (-12.9, 11.6), (-14.6, 6.), (-15.4, 0.)])
+    hole = np.array([(-15.2, -9.), (-3.6, -9.), (-3.2, 4.), (-3.9, 9.2), (-5.2, 13.0), (-7.4, 15.6), (-11.0, 15.0), (-13.2, 11.2), (-14.6, 6.), (-15.4, 0.)])
     hole = X.clean(X.ragged(hole, rng, (2., 4.5), (.3, .9)))
     O = X.Outline([hole], [np.stack([rng.normal(size=len(hole)) * .03, rng.normal(size=len(hole)) * .03], 1)])
 
@@ -251,7 +251,7 @@ def crag(b, top, a, bb, seed, h, tris, n, sets, tilt=(.2, .1), turn=0., foots=0,
     for _ in range(foots):
         an, s = rng.uniform(0, 2 * np.pi), .4 + 1.8 * rng.random() ** 2.5
         q = np.array([np.cos(an) * (a + 1.2), np.sin(an) * (bb + 1.2)]) * rng.uniform(.95, 1.5)
-        it.append((rng.choice(list("ABCF"), p=[.36, .36, .16, .12]), 0, 12000 if s > 1.2 else 3000, (*q, .0), s, rotm(rng, .4), np.array([1, rng.uniform(.75, 1.1), rng.uniform(.7, 1.1)]), .25))
+        it.append((rng.choice(list("KAC"), p=[.8, .1, .1]), int(rng.integers(6)), 12000 if s > 1.2 else 3000, (*q, .0), s, rotm(rng, .4), np.array([1, rng.uniform(.75, 1.1), rng.uniform(.7, 1.1)]), .25))
     if it:
         b.stones(it, dict(green=.45, pale=.45))
     return K
@@ -360,7 +360,7 @@ def rock_shelter(b, h, t):
         y = rng.uniform(-6, 12.) if abs(x) > 6.5 else rng.uniform(12.2, 15.5)
         if abs(x) > 8.8 and y > 0:
             continue
-        it.append((rng.choice(list("ABCDE"), p=[.25, .25, .1, .2, .2]), int(rng.integers(7)), 12000 if s > 1.1 else 3000 if s > .5 else 700, (x, y, .25 + .9 * ss_np(6.2, 10.5, abs(x)) * (y > -3) * .8 + (.4 if y > 12 else 0)), s, rotm(rng, .4), np.array([1, rng.uniform(.75, 1.1), rng.uniform(.6, 1.)]), .25))
+        it.append((rng.choice(list("KCDE"), p=[.6, .06, .17, .17]), int(rng.integers(7)), 12000 if s > 1.1 else 3000 if s > .5 else 700, (x, y, .25 + .9 * ss_np(6.2, 10.5, abs(x)) * (y > -3) * .8 + (.4 if y > 12 else 0)), s, rotm(rng, .4), np.array([1, rng.uniform(.75, 1.1), rng.uniform(.6, 1.)]), .25))
     b.stones(it, dict(green=.25, pale=.35))
 
 
@@ -396,8 +396,8 @@ def ground(b, K, xr, yr, zf, turf, inside=None, step=.12, scree="Scree", dark=Fa
     w = tf[F.long()].mean(1) + .12 * fb(1.5, 3, 97)[F[:, 0].long()]
     c = gr * (1 - tf[:, None]) + gn * tf[:, None]
     b.parts.append(dict(P=P, N=N, UV=P[:, :2] + 1., F=F, tint=c.clamp(.01, .5), wet=torch.zeros(len(P), device=DEV), mat=torch.where(w > .5, NAMES.index("Turf"), NAMES.index(scree))))
-    S = dict(P=P, F=F, rim=tf * 5, m=tf, over=torch.full_like(tf, -9.), lush=tf)
-    b.plants += [p for p in sod.plants(K, S, b.rng, "ledge", .5) if "edge" not in p[0]]
+    S = dict(P=P, F=F, rim=tf * 5, m=tf, over=torch.full_like(tf, -9.), lush=tf, back=torch.full_like(tf, 9.))
+    b.plants += [p for p in sod.plants(K, S, b.rng, "ledge", .8) if "edge" not in p[0]]
 
 
 # ------------------------------------------------------------------------------------------------ shore platforms
@@ -422,7 +422,7 @@ def platform(b, ring, tops, back, seed, h, tris, dip=(.0, .02), foot=0., look=No
     gs -= dp[None]
     K.smooth = [q - dp for q in K.smooth]
     a = np.concatenate(rings)
-    b.rock(K, (*(a.min(0) - 4), -2.6), (*(a.max(0) + 4), tops[-1] + 2.5), h, tris, dict(dict(tide=True, orange=.25, green=.2, wet=.6), **(look or {})))
+    b.rock(K, (*(a.min(0) - 4), -2.6), (*(a.max(0) + 4), tops[-1] + 2.5), h, tris, dict(dict(tide=True, orange=.25, green=.2, wet=.6, black=.55, bare=1.7), **(look or {})))
     # still water: one level per hollow, just under its lip
     import fast
     from scipy import ndimage as ndi
@@ -439,20 +439,28 @@ def platform(b, ring, tops, back, seed, h, tris, dip=(.0, .02), foot=0., look=No
     hole = H < -8
     H = np.where(hole, ndi.maximum_filter(H, 5), H)
     W_ = fill(H)
-    deep = (W_ - H) > .06
-    lb, k = ndi.label(deep)
+    dp_ = W_ - H
+    lb, k = ndi.label(dp_ > .004)
     ar = np.bincount(lb.ravel()) * st * st
-    ar[0] = 0
-    mask = ndi.binary_dilation((ar[lb] > .5) & (W_ > .35), iterations=1)
-    W_ = ndi.maximum_filter(np.where(lb > 0, W_, -9), 3)
-    mask &= W_ > -8
+    mx = ndi.maximum(dp_, lb, np.arange(k + 1))
+    lev = ndi.maximum(W_, lb, np.arange(k + 1))
+    ok = (ar > .5) & (mx > .10) & (lev > .35)
+    ok[0] = False
+    mask = ok[lb]
+    lv = np.where(mask, lev[lb], -9)
+    for _ in range(3):              # under the rock all round, but never out over the lip
+        g_ = ndi.maximum_filter(lv, 3)
+        new = ~mask & (g_ > -8) & (H > g_ - .004)
+        lv = np.where(new, g_, lv)
+        mask |= new
+    W_ = lv
     I = np.full((nx, ny), -1)
     I[mask] = np.arange(mask.sum())
     q = np.stack([I[:-1, :-1], I[1:, :-1], I[1:, 1:], I[:-1, 1:]], -1).reshape(-1, 4)
     q = q[(q >= 0).all(1)]
     if len(q):
         i, j = np.nonzero(mask)
-        Pw = T(np.stack([lo[0] + (i + .5) * st, lo[1] + (j + .5) * st, W_[mask] - .035], 1))
+        Pw = T(np.stack([lo[0] + (i + .5) * st, lo[1] + (j + .5) * st, W_[mask] - .012], 1))
         Fw = T(np.concatenate([q[:, [0, 1, 2]], q[:, [0, 2, 3]]]), torch.int32).contiguous()
         up = torch.zeros_like(Pw)
         up[:, 2] = 1
@@ -569,7 +577,7 @@ def talus(b, top, W, D, seed, n, lobes=2, grass=.4, tide=False, gully=0.):
         if any((x - q[0]) ** 2 + (y - q[1]) ** 2 < (.30 * (s + q[2])) ** 2 for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2) for q in grid.get((c[0] + dx, c[1] + dy), ())):
             continue
         grid.setdefault(c, []).append((x, y, s))
-        kind = rng.choice(list("DE"), p=[.5, .5]) if s < .8 else rng.choice(list("ABCF"), p=[.34, .34, .18, .14])
+        kind = rng.choice(list("DEK"), p=[.4, .3, .3]) if s < .6 else rng.choice(list("KCAB"), p=[.80, .08, .06, .06])
         it.append((kind, int(rng.integers(7)), 12000 if s > 1.7 else 3000 if s > .95 else 700 if s > .42 else 220, (x, y, z), s, rotm(rng, .45), np.array([1, rng.uniform(.75, 1.15), rng.uniform(.6, 1.)]), rng.uniform(.18, .38)))
         k += 1
         if k >= n:
@@ -613,7 +621,23 @@ def polyhedron(rng, size, n=13, skew=.25):
     return q
 
 
-def boulder(b, seed, size, h, tris, cuts=(), round_=0., rough=.75, look=None, tex="Dark", scale=.55, moss=False, sink=.12):
+BLOCKS = [("Dark", (2., 1.5, 1.2)), ("Ledge", (2., 1.3, .8)), ("Dark", (2., 1.1, 1.0)), ("Dark", (2., 1.7, .7)), ("Ledge", (2., 1.6, 1.5)), ("Dark", (2., .9, .6))]
+
+
+def broken(part, t, _c={}):
+    """Freshly broken basalt block number `part` with about t triangles, 2 m long: P, UV (metres on the rock), F, texture set."""
+    from types import SimpleNamespace
+    k = part % len(BLOCKS), t
+    if k not in _c:
+        tex, size = BLOCKS[k[0]]
+        q = SimpleNamespace(parts=[], plants=[])
+        boulder(q, 900 + k[0], size, .030 if t > 5000 else .05, t, tex=tex, scale=.45, sink=0.)
+        M = q.parts[0]
+        _c[k] = M["P"].cpu().numpy(), M["UV"].cpu().numpy(), M["F"].cpu().numpy(), tex
+    return _c[k]
+
+
+def boulder(b, seed, size, h, tris, cuts=(), round_=0., rough=.7, look=None, tex="Dark", scale=.55, moss=False, sink=.12):
     """A block bounded by joint planes with scan relief on each face; cuts: frost splits (normal, offset, gap, slide)."""
     import make
     import skin
@@ -649,7 +673,7 @@ def boulder(b, seed, size, h, tris, cuts=(), round_=0., rough=.75, look=None, te
         r = R.relief(tex, uv / scale) * scale * rough
         # worn corners: the second plane close by means an edge
         t2 = torch.topk(s_, 2, dim=1)[0]
-        e = ss(.09, 0., t2[:, 0] - t2[:, 1]) * (.03 + .05 * (N.fbm(p * 2.2, 3, 612) * 2 + .4).clamp(min=0))
+        e = ss(.09, 0., t2[:, 0] - t2[:, 1]) * (.045 + .05 * (N.fbm(p * 2.2, 3, 612) * 2 + .4).clamp(min=0))
         return d - r + e
 
     def S(p):
@@ -667,7 +691,9 @@ def boulder(b, seed, size, h, tris, cuts=(), round_=0., rough=.75, look=None, te
     F = X.tris(P, Q)
     P, F, _ = X.biggest(P, F, 2 if cuts else 1)
     if len(F) > tris:
-        P, F = make.fs.simplify(P, F, target_reduction=1 - tris / len(F), agg=2)
+        for agg in ((2,) if tris > 5000 else (3, 7, 9)):
+            if len(F) > tris * 1.1:
+                P, F = make.fs.simplify(np.asarray(P, "f4"), np.asarray(F, "i4"), target_reduction=1 - tris / len(F), agg=agg)
         P, F, _ = X.biggest(np.asarray(P, "f4"), np.asarray(F, "i4"), 2 if cuts else 1)
     P0 = T(P)
     P = P.copy()

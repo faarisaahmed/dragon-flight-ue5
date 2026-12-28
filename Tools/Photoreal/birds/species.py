@@ -9,7 +9,7 @@ from avian import smooth, fbm
 
 CM = 0.01
 ark = np.array
-WHITE = (0.925, 0.920, 0.905)
+WHITE = (0.885, 0.880, 0.865)
 
 
 def horn(col, tip=None, t=(0.7, 1.0), seed=1, rough=0.40, extra=None, streak=0.16):
@@ -94,7 +94,7 @@ def kitti_prim(c, v, x, i):
     ink = smooth(0.50, 0.28, l)[..., None]
     pale = smooth(0.60, 0.95, v)[..., None] * 0.18 + smooth(-0.1, 0.7, x)[..., None] * 0.05
     g = GREY * [1.03, 1.03, 1.02] * (1 - pale) + ark((0.79, 0.80, 0.815)) * pale
-    return g * (0.86 + 0.18 * (l / 0.72))[..., None] * (1 - ink) + ark((0.085, 0.082, 0.085)) * (0.8 + l)[..., None] * ink
+    return g * (0.86 + 0.18 * (l / 0.72))[..., None] * (1 - ink) + ark((0.200, 0.195, 0.200)) * (0.8 + 0.6 * l)[..., None] * ink
 
 
 def kitti_sec(c, v, x, i):
@@ -165,7 +165,7 @@ KITTI = dict(
 
 # ======================================================================================================================= northern gannet
 
-INK = ark((0.125, 0.112, 0.100))
+INK = ark((0.215, 0.200, 0.190))
 BUFF = [ark((0.92, 0.87, 0.77)), ark((0.915, 0.815, 0.64)), ark((0.90, 0.755, 0.52))]
 
 
@@ -234,7 +234,7 @@ GANNET = dict(
     eye=dict(at=(32.55, 2.35), r=0.72, iris=(0.70, 0.765, 0.79), pupil=0.36, rim=(0.36, 0.55, 0.70), skin=(0.12, 0.17, 0.22), open=(60, 52, 54), share=0.42, reach=1.35, dent=(0.22, 0.20, 0.04, 0.16), axis=(0.36, 0.925, -0.05)),
     space=[(-36, 15, 4.4), (-20, 13, 3.6), (-4, 12, 2.9), (12, 9.5, 2.7), (19, 6.0, 2.6), (27, 3.9, 2.6), (33, 2.6, 2.6), (36.4, 1.9, 2.8)],
     metres=dict(w=.03, wm=.036, wl=.022, wc=.055, wf=.012, b0=.012, b1=.012, b2=.012, k=.07), cell=cells(w=170, wm=250, wl=180, wc=280, wf=120, b0=120, b1=120, b2=120, k=280),
-    arm_kind=lambda y, c, up, u: np.where(up & (y > 0.545), "k", np.where(up, np.where(c > 0.5, "wm", "wl"), np.where(y > 0.545, "k", "w"))).astype(object),
+    arm_kind=lambda y, c, up, u: np.where(y > np.where(up, 0.525, 0.540) + 0.055 * (0.5 - c) + 0.028 * (u - 0.5), "k", np.where(up, np.where(c > 0.5, "wm", "wl"), "w")).astype(object),
     wing_cards=dict(pc="k", gc="wc", mc="wm", al="k", upc="k", ugc="wc", umc="wc"),
     fly=dict(
         stations=[((-36, 1.2), (-36, 0.1), 2.3), ((-27, 2.0), (-27, -1.8), 3.0), ((-19, 3.2), (-19, -4.0), 4.6), ((-10, 4.8), (-10, -6.2), 6.5), ((0, 5.7), (0, -7.4), 7.8), ((8, 5.9), (8, -7.1), 7.5), ((14, 5.4), (14.2, -5.7), 6.0),
@@ -273,7 +273,7 @@ GANNET["modes"] = dict(
 
 # ======================================================================================================================= Atlantic puffin
 
-PBLK, PFACE = ark((0.090, 0.085, 0.088)), ark((0.765, 0.765, 0.760))
+PBLK, PFACE = ark((0.200, 0.192, 0.196)), ark((0.765, 0.765, 0.760))
 
 
 def puffin_bank(m):
@@ -416,14 +416,20 @@ def guille_kinds(X, aq, u, de, rel):
 
 
 def guille_bill(pt, sh, bone):
-    BK = (0.075, 0.072, 0.075)
+    BK = (0.150, 0.146, 0.150)
+
+    def velvet(c, h, r, p, a, side):                                       # the feathering that runs out over the bill's root, so that it has no edge
+        st = fbm(a * 9, side * 34 + a * 6, 79)
+        k = smooth(0.46, 0.30, a + 0.20 * (st - 0.5) + 0.10 * np.abs(side - 0.55))
+        return over(c, ark((0.238, 0.196, 0.180)) * 1.0, k) * (1 + 0.25 * (st - 0.5) * k)[..., None], h * (1 - k) + 0.25 * st * k, r * (1 - k) + 0.62 * k
 
     def ex(c, h, r, p, a, side):
+        c, h, r = velvet(c, h, r, p, a, side)
         g = np.exp(-((side - 0.55) / 0.05) ** 2) * smooth(0.55, 0.25, a)
         return over(c, (0.62, 0.52, 0.22), smooth(0.92, 1.0, side) * smooth(0.5, 0.0, a) * 0.6), h - 0.3 * g, r
     bill2(pt, sh, bone, ([(16.3, 1.68), (17.8, 1.46), (19.4, 1.20), (20.8, 0.84), (21.7, 0.36)], [(15.9, 0.72), (17.8, 0.72), (19.4, 0.60), (20.8, 0.40), (21.65, 0.18)], [0.52, 0.37, 0.27, 0.17, 0.025]),
           ([(16.0, 0.0), (17.7, 0.10), (19.0, 0.10), (20.1, 0.14), (21.4, 0.20)], [(15.9, 0.70), (17.7, 0.70), (19.3, 0.58), (20.6, 0.38), (21.4, 0.24)], [0.47, 0.33, 0.24, 0.15, 0.025]),
-          horn(BK, None, seed=71, rough=0.36, extra=ex), horn(BK, None, seed=77, rough=0.38), size=(420, 260), n=(30, 21))
+          horn(BK, None, seed=71, rough=0.36, extra=ex), horn(BK, None, seed=77, rough=0.38, extra=velvet), size=(420, 260), n=(30, 21))
 
 
 GUILLE = dict(
@@ -447,18 +453,18 @@ GUILLE = dict(
 
 # =========================================================================================================================== raven
 
-JET = ark((0.070, 0.072, 0.086))
+JET = ark((0.200, 0.200, 0.222))
 
 
 def raven_bank(m):
-    m.plain("k", JET * 0.9, 0.62, 8, soft=0.16, fringe=(JET * [1.75, 1.8, 2.0], 0.05), rough=0.36, H=440, vary=0.11)
-    m.plain("kl", JET, 0.68, 5, soft=0.22, fringe=(JET * [1.7, 1.75, 1.95], 0.05), rough=0.38, vary=0.10)
+    m.plain("k", JET * 0.9, 0.62, 8, soft=0.16, fringe=(JET * [1.32, 1.34, 1.42], 0.05), rough=0.46, H=440, vary=0.11)
+    m.plain("kl", JET, 0.68, 5, soft=0.22, fringe=(JET * [1.30, 1.32, 1.40], 0.05), rough=0.48, vary=0.10)
     m.plain("kb", JET * 0.92, 0.55, 6, soft=0.60, rough=0.56, prof="mix", vary=0.08)
     m.plain("kf", JET * 0.88, 0.36, 8, soft=0.6, prof="lan", H=260, rough=0.44, vary=0.22, shaft=JET * 2.2)
     m.plain("th", JET * 0.95, 0.22, 5, soft=0.45, prof="lan", H=420, rough=0.36, shaft=JET * 3.4, vary=0.22)
-    m.plain("kc", JET, 0.48, 6, soft=0.06, fringe=(JET * [1.7, 1.75, 1.95], 0.035), rough=0.34, H=460, vary=0.09)
-    dk = lambda c, v, x, i: np.clip(JET * (0.70 + 0.85 * c.mean(-1, keepdims=True) / 0.22), 0, 0.32)  # noqa: E731
-    m.wing("CORA_primary_male_new", "CORA_secondary_male_new", "CORA_tail_male_new", nt=6, rp=dk, rs=dk, rt=dk, rough=0.34, kp=0.98)
+    m.plain("kc", JET, 0.48, 6, soft=0.06, fringe=(JET * [1.30, 1.32, 1.40], 0.035), rough=0.44, H=460, vary=0.09)
+    dk = lambda c, v, x, i: np.clip(JET * (0.70 + 0.85 * c.mean(-1, keepdims=True) / 0.22), 0, 0.42)  # noqa: E731
+    m.wing("CORA_primary_male_new", "CORA_secondary_male_new", "CORA_tail_male_new", nt=6, rp=dk, rs=dk, rt=dk, rough=0.44, kp=0.98)
 
 
 def raven_kinds(X, aq, u, de, rel):
@@ -700,13 +706,13 @@ ALL = dict(kittiwake=KITTI, gannet=GANNET, puffin=PUFFIN, guillemot=GUILLE, rave
 # the scanned bird behind each flying one (graft.py): line = points down the standing bird's middle, xs = the same places on the flying body, cm
 for sp_, g_ in dict(
     raven=dict(donor="raven_standing", line=[(21, 0, 33), (15, 0, 30), (11, 0, 27.5), (4, 0, 25), (-4, 0, 22), (-13, 0, 18), (-24, 0, 13), (-32, 0, 11)], xs=[21, 14, 10, 2, -6, -14, -24, -31],
-               head=dict(near=(21.9, -1.1, 33.6), at=(21.6, 3.0), a=5.6, tilt=28, pitch=0)),
-    puffin=dict(donor="puffin_standing", line=[(4.5, 0, 21), (2.2, 0, 17.5), (1.2, 0, 14), (-0.5, 0, 11), (-3, 0, 8), (-6, 0, 6.5), (-9, 0, 6)], xs=[10, 7, 4.5, 1, -4, -8, -12],
+               head=dict(near=(21.9, -1.1, 33.6), at=(21.0, 1.4), a=5.6, tilt=28, pitch=0, reach=4.6)),
+    puffin=dict(donor="puffin_standing", line=[(4.5, 0, 21), (2.2, 0, 17.5), (1.2, 0, 14), (-0.5, 0, 11), (-3, 0, 8), (-6, 0, 6.5), (-9, 0, 6)], xs=[10, 7, 4.5, 1, -4, -8, -12], share=lambda x, a: 1 - smooth(95, 75, a) * smooth(1.5, -1.5, x),
                 head=dict(near=(5.3, -1.3, 21.3), at=(10.15, 1.42), a=2.5, tilt=30, pitch=4, tris=6000)),
-    kittiwake=dict(donor="kittiwake_standing", line=[(14, 1.2, 19), (10, .6, 16.5), (7, 0, 13), (2, 0, 11), (-5, 0, 10), (-11, 0, 8), (-17, 0, 6)], xs=[12, 9, 6, 1, -6, -12, -19],
+    kittiwake=dict(donor="kittiwake_standing", line=[(14, 1.2, 19), (10, .6, 16.5), (7, 0, 13), (2, 0, 11), (-5, 0, 10), (-11, 0, 8), (-17, 0, 6)], xs=[12, 9, 6, 1, -6, -12, -19], share=lambda x, a: smooth(-10, -6, x) * (1 - smooth(125, 100, a) * smooth(8.5, 5.0, x)),
                    head=dict(near=(14.8, 2.2, 20), at=(12.25, 1.95), a=3.1, tilt=28, pitch=6, tris=6000)),
-    gannet=dict(donor="gannet_standing", line=[(31, 2, 45), (25, .5, 43), (21, 0, 38), (17, 0, 30), (10, 0, 22), (0, 0, 19), (-15, 0, 16), (-30, 0, 12), (-44, 0, 9)], xs=[32, 26, 21, 15, 8, -2, -16, -28, -37],
-                head=dict(near=(32, 2.5, 45.2), at=(32.55, 2.5), a=6.2, tilt=20, pitch=6)),
+    gannet=dict(donor="gannet_standing", line=[(31, 2, 45), (25, .5, 43), (21, 0, 38), (17, 0, 30), (10, 0, 22), (0, 0, 19), (-15, 0, 16), (-30, 0, 12), (-44, 0, 9)], xs=[32, 26, 21, 15, 8, -2, -16, -28, -37], share=lambda x, a: smooth(-15, -9, x), fade=(9, 25, 3.2),
+                head=dict(near=(32, 2.5, 45.2), at=(32.55, 1.75), a=6.4, tilt=34, pitch=13)),
     sea_eagle=dict(donor="sea_eagle_perched", line=[(15, 0, 54), (10, 0, 49), (7, 0, 42), (4, 0, 32), (0, 0, 20), (-6, 0, 9), (-14, 0, -2), (-20, 0, -14)], xs=[34, 27, 20, 9, -3, -14, -25, -36],
                    head=dict(near=(15.2, -0.1, 55), at=(34.0, 4.4), a=8.0, tilt=28, pitch=0, tris=9000))).items():
     ALL[sp_]["graft"] = g_

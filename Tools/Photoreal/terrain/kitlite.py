@@ -1,0 +1,40 @@
+"""Light copies of the cliff kit for pictures of whole coasts: every exported piece decimated, all sharing one set of 1K materials.
+bl.py --cpu terrain/kitlite.py -- [piece ...]   -> _cache/terrain/kitlite/<piece>.blend (kept while newer than the .glb)"""
+import glob
+import os
+import sys
+
+import bpy
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+KIT, OUT = os.path.join(ROOT, "Data/Photoreal/Cliffs"), os.path.join(ROOT, "Data/Photoreal/_cache/terrain/kitlite")
+os.makedirs(OUT, exist_ok=True)
+want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+for f in sorted(glob.glob(os.path.join(KIT, "*.glb"))):
+    n = os.path.basename(f)[:-4]
+    o = os.path.join(OUT, n + ".blend")
+    if (want and n not in want) or (os.path.exists(o) and os.path.getmtime(o) > os.path.getmtime(f)):
+        continue
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    try:
+        bpy.ops.import_scene.gltf(filepath=f)
+    except Exception as e:  # noqa: BLE001        a piece being written by its maker just now
+        print("skip", n, e); continue
+    me = [q for q in bpy.data.objects if q.type == "MESH"]
+    goal = 9000 if n.startswith("boulder") else 170000
+    for q in me:
+        bpy.context.view_layer.objects.active = q
+        t = sum(len(p.vertices) - 2 for p in q.data.polygons)
+        if t > goal:
+            m = q.modifiers.new("d", "DECIMATE"); m.ratio = goal / t
+            bpy.ops.object.select_all(action="DESELECT"); q.select_set(True)
+            bpy.ops.object.modifier_apply(modifier="d")
+        q.data.name = q.name = n
+    for im in bpy.data.images:
+        lim = 512 if n.startswith("boulder") else 1024
+        if im.size[0] > lim:
+            im.scale(lim, max(1, int(lim * im.size[1] / im.size[0])))
+        if im.size[0]:
+            im.pack()
+    bpy.ops.wm.save_as_mainfile(filepath=o, compress=True)
+    print("lite", n, sum(len(q.data.polygons) for q in me), round(os.path.getsize(o) / 1e6, 1), "MB", flush=True)

@@ -58,17 +58,32 @@ def lod_mesh(sk, tris, S_):
     v0, inv = np.unique(sk['v'].round(6), axis=0, return_inverse=True); f0 = inv.ravel()[sk['f']]; f0 = f0[(f0[:, 0] != f0[:, 1]) & (f0[:, 1] != f0[:, 2]) & (f0[:, 0] != f0[:, 2])]; v, f = simplify(v0, f0, tris); ce = sk['v'][sk['f']].mean(1); fn = nrm(np.cross(sk['v'][sk['f'][:, 1]] - sk['v'][sk['f'][:, 0]], sk['v'][sk['f'][:, 2]] - sk['v'][sk['f'][:, 0]])); t = cKDTree(np.c_[ce, fn * .01]); g = v[f]; n = nrm(np.cross(g[:, 1] - g[:, 0], g[:, 2] - g[:, 0])); w = np.zeros((len(f), 7), int)
     for i, b in enumerate(([1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [3, 3, 1], [1, 3, 3], [3, 1, 3])): b = np.array(b, float) / sum(b); w[:, i] = sk['ch'][t.query(np.c_[(g * b[None, :, None]).sum(1), n * .01])[1]]
     # the right chart is one whose projection puts the whole triangle on paint of that chart: count sample points that land there
-    A = sk['A']; M = 2048; T_ = uvraster(np.asarray(sk['uv'], 'f8'), np.asarray(sk['f']), M)[0]; T_ = T_.reshape(M, M); idm = np.where(T_ >= 0, sk['ch'][np.maximum(T_, 0)], -1)
+    A = sk['A']; M = 2048; T_ = uvraster(np.asarray(sk['uv'], 'f8'), np.asarray(sk['f']), M)[0]; T_ = T_.reshape(M, M); raw = np.where(T_ >= 0, sk['ch'][np.maximum(T_, 0)], -1); idm = raw
     from scipy.ndimage import distance_transform_edt as edt
-    d_, (iy, ix) = edt(idm < 0, return_indices=True); idm = np.where(d_ <= 1.6, idm[iy, ix], -1); tc = cKDTree(ce); cand = np.c_[w, sk['ch'][tc.query(g.mean(1), k=24)[1]]]; bs = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [0, 1, 1], [1, 0, 1], [1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]], float); bs /= bs.sum(1, keepdims=True); sp = np.einsum('sb,tbk->tsk', bs, g); best = np.full(len(f), -1.); ch = w[:, 0].copy()
+    d_, (iy, ix) = edt(idm < 0, return_indices=True); idm = np.where(d_ <= 1.6, idm[iy, ix], -1); tc = cKDTree(ce); cand = np.c_[w, sk['ch'][tc.query(g.mean(1), k=24)[1]]]; bs = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [1, 1, 0], [0, 1, 1], [1, 0, 1], [1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4]], float); bs /= bs.sum(1, keepdims=True); sp = np.einsum('sb,tbk->tsk', bs, g); best = np.full(len(f), -9.); ch = w[:, 0].copy(); cn = nrm(np.stack([np.bincount(sk['ch'], np.cross(sk['v'][sk['f'][:, 1]] - sk['v'][sk['f'][:, 0]], sk['v'][sk['f'][:, 2]] - sk['v'][sk['f'][:, 0]])[:, i], minlength=len(A)) for i in range(3)], 1)) # which way each chart faces
     for c in range(cand.shape[1]):
-        k = cand[:, c]; u_ = np.einsum('tsk,tkj->tsj', sp, A[k][:, :3]) + A[k][:, 3][:, None]; px = np.clip((u_ * M).astype(int), 0, M - 1); hit = (idm[px[..., 1], px[..., 0]] == k[:, None]).mean(1) + (.05 * (c == 0)) + .02 * (nrm(np.cross(A[k][:, :3, 0], A[k][:, :3, 1])) * n).sum(1); up = hit > best; best = np.where(up, hit, best); ch = np.where(up, k, ch)
-    bad = best < .5; ar = np.linalg.norm(np.cross(g[:, 1] - g[:, 0], g[:, 2] - g[:, 0]), axis=1); print('  lod', len(f), 'triangles off their paint', int(bad.sum()), 'area %.4f%%' % (100 * ar[bad].sum() / ar.sum()), flush=True); key = f.ravel() * len(A) + np.repeat(ch, 3); u, i = np.unique(key, return_inverse=True); V = v[u // len(A)]; k = u % len(A); uv = np.einsum('ni,nij->nj', np.c_[V, np.ones(len(V))], A[k]); vn = rast.vnormals(v, f)[u // len(A)]; return dict(v=V, n=vn, uv=np.clip(uv, 0, 1), f=i.ravel().reshape(-1, 3))
+        k = cand[:, c]; u_ = np.einsum('tsk,tkj->tsj', sp, A[k][:, :3]) + A[k][:, 3][:, None]; px = np.clip((u_ * M).astype(int), 0, M - 1); hit = (idm[px[..., 1], px[..., 0]] == k[:, None]).mean(1) + (.05 * (c == 0)) - 2. * ((cn[k] * n).sum(1) < .15); up = hit > best; best = np.where(up, hit, best); ch = np.where(up, k, ch)
+    f0_ = f; key = f.ravel() * len(A) + np.repeat(ch, 3); u, i = np.unique(key, return_inverse=True); V = v[u // len(A)]; k = u % len(A); uv = np.einsum('ni,nij->nj', np.c_[V, np.ones(len(V))], A[k])
+    # a corner that hangs over the edge of its chart would read the neighbour: pull it back onto its own paint
+    f = i.ravel().reshape(-1, 3); px = np.clip((uv * M).astype(int), 0, M - 1); off = np.nonzero(idm[px[:, 1], px[:, 0]] != k)[0]
+    for c in np.unique(k[off]):
+        y_, x_ = np.nonzero(raw == c)
+        if len(x_): o_ = off[k[off] == c]; uv[o_] = (np.c_[x_, y_][cKDTree(np.c_[x_, y_]).query(uv[o_] * M - .5)[1]] + .5) / M
+    sp = np.einsum('sb,tbk->tsk', bs, uv[f]); px = np.clip((sp * M).astype(int), 0, M - 1); miss = (idm[px[..., 1], px[..., 0]] != k[f[:, 0]][:, None]); print('  lod', len(f), 'corners pulled in', len(off), 'triangles with any sample off their paint', int(miss.any(1).sum()), 'samples off %.3f%%' % (100 * miss.mean()), flush=True)
+    vn = rast.vnormals(v, f0_)[u // len(A)]; return dict(v=V, n=vn, uv=np.clip(uv, 0, 1), f=f)
 
 
 def tuck(p, e, gap=.0009):
     """push every part of an eyeball that is outside the lid opening under the skin; the skull falls away behind the ball and would let it through"""
     v, n, f, uv = e; v = np.array(v, float); hid = Q.marks(v, p)[:, 0] > .0010; on = project(Q.quad, v, p, 8); g = nrm(grad(Q.quad, on, p, .0006)); d = ((v - on) * g).sum(1); k = hid & (d > -gap); v[k] = on[k] - g[k] * gap; return v, n, f, uv
+
+
+def eye_clear(v, f, marks):
+    """inside the lid opening the skin must lie behind the ball, else the eye is a patch of hide"""
+    r = np.random.default_rng(1).dirichlet((1, 1, 1), 12); m = marks(np.einsum('sb,tbk->tsk', r, v[f]).reshape(-1, 3)); i = m[:, 0] < -.0012; bad = i & (m[:, 1] > -.0002); print('  eye opening: samples', int(i.sum()), 'in front of the ball', int(bad.sum()), flush=True); assert i.sum() > 50 and bad.sum() <= .005 * i.sum(), 'skin covers the eye'
+def closed(v, f):
+    """the welded body must have no open edge"""
+    inv = np.unique(v.round(5), axis=0, return_inverse=True)[1].ravel(); W = inv[f]; W = W[(W[:, 0] != W[:, 1]) & (W[:, 1] != W[:, 2]) & (W[:, 0] != W[:, 2])]; e = np.sort(np.r_[W[:, [0, 1]], W[:, [1, 2]], W[:, [2, 0]]], 1); c = np.unique(e, axis=0, return_counts=True)[1]; print('  open edges', int((c == 1).sum()), flush=True); assert (c == 1).sum() <= 4, 'the body has a hole'
 
 
 def rowcol(path, rows=8):
@@ -79,7 +94,7 @@ def rowcol(path, rows=8):
 
 
 def skin(S_, size=4096, fast=False, tris=60000, name=None):
-    t0 = time.time(); p = S_.p; name = name or S_.kind; v, f = S_.sculpt(1.35 if fast else 1.); print(name, 'sculpt', len(f), '%.0fs' % (time.time() - t0), flush=True); v, f = simplify(v, f, tris); v = project(Q.quad, v, p, 5); N0 = nrm(grad(Q.quad, v, p, .0008)); s = p[14][5]
+    t0 = time.time(); p = S_.p; name = name or S_.kind; v, f = S_.sculpt(1.35 if fast else 1.); print(name, 'sculpt', len(f), '%.0fs' % (time.time() - t0), flush=True); v, f = simplify(v, f, tris); v = project(Q.quad, v, p, 5); N0 = nrm(grad(Q.quad, v, p, .0008)); s = p[14][5]; closed(v, f); eye_clear(v, f, lambda X: Q.marks(X, p))
     def zoom(P): m = Q.marks(P, p); near = np.where(m[:, 11] < .2 * s, 1., 0.); return 1 + near * (.9 * S(-.10 * s, -.03 * s, m[:, 4]) + 1.1 * S(.045 * s, .012 * s, np.where(m[:, 1] < .06, m[:, 0], 1)) + .5 * S(.03 * s, .006 * s, m[:, 2])) + S_.zoom(P, m)
     mi, fu, uv = unwrap(v, f, zoom, size); ch = comp_faces(fu, len(mi)); K = ch.max() + 1; v = v[mi]; f = fu; vn = rast.vnormals(v, f); g = nrm(N0[mi]); vn = np.where((vn * g).sum(1, keepdims=True) > .5, g, vn); A = affine(v, uv, f, ch, K); print('  low', len(f), 'charts', K, '%.0fs' % (time.time() - t0), flush=True)
     tx = Texels(v, vn, f, uv, size); P = project(Q.quad, tx.P, p, 3, maxd=.003); n = nrm(grad(Q.quad, P, p, .0004)); bad = (n * tx.N).sum(1) < .2; n[bad] = tx.N[bad]; mk = Q.marks(P, p); D, L, lift = S_.fields(P, tx.N, mk); D = tangential(D, tx.N); q = S_.hair; H = {k: hair3(P, D, np.full(len(P), l), np.full(len(P), w), 40 + i, m) for i, (k, l, w, m) in enumerate(q)}

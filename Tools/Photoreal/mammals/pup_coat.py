@@ -2,7 +2,7 @@
 import os, numpy as np
 from sd import *; import coat, seal_shape as Q
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))); C = os.path.join(ROOT, 'Data/Photoreal/_cache/mammals'); PRE = os.path.join(C, 'pup_fur')
-w1, w2, w3 = (.80, .755, .655), (.74, .68, .56), (.70, .63, .50); y1, y2 = (.66, .56, .39), (.60, .50, .34); g1, g2 = (.33, .30, .26), (.44, .41, .36)
+w1, w2, w3 = (.80, .755, .655), (.74, .68, .56), (.70, .63, .50); y1, y2 = (.66, .56, .39), (.60, .50, .34); g1, g2 = (.52, .48, .41), (.60, .56, .48)
 LONG = dict(n=34, w=2.3, n2=46, w2=1.7, len2=.72, clumps=3, pinch=.60, wave=3.5, waves=1.3, kink=1.2, tint=.07, deep=.88, root=.92, lmin=.6, lmax=.98, spread=.80, lean=.07)
 ROWS = [dict(LONG, stops=[(0, w3), (.4, w2), (1, w1)]), dict(LONG, stops=[(0, w3), (.4, w2), (1, w1)], clumps=2, pinch=.78, wave=5), dict(LONG, stops=[(0, y2), (.5, y1), (1, w2)], clumps=2, pinch=.82), dict(n=60, w=2.4, n2=40, w2=1.8, len2=.8, clumps=6, pinch=.2, wave=1., waves=1., tint=.08, deep=.9, root=.95, lmin=.45, lmax=.98, spread=.9, stops=[(0, w2), (1, w1)]), dict(n=60, w=2.4, n2=40, w2=1.8, len2=.8, clumps=6, pinch=.2, wave=1., waves=1., tint=.16, deep=.85, root=.95, lmin=.45, lmax=.98, spread=.9, stops=[(0, g1), (1, g2)])]
 

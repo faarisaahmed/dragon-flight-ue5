@@ -225,7 +225,7 @@ def paint(K, P, F, info, look):
     tuff = T(np.array([q.get("kind") == "tuff" for q in K.f]), torch.bool)[f]
     ft = T(np.array([q.get("tone", 1.) for q in K.f]))[f]
     fm = T(np.array([q.get("mauve", 0.) for q in K.f]))[f]
-    grey, mauve, pale, ochre = [T(c) for c in ([.092, .088, .083], [.094, .076, .070], [.168, .161, .150], [.140, .096, .058])]
+    grey, mauve, pale, ochre = [T(c) for c in ([.110, .102, .093], [.110, .088, .079], [.188, .178, .163], [.140, .096, .058])]
     mix = lambda a, b, t: a + (b - a) * t.clamp(0, 1)[:, None]
     c = grey.expand(len(z), 3).clone()
     c = mix(c, mauve.expand_as(c), (L["mauve"] + fm + .5 * slow + .25 * (h1 - .5)))
@@ -269,7 +269,7 @@ def paint(K, P, F, info, look):
         c = mix(c, T([.46, .45, .41]).expand_as(c), g * min(1., L["guano"] * 1.3))
     w = wet * .75
     if L["tide"]:
-        c, w = tide(c, w, z, N, fb, mid, fine)
+        c, w = tide(c, w, z, N, fb, mid, fine, L.get("black", 1.), L.get("bare", 1.))
     return c.clamp(.008, .6) * L["tone"], w.clamp(0, 1), dict(cv=cv, N=N, moss=moss)
 
 
@@ -277,18 +277,18 @@ def _mix(a, b, t):
     return a + (b - a) * t.clamp(0, 1)[:, None]
 
 
-def tide(c, w, z, N, fb, mid, fine):
+def tide(c, w, z, N, fb, mid, fine, black=1., bare=1.):
     """What the sea does to rock: weed below, barnacles, the black lichen belt, then a grey zone the spray keeps bare."""
     e = 1.3 * fb(.16, .16, .1, 4, 216) + .5 * fine
     zz = z + e
     c = c * (1 - .38 * ss(15., 5., zz))[:, None]
-    c = _mix(c, T([.021, .020, .020]) * (1 + .5 * fine + .3 * mid)[:, None], ss(8.2, 4.2, zz) * .95)
+    c = _mix(c, T([.021, .020, .020]) * (1 + .5 * fine + .3 * mid)[:, None], ss(8.2, 4.2, zz) * .95 * black * (1 - .5 * ss(-.2, .8, mid) * (black < 1)))
     bar = ss(.1, .7, zz) * ss(2.0, 1.4, zz) * ss(-.1, .45, fb(.9, .9, .9, 4, 217) + .1)
-    c = _mix(c, T([.120, .112, .095]) * (1 + .3 * fine)[:, None], bar * .5)
+    c = _mix(c, T([.120, .112, .095]) * (1 + .3 * fine)[:, None], bar * min(1., .5 * bare))
     c = _mix(c, T([.026, .023, .009]) * (1 + .6 * fine)[:, None], ss(.35, -.35, zz + .4 * fine) * .92)
     al = ss(.40, 1.0, fb(.3, .3, .3, 4, 218) + .5 * N[:, 2]) * ss(3.4, 1.6, zz) * ss(-.6, .2, zz)
     c = _mix(c, T([.036, .043, .014]) * (1 + .5 * fine)[:, None], al * .6)
-    return c, torch.maximum(w, ss(4.2, 1., zz))
+    return c, torch.maximum(w, ss(4.2, .8, zz) * (.35 + .65 * ss(-.35, .45, fb(.45, .45, .45, 4, 220) + ss(1., -.2, zz))))
 
 
 def paint_stone(P, F, N, S, hue, look, wear=.5):
@@ -306,5 +306,5 @@ def paint_stone(P, F, N, S, hue, look, wear=.5):
     c = _mix(c, T([.30, .165, .040]).expand_as(c), ss(.5, 1., fb(.8, .8, .8, 4, 404) + .2 * N[:, 2]) * L["orange"])
     w = torch.zeros_like(z)
     if L["tide"]:
-        c, w = tide(c, w, z, N, fb, mid, fine)
+        c, w = tide(c, w, z, N, fb, mid, fine, L.get("black", 1.), L.get("bare", 1.))
     return c.clamp(.008, .6) * L["tone"], w

@@ -96,7 +96,7 @@ def unroll(P, line):
     return i, np.arctan2(r[:, 1], (r * V).sum(1)), np.linalg.norm(r, axis=1), T, v
 
 
-def skin(fl, B, d, line, xs, share=None, phimap=None, seed=3):
+def skin(fl, B, d, line, xs, share=None, phimap=None, seed=3, fade=None):
     """fl: Flyer after finish(); B: its body skin; d: Donor; line: (x, y, z) cm down the standing bird; xs: flying x (cm) that go with those points.
     share(x cm, angle) -> 0..1 how much of the photographed skin to use."""
     C, (x, y, w, h) = fl.C, B.rect
@@ -137,6 +137,13 @@ def skin(fl, B, d, line, xs, share=None, phimap=None, seed=3):
         e2 = np.cross(d.N[j], e1)
         rel = np.stack([(d.D[j] * e1).sum(-1), (d.D[j] * e2).sum(-1)], -1).mean(1)
         out[a:a + 100] = np.concatenate([d.C[j].mean(1), d.R[j].mean(1)[:, None], rel, np.zeros((len(q), 1))], 1).reshape(-1, w, 7)
+    if fade:                                                             # (x0, x1, cm): a border that is drawn together on the flying bird is spread out again
+        dx = abs(X[-1] - X[0]) / w
+        lo = cv2.GaussianBlur(out[..., :3], (0, 0), 0.25 / dx, borderType=cv2.BORDER_REPLICATE)
+        wide = cv2.resize(lo, (w // 8, h // 8), interpolation=cv2.INTER_AREA)
+        wide = cv2.resize(cv2.GaussianBlur(wide, (0, 0), sigmaX=fade[2] / dx / 8, sigmaY=1.0, borderType=cv2.BORDER_REPLICATE), (w, h), interpolation=cv2.INTER_CUBIC)
+        kf = smooth(fade[0] - fade[2], fade[0] + fade[2], X) * smooth(fade[1] + fade[2], fade[1] - fade[2], X)
+        out[..., :3] *= 1 + (wide / np.maximum(lo, 1e-3) - 1) * np.asarray(kf, np.float32)[None, :, None]
     k = np.ones((h, w), np.float32)
     if share:
         k = share(X[None], np.degrees(np.abs((np.pi - np.abs(Q_))))[:, None]).astype(np.float32)
@@ -152,6 +159,19 @@ def skin(fl, B, d, line, xs, share=None, phimap=None, seed=3):
     nrm = unit(np.stack([-out[..., 4], -hand * out[..., 5], np.ones((h, w), np.float32)], -1))   # picture y runs down, green points up
     C.nrm[reg] = unit(C.nrm[reg] * (1 - K) + nrm * K)
     C.occ[reg] = C.occ[reg] * (1 - k) + k
+    # the coverts over and under the tail end in a round of feather tips, not in a cut
+    s0 = fl._grids[0][0]
+    p0 = B.at(np.array([s0]), np.zeros(1))[0, 0]
+    k = S_ < s0 + 0.25
+    S2, Q2 = np.meshgrid(S_[k], Q_)
+    p = B.at(S2, Q2)
+    hw = np.abs(p[..., 1]).max(0)[None] + 1e-6
+    l_ = p[..., 1] / hw * np.where(np.cos(Q2) > 0, 3.0, 2.5) + 0.5
+    lob = (l_ - np.floor(l_) - 0.5) * 2
+    rn = np.random.default_rng(8).random(9)[np.clip(np.floor(l_) + 4, 0, 8).astype(int)]
+    cut = p0 + hw * (0.10 + 1.15 * np.abs(p[..., 1] / hw) ** 2.0 + 0.22 * np.abs(lob) ** 2.2 + 0.20 * rn)
+    a_ = C.alp[y:y + h, x:x + w]
+    a_[:, k] = np.where(p[..., 0] > cut, a_[:, k], 0)
     return out
 
 
@@ -160,13 +180,15 @@ def head_frame(d, near, tip=None):
     mid = (l + r) / 2
     v, F, w = d.lo
     c = v[(np.linalg.norm(v - mid, axis=1) < 0.16) & (v[:, 2] > mid[2] - 0.045) & (v[:, 0] > mid[0] - 0.01)]
-    t = c[np.argmax(np.hypot(*(c - mid)[:, :2].T))] if tip is None else np.asarray(tip) * CM
+    ahead = np.cross(l - r, [0, 0, 1.0])                                    # square to the line through the eyes: where the bill is, even when she looks back over her shoulder
+    ahead /= np.linalg.norm(ahead)
+    t = c[np.argmax((c - mid) @ ahead)] if tip is None else np.asarray(tip) * CM
     yaw = np.arctan2(t[1] - mid[1], t[0] - mid[0])
     X = np.array([np.cos(yaw), np.sin(yaw), 0])
     return f, mid, np.stack([X, [-X[1], X[0], 0], [0, 0, 1.0]]), t
 
 
-def head(fl, B, d, sp_X, out, near, at, a, tilt, pitch=0.0, scale=1.0, tris=8000, size=2048, plum="bird", reach=2.2, tip=None, blend=1.6, roll=0.0):
+def head(fl, B, d, sp_X, out, near, at, a, tilt, pitch=0.0, scale=1.0, tris=8000, size=2048, plum="bird", reach=3.2, tip=None, blend=1.6, roll=0.0):
     """near: where the donor's eyes are (cm). at: (x, z) cm of the eyes' middle on the flying bird. a: the cut, cm behind the eyes; tilt: degrees it leans (0 = square to the body)."""
     f_eye, mid, M, t = head_frame(d, near, tip)
     p = np.radians(pitch)

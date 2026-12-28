@@ -282,9 +282,10 @@ def hair3(P, D, L, W, seed, steps=14):
     """hair streaks along the direction field D in space (no seams): noise of grain W averaged over the length L. returns about 0..1"""
     o = np.empty(len(P), np.float32)
     for i in prange(len(P)):
-        a = 0.; g = 1 / W[i]; f = L[i] / steps
-        for k in range(steps): q = (k - steps / 2) * f; a += vn((P[i, 0] + D[i, 0] * q) * g, (P[i, 1] + D[i, 1] * q) * g, (P[i, 2] + D[i, 2] * q) * g, seed)
-        o[i] = .5 + a / math.sqrt(steps) * .62
+        # the samples must lie closer than the grain, or every strand turns into a string of beads
+        st = max(steps, int(L[i] / W[i] * 1.7) + 1); a = 0.; g = 1 / W[i]; f = L[i] / st
+        for k in range(st): q = (k - st / 2) * f; a += vn((P[i, 0] + D[i, 0] * q) * g, (P[i, 1] + D[i, 1] * q) * g, (P[i, 2] + D[i, 2] * q) * g, seed)
+        o[i] = .5 + a / st * math.sqrt(L[i] / W[i]) * .55
     return o
 @njit(parallel=True, fastmath=True, cache=True)
 def noise(P, sc, seed, oct):

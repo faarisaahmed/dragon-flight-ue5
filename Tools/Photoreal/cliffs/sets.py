@@ -245,7 +245,22 @@ def small(names=("Ledge", "Rib", "Dark", "Tuff")):
             print(n, k, r, flush=True)
 
 
+def light(sizes=(4096, 2048)):
+    """Smaller copies for the review pictures (cache only)."""
+    for f in sorted(os.listdir(OUT)):
+        for n in sizes:
+            d = os.path.join(lib.ROOT, "Data/Photoreal/_cache/cliffs_tex", str(n))
+            os.makedirs(d, exist_ok=True)
+            im = Image.open(os.path.join(OUT, f)).convert("RGB")
+            if im.size[0] > n:
+                im = im.reduce(im.size[0] // n)
+            im.save(os.path.join(d, f), quality=93, subsampling=0)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["light"]:
+        light()
+        sys.exit()
     if sys.argv[1:] == ["small"]:
         small()
         sys.exit()

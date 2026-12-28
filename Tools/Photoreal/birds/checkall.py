@@ -35,4 +35,13 @@ for f in [v[0] + ".glb" for v in STATIC.values()] + [f"SK_{v[0]}_LOD{i}.fbx" for
             if not q or q["parent"] != v["parent"] or max(abs(x - y) for x, y in zip(q["head"], v["head"])) > 0.003:
                 w.append(f"bone {b}: {v} -> {q}")
         w += ["extra bone " + b for b in n["bones"] if b not in o["bones"]]
+    # what stands or lies must touch the ground and never go through it; swimmers may (their origin is the water line), and what hangs or perches on a branch
+    if f.endswith(".glb") and not any(k in f for k in ("swimming", "_body", "_wing_", "dried", "hero", "sea_eagle")):
+        if n["min"][2] < -0.005:
+            w.append(f"FAIL goes {-100 * n['min'][2]:.1f} cm below the ground")
+        if n["min"][2] > 0.005:
+            w.append(f"FAIL floats {100 * n['min'][2]:.1f} cm above the ground")
+    big = 5000 if any(k in f for k in ("_body", "_wing_")) and "herring" not in f else 300000
+    if n["tris"] > big or n["nan_verts"] or n["no_uv"] or n["degenerate_tris"] > 0.002 * n["tris"]:
+        w.append("FAIL mesh")
     print("CHECK", f, "tris", n["tris"], "MB", n["MB"], "min", n["min"], "max", n["max"], "bones", len(n["bones"]), "nan", n["nan_verts"], "degenerate", n["degenerate_tris"], "nouv", n["no_uv"], n["materials"], len(n["textures"]), "| OLD:" if f in OLD else "", w, flush=True)

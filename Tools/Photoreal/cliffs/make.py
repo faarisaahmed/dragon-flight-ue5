@@ -95,12 +95,19 @@ class Build:
         """items: (kind, part, tris, pos, size m, rotation matrix, stretch xyz, sink fraction)."""
         by = {}
         for kind, part, t, pos, size, Rm, st, sink in items:
-            P, UV, F, ext = stone(kind, part, t)
+            if kind == "K":         # our own broken blocks, textured with the tiled rock sets at true size
+                import kit
+                P, UV, F, tex = kit.broken(part, max(t, 260))
+                c0, ext = (P.min(0) + P.max(0)) / 2, P.max(0) - P.min(0)
+                P, UV, key = P - c0, UV * (size / ext.max()), "K" + tex
+            else:
+                P, UV, F, ext = stone(kind, part, t)
+                key = kind
             P = P * st * (size / ext.max())
             P = P @ Rm.T
             P[:, 2] -= P[:, 2].min() * 1 + (P[:, 2].max() - P[:, 2].min()) * sink
             P = P + np.array(pos)
-            by.setdefault(kind, []).append((P, UV, F, self.rng.random(3)))
+            by.setdefault(key, []).append((P, UV, F, self.rng.random(3)))
         for kind, L in by.items():
             o = np.cumsum([0] + [len(q[0]) for q in L])
             P, UV = T(np.concatenate([q[0] for q in L])), T(np.concatenate([q[1] for q in L]))
@@ -109,7 +116,7 @@ class Build:
             # normals across the scans' own UV cuts
             N = weld_normals(P, F)
             c, w = skin.paint_stone(P, F, N, self.N, hue, look)
-            self.parts.append(dict(P=P, N=N, UV=UV, F=F, tint=c, wet=w, mat=torch.full((len(F),), NAMES.index("Stone" + kind), device=DEV)))
+            self.parts.append(dict(P=P, N=N, UV=UV, F=F, tint=c, wet=w, mat=torch.full((len(F),), NAMES.index(kind[1:] if kind[0] == "K" else "Stone" + kind), device=DEV)))
 
     def merged(self):
         o = np.cumsum([0] + [len(p["P"]) for p in self.parts])

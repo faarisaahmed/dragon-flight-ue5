@@ -20,8 +20,9 @@ for n, s in stats.items():
                              old_bounds=[o.get("min"), o.get("max")] if o else None, slots=s["slots"])
 slots = sorted({k for f in files.values() for k in f["slots"]})
 out = dict(
-    domain="Village, timber buildings", made_by="Tools/Photoreal/timber/timber.py (own geometry), timber/mats.py (own material sets TB_OldLog, TB_LogEnd)",
-    units="metres; +X is the front (door), Z up, origin at the middle on the ground, as in the old kit",
+    domain="Village, timber buildings", made_by="Tools/Photoreal/timber/timber.py (own geometry), timber/mats.py (own material sets TB_Board, TB_OldLog, TB_LogEnd, TB_Trodden), timber/carve.py (TB_Carve)",
+    units="metres; +X is the front (door), Z up, origin in the middle as in the old kit",
+    ground_line="z = +0.35 in every file (key groundZ in the sockets file). The game sinks each building by SinkM = 0.35, so the houses then stand on the ground; footings, pads and posts go on 0.6 to 1.0 m below that line for sloping sites. If another kit makes the game stop sinking, move these files down by 0.35 instead.",
     files=files,
     material_slots=dict(list=slots, rule="PR_<Set> uses the shared set Data/Photoreal/Materials/<Set>; pl_<name> uses Data/Photoreal/Plants/textures/<name>_*", own_sets="Materials/MANIFEST_timber.json"),
     textures="external, by relative address, never inside the .glb; the files name the 2K pictures, 4K versions lie beside them",
@@ -29,13 +30,14 @@ out = dict(
     importer_must=[
         "read .glb files whose pictures are external files, and map each slot PR_<Set> / pl_<name> to one shared material instance instead of importing a copy per building",
         "multiply base colour by the vertex colour COLOR_0 (linear, 0..1): all weathering, soot, tar, damp and contact shade is in it",
-        "Nanite on for every mesh, also the grass blades (they are real geometry, no alpha cards); two sided on for PR_BirchBark and pl_*",
+        "Nanite on for every mesh, also the grass blades (they are real geometry, no alpha cards); two sided on for PR_BirchBark, PR_HB_DryCod and pl_*",
+        "PR_ST_Earth and PR_ST_Shingle are alpha tested (mask, cut at .5): base colour alpha times vertex alpha",
         "pl_* slots carry wind weight in TEXCOORD_1 and should let light through the blade (subsurface or two-sided foliage model, picture *_trans)",
         "take door, smoke and ridge heights from kit_timber_sockets.json for these names",
         "collision: complex as simple is too heavy; use a few boxes for walls, roof and deck (the houses are hollow and the doors stand ajar)",
     ],
-    sources=dict(geometry="own work", TB_OldLog="own work plus colour detail from the CC0 scans behind SilverPine, Driftwood and LogBarkless", TB_LogEnd="own work plus colour detail from the CC0 scan behind EndGrain",
-                 shared_sets="see Materials/MANIFEST.json and MANIFEST_stone_turf.json (CC0)", plants="see Plants/MANIFEST_plants.json", reference_photos="looked at only, never shipped: _refs/timber/SOURCES.txt"))
+    sources=dict(geometry="own work", TB_OldLog="own work plus fine colour detail from CC0 scans (Driftwood, LogBarkless, Poly Haven old_planks_02)", TB_Board="as TB_OldLog", TB_Trodden="lighter copy of ST_Earth", TB_Carve="own work", TB_LogEnd="own work plus colour detail from the CC0 scan behind EndGrain",
+                 shared_sets="see Materials/MANIFEST.json and MANIFEST_stone_turf.json (CC0)", boat_and_fish="PR_HB_*: the faering and split cod of the harbour kit (Village/MANIFEST_harbour.json)", plants="see Plants/MANIFEST_plants.json", reference_photos="looked at only, never shipped: _refs/timber/SOURCES.txt"))
 json.dump(out, open(f"{V}/MANIFEST_timber.json", "w"), indent=1)
 print(len(files), "files", round(sum(f["mb"] for f in files.values())), "MB,", slots)
 for n, f in files.items():

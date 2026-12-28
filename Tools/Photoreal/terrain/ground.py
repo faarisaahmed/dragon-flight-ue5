@@ -1,6 +1,7 @@
 """The ground layers: T_<Key>_{diff,nor_gl,arm,disp} in Data/Photoreal/Ground/<Key>/, 4K, seamless, from CC0 scans, colour-matched.
 
-A recipe quilts one or more scans (each at its true size) over the layer's tile and lets them meet by height, then the colour is
+Grass, Heath, Mud, Shingle and Boulder are straight-down pictures of the exported plants and of scanned stones lying in a heap
+(bakeground.py); Basalt is the cliff kit's own rock. For the others a recipe quilts one or more scans (each at its true size) over the layer's tile and lets them meet by height, then the colour is
 moved to the layer's target (linear albedo measured off photographs) keeping the scan's own variation.  python3 ground.py [Key ...]"""
 import json
 import os
@@ -21,20 +22,14 @@ N = int(os.environ.get("GN", 4096))
 LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
 SIZE = dict(leafy_grass=2.0, withered_grass=2.0, sparse_grass=2.0, brown_mud_leaves_01=1.3, forrest_ground_01=2.0, forest_leaves_02=3.0, gray_rocks=1.8, rocks_ground_01=2.0,
             rock_ground_02=3.0, ganges_river_pebbles=2.2, dry_river_pebbles=2.0, damp_beach_sand_02=1.9, coast_sand_05=2.0, lichen_rock=2.0, forrest_ground_03=2.0, mud_forest=2.3,
-            aerial_rocks_01=80.0, aerial_rocks_02=50.0, coast_land_rocks_01=20.0, snow_02=2.0, snow_field_aerial=80.0, dark_rock_02=2.0, aerial_grass_rock=15.0, grass_ground=2.5, coast_sand_rocks_02=15.0)
+            aerial_rocks_01=80.0, aerial_rocks_02=50.0, coast_land_rocks_01=20.0, snow_02=2.0, snow_field_aerial=80.0, dark_rock_02=2.0, aerial_grass_rock=15.0, grass_ground=2.5, coast_sand_rocks_02=15.0, coast_sand_03=3.0, damp_sand=2.04, sand_03=2.0, brown_mud_03=2.0, brown_mud_02=2.0, excavated_soil_wall=2.0, coast_sand_01=15.0)
 # key: tile (m), [(scan, share, enlarge, seed, turn)], target linear albedo, how much of the scan's colour variation stays, contrast, rough range
 R = {
-    "Grass": (4.0, [("leafy_grass", 0.55, 1.0, 1, 3.1), ("withered_grass", 0.25, 1.0, 2, 3.1), ("forrest_ground_01", 0.20, 0.8, 3, 3.1)], (0.080, 0.099, 0.034), 0.28, 1.35, (0.72, 0.96)),
-    "Heath": (4.0, [("sparse_grass", 0.45, 1.0, 1, 3.1), ("brown_mud_leaves_01", 0.35, 1.0, 2, 3.1), ("withered_grass", 0.20, 1.0, 3, 3.1)], (0.074, 0.068, 0.034), 0.32, 1.30, (0.78, 0.98)),
-    "Mud": (4.0, [("forest_leaves_02", 0.40, 0.7, 1, 3.1), ("forrest_ground_01", 0.30, 1.0, 2, 3.1), ("withered_grass", 0.30, 1.2, 3, 3.1)], (0.076, 0.070, 0.030), 0.40, 1.20, (0.35, 0.90)),
-    "Peat": (3.0, [("mud_forest", 0.12, 1.0, 1, 3.1), ("coast_sand_05", 0.55, 1.0, 2, 3.1), ("forest_leaves_02", 0.33, 1.0, 3, 3.1)], (0.030, 0.021, 0.014), 0.5, 1.0, (0.40, 0.85)),
+    "Peat": (3.0, [("brown_mud_03", 0.62, 1.0, 1, 3.1), ("brown_mud_02", 0.38, 1.0, 2, 3.1)], (0.024, 0.0165, 0.0115), 0.35, 1.25, (0.22, 0.80)),
     "Scree": (5.0, [("rocks_ground_01", 0.45, 1.0, 1, 3.1), ("gray_rocks", 0.35, 1.6, 2, 3.1), ("rock_ground_02", 0.20, 1.0, 3, 3.1)], (0.098, 0.092, 0.084), 0.60, 1.3, (0.70, 0.95)),
-    "Shingle": (3.5, [("ganges_river_pebbles", 0.7, 1.0, 1, 3.1), ("dry_river_pebbles", 0.3, 1.2, 2, 3.1)], (0.092, 0.088, 0.082), 0.40, 0.95, (0.45, 0.85)),
-    "Boulder": (8.0, [("dry_river_pebbles", 0.6, 6.0, 1, 3.1), ("ganges_river_pebbles", 0.4, 5.0, 2, 3.1)], (0.074, 0.071, 0.066), 0.35, 0.95, (0.50, 0.90)),
-    "Sand": (4.0, [("damp_beach_sand_02", 0.75, 1.0, 1, 0.5), ("coast_sand_05", 0.25, 1.0, 2, 3.1)], (0.058, 0.055, 0.052), 0.5, 0.95, (0.35, 0.85)),
+    "Sand": (6.0, [("coast_sand_03", 0.62, 1.0, 1, 3.1), ("damp_beach_sand_02", 0.38, 1.0, 3, 0.4)], (0.052, 0.0505, 0.0455), 1.0, 1.45, (0.30, 0.88)),
     "Forest": (4.0, [("forrest_ground_03", 0.55, 1.0, 1, 3.1), ("forest_leaves_02", 0.25, 0.8, 2, 3.1), ("forrest_ground_01", 0.20, 1.0, 3, 3.1)], (0.062, 0.052, 0.029), 0.45, 1.2, (0.75, 0.97)),
     "Snow": (9.0, [("snow_02", 0.6, 2.0, 2, 0.4), ("snow_02", 0.4, 3.2, 5, 3.1)], (0.76, 0.785, 0.82), 0.15, 0.55, (0.40, 0.75)),
-    "Basalt": (5.0, [("dark_rock_02", 0.85, 2.2, 1, 0.06), ("lichen_rock", 0.15, 1.6, 2, 0.10)], (0.070, 0.066, 0.061), 0.55, 1.35, (0.62, 0.92)),
 }
 
 
@@ -50,6 +45,8 @@ def lin2srgb(a):
 def scan(i, px):
     """a scan at px pixels across: channels lin RGB, nx, ny, nz, ao, rough, metal, height (0..1)"""
     d = os.path.join(C.CACHE, "tex", i)
+    if not os.path.isdir(d):
+        d = os.path.join(C.ROOT, "Data", "Photoreal", "_cache", "polyhaven", "tex", i)
     F = {os.path.splitext(f)[0]: os.path.join(d, f) for f in os.listdir(d)}
 
     def im(k, mode):
@@ -80,7 +77,66 @@ def tnoise(wl, seed, oct=4):
     return (q - q.mean()) / q.std()
 
 
+BAKED = {   # key: target mean linear albedo, share of the way there, contrast, roughness (top, hollows)
+    "Grass": ((0.088, 0.092, 0.031), 0.5, 1.05, (0.74, 0.93)), "Heath": ((0.066, 0.062, 0.030), 0.5, 1.05, (0.78, 0.95)), "Mud": ((0.070, 0.062, 0.025), 0.5, 1.05, (0.48, 0.85)),
+    "Shingle": ((0.088, 0.085, 0.080), 0.8, 0.95, (0.50, 0.85)), "Boulder": ((0.074, 0.071, 0.066), 0.8, 0.95, (0.60, 0.90)),
+}
+
+
+def save(key, c, n, ao, r, h, T, src, **more):
+    d = os.path.join(C.GROUND, key)
+    os.makedirs(d, exist_ok=True)
+    u8 = lambda a: np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)  # noqa: E731
+    f = os.path.join(d, f"T_{key}_")
+    Image.fromarray(u8(lin2srgb(c))).save(f + "diff.jpg", quality=93, subsampling=0)
+    Image.fromarray(u8(n * 0.5 + 0.5)).save(f + "nor_gl.jpg", quality=95, subsampling=0)
+    Image.fromarray(u8(np.stack([np.clip(ao, 0, 1), r, np.zeros_like(r)], 2))).save(f + "arm.jpg", quality=92, subsampling=0)
+    Image.fromarray(u8(h)).save(f + "disp.png")
+    lin = srgb2lin(np.asarray(Image.open(f + "diff.jpg"), np.float32)[::4, ::4] / 255)
+    info = dict(tile_m=T, mean_linear=[round(float(v), 4) for v in lin.mean((0, 1))], IML=round(1 / float((lin @ np.array([0.299, 0.587, 0.114])).mean()), 2), scans=src, **more)
+    p = os.path.join(C.GROUND, "layers.json")
+    J = json.load(open(p)) if os.path.exists(p) else {}
+    J[key] = info
+    json.dump(J, open(p, "w"), indent=1)
+    print(key, info, flush=True)
+
+
+def baked(key):
+    z = np.load(os.path.join(C.CACHE, f"bake_{key}.npz"))
+    target, way, con, rr = BAKED[key]
+    c, n, h, v = (z[k].astype(np.float32) for k in "cnhv")
+    T = float(z["tile"])
+    L_ = np.maximum(c @ LUM, 1e-4)
+    c = c * (np.clip(L_ / L_.mean(), 0.05, 6) ** (con - 1))[..., None]
+    k = v.shape[0] / T
+    big = ndimage.gaussian_filter(c, (0.45 * k, 0.45 * k, 0), mode="wrap")                 # no dark or light patch big enough to be counted as the tile repeats
+    c = c / np.maximum(big / big.mean((0, 1)), 0.3) ** 0.55
+    c = c * (0.45 + 0.55 * np.clip(v / max(v.mean(), 0.05), 0, 1.35))[..., None]              # the shade between the stems and stones, which the shader cannot know from far
+    c = np.clip(c * (np.array(target) / c.mean((0, 1))) ** way, 0.002, 0.92)
+    lo, hi = np.percentile(h, (0.5, 99.7))
+    q = np.clip((h - lo) / (hi - lo), 0, 1)
+    r = rr[1] + (rr[0] - rr[1]) * np.clip(v * 1.2, 0, 1)
+    save(key, c, n, np.clip(v * 1.15, 0, 1), r, q, T, [], made_from="Data/Photoreal/" + ("Plants" if key in ("Grass", "Heath", "Mud") else "Cliffs (boulder_*)"), disp_m=round(float(hi - lo), 3))
+
+
+def basalt():
+    """the cliff kit's rock, toned as the kit's materials tone it, so ground and cliff are one stone"""
+    d = os.path.join(C.ROOT, "Data", "Photoreal", "Cliffs", "rock", "T_BasaltBlock_")
+    im = lambda k: np.asarray(Image.open(d + k + ".jpg").convert("RGB").resize((N, N), Image.LANCZOS), np.float32) / 255  # noqa: E731
+    c, n, o = srgb2lin(im("D")), im("N") * 2 - 1, im("ORM")
+    L_ = c @ LUM
+    ch = c / np.maximum(L_, 1e-4)[..., None]; cm = c.mean((0, 1)) / L_.mean()
+    t = np.array((0.074, 0.070, 0.065), np.float32); tl = float(t @ LUM)
+    c = np.clip((t / tl) * (1 + 0.6 * (ch / cm - 1)) * (np.clip(L_ / L_.mean(), 0.05, 4) ** 1.15)[..., None] * tl, 0.004, 0.9)
+    h = np.clip(0.75 * o[..., 0] + 0.25 * np.clip(L_ / L_.mean() / 2, 0, 1), 0, 1)
+    save("Basalt", c, n, o[..., 0], np.clip(o[..., 1], 0.5, 0.95), h, 7.0, [], made_from="Data/Photoreal/Cliffs/rock/T_BasaltBlock")
+
+
 def make(key):
+    if key in BAKED:
+        return baked(key)
+    if key == "Basalt":
+        return basalt()
     T, parts, target, keepc, contrast, rr = R[key]
     lay, ws = [], []
     for scanid, share, big, seed, turn in parts:
@@ -125,25 +181,10 @@ def make(key):
     lo, hi = np.percentile(r, (2, 98))
     r = rr[0] + np.clip((r - lo) / max(hi - lo, 0.02), 0, 1) * (rr[1] - rr[0])
     arm = np.stack([np.clip(o[..., 6], 0, 1), r, np.zeros_like(r)], 2)
-    d = os.path.join(C.GROUND, key)
-    os.makedirs(d, exist_ok=True)
-    u8 = lambda a: np.clip(a * 255 + 0.5, 0, 255).astype(np.uint8)  # noqa: E731
-    f = os.path.join(d, f"T_{key}_")
-    Image.fromarray(u8(lin2srgb(c))).save(f + "diff.jpg", quality=93, subsampling=0)
-    Image.fromarray(u8(n * 0.5 + 0.5)).save(f + "nor_gl.jpg", quality=95, subsampling=0)
-    Image.fromarray(u8(arm)).save(f + "arm.jpg", quality=92, subsampling=0)
-    Image.fromarray(u8(o[..., 9])).save(f + "disp.png")
-    lin = srgb2lin(np.asarray(Image.open(f + "diff.jpg"), np.float32)[::4, ::4] / 255)
-    lum = float((lin @ np.array([0.299, 0.587, 0.114])).mean())
-    info = dict(tile_m=T, mean_linear=[round(float(v), 4) for v in lin.mean((0, 1))], IML=round(1 / lum, 2), scans=[p[0] for p in parts])
-    p = os.path.join(C.GROUND, "layers.json")
-    J = json.load(open(p)) if os.path.exists(p) else {}
-    J[key] = info
-    json.dump(J, open(p, "w"), indent=1)
-    print(key, info, flush=True)
+    save(key, c, n, arm[..., 0], r, o[..., 9], T, [p[0] for p in parts])
 
 
 if __name__ == "__main__":
     os.makedirs(C.GROUND, exist_ok=True)
-    for k in sys.argv[1:] or R:
+    for k in sys.argv[1:] or [*R, *BAKED, "Basalt"]:
         make(k)

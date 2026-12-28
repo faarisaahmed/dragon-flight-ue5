@@ -621,7 +621,7 @@ def flying(out):
     v, x = F.grid()
     con = F.width_profile("contour", round=3.2)
     for i in range(6):                                          # under wing: white, a few small arrowheads and bars
-        m = F.blot(v, x, 0.80, 0.35, 0.07, 0.15) * (i % 3 == 0)
+        m = F.blot(v, x, 0.80, 0.35, 0.07, 0.15) * (i == 0) * 0.6
         c = F.mark(F.flat(WHITE * 0.985, root=WHITE * 0.85), DARK * 1.1, m)
         K.add("under", F.feather(400, 0.62, con * 0.62 * 0.47, con * 0.62 * 0.47, c, barbs=60, slope=1, tsep=0.35, ragged=0.24, down=0.3, shaft_w=0.004, shaft_c=WHITE * 0.95, seed=600 + i, tone=0.05, wave=0.05))
     for i in range(4):
@@ -669,14 +669,18 @@ def flying(out):
     tint = 1 - np.clip(stain, 0, 0.8)[:, None] * np.array([0.52, 0.53, 0.52])
     ang = 0.55 * np.exp(-((de - 1.2) / 1.1) ** 2) * np.sign(p[:, 2] - ez) * np.sign(-q) * smooth(0.3, -0.4, (p[:, 0] - ex) / r)
     lift = np.where(X > 15, 0.0009, np.where(kind == "mantle", 0.0022, 0.0013)) * (rng.random(n) < np.where(X > 15, 0.3, np.where(kind == "mantle", 0.7, 0.32)))
-    lift = np.where((de < 1.5) | (lore > 0.5), 0, lift)
+    lift = np.where((de < 1.5) | (lore > 0.5) | (aq > 1.5) | (X > 11), 0, lift)
     fl.tract(B, s, q, kind, ln, wd, ang, rise=np.where(soft, 0.10, np.clip(ln * 14, 0.12, 0.45)), lift=lift, tint=tint)
     # --- wings
     fl.arms([(0, 1406, 2045, 700), (2051, 1406, 2045, 700)], WHITE * 0.9)
     fl.arm_coverts(lambda s: np.interp(s, [0, 0.6, 1], [0.0092, 0.0080, 0.0060]),
-                   lambda ay, c, up: np.where(up, np.where((c > 0.55) & (ay < 0.29), "covert", "lesser"), "under"),
+                   lambda ay, c, up: np.where(up | (c < 0.26), np.where((c > 0.55) & (ay < 0.29), "covert", "lesser"), "under"),
                    lambda ay, c, up: np.interp(c, [0, 0.35, 0.8], [0.014, 0.024, 0.036]) * np.interp(ay, [0, 0.3, 0.42], [1, 0.9, 0.7]), 0.62, rise=0.30, lift=0.0014)
-    fl.finish(np.concatenate([np.linspace(0.12, 0.70, 44), np.linspace(0.70, 1.0, 44)[1:]]))
+    fl.finish(np.concatenate([np.linspace(0.12, 0.70, 44), np.linspace(0.70, 1.0, 44)[1:]]), ao=0.22)
+    import graft
+    dn = graft.Donor("gyr_perched")                              # breast, neck and head are the scanned bird's
+    graft.skin(fl, B, dn, [(6, -2, 31), (3.8, -1.5, 27), (2.4, -0.5, 22), (0.2, 0, 15), (-2.4, 0, 8), (-4.4, 0, 3), (-6.4, 0, -2), (-8.5, 0, -14)], [18, 14.5, 11, 4, -4, -9, -14, -28],
+               share=lambda x, a: np.maximum(smooth(112, 86, a) * smooth(-13, -8, x), smooth(9, 13, x)))
     sh = A.Shelf(0, 2112, 4096, 1984)
     pt = fl.pt
     pt.shift = SHIFT
@@ -712,6 +716,7 @@ def flying(out):
     fl.tail([f"r{i}" for i in range(1, 7)], 15, -0.098, 0.0065, 0.026, nv=8)
     fl.C.save(out, trans=True)
     fl.mb.save_lods(out, ["gyrfalcon_outfit"], [out], dict(rig=RIG))
+    graft.head(fl, B, dn, FLY["X"], out, near=(6.1, -1.95, 31.3), at=(ex / CM, ez / CM - 0.6), a=3.3, tilt=50, pitch=2, tris=8000, reach=3.6, plum="gyrfalcon")
     print("tris", fl.mb.tris(), flush=True)
 
 

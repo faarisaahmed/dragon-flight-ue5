@@ -1,11 +1,1203 @@
 {
- "tiund_lagleader": {"sex": "m", "mix": {"volk": 0.42, "lps": 0.25, "mills": 0.2}, "targets": {"nose-hump-incr": 0.35, "chin-width-incr": 0.3}, "asym": 0.001, "eye": {"up": 2.95, "low": 4.65, "width": 28, "iris": [0.396, 0.417, 0.417], "inner": [0.47, 0.43, 0.34], "innerw": 0.4}, "age": 0.55, "wrinkles": {"volk": 0.7, "mills": 0.35}, "tone": [0.737, 0.598, 0.51], "wind": 0.75, "tan": 0.82, "capillaries": 0.7, "stubble": 0.6, "redrim": 0.5, "agespots": 0.35, "photo": ["old_caucasian_male", 0.45], "hair": [0.27, 0.21, 0.16], "grey": 0.35, "scalphair": 0.9, "scars": [[0.03, 1.7, 0.041, 1.676, 0.0008]], "pores": 1.15, "chapped": 0.7, "grime": 0.4, "groom": {"beard": {"len": 0.062, "sides": 0.45, "cards": 560, "curl": 0.35, "must": 1.1, "grey": 0.38, "wind": 0.2, "must_cards": 150}, "hair": {"style": "short", "len": 0.055, "cards": 560}, "brows": {"cards": 130, "len": 0.0105, "thick": 1.15, "wild": 0.18}}, "follicles": 0.7},
- "tiund_netthrower": {"sex": "m", "mix": {"lps": 0.7, "mills": 0.15}, "targets": {"chin-width-incr": 0.5, "nose-width1-incr": 0.35, "head-rectangular": 0.4, "nose-scale-horiz-incr": 0.25}, "asym": 0.0009, "eye": {"up": 3.55, "low": 4.85, "width": 29, "iris": [0.418, 0.468, 0.504], "inner": [0.5, 0.55, 0.52], "innerw": 0.35}, "age": 0.25, "wrinkles": {"volk": 0.15}, "tone": [0.784, 0.629, 0.541], "wind": 0.95, "tan": 0.67, "capillaries": 0.6, "stubble": 0.4, "redrim": 0.45, "freckles": 0.75, "hair": [0.5, 0.31, 0.19], "grey": 0, "scalphair": 0.9, "pores": 1.0, "chapped": 0.6, "grime": 0.3, "flip": true, "groom": {"beard": {"len": 0.04, "sides": 0.55, "cards": 640, "curl": 0.5, "must": 0.9, "color": [0.5, 0.3, 0.18], "wind": 0.3, "cheek": 0.7, "must_cards": 150}, "hair": {"style": "short", "len": 0.07, "cards": 620, "curl": 0.25}, "brows": {"cards": 110, "len": 0.0095, "color": [0.42, 0.29, 0.19]}}, "follicles": 0.7, "lines": {"forehead": 0.12, "glabella": 0.15, "crow": 0.3, "undereye": 0.25, "lip": 0.05, "neck": 0.25}},
- "tiund_thrownetter": {"sex": "m", "mix": {"-volk": 0.3, "-lps": 0.45}, "targets": {"nose-scale-vert-incr": 0.15, "nose-point-down": 0.15, "l-cheek-volume-decr": 0.4, "r-cheek-volume-decr": 0.4, "chin-width-decr": 0.3}, "asym": 0.0012, "own": 0.6, "eye": {"up": 2.85, "low": 4.75, "width": 27.5, "up_l": -0.5, "iris": [0.375, 0.324, 0.231], "inner": [0.45, 0.3, 0.15], "innerw": 0.6}, "age": 0.45, "wrinkles": {"-volk": 0.55}, "tone": [0.719, 0.579, 0.491], "wind": 0.7, "tan": 0.85, "capillaries": 0.55, "stubble": 1.0, "redrim": 0.7, "agespots": 0.12, "photo": ["middleage_caucasian_male", 0.5], "hair": [0.24, 0.18, 0.13], "grey": 0.12, "scalphair": 0.9, "scars": [[-0.052, 1.618, -0.03, 1.604, 0.0009]], "pores": 1.1, "chapped": 0.8, "grime": 0.45, "groom": {"beard": {"len": 0.06, "only_must": true, "must": 1.25, "cards": 60, "curl": 0.2, "must_cards": 280}, "hair": {"style": "short", "len": 0.05, "cards": 600}, "brows": {"cards": 130, "len": 0.01, "thick": 1.1, "asym": 0.001}}, "follicles": 0.45},
- "tiund_hornman": {"sex": "m", "mix": {"-mills": 0.4, "lps": 0.35}, "targets": {"nose-volume-incr": 0.3, "nose-flaring-incr": 0.35, "head-fat-incr": 0.5, "neck-double-incr": 0.3, "l-eye-bag-incr": 0.5, "r-eye-bag-incr": 0.35}, "asym": 0.0011, "own": 0.6, "eye": {"up": 2.65, "low": 4.55, "width": 26.5, "up_r": -0.4, "iris": [0.371, 0.414, 0.414], "inner": [0.5, 0.44, 0.28], "innerw": 0.6}, "age": 0.7, "wrinkles": {"-mills": 0.75}, "tone": [0.747, 0.588, 0.501], "wind": 1.15, "tan": 0.75, "capillaries": 1.0, "stubble": 0.5, "redrim": 0.8, "agespots": 0.5, "photo": ["onlytheghosts_old_eurasian_male", 0.5], "hair": [0.38, 0.32, 0.26], "grey": 0.5, "scalphair": 0.8, "recede": 0.8, "pores": 1.45, "chapped": 0.7, "grime": 0.4, "flip": true, "groom": {"beard": {"len": 0.105, "sides": 0.5, "cards": 600, "curl": 0.45, "must": 1.1, "grey": 0.6, "color": [0.42, 0.36, 0.29], "wind": 0.15, "must_cards": 150}, "hair": {"style": "short", "len": 0.06, "cards": 860, "side_only": 0.12, "lift": 0.1}, "brows": {"cards": 140, "len": 0.0125, "thick": 1.35, "wild": 0.3}}, "follicles": 0.6},
- "tiund_smokeman": {"sex": "m", "mix": {"-lps": 0.5, "-keller": 0.15, "volk": 0.2}, "targets": {"nose-hump-incr": 0.5, "nose-scale-depth-incr": 0.3, "chin-cleft-incr": 0.4, "chin-prominent-incr": 0.3}, "asym": 0.001, "eye": {"up": 3.25, "low": 4.85, "width": 28.5, "iris": [0.247, 0.182, 0.131], "inner": [0.33, 0.2, 0.11], "innerw": 0.5}, "age": 0.38, "wrinkles": {"volk": 0.3}, "tone": [0.737, 0.598, 0.51], "wind": 0.6, "tan": 0.8, "capillaries": 0.4, "stubble": 1.0, "redrim": 1.0, "hair": [0.19, 0.145, 0.115], "grey": 0.03, "scalphair": 0.95, "pores": 1.1, "chapped": 0.7, "grime": 0.75, "flip": true, "groom": {"hair": {"style": "short", "len": 0.075, "cards": 700, "curl": 0.3, "wind": 0.7}, "brows": {"cards": 150, "len": 0.0105, "thick": 1.25}}, "follicles": 1.0, "hairgain": 1.5},
- "tiund_watch": {"sex": "m", "mix": {"lps": 0.35, "-keller": 0.5}, "targets": {"nose-point-up": 0.3, "chin-width-decr": 0.3, "nose-scale-vert-decr": 0.15, "l-ear-wing-incr": 0.5, "r-ear-wing-incr": 0.7}, "asym": 0.0008, "eye": {"up": 3.3, "low": 5.15, "width": 29, "iris": [0.388, 0.431, 0.481], "inner": [0.45, 0.5, 0.5], "innerw": 0.35}, "age": 0.05, "wrinkles": {}, "tone": [0.792, 0.638, 0.555], "wind": 0.75, "tan": 0.52, "capillaries": 0.35, "stubble": 0.12, "redrim": 0.35, "freckles": 1.0, "hair": [0.42, 0.31, 0.2], "grey": 0, "scalphair": 0.9, "pores": 0.85, "chapped": 0.6, "grime": 0.25, "groom": {"hair": {"style": "short", "len": 0.06, "cards": 680, "curl": 0.25, "fringe": [0.45, -0.5, -0.35]}, "brows": {"cards": 95, "len": 0.0085, "thick": 0.85}, "lashes": {"len": 0.0095}}, "lines": {"forehead": 0, "glabella": 0.05, "crow": 0.05, "undereye": 0.12, "lip": 0, "neck": 0.2}, "hl": -0.006},
- "islander_woman": {"sex": "f", "mix": {"keller": 0.34, "lps": 0.1}, "targets": {"nose-point-up": 0.15, "l-cheek-bones-incr": 0.3, "r-cheek-bones-incr": 0.3}, "asym": 0.0007, "eye": {"up": 2.9, "low": 4.9, "width": 28.5, "tilt": 1.8, "iris": [0.387, 0.431, 0.402], "inner": [0.52, 0.47, 0.28], "innerw": 0.6}, "age": 0.1, "wrinkles": {"keller": 0.4}, "tone": [0.792, 0.638, 0.551], "wind": 0.6, "tan": 0.38, "capillaries": 0.35, "stubble": 0, "redrim": 0.3, "freckles": 0.8, "hair": [0.56, 0.43, 0.28], "grey": 0, "scalphair": 1.0, "pores": 0.75, "chapped": 0.55, "grime": 0.15, "lipcolor": [0.68, 0.41, 0.37], "groom": {"hair": {"style": "back", "cards": 880, "plait": true, "wind": 0.6, "loose": 70, "part": 0.55}, "brows": {"cards": 90, "len": 0.0088, "thick": 0.7, "color": [0.46, 0.35, 0.24], "up": 0.0014}, "lashes": {"len": 0.0098, "up": 48}}, "lines": {"forehead": 0.04, "glabella": 0.05, "crow": 0.08, "undereye": 0.15, "lip": 0, "neck": 0.2}, "hl": -0.011, "sculpt": [[[0.052, -0.085, 1.56], 0.026, [-0.0024000000000000002, 0.0, 0.00128]], [[-0.052, -0.085, 1.56], 0.026, [0.0024000000000000002, 0.0, 0.00128]], [[0, -0.145, 1.555], 0.022, [0.0, 0.00144, 0.0016]], [[0, -0.15, 1.69], 0.03, [0.0, 0.0017600000000000003, 0.0]]]},
- "islander_oldman": {"sex": "m", "mix": {"mills": 0.45, "-volk": 0.3, "lps": 0.1}, "targets": {"nose-point-down": 0.1, "l-ear-lobe-incr": 0.6, "r-ear-lobe-incr": 0.8, "l-ear-scale-vert-incr": 0.4, "r-ear-scale-vert-incr": 0.4, "r-eye-eyefold-down": 0.7, "l-eye-bag-incr": 0.5, "r-eye-bag-incr": 0.6}, "asym": 0.0013, "own": 0.55, "eye": {"up": 2.25, "low": 4.95, "width": 26.5, "up_r": -0.6, "tilt": 0.2, "iris": [0.45, 0.479, 0.501], "inner": [0.5, 0.48, 0.42], "innerw": 0.35}, "age": 1.0, "wrinkles": {"mills": 1.0, "-volk": 0.6}, "tone": [0.756, 0.602, 0.51], "wind": 1.0, "tan": 0.75, "capillaries": 1.0, "stubble": 0.35, "redrim": 1.0, "agespots": 1.0, "photo": ["old_caucasian_male", 0.8], "hair": [0.8, 0.77, 0.7], "grey": 0.9, "scalphair": 0.35, "recede": 1.0, "bald": 0.6, "pores": 1.25, "chapped": 0.9, "grime": 0.45, "lipcolor": [0.58, 0.39, 0.35], "groom": {"beard": {"len": 0.072, "sides": 0.5, "cards": 560, "curl": 0.45, "must": 1.0, "grey": 0.95, "color": [0.78, 0.74, 0.66], "wind": 0.35, "must_cards": 150}, "hair": {"style": "short", "len": 0.062, "cards": 560, "side_only": 0.93, "wind": 1.0, "lift": 0.2, "curl": 0.3}, "brows": {"cards": 95, "len": 0.0105, "thick": 1.15, "wild": 0.3, "grey": 0.75, "color": [0.62, 0.58, 0.51]}, "lashes": {"len": 0.006, "up": 30, "low": 18}}, "sculpt": [[[0, -0.172, 1.621], 0.022, [0, 0.006, 0.0045]]], "follicles": 0.5},
- "islander_gaelwoman": {"sex": "f", "mix": {"keller": 0.42, "lps": 0.14}, "targets": {"nose-hump-incr": 0.25, "mouth-angles-down": 0.3, "l-eye-bag-incr": 0.4, "r-eye-bag-incr": 0.3}, "asym": 0.001, "eye": {"up": 2.95, "low": 4.95, "width": 27.5, "tilt": 0.8, "up_l": -0.3, "iris": [0.275, 0.21, 0.145], "inner": [0.38, 0.25, 0.13], "innerw": 0.5}, "age": 0.6, "wrinkles": {"volk": 0.45, "-keller": 0.5}, "tone": [0.756, 0.611, 0.519], "wind": 0.65, "tan": 0.63, "capillaries": 0.8, "stubble": 0, "redrim": 0.6, "agespots": 0.35, "photo": ["old_caucasian_female", 0.6], "hair": [0.3, 0.22, 0.16], "grey": 0.3, "scalphair": 1.0, "pores": 0.95, "chapped": 0.7, "grime": 0.25, "lipcolor": [0.62, 0.4, 0.36], "groom": {"hair": {"style": "back", "cards": 680, "bun": true, "wind": 0.5, "loose": 50, "part": 0.25}, "brows": {"cards": 80, "len": 0.0082, "thick": 0.68, "color": [0.27, 0.2, 0.15], "grey": 0.12, "up": 0.0014}, "lashes": {"len": 0.008, "up": 36}}, "hl": -0.008, "sculpt": [[[0.052, -0.085, 1.56], 0.026, [-0.003, 0, 0.0016]], [[-0.052, -0.085, 1.56], 0.026, [0.003, 0, 0.0016]], [[0, -0.145, 1.555], 0.022, [0, 0.0018, 0.002]], [[0, -0.15, 1.69], 0.03, [0, 0.0022, 0]]]}
+ "tiund_lagleader": {
+  "sex": "m",
+  "mix": {
+   "volk": 0.42,
+   "lps": 0.25,
+   "mills": 0.2
+  },
+  "targets": {
+   "nose-hump-incr": 0.35,
+   "chin-width-incr": 0.3,
+   "l-ear-scale-incr": 0.35,
+   "r-ear-scale-incr": 0.35,
+   "l-ear-shape-square": 0.5,
+   "r-ear-shape-square": 0.5,
+   "forehead-scale-vert-incr": 0.15,
+   "mouth-scale-horiz-incr": 0.2
+  },
+  "asym": 0.001,
+  "eye": {
+   "up": 3.25,
+   "low": 4.65,
+   "width": 28,
+   "iris": [
+    0.396,
+    0.417,
+    0.417
+   ],
+   "inner": [
+    0.47,
+    0.43,
+    0.34
+   ],
+   "innerw": 0.4
+  },
+  "age": 0.55,
+  "wrinkles": {
+   "volk": 0.7,
+   "mills": 0.35
+  },
+  "tone": [
+   0.737,
+   0.598,
+   0.51
+  ],
+  "wind": 0.64,
+  "tan": 0.82,
+  "capillaries": 0.7,
+  "stubble": 0.6,
+  "redrim": 0.5,
+  "agespots": 0.35,
+  "hair": [
+   0.27,
+   0.21,
+   0.16
+  ],
+  "grey": 0.35,
+  "scalphair": 0.9,
+  "scars": [
+   [
+    0.03,
+    1.7,
+    0.041,
+    1.676,
+    0.0008
+   ]
+  ],
+  "pores": 1.15,
+  "chapped": 0.7,
+  "grime": 0.4,
+  "groom": {
+   "beard": {
+    "len": 0.062,
+    "sides": 0.45,
+    "cards": 540,
+    "curl": 0.35,
+    "must": 1.1,
+    "grey": 0.38,
+    "wind": 0.2,
+    "must_cards": 150,
+    "low": 0.35
+   },
+   "hair": {
+    "style": "swept",
+    "len": 0.19,
+    "cards": 640,
+    "cut_z": -0.075,
+    "wild": 0.2,
+    "part": 0.35,
+    "wind": [
+     0.35,
+     0.25,
+     0.1
+    ],
+    "loose": 34
+   },
+   "brows": {
+    "cards": 299,
+    "len": 0.01,
+    "thick": 1.15,
+    "wild": 0.16
+   }
+  },
+  "recede": 0.35,
+  "nape": 1.573,
+  "hand": "thick",
+  "work": 0.7
+ },
+ "tiund_netthrower": {
+  "sex": "m",
+  "mix": {
+   "lps": 0.7,
+   "mills": 0.15
+  },
+  "targets": {
+   "chin-width-incr": 0.5,
+   "nose-width1-incr": 0.35,
+   "head-rectangular": 0.4,
+   "nose-scale-horiz-incr": 0.25,
+   "l-ear-scale-decr": 0.3,
+   "r-ear-scale-decr": 0.3,
+   "l-ear-shape-round": 0.7,
+   "r-ear-shape-round": 0.7
+  },
+  "asym": 0.0009,
+  "eye": {
+   "up": 3.85,
+   "low": 4.85,
+   "width": 29,
+   "iris": [
+    0.418,
+    0.468,
+    0.504
+   ],
+   "inner": [
+    0.5,
+    0.55,
+    0.52
+   ],
+   "innerw": 0.35
+  },
+  "age": 0.25,
+  "wrinkles": {
+   "volk": 0.15
+  },
+  "tone": [
+   0.784,
+   0.629,
+   0.541
+  ],
+  "wind": 0.81,
+  "tan": 0.67,
+  "capillaries": 0.6,
+  "stubble": 0.4,
+  "redrim": 0.45,
+  "freckles": 0.75,
+  "hair": [
+   0.5,
+   0.31,
+   0.19
+  ],
+  "grey": 0,
+  "scalphair": 0.9,
+  "pores": 1.0,
+  "chapped": 0.6,
+  "grime": 0.3,
+  "flip": true,
+  "groom": {
+   "beard": {
+    "len": 0.04,
+    "sides": 0.55,
+    "cards": 580,
+    "curl": 0.5,
+    "must": 0.9,
+    "color": [
+     0.5,
+     0.3,
+     0.18
+    ],
+    "wind": 0.3,
+    "cheek": 0.7,
+    "must_cards": 150
+   },
+   "hair": {
+    "style": "tied",
+    "cards": 620,
+    "tail": 0.1,
+    "tie": -0.052,
+    "wild": 0.3,
+    "part": -0.012,
+    "wind": [
+     0.5,
+     0.25,
+     0.15
+    ],
+    "loose": 60
+   },
+   "brows": {
+    "cards": 260,
+    "len": 0.0092,
+    "thick": 1.0,
+    "color": [
+     0.47,
+     0.3,
+     0.18
+    ]
+   },
+   "lashes": {
+    "color": [
+     0.42,
+     0.27,
+     0.17
+    ]
+   }
+  },
+  "lines": {
+   "forehead": 0.12,
+   "glabella": 0.15,
+   "crow": 0.3,
+   "undereye": 0.25,
+   "lip": 0.05,
+   "neck": 0.25
+  },
+  "hl": 0.001,
+  "recede": 0.0,
+  "peak": 0.003,
+  "hand": "thick",
+  "work": 0.8
+ },
+ "tiund_thrownetter": {
+  "sex": "m",
+  "mix": {
+   "-volk": 0.3,
+   "-lps": 0.45
+  },
+  "targets": {
+   "nose-scale-vert-incr": 0.15,
+   "nose-point-down": 0.15,
+   "l-cheek-volume-decr": 0.4,
+   "r-cheek-volume-decr": 0.4,
+   "chin-width-decr": 0.3,
+   "l-ear-shape-triangle": 0.6,
+   "r-ear-shape-triangle": 0.6,
+   "l-ear-wing-incr": 0.6,
+   "r-ear-wing-incr": 0.35,
+   "l-ear-lobe-decr": 0.5,
+   "r-ear-lobe-decr": 0.5
+  },
+  "asym": 0.0012,
+  "own": 0.6,
+  "eye": {
+   "up": 3.15,
+   "low": 4.75,
+   "width": 27.5,
+   "up_l": -0.5,
+   "iris": [
+    0.375,
+    0.324,
+    0.231
+   ],
+   "inner": [
+    0.45,
+    0.3,
+    0.15
+   ],
+   "innerw": 0.6
+  },
+  "age": 0.45,
+  "wrinkles": {
+   "-volk": 0.55
+  },
+  "tone": [
+   0.719,
+   0.579,
+   0.491
+  ],
+  "wind": 0.59,
+  "tan": 0.85,
+  "capillaries": 0.55,
+  "stubble": 1.0,
+  "redrim": 0.7,
+  "agespots": 0.12,
+  "hair": [
+   0.24,
+   0.18,
+   0.13
+  ],
+  "grey": 0.12,
+  "scalphair": 0.9,
+  "scars": [
+   [
+    -0.052,
+    1.618,
+    -0.03,
+    1.604,
+    0.0009
+   ]
+  ],
+  "pores": 1.1,
+  "chapped": 0.8,
+  "grime": 0.45,
+  "groom": {
+   "beard": {
+    "len": 0.06,
+    "only_must": true,
+    "must": 1.25,
+    "cards": 60,
+    "curl": 0.2,
+    "must_cards": 190
+   },
+   "hair": {
+    "style": "crop",
+    "len": 0.04,
+    "cards": 1050,
+    "thin": 0.35,
+    "wild": 0.34,
+    "whorl": -0.012,
+    "fringe": [
+     -0.35,
+     -0.35,
+     -0.1
+    ],
+    "vol": 0.8,
+    "wind": [
+     -0.3,
+     0.2,
+     0.2
+    ],
+    "loose": 26
+   },
+   "brows": {
+    "cards": 299,
+    "len": 0.0098,
+    "thick": 1.0,
+    "asym": 0.001
+   }
+  },
+  "recede": 0.45,
+  "hlasym": 0.003,
+  "hand": "thick",
+  "work": 0.8
+ },
+ "tiund_hornman": {
+  "sex": "m",
+  "mix": {
+   "-mills": 0.4,
+   "lps": 0.35
+  },
+  "targets": {
+   "nose-volume-incr": 0.3,
+   "nose-flaring-incr": 0.35,
+   "head-fat-incr": 0.5,
+   "neck-double-incr": 0.3,
+   "l-eye-bag-incr": 0.5,
+   "r-eye-bag-incr": 0.35,
+   "l-ear-scale-incr": 0.5,
+   "r-ear-scale-incr": 0.5,
+   "l-ear-lobe-incr": 0.8,
+   "r-ear-lobe-incr": 0.8,
+   "l-ear-scale-depth-incr": 0.3,
+   "r-ear-scale-depth-incr": 0.3
+  },
+  "asym": 0.0011,
+  "own": 0.6,
+  "eye": {
+   "up": 2.95,
+   "low": 4.55,
+   "width": 26.5,
+   "up_r": -0.4,
+   "iris": [
+    0.371,
+    0.414,
+    0.414
+   ],
+   "inner": [
+    0.5,
+    0.44,
+    0.28
+   ],
+   "innerw": 0.6
+  },
+  "age": 0.7,
+  "wrinkles": {
+   "-mills": 0.75
+  },
+  "tone": [
+   0.747,
+   0.588,
+   0.501
+  ],
+  "wind": 0.98,
+  "tan": 0.75,
+  "capillaries": 1.0,
+  "stubble": 0.5,
+  "redrim": 0.8,
+  "agespots": 0.5,
+  "hair": [
+   0.38,
+   0.32,
+   0.26
+  ],
+  "grey": 0.5,
+  "scalphair": 0.8,
+  "recede": 0.95,
+  "pores": 1.45,
+  "chapped": 0.7,
+  "grime": 0.4,
+  "flip": true,
+  "groom": {
+   "beard": {
+    "len": 0.105,
+    "sides": 0.5,
+    "cards": 560,
+    "curl": 0.45,
+    "must": 1.1,
+    "grey": 0.6,
+    "color": [
+     0.42,
+     0.36,
+     0.29
+    ],
+    "wind": 0.15,
+    "must_cards": 150,
+    "low": 0.2
+   },
+   "hair": {
+    "style": "swept",
+    "len": 0.17,
+    "cards": 640,
+    "cut_z": -0.098,
+    "wild": 0.26,
+    "thin": 0.45,
+    "wind": [
+     0.25,
+     0.3,
+     0.05
+    ],
+    "loose": 44,
+    "vol": 0.9
+   },
+   "brows": {
+    "cards": 312,
+    "len": 0.0118,
+    "thick": 1.25,
+    "wild": 0.3
+   }
+  },
+  "nape": 1.565,
+  "hand": "thick",
+  "work": 0.7
+ },
+ "tiund_smokeman": {
+  "sex": "m",
+  "mix": {
+   "-lps": 0.5,
+   "-keller": 0.15,
+   "volk": 0.2
+  },
+  "targets": {
+   "nose-hump-incr": 0.5,
+   "nose-scale-depth-incr": 0.3,
+   "chin-cleft-incr": 0.4,
+   "chin-prominent-incr": 0.3,
+   "l-ear-rot-backward": 0.5,
+   "r-ear-rot-backward": 0.5,
+   "l-ear-scale-vert-incr": 0.3,
+   "r-ear-scale-vert-incr": 0.3
+  },
+  "asym": 0.001,
+  "eye": {
+   "up": 3.55,
+   "low": 4.85,
+   "width": 28.5,
+   "iris": [
+    0.247,
+    0.182,
+    0.131
+   ],
+   "inner": [
+    0.33,
+    0.2,
+    0.11
+   ],
+   "innerw": 0.5
+  },
+  "age": 0.38,
+  "wrinkles": {
+   "volk": 0.3
+  },
+  "tone": [
+   0.737,
+   0.598,
+   0.51
+  ],
+  "wind": 0.51,
+  "tan": 0.8,
+  "capillaries": 0.4,
+  "stubble": 1.0,
+  "redrim": 1.0,
+  "hair": [
+   0.19,
+   0.145,
+   0.115
+  ],
+  "grey": 0.03,
+  "scalphair": 0.95,
+  "pores": 1.1,
+  "chapped": 0.7,
+  "grime": 0.75,
+  "flip": true,
+  "groom": {
+   "hair": {
+    "style": "bowl",
+    "cards": 700,
+    "fringe": [
+     0.1,
+     -0.75,
+     -0.45
+    ],
+    "fringe_z": 0.03,
+    "side_z": -0.014,
+    "back_z": -0.05,
+    "wild": 0.16,
+    "wind": [
+     0.5,
+     0.1,
+     0.1
+    ],
+    "loose": 30,
+    "stiff": 0.84
+   },
+   "brows": {
+    "cards": 273,
+    "len": 0.0098,
+    "thick": 1.05,
+    "color": [
+     0.2,
+     0.155,
+     0.125
+    ]
+   }
+  },
+  "hl": -0.004,
+  "hand": "man",
+  "work": 0.8
+ },
+ "tiund_watch": {
+  "sex": "m",
+  "mix": {
+   "lps": 0.35,
+   "-keller": 0.5
+  },
+  "targets": {
+   "nose-point-up": 0.3,
+   "chin-width-decr": 0.3,
+   "nose-scale-vert-decr": 0.15,
+   "l-ear-wing-incr": 0.5,
+   "r-ear-wing-incr": 0.7,
+   "l-ear-shape-round": 0.4,
+   "r-ear-shape-round": 0.4,
+   "mouth-upperlip-volume-decr": 0.35,
+   "mouth-lowerlip-volume-decr": 0.35
+  },
+  "asym": 0.0008,
+  "eye": {
+   "up": 3.55,
+   "low": 5.15,
+   "width": 29,
+   "iris": [
+    0.4,
+    0.43,
+    0.44
+   ],
+   "inner": [
+    0.45,
+    0.5,
+    0.5
+   ],
+   "innerw": 0.35
+  },
+  "age": 0.05,
+  "wrinkles": {},
+  "tone": [
+   0.792,
+   0.638,
+   0.555
+  ],
+  "wind": 0.64,
+  "tan": 0.52,
+  "capillaries": 0.35,
+  "stubble": 0.12,
+  "redrim": 0.35,
+  "freckles": 1.0,
+  "hair": [
+   0.42,
+   0.31,
+   0.2
+  ],
+  "grey": 0,
+  "scalphair": 0.9,
+  "pores": 0.85,
+  "chapped": 0.6,
+  "grime": 0.25,
+  "groom": {
+   "hair": {
+    "style": "crop",
+    "len": 0.056,
+    "cards": 1150,
+    "wild": 0.36,
+    "whorl": 0.016,
+    "fringe": [
+     0.45,
+     -0.5,
+     -0.35
+    ],
+    "wind": [
+     0.5,
+     0.1,
+     0.35
+    ],
+    "loose": 46
+   },
+   "brows": {
+    "cards": 221,
+    "len": 0.0082,
+    "thick": 0.85
+   },
+   "lashes": {
+    "len": 0.0086,
+    "color": [
+     0.3,
+     0.22,
+     0.15
+    ]
+   }
+  },
+  "lines": {
+   "forehead": 0,
+   "glabella": 0.05,
+   "crow": 0.05,
+   "undereye": 0.12,
+   "lip": 0,
+   "neck": 0.05
+  },
+  "hl": -0.003,
+  "burn": 0.002,
+  "recede": 0,
+  "nape": 1.576,
+  "lipcolor": [
+   0.66,
+   0.455,
+   0.405
+  ],
+  "hand": "man",
+  "work": 0.3
+ },
+ "islander_woman": {
+  "sex": "f",
+  "mix": {
+   "keller": 0.34,
+   "lps": 0.1
+  },
+  "targets": {
+   "nose-point-up": 0.15,
+   "l-cheek-bones-incr": 0.3,
+   "r-cheek-bones-incr": 0.3,
+   "mouth-lowerlip-volume-decr": 0.15
+  },
+  "asym": 0.0007,
+  "eye": {
+   "up": 3.25,
+   "low": 4.65,
+   "width": 28.5,
+   "tilt": 1.8,
+   "iris": [
+    0.387,
+    0.431,
+    0.402
+   ],
+   "inner": [
+    0.52,
+    0.47,
+    0.28
+   ],
+   "innerw": 0.6
+  },
+  "age": 0.1,
+  "wrinkles": {
+   "keller": 0.4
+  },
+  "tone": [
+   0.792,
+   0.638,
+   0.551
+  ],
+  "wind": 0.51,
+  "tan": 0.38,
+  "capillaries": 0.35,
+  "stubble": 0,
+  "redrim": 0.3,
+  "freckles": 0.8,
+  "hair": [
+   0.56,
+   0.43,
+   0.28
+  ],
+  "grey": 0,
+  "scalphair": 1.0,
+  "pores": 0.75,
+  "chapped": 0.55,
+  "grime": 0.15,
+  "lipcolor": [
+   0.67,
+   0.435,
+   0.39
+  ],
+  "groom": {
+   "hair": {
+    "style": "plait",
+    "cards": 700,
+    "parting": 0,
+    "wild": 0.24,
+    "tie": -0.05,
+    "plait_len": 0.4,
+    "thick": 0.0135,
+    "loose": 60,
+    "edge": 280,
+    "wind": [
+     0.5,
+     0.2,
+     0.15
+    ]
+   },
+   "brows": {
+    "cards": 221,
+    "len": 0.0084,
+    "thick": 0.62,
+    "color": [
+     0.46,
+     0.35,
+     0.24
+    ],
+    "up": 0.0012,
+    "arch": 0.0006
+   },
+   "lashes": {
+    "len": 0.0092,
+    "color": [
+     0.34,
+     0.25,
+     0.17
+    ]
+   }
+  },
+  "lines": {
+   "forehead": 0.04,
+   "glabella": 0.05,
+   "crow": 0.08,
+   "undereye": 0.15,
+   "lip": 0,
+   "neck": 0.2
+  },
+  "hl": -0.013,
+  "sculpt": [
+   [
+    [
+     0.052,
+     -0.085,
+     1.56
+    ],
+    0.026,
+    [
+     -0.0024000000000000002,
+     0.0,
+     0.00128
+    ]
+   ],
+   [
+    [
+     -0.052,
+     -0.085,
+     1.56
+    ],
+    0.026,
+    [
+     0.0024000000000000002,
+     0.0,
+     0.00128
+    ]
+   ],
+   [
+    [
+     0,
+     -0.145,
+     1.555
+    ],
+    0.022,
+    [
+     0.0,
+     0.00144,
+     0.0016
+    ]
+   ],
+   [
+    [
+     0,
+     -0.15,
+     1.69
+    ],
+    0.03,
+    [
+     0.0,
+     0.0017600000000000003,
+     0.0
+    ]
+   ]
+  ],
+  "temple": 0.014,
+  "recede": 0,
+  "peak": 0.002,
+  "nape": 1.583,
+  "burn": 0.006,
+  "hand": "young",
+  "work": 0.45,
+  "veins": 0.35
+ },
+ "islander_oldman": {
+  "sex": "m",
+  "mix": {
+   "mills": 0.45,
+   "-volk": 0.3,
+   "lps": 0.1
+  },
+  "targets": {
+   "nose-point-down": 0.1,
+   "l-ear-lobe-incr": 0.6,
+   "r-ear-lobe-incr": 0.8,
+   "l-ear-scale-vert-incr": 0.4,
+   "r-ear-scale-vert-incr": 0.4,
+   "r-eye-eyefold-down": 0.7,
+   "l-eye-bag-incr": 0.5,
+   "r-eye-bag-incr": 0.6,
+   "l-ear-scale-incr": 0.35,
+   "r-ear-scale-incr": 0.35
+  },
+  "asym": 0.0013,
+  "own": 0.55,
+  "eye": {
+   "up": 2.55,
+   "low": 4.95,
+   "width": 26.5,
+   "up_r": -0.6,
+   "tilt": 0.2,
+   "iris": [
+    0.45,
+    0.479,
+    0.501
+   ],
+   "inner": [
+    0.5,
+    0.48,
+    0.42
+   ],
+   "innerw": 0.35
+  },
+  "age": 1.0,
+  "wrinkles": {
+   "mills": 1.0,
+   "-volk": 0.6
+  },
+  "tone": [
+   0.756,
+   0.602,
+   0.51
+  ],
+  "wind": 0.85,
+  "tan": 0.75,
+  "capillaries": 1.0,
+  "stubble": 0.35,
+  "redrim": 1.0,
+  "agespots": 1.0,
+  "hair": [
+   0.8,
+   0.77,
+   0.7
+  ],
+  "grey": 0.9,
+  "scalphair": 0.35,
+  "recede": 1.0,
+  "bald": 0.92,
+  "pores": 1.25,
+  "chapped": 0.9,
+  "grime": 0.45,
+  "lipcolor": [
+   0.58,
+   0.39,
+   0.35
+  ],
+  "groom": {
+   "beard": {
+    "len": 0.072,
+    "sides": 0.5,
+    "cards": 520,
+    "curl": 0.45,
+    "must": 1.0,
+    "grey": 0.95,
+    "color": [
+     0.78,
+     0.74,
+     0.66
+    ],
+    "wind": 0.35,
+    "must_cards": 150
+   },
+   "hair": {
+    "style": "swept",
+    "len": 0.075,
+    "cards": 460,
+    "side_only": 0.9,
+    "wild": 0.42,
+    "cut_z": -0.085,
+    "wind": [
+     0.7,
+     0.4,
+     0.5
+    ],
+    "loose": 70,
+    "vol": 1.0
+   },
+   "brows": {
+    "cards": 260,
+    "len": 0.0118,
+    "thick": 1.1,
+    "wild": 0.4,
+    "grey": 0.75,
+    "color": [
+     0.62,
+     0.58,
+     0.51
+    ]
+   },
+   "lashes": {
+    "len": 0.0058,
+    "up_n": 54,
+    "low_n": 20,
+    "color": [
+     0.62,
+     0.56,
+     0.48
+    ]
+   }
+  },
+  "sculpt": [
+   [
+    [
+     0,
+     -0.172,
+     1.621
+    ],
+    0.022,
+    [
+     0,
+     0.006,
+     0.0045
+    ]
+   ],
+   [
+    [
+     0,
+     -0.05,
+     1.775
+    ],
+    0.05,
+    [
+     0,
+     0,
+     0.0025
+    ]
+   ]
+  ],
+  "nape": 1.572,
+  "hand": "old",
+  "work": 0.8
+ },
+ "islander_gaelwoman": {
+  "sex": "f",
+  "mix": {
+   "keller": 0.42,
+   "lps": 0.1
+  },
+  "targets": {
+   "nose-hump-incr": 0.15,
+   "mouth-angles-down": 0.2,
+   "l-eye-bag-incr": 0.25,
+   "r-eye-bag-incr": 0.2,
+   "nose-scale-horiz-decr": 0.45,
+   "nose-width1-decr": 0.3,
+   "nose-width2-decr": 0.3,
+   "nose-point-width-decr": 0.35,
+   "nose-flaring-decr": 0.35,
+   "nose-scale-depth-decr": 0.25,
+   "chin-width-decr": 0.45,
+   "chin-prominent-decr": 0.35,
+   "chin-bones-decr": 0.5,
+   "chin-height-decr": 0.15,
+   "head-oval": 0.35,
+   "mouth-upperlip-volume-decr": 0.25,
+   "neck-scale-horiz-decr": 0.25,
+   "neck-scale-depth-decr": 0.2,
+   "l-cheek-bones-incr": 0.3,
+   "r-cheek-bones-incr": 0.3,
+   "l-ear-scale-decr": 0.35,
+   "r-ear-scale-decr": 0.35,
+   "l-ear-shape-round": 0.4,
+   "r-ear-shape-round": 0.4
+  },
+  "asym": 0.001,
+  "eye": {
+   "up": 3.2,
+   "low": 4.7,
+   "width": 27.5,
+   "tilt": 0.8,
+   "up_l": -0.3,
+   "iris": [
+    0.275,
+    0.21,
+    0.145
+   ],
+   "inner": [
+    0.38,
+    0.25,
+    0.13
+   ],
+   "innerw": 0.5
+  },
+  "age": 0.48,
+  "wrinkles": {
+   "-keller": 0.45,
+   "volk": 0.12
+  },
+  "tone": [
+   0.756,
+   0.611,
+   0.519
+  ],
+  "wind": 0.55,
+  "tan": 0.55,
+  "capillaries": 0.55,
+  "stubble": 0,
+  "redrim": 0.6,
+  "agespots": 0.35,
+  "hair": [
+   0.3,
+   0.22,
+   0.16
+  ],
+  "grey": 0.13,
+  "scalphair": 1.0,
+  "pores": 0.95,
+  "chapped": 0.7,
+  "grime": 0.25,
+  "lipcolor": [
+   0.63,
+   0.415,
+   0.375
+  ],
+  "groom": {
+   "hair": {
+    "style": "bun",
+    "cards": 680,
+    "parting": 0.22,
+    "part": 0.0,
+    "wild": 0.2,
+    "tie": -0.045,
+    "bun": 0.0205,
+    "loose": 44,
+    "edge": 280,
+    "wind": [
+     0.35,
+     0.2,
+     0.1
+    ]
+   },
+   "brows": {
+    "cards": 195,
+    "len": 0.0078,
+    "thick": 0.6,
+    "color": [
+     0.3,
+     0.225,
+     0.17
+    ],
+    "grey": 0.05,
+    "up": 0.002,
+    "arch": 0.0008
+   },
+   "lashes": {
+    "len": 0.0078,
+    "color": [
+     0.17,
+     0.12,
+     0.09
+    ]
+   }
+  },
+  "hl": -0.01,
+  "sculpt": [
+   [
+    [
+     0.03,
+     -0.105,
+     1.678
+    ],
+    0.024,
+    [
+     0,
+     0.0028,
+     0.0006
+    ]
+   ],
+   [
+    [
+     -0.03,
+     -0.105,
+     1.678
+    ],
+    0.024,
+    [
+     0,
+     0.0028,
+     0.0006
+    ]
+   ],
+   [
+    [
+     0,
+     -0.15,
+     1.69
+    ],
+    0.03,
+    [
+     0,
+     0.0026,
+     0
+    ]
+   ],
+   [
+    [
+     0.055,
+     -0.08,
+     1.565
+    ],
+    0.03,
+    [
+     -0.0034,
+     0.0004,
+     0.0016
+    ]
+   ],
+   [
+    [
+     -0.055,
+     -0.08,
+     1.565
+    ],
+    0.03,
+    [
+     0.0034,
+     0.0004,
+     0.0016
+    ]
+   ],
+   [
+    [
+     0,
+     -0.145,
+     1.555
+    ],
+    0.022,
+    [
+     0,
+     0.0016,
+     0.0018
+    ]
+   ]
+  ],
+  "temple": 0.012,
+  "recede": 0,
+  "nape": 1.58,
+  "burn": 0.004,
+  "lines": {
+   "forehead": 0.32,
+   "glabella": 0.25,
+   "crow": 0.6,
+   "undereye": 0.55,
+   "lip": 0.35,
+   "neck": 0.6
+  },
+  "fold": 1.1,
+  "hand": "man",
+  "work": 0.6
+ }
 }

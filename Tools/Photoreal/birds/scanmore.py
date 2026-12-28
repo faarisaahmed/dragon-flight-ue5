@@ -3,6 +3,8 @@ from scanbirds import *  # noqa: F403
 from scanbirds import (GULL_TIP, by_feather, CM, GULL_FLOW, KB, KD, OPT, PAINT, PREP, Bake, balance, ball, barbs, cKDTree, evenlight, eye_pair, flatten_light, gull_base, gull_masks, hard, hue, loft, loose, pose_scan, posed, reg, rigid, ship, start, tiles, tilt,
                        vane, webbed_feet)
 from scanbake import join, lic, lum, mix, noise, smooth, srgb, unit
+import subprocess
+
 from scanlib import W, Scan, np, os
 
 
@@ -17,7 +19,7 @@ def gannet_base():
     s = gull_base()
     p = s.V / CM
     s.cut((neck_h(p) > 22.0) & (neck_h(p) < 23.15) & (p[:, 0] > 1.5)).largest(2)
-    V, F = loft([(5.4, 0.0, 16.5, 4.8, 3.8), (6.6, 0.1, 19.4, 4.9, 4.4), (6.9, 0.2, 21.2, 4.35, 4.25), (7.2, 0.4, 22.0, 3.95, 3.95), (7.7, 0.8, 22.5, 3.65, 3.75), (8.3, 1.05, 23.0, 3.5, 3.6), (8.8, 1.5, 23.6, 3.35, 3.4), (9.0, 2.2, 24.6, 2.5, 2.4)], 90, 48)
+    V, F = loft([(5.4, 0.0, 16.5, 4.8, 3.8), (6.6, 0.1, 19.4, 4.9, 4.4), (6.9, 0.2, 21.2, 4.35, 4.25), (7.2, 0.4, 22.0, 3.95, 3.95), (7.7, 0.65, 22.5, 3.85, 3.85), (8.3, 0.75, 23.0, 3.85, 3.7), (8.8, 1.1, 23.6, 3.75, 3.5), (9.0, 1.8, 24.6, 2.95, 2.5)], 90, 48)
     c = s.V[s.F].mean(1) / CM
     ok = np.nonzero((c[:, 0] > 7) & (c[:, 2] < 21) & (c[:, 2] > 15))[0]                      # its colour: the white breast's
     _, i = cKDTree(c[ok]).query(V[F].mean(1))
@@ -25,6 +27,13 @@ def gannet_base():
     s.uv, s.im = np.concatenate([s.uv, s.uv[i]]), np.concatenate([s.im, s.im[i]])
     s.F = np.concatenate([s.F, F + len(s.V)])
     s.V = np.concatenate([s.V, V * CM])
+    return s
+
+
+def gannet_prep(pose):
+    s = pose_scan(gannet_base(), pose)
+    c = pose(np.array([[8.0, 1.0, 22.45]]) * CM)[0]
+    s.soft = np.array([*c, 0.125, 1.0, 1.0, 0.75])                              # the new neck is melted into head and breast
     return s
 
 
@@ -57,13 +66,13 @@ def gannet_stand(P):
 def gannet_sit(P):
     q = gannet_shape(P)
     w = smooth(0.40, 0.50, q[:, 2] + 0.3 * (q[:, 0] - 0.17))
-    q = tilt(q, (-0.02, 0, 0.17), 25, (0.17, 0, 0.44), -20, w, 14) + np.array([0.0, 0, -0.128])
-    q[:, 2] = np.where(q[:, 2] < 0.045, 0.045 - 0.55 * (0.045 - q[:, 2]), q[:, 2])
+    q = tilt(q, (-0.02, 0, 0.17), 25, (0.17, 0, 0.44), -20, w, 14) + np.array([0.0, 0, -0.159])
+    q[:, 2] = np.where(q[:, 2] < 0.014, 0.014 - 0.55 * (0.014 - q[:, 2]), q[:, 2])
     return q
 
 
 for _n, _p in (("gannet_standing", gannet_stand), ("gannet_sitting", gannet_sit)):
-    PREP[_n] = lambda _p=_p: pose_scan(gannet_base(), _p)
+    PREP[_n] = lambda _p=_p: gannet_prep(_p)
     OPT[_n] = dict(tris=60000, pose=_p, voxel=0.0018, smooth=9)
 
 
@@ -74,6 +83,9 @@ def gannet_paint(name):
     x, y, z = P.T
     n1, n2, n3 = noise(b.P, 0.007, 21, 3), noise(b.P, 0.0008, 22, 2), noise(b.P, 0.03, 23, 3)
     L = lum(b.L)
+    kn = (smooth(20.6, 21.6, neck_h(P)) * smooth(25.4, 24.2, neck_h(P)) * smooth(1.0, 3.0, x)).astype(np.float32)      # the part that is ours, not the scan's
+    b.H = unit(b.H * (1 - kn[:, None]) + b.N * kn[:, None])
+    L = L * (1 - kn) + b.blur(L, 14) * kn
     pose = OPT[name]["pose"]
     mv = rigid(pose, KB - KD * 0.8)
     # the head's own frame at the root of the bill
@@ -239,11 +251,22 @@ def eagle_paint(name="sea_eagle_perched"):
 
 
 # ================================================================================================================ guillemots in a row
-def weld_join(name, items, base_from, extra=()):
+def weld_join(name, items, base_from, extra=(), thin=1.0):
     """Copies of finished birds side by side in one mesh, sharing one set of textures. items: [(yaw deg, (x, y) m, mirrored, head turn deg)]"""
     import json
-    z = np.load(os.path.join(W, base_from + ".npz"))
+    z = dict(np.load(os.path.join(W, base_from + ".npz")))
     meta = json.loads(str(z["meta"]))
+    if thin < 1:                                                              # fewer faces in the body: many birds in one file
+        a, b = (os.path.join(W, base_from + s) for s in ("_t0.npz", "_t1.npz"))
+        k = z["m"] == 0
+        ids, inv = np.unique(z["f"][k], return_inverse=True)
+        np.savez(a, v=z["v"][ids], uv=z["uv"][ids], f=inv.reshape(-1, 3))
+        here = os.path.dirname(os.path.abspath(__file__))
+        subprocess.run(["python3", os.path.join(os.path.dirname(here), "bl.py"), "--cpu", os.path.join(here, "thin.py"), "--", a, b, str(thin)], check=True)
+        t = np.load(b)
+        o = len(z["v"])
+        z.update(v=np.concatenate([z["v"], t["v"]]), n=np.concatenate([z["n"], t["n"]]), uv=np.concatenate([z["uv"], t["uv"]]), f=np.concatenate([z["f"][~k], t["f"] + o]), m=np.concatenate([z["m"][~k], np.zeros(len(t["f"]), z["m"].dtype)]))
+        os.remove(a), os.remove(b)
     v0, n0, uv, f, m = (z[k] for k in ("v", "n", "uv", "f", "m"))
     out = []
     for yaw, (dx, dy), mir, hd in items:
@@ -270,7 +293,7 @@ def weld_join(name, items, base_from, extra=()):
 from scanbirds import turnabout  # noqa: E402
 
 PREP["guillemot_row"] = None
-PAINT["guillemot_row"] = lambda: weld_join("guillemot_row", [(6, (0, 0.44), False, 0), (-14, (0.02, 0.25), True, -10), (10, (-0.015, 0.075), False, 22), (170, (0.03, -0.10), True, 8), (-8, (0.0, -0.275), True, 26), (12, (0.015, -0.455), False, -14)], "guillemot_standing")
+PAINT["guillemot_row"] = lambda: weld_join("guillemot_row", [(6, (0, 0.44), False, 0), (-14, (0.02, 0.25), True, -10), (10, (-0.015, 0.075), False, 22), (170, (0.03, -0.10), True, 8), (-8, (0.0, -0.275), True, 26), (12, (0.015, -0.455), False, -14)], "guillemot_standing", thin=0.33)
 
 
 # ================================================================================================================ the kittiwake's nest
@@ -293,7 +316,7 @@ def nest_paint(name="kittiwake_nest"):
     g = b.blur(L, 25)
     k = np.clip(np.median(g) / np.maximum(g, 1e-3), 0.6, 4.5) ** 0.8                              # its underside was scanned in the dark
     c = b.L * k[:, None]
-    c = c * 1.5 * (np.clip(lum(c) / np.median(lum(c)), 0.02, 8) ** -0.32)[:, None]                 # the shade in its cracks is the lamp's
+    c = c * 1.9 * (np.clip(lum(c) / np.median(lum(c)), 0.02, 8) ** -0.50)[:, None]                 # the shade in its cracks is the lamp's
     v = np.clip(L * k / np.median(L * k), 0, 3)
     sat = 1 - c.min(1) / np.maximum(c.max(1), 1e-3)
     n1, n2 = noise(b.P, 0.006, 21, 3), noise(b.P, 0.03, 22, 3)

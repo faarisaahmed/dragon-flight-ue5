@@ -47,6 +47,18 @@ if "--voxel" in opt:
         m = ob.modifiers.new("s", "SMOOTH")
         m.factor, m.iterations = 0.5, int(opt["--smooth"])
         bpy.ops.object.modifier_apply(modifier="s")
+    if "soft" in z:                                                # joints between scan and added parts: (x, y, z, r) with x, y, z in r's own squash
+        g = ob.vertex_groups.new(name="soft")
+        co = np.zeros(len(ob.data.vertices) * 3, np.float32)
+        ob.data.vertices.foreach_get("co", co)
+        c, r, sq = z["soft"][:3], z["soft"][3], z["soft"][4:7]
+        d = np.linalg.norm((co.reshape(-1, 3) / S - c) * sq, axis=1) / r
+        w = np.clip((1.0 - d) / 0.35, 0, 1)
+        for i in range(1, 9):
+            g.add(np.nonzero(np.ceil(w * 8) == i)[0].tolist(), i / 8, "REPLACE")
+        m = ob.modifiers.new("j", "SMOOTH")
+        m.factor, m.iterations, m.vertex_group = 0.5, 220, "soft"
+        bpy.ops.object.modifier_apply(modifier="j")
     hv = np.zeros(len(ob.data.vertices) * 3, np.float32)
     ob.data.vertices.foreach_get("co", hv)
     print("[retopo] voxels", len(ob.data.polygons), flush=True)

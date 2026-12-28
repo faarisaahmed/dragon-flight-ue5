@@ -30,7 +30,7 @@ def main():
     for n in names:
         if what in ("prep", "all"):
             s = PREP[n]()
-            np.savez(os.path.join(W, n + "_hi.npz"), V=s.V.astype(np.float32), F=s.F.astype(np.int32))
+            np.savez(os.path.join(W, n + "_hi.npz"), V=s.V.astype(np.float32), F=s.F.astype(np.int32), **({"soft": s.soft} if hasattr(s, "soft") else {}))
             print("[prep]", n, len(s.F), "tris", s.V.min(0).round(3), s.V.max(0).round(3), flush=True)
             subprocess.run(retopo_cmd(n), check=True)
         if what in ("paint", "all"):

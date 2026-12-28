@@ -51,6 +51,9 @@ class Sheep:
         return W
 
     def width(s, L, P, N, mk):
+        W, c = s._width(L, P, N, mk); j = s.j; nk = S(j['neck_01'][0] - .06 * s.s, j['neck_01'][0] + .02 * s.s, P[:, 0]); return W, c * (1 + 2.2 * nk * np.exp(-(P[:, 1] / (.045 * s.s)) ** 2) * S(.0, .5, N[:, 2])) # the crest stretches when the neck goes down to graze
+
+    def _width(s, L, P, N, mk):
         face, leg, wool, near, dl, ear, u, w, hd = s.zones(P, N, mk)
         if s.kind == 'ewe': return np.interp(L, [.003, .010, .03, .09], [.0055, .0085, .018, .027]), np.interp(L, [.003, .010, .03, .09], [2.4, 3.2, 4.4, 5.4])
         if s.kind == 'ram': return np.interp(L, [.003, .010, .03, .05, .12], [.0055, .0085, .019, .023, .022]), np.interp(L, [.003, .010, .03, .05, .12], [2.4, 3.2, 5.0, 5.4, 5.0])

@@ -6,7 +6,7 @@ import stones as X
 import turf as T
 from st import norm, smooth
 
-SP, TP, LB, DW = "SilverPine", "TarredPine", "LogBarkless", "Driftwood"
+SP, TP, LB, DW = "TB_Board", "TarredPine", "TB_OldLog", "Driftwood"
 
 
 class At:
@@ -112,7 +112,7 @@ def slab(g, xy, sx, sy, t, rng, z=0.0, yaw=0.0, mix=None, tilt=.03, mat=None):
         k = p[:, 2].max() * .55
         p[:, 2] = np.where(p[:, 2] > k, k + (p[:, 2] - k) * .22, p[:, 2])           # trodden flat
         return p
-    X.put(g, i, 0 if sx > .5 else 1, np.array([sx, ys, t / L["H"][i]]), M, np.array([xy[0], xy[1], z]), rng, mix or X.ROCK, mat, mirror=rng.choice([-1, 1]), deform=fl)
+    X.put(g, i, 0 if sx > .85 else 1 if sx > .5 else 2, np.array([sx, ys, t / L["H"][i]]), M, np.array([xy[0], xy[1], z]), rng, mix or X.ROCK, mat, mirror=rng.choice([-1, 1]), deform=fl)
 
 
 def flags(g, pts, rng, size=(.4, .75), t=.12, z=.0, mix=None, jitter=.05):
@@ -249,7 +249,8 @@ def tub(g, at, rng, r=.27, h=.62, belly=.07, staves=15, open_top=True, mat=SP, h
         for zi, fl in ((-1, False), (0, True)):
             q = np.stack([out[zi], inn[zi]], 0)
             st.sheet(g, mat, w(q), np.stack([uv[zi], uv[zi] + .02], 0), c * .8, flip=not fl)
-        sd = np.stack([out[:, 0], inn[:, 0]], 1); st.sheet(g, mat, w(sd), np.stack([uv[:, 0], uv[:, 0] + .02], 1), c * .35, flip=True)
+        for k_, fl in ((0, True), (-1, False)):
+            sd = np.stack([out[:, k_], inn[:, k_]], 1); st.sheet(g, mat, w(sd), np.stack([uv[:, k_], uv[:, k_] + .02], 1), c * .35, flip=fl)
     for f in hoops:
         a = np.linspace(0, 2 * np.pi, 30)
         for dz in (-.011, .011):

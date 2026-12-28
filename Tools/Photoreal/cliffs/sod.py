@@ -99,13 +99,30 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
         kk &= ar[lb] > .9
     if kk.sum() < 40:
         return None
+    # the rim of the sheet turns down: over the edge of the rock as a thick torn lip, elsewhere into the ground
+    ed = ndi.distance_transform_edt(np.pad(kk, 1))[1:-1, 1:-1] * step
+    out = np.exp(-((ed - step) / .22) ** 2) * (.30 + .35 * np.clip(1 - bs.view(sh).cpu().numpy() / .8, 0, 1))
+    z = z - torch.tensor(out.astype("f4"), device=DEV).reshape(-1)
     id_ = np.full(kk.shape, -1, "i4")
     id_[kk] = np.arange(kk.sum())
     i0, i1, i2, i3 = id_[:-1, :-1], id_[1:, :-1], id_[1:, 1:], id_[:-1, 1:]
     ok = (i0 >= 0) & (i1 >= 0) & (i2 >= 0) & (i3 >= 0)
     Q = np.stack([i0[ok], i1[ok], i2[ok], i3[ok]], 1)
     sel = torch.tensor(np.flatnonzero(kk.ravel()), device=DEV)
-    P = torch.stack([x[sel], y[sel], z[sel]], 1)
+    # no saw teeth: the rim follows a smooth line, not the grid
+    xy = torch.stack([x[sel], y[sel]], 1).cpu().numpy()
+    E = np.sort(np.concatenate([Q[:, [0, 1]], Q[:, [1, 2]], Q[:, [2, 3]], Q[:, [3, 0]]]), 1)
+    ue, ce = np.unique(E, axis=0, return_counts=True)
+    be = ue[ce == 1]
+    for _ in range(6):
+        a_ = np.zeros_like(xy); n_ = np.zeros(len(xy))
+        for i_, j_ in ((0, 1), (1, 0)):
+            for c_ in range(2):
+                a_[:, c_] += np.bincount(be[:, i_], xy[be[:, j_], c_], len(xy))
+            n_ += np.bincount(be[:, i_], minlength=len(xy))
+        k_ = n_ > 0
+        xy[k_] = xy[k_] * .5 + a_[k_] / n_[k_, None] * .5
+    P = torch.stack([T(xy[:, 0]), T(xy[:, 1]), z[sel]], 1)
     lush = (.5 + .45 * fb(.16, 4, 310)[sel] - .1 * ss(2., 9., bs[sel])).clamp(0, 1)
     F = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]).astype("i4")
     return dict(P=P, F=T(F, torch.int32).contiguous(), rim=bs[sel], m=m[sel], lush=lush, back=as_[sel], cap=last, over=(y[sel] - ys_back) if last and skirt else torch.full_like(P[:, 0], -9.))
@@ -149,7 +166,7 @@ def dress(K, S, green=.5):
     P, N = S["P"], fast.vnormals(S["P"], S["F"])
     fb = lambda s, o, salt: K.N.fbm(P * s, o, salt) * 2
     l = (S["lush"] + (green - .5) + .25 * fb(.9, 3, 320))[:, None].clamp(0, 1)
-    lush, straw, brown = T([.050, .072, .021]), T([.098, .088, .040]), T([.056, .044, .025])
+    lush, straw, brown = T([.058, .079, .024]), T([.100, .090, .042]), T([.056, .044, .025])
     c = straw * (1 - l) + lush * l
     w = ss(.35, .9, fb(.35, 4, 321))[:, None]
     c = c * (1 - .6 * w) + brown * .6 * w

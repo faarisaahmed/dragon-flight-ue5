@@ -225,7 +225,7 @@ def fly(sp, out, size=None):
     if g:
         import graft
         dn = graft.Donor(g["donor"])
-        graft.skin(fl, BO, dn, g["line"], g["xs"], g.get("share"), g.get("phimap"))
+        graft.skin(fl, BO, dn, g["line"], g["xs"], g.get("share"), g.get("phimap"), fade=g.get("fade"))
     sh = A.Shelf(0, 2112, 4096, 1984)
     pt = fl.pt
     eyes(pt, sh, sp, (ex, ez), yE, r, bone="head")

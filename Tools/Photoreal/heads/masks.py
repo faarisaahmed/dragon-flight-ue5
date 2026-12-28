@@ -46,12 +46,12 @@ def hairf(x, y, z, S, soft=1.):
     # signed distance (metres, + inside) to the front line, given as z over |x| on the forehead and y over z at the temple
     zf = np.interp(sx, [0, .012, .026, .040, .050, .058, .064], [1.7400 - S.get("peak", 0), 1.7415, 1.7445 + .006 * rc, 1.7440 + .024 * rc, 1.7360 + .032 * rc, 1.7200 + .030 * rc, 1.700 + .012 * rc]) + S.get("hl", 0) + sd + .012 * rc
     front = (z - zf) * .85
-    yt = np.interp(z, [1.655, 1.668, 1.685, 1.700, 1.715, 1.735], [-.066, -.070, -.083, -.082, -.090, -.110]) + .014 * rc * sm(1.67, 1.70, z)      # temple edge
+    yt = np.interp(z, [1.655, 1.668, 1.685, 1.700, 1.715, 1.735], [-.066, -.070, -.083, -.082, -.090, -.110]) + .014 * rc * sm(1.67, 1.70, z) - S.get("temple", 0) * sm(1.655, 1.675, z)      # temple edge
     side = np.minimum((y - yt) * .9, z - (1.652 - S.get("burn", .012)))
     f = np.where(y < -.055, np.where(sx > .056, np.maximum(side, np.minimum(front, y - yt + .02)), front), .03)
     # over and behind the ear
     ar = np.interp(y, [-.066, -.050, -.034, -.020, -.010, .000, .012], [1.660, 1.690, 1.694, 1.690, 1.674, 1.640, 1.600]); back = z - ar
-    nz = S.get("nape", 1.560) + .012 * np.cos(np.clip(sx / .020, 0, 2.2) * np.pi / 1.1) * .5 + .28 * np.clip(sx - .040, 0, .05); b2 = np.minimum(np.where(y > .012, .03, back), z - nz)
+    nz = S.get("nape", 1.582) + .012 * np.cos(np.clip(sx / .020, 0, 2.2) * np.pi / 1.1) * .5 + .28 * np.clip(sx - .040, 0, .05); b2 = np.minimum(np.where(y > .012, .03, back), z - nz)
     f = np.where(y > -.058, np.where(y > -.055, b2, np.minimum(f, np.maximum(b2, side))), f); f = f + wob
     d = sm(-.0045 * soft, .0085 * soft, f)
     if rc: d = d * (1 - .55 * rc * sm(.03, .0, front) * (y < -.06) * sm(1.72, 1.735, z))

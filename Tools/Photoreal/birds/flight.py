@@ -157,6 +157,9 @@ class Flyer:
         self.mb.tag = 'l' if side > 0 else 'r'
         for j in range(n):
             P, N = A.blade(root[j:j + 1], tip[j:j + 1], (0, 0, 1), W[j], nv=nv, nu=nu, cx=cx[j], arch=arch, sweep=sweep, camber=camber, roll=roll + r.normal(0, 0.015), mirror=side > 0)
+            if dz > 0:                                         # the roots of the upper rows never show under the arm
+                z_ = self.below[side](P[..., 0], P[..., 1])
+                P[..., 2] = np.where(np.isfinite(z_), np.maximum(P[..., 2], z_ + 0.0012), P[..., 2])
             if dz < 0:                                         # never through the arm
                 z_ = self.below[side](P[..., 0], P[..., 1])
                 v = np.linspace(1, 0, nv)[None, :, None]         # and the root grows out of it
@@ -166,6 +169,13 @@ class Flyer:
             tipy = np.abs(P[..., 1]).ravel()
             J = self.sp["J"] if bend_prim else dict(self.sp["J"], w=self.sp["J"]["w"] * share)   # neighbours share the joints, so a bent wing stays shut
             w = wing_weights(np.full(m, ay[j]), side, J, tipy if bend_prim else None)
+            if not bend_prim:                                  # by the elbow the tips go with the forearm: the folded wing's trailing edge stays shut instead of opening like a hand
+                e = np.repeat(np.linspace(1, 0, nv), nu) * 0.72
+                d_ = {k: a * 1.0 for k, a in w}
+                s_ = "l" if side > 0 else "r"
+                d_["forearm_" + s_] = d_["forearm_" + s_] + e * d_["humerus_" + s_]
+                d_["humerus_" + s_] = (1 - e) * d_["humerus_" + s_]
+                w = list(d_.items())
             self.mb.cards(P, N, [K.cell[ids[j]]], 0, w)
         self.mb.tag = None
 

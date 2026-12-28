@@ -61,7 +61,7 @@ def folds(x, y, z, m):
 
 @njit(fastmath=True, cache=True)
 def seal(x, y0, z, p):
-    T, tx, E, op, nos, mou, F, H, m = p; y0 = y0 + m[9] * .004 * vn(x * 9, y0 * 9, z * 9, 3); y = abs(y0); hx = m[0]; hz = m[1]; s = m[2]
+    T, tx, E, op, nos, mou, F, H, m = p; R0 = m[30]; y0 = y0 + m[9] * .004 * vn(x * 9, y0 * 9, z * 9, 3) * ss(1.6 * R0, 5. * R0, math.sqrt((x - E[0, 0]) ** 2 + (abs(y0) - E[0, 1]) ** 2 + (z - E[0, 2]) ** 2)); y = abs(y0); hx = m[0]; hz = m[1]; s = m[2]
     d = loft(x, y, z, T, tx[0], tx[1]); u = x - hx; w = z - hz
     # slow unevenness of fat and muscle
     d += m[3] * fbm(x, y0, z, .16 * s, 8, 2) * (1 - ss(-.10 * s, .02 * s, u)); fo = folds(x, y0, z, m); d -= fo
@@ -69,6 +69,7 @@ def seal(x, y0, z, p):
         d = smin(d, ell(x, y, z, hx + m[10], m[11], hz + m[12], m[13], m[14], m[15]), .016 * s)        # whisker pads
         d = smin(d, ell(x, y, z, hx + m[16], 0., hz + m[18], m[19], m[20], m[21]), .016 * s)            # chin
         d = smin(d, ell(x, y, z, hx + m[22], m[23], hz + m[24], m[25], m[26], m[27]), .010 * s)         # wings of the nose
+        d = smin(d, ell(x, y, z, hx + m[37], 0., hz + m[38], .017 * s, m[39], .80 * m[39]), .010 * s)  # round tip over the flat end of the loft
         d = smin(d, ellp(x, y, z, hx + .010 * s, .052 * s, hz + .010 * s, .026 * s, .016 * s, .012 * s, -.45, -.5), .030 * s) # brow
         # mouth: the upper lip overhangs a narrower lower jaw
         if u > mou[0, 0] - .02 * s:
@@ -78,7 +79,7 @@ def seal(x, y0, z, p):
             q = w - mz + .0012 * s * vn(x * 60, y * 60, 0., 4); k = ss(m[17] - .012 * s, m[17] + .020 * s, u); d += .0040 * s * k * (1 - ss(-.004 * s, .0015 * s, q)); d += k * .0062 * s * gauss(q, .0021 * s); d += .0022 * s * ss(m[17] - .03 * s, m[17], u) * gauss(q + .1 * (u - m[17]), .006 * s) * (1 - k)
         # nostrils and philtrum
         if u > nos[0, 0] - .05 * s:
-            n = chain(u, y, w, nos); d = smax(d, -n, .0045 * s); d += .0026 * s * gauss(y, .0018 * s) * ss(-.004 * s, .004 * s, w - mou[-2, 1]) * ss(nos[0, 0] - .010 * s, nos[0, 0] + .004 * s, u) * (1 - ss(nos[1, 2] - .002 * s, nos[1, 2] + .012 * s, w)); d += -.00030 * s * (vn(x * 420 / s, y * 420 / s, z * 420 / s, 9)) * (1 - ss(.004 * s, .016 * s, n)) * ss(.0, .003 * s, n) * .5
+            n = chain(u, y, w, nos); d = smax(d, -n, .0070 * s); d += .0026 * s * gauss(y, .0018 * s) * ss(-.004 * s, .004 * s, w - mou[-2, 1]) * ss(nos[0, 0] - .010 * s, nos[0, 0] + .004 * s, u) * (1 - ss(nos[1, 2] - .002 * s, nos[1, 2] + .012 * s, w)); d += -.00030 * s * (vn(x * 420 / s, y * 420 / s, z * 420 / s, 9)) * (1 - ss(.004 * s, .016 * s, n)) * ss(.0, .003 * s, n) * .5
         # ear hole
         er = math.sqrt((u - m[28]) ** 2 + (w - m[29]) ** 2)
         if er < .02 * s: d += .0055 * s * gauss(er, .0032 * s) - .0012 * s * gauss(er - .006 * s, .003 * s)
@@ -88,7 +89,7 @@ def seal(x, y0, z, p):
             al = almond(eu, ev, op); sh = er - (R + .0018 * s)
             if ew > 0: k = 1 - ss(.0025 * s, .019 * s, al); d += (sh - d) * k * ss(0., .5 * R, ew)
             if ew > 0:
-                g = .0013 * s * gauss(al - .0062 * s, .0016 * s) * (1. if ev > 0 else .75) - .0007 * s * gauss(al - .0022 * s, .0018 * s) + .0006 * s * gauss(al - .0118 * s, .0022 * s); d += g; d = smax(d, -max(al, R * .992 - er), .0011 * s)
+                g = .0013 * s * gauss(al - .0062 * s, .0016 * s) * (1. if ev > 0 else .75) - .0007 * s * gauss(al - .0022 * s, .0018 * s) + .0006 * s * gauss(al - .0118 * s, .0022 * s); d += g; d = smax(d, -max(al, R * .93 - er), .0011 * s)
     # flippers
     fu = m[31]
     if m[33] < x < m[34] and y > m[35]:
@@ -138,7 +139,7 @@ def make(kind, pose='splay'):
         sh = [(bx + .05 * fu, by * .72, bz * .30), (bx - .05 * fu, by * .72, bz * .55)]; wr = np.array([(bx - .055 * fu, by * 1.01 + .012 * fu, bz * .34), (bx - .045 * fu, by * .98 + .010 * fu, bz * .34 - .055 * fu)]); tips = [np.array([bx - (.235 - .014 * i - .002 * i * i) * fu, by * .97 + (.030 - .006 * i) * fu, bz * .34 - (.004 + .030 * i) * fu]) for i in range(5)]; arch, curl = .006, 0.
     D = digits(sh, wr, tips, fu, .0225 * fu, .0140 * fu, arch=arch, curl=curl)
     e0 = B[0][0] + .055 * fu; Hd = digits([(e0 + .04 * fu, .022 * fu, .018 * fu), (e0 + .04 * fu, .034 * fu, -.016 * fu)], np.array([(e0 - .045 * fu, .030 * fu, .030 * fu), (e0 - .045 * fu, .046 * fu, -.018 * fu)]), [np.array([e0 - (.270 - .078 * math.sin(math.pi * i / 4)) * fu, (.040 + .062 * i / 4 + .012 * math.sin(math.pi * i / 4)) * fu, (.055 - .031 * i) * fu]) for i in range(5)], fu, .0150 * fu, .0072 * fu, arch=0.)
-    pd, ch, al = [np.array(F_[k], float) * mm for k in ('pad', 'chin', 'alar')]; m = np.zeros(40); m[:4] = hx, hz, s, dict(bull=.006, cow=.004, pup=.0025)[kind]
+    pd, ch, al = [np.array(F_[k], float) * mm for k in ('pad', 'chin', 'alar')]; m = np.zeros(40); tip = HEAD[kind][0]; t2 = HEAD[kind][1]; m[37:40] = tip[0] / 1e3 - .0145 * s, (t2[1] + t2[2]) / 2e3, 1.08 * t2[3] / 1e3; m[:4] = hx, hz, s, dict(bull=.006, cow=.004, pup=.0025)[kind]
     if kind == 'bull': m[4:8] = .0125, .30, hx - .035, .036
     elif kind == 'cow': m[4:8] = .0055, .26, hx - .055, .052
     else: m[4:8] = .0022, .10, hx - .03, .030

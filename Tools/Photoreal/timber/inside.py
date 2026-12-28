@@ -25,7 +25,7 @@ for n, e, a, lens, ev, w in SHOTS:
     S.world("sun")
     bpy.context.scene.view_settings.exposure += ev
     S.load(os.path.join(V, "Village", f + ".glb"))
-    S.ground("turf")
+    S.ground("turf", z=.35)
     h = K[f]["hearth"]
     L = bpy.data.lights.new("fire", "POINT")
     L.energy, L.color, L.shadow_soft_size = w, (1.0, .50, .20), .18

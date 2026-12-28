@@ -162,7 +162,7 @@ def _mat(name):
         d = os.path.join(PR, "Plants", "textures")
         f = {x[len(name) + 1:].rsplit("_", 1)[0]: x for x in os.listdir(d) if x.startswith(name + "_")}
         return "../Plants/textures/", f["diff"], f.get("nor_gl"), f.get("arm"), f.get("trans"), not name.startswith("pl_far")
-    two = name in ("BirchBark", "HeatherThatch")
+    two = name in ("BirchBark", "HeatherThatch", "HB_DryCod")
     if name in MAN and "_2K" in MAN[name].get("files", {}).get("BaseColor", ""):
         f = MAN[name]["files"]
         return f"../Materials/{name}/", f["BaseColor"], f["Normal"], f["ORM"], None, two

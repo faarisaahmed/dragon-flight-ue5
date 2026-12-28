@@ -43,4 +43,4 @@ def slim(v, t, u, cell):
 if __name__ == "__main__":
     import json, sys
     R = json.load(open(K.ROOT + "/Tools/Photoreal/heads/people.json"))
-    for c in sys.argv[1].split(","): v, t, u, p = build(c, R[c], np.load(K.CACHE + f"/out/{c}.npz")); v, t, u = slim(v, t, u, .0029); np.savez(K.CACHE + f"/out/{c}_teeth.npz", V=v, T=t, U=u); print("[teeth]", c, len(t), v.min(0).round(3), v.max(0).round(3))
+    for c in sys.argv[1].split(","): v, t, u, p = build(c, R[c], np.load(K.CACHE + f"/out/{c}.npz")); v, t, u = slim(v, t, u, .0044); np.savez(K.CACHE + f"/out/{c}_teeth.npz", V=v, T=t, U=u); print("[teeth]", c, len(t), v.min(0).round(3), v.max(0).round(3))

@@ -12,7 +12,7 @@ from body import lbs, vnormals
 FRAMES = [("idle", 0), ("idle", 120), ("idle", 240), ("idle_f", 60), ("walk", 0), ("walk", 8), ("walk", 16), ("walk", 24), ("walk", 33), ("walk", 42), ("walk", 50), ("walk", 58),
           ("run", 0), ("run", 5), ("run", 11), ("run", 16), ("run", 22), ("run", 33), ("creep", 10), ("creep", 40), ("net_throw", 20), ("net_throw", 50), ("fall_back", 25), ("guard", 60),
           ("kneel_tend", 20), ("sit", 0), ("cower", 60)]
-WGT = dict(idle=2.0, idle_f=2.0, walk=1.6, run=1.0, creep=1.0, sit=0.35, cower=0.35, kneel_tend=0.4)
+WGT = dict(idle=2.0, idle_f=2.0, walk=1.6, run=1.0, creep=1.0, sit=0.08, cower=0.10, kneel_tend=0.10)
 
 
 @njit(parallel=True, fastmath=True, cache=True)
@@ -79,9 +79,15 @@ def solve(H, g, w, it):
     return w
 
 
-def fit(B, x, F, W, under=(), top=None, rounds=7, lam=0.0016, off=0.009, name="", log=True):
-    """x bind-pose cloth, W weights over all bones; under = [(x, W)] of layers worn beneath. Returns new weights."""
-    bones = [B.bi[b] for b in ("pelvis", "spine_01", "thigh_l", "calf_l", "thigh_r", "calf_r")]
+SKIRT = ("pelvis", "spine_01", "thigh_l", "calf_l", "thigh_r", "calf_r")
+CLOAK = ("pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "thigh_l", "thigh_r")
+
+
+def fit(B, x, F, W, under=(), top=None, rounds=7, lam=0.0016, off=0.009, name="", log=True, bset=SKIRT, body=True, frames=None, hold=None, rad=0.016, reach=0.11, keep_n=None):
+    """x bind-pose cloth, W weights over all bones; under = [(x, W)] of layers worn beneath. Returns new weights.
+    bset: the bones it may use; hold (n): 0 = weights stay, 1 = free."""
+    bones = [B.bi[b] for b in bset]
+    nb = len(bones)
     W = W / W.sum(1, keepdims=True)
     own = W[:, bones].sum(1) > 0.97
     if top is not None:
@@ -101,23 +107,24 @@ def fit(B, x, F, W, under=(), top=None, rounds=7, lam=0.0016, off=0.009, name=""
     use = np.unique(F[own[F].any(1)])
     w0 = W[:, bones].copy(); w0 /= np.maximum(w0.sum(1, keepdims=True), 1e-9)
     w = w0.copy()
-    f = np.clip(((top if top is not None else x[:, 2].max()) - x[:, 2]) / 0.16, 0, 1); f = (f * f * (3 - 2 * f))[:, None]   # nothing changes at the belt
-    Ss = [(B.skinmats(B.clip_loc(c, f)), WGT.get(c, 1.0)) for c, f in FRAMES]
+    f = np.clip(((top if top is not None else x[:, 2].max()) - x[:, 2]) / 0.16, 0, 1) if hold is None else hold
+    f = (f * f * (3 - 2 * f))[:, None]                      # nothing changes at the belt
+    Ss = [(B.skinmats(B.clip_loc(c, f)), WGT.get(c, 1.0)) for c, f in (frames or FRAMES)]
     xh = np.column_stack([x, np.ones(n)])
     act = np.unique(np.linspace(0, len(use) - 1, len(use)).astype(int)); act = use
     first = last = None
     for r in range(rounds):
-        H = np.zeros((n, 6, 6)); g = np.zeros((n, 6)); tot = 0.0; bad = 0.0
+        H = np.zeros((n, nb, nb)); g = np.zeros((n, nb)); tot = 0.0; bad = 0.0
         for S, q in Ss:
             Pb = np.einsum("bij,nj->nbi", S[bones][:, :3, :], xh)                  # each bone's own idea of the vertex
             X = np.einsum("nb,nbi->ni", w, Pb)
             R = np.einsum("nb,bij->nij", w, S[bones][:, :3, :3])
             Nn = np.einsum("nij,nj->ni", R, N0); Nn /= np.maximum(np.linalg.norm(Nn, axis=1, keepdims=True), 1e-9)
             Q = lbs(S, PW, P)
-            pts = [(Q, off)] + [(lbs(S, w_, y), 0.0035) for y, w_ in under]
+            pts = ([(Q, off)] if body else []) + [(lbs(S, w_, y), 0.0035) for y, w_ in under]
             d = np.zeros(n)
             for Y, o in pts:
-                d[act] = np.maximum(d[act], poke(X[act], Nn[act], Y, o, 0.016, 0.11))
+                d[act] = np.maximum(d[act], poke(X[act], Nn[act], Y, o, rad, reach))
             bad += q * (d > 0.008).mean(); tot += q
             sm = d[:, None]
             for _ in range(16):
@@ -130,7 +137,7 @@ def fit(B, x, F, W, under=(), top=None, rounds=7, lam=0.0016, off=0.009, name=""
             H += np.einsum("nbi,nci->nbc", Pc * qv[..., None], Pc); g += np.einsum("nbi,ni->nb", Pc * qv[..., None], Tc)
         last = bad / tot; first = last if first is None else first
         nf = len(Ss)
-        H += np.eye(6) * lam * nf; g += lam * nf * (0.5 * w0 + 0.5 * w)
+        H += np.eye(nb) * lam * nf; g += lam * nf * (0.5 * w0 + 0.5 * w)
         w2 = solve(H, g, w.copy(), 60)
         w2 = w0 + (w2 - w0) * f
         for _ in range(16):

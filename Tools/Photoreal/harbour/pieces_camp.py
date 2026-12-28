@@ -129,7 +129,7 @@ def hide_sheet(P, g, uv, col, rng, t=.004, mat="HB_Skin", col2=(.8, .7, .55), fl
     H.shell(g, mat, P, t, uv, np.clip(col, 0, 1), col2=np.asarray(col2, float), flip=flip)
 
 
-def fleece(g, rng, c, L=1.1, W=.75, yaw=0.0, col=(1, .95, .85), h=.05, ground=None, n=4200):
+def fleece(g, rng, c, L=1.1, W=.75, yaw=0.0, col=(1, .95, .85), h=.05, ground=None, n=7500):
     """Sheepskin: the skin's own outline, wool in locks standing out of it."""
     k = Geo()
     u, v = np.meshgrid(np.linspace(0, 1, 26), np.linspace(0, 2 * np.pi, 61), indexing="ij")
@@ -139,20 +139,20 @@ def fleece(g, rng, c, L=1.1, W=.75, yaw=0.0, col=(1, .95, .85), h=.05, ground=No
     base = ground(x, y) if ground else 0 * x
     z = base + h * (1 - u ** 5) * (1 + .5 * H.nz(x * 9, y * 9)) + .01 * H.nz(x * 30, y * 30) + .004
     P = np.stack([x, y, z], -1); P[:, -1] = P[:, 0]
-    cc = np.array(col) * (.72 + .22 * H.nz(x * 14, y * 14, 3) + .1 * (1 - u))[..., None]
+    cc = np.array(col) * (.80 + .12 * H.nz(x * 14, y * 14, 3) + .05 * (1 - u))[..., None]
     st.sheet(k, "HB_Fleece", P, np.stack([x, y], -1) / .40, np.clip(cc, 0, 1), out=(0, 0, 1))
     a = rng.random(n) * 6.283; rr = np.sqrt(rng.random(n))                  # locks: short fat curls
     rl = np.interp(a, v[0], r[0]) * rr
     px, py = np.cos(a) * rl * L / 2, np.sin(a) * rl * W / 2
     pz = (ground(px, py) if ground else 0) + h * (1 - rr ** 5) * (1 + .5 * H.nz(px * 9, py * 9)) + .002
     p = np.stack([px, py, pz], 1)
-    lie = .9 * H.nz(px * 3.5, py * 3.5, 7) + .35                               # the wool lies in swirls, not on end
-    d = norm(np.stack([np.cos(a) * .55 * rr + np.cos(lie * 3) * .75, np.sin(a) * .55 * rr + np.sin(lie * 3) * .75, .55 - .45 * rr], 1) + rng.normal(0, .28, (n, 3)))
-    ln = rng.uniform(.020, .044, n)
-    H.bars(k, "HB_Fleece", p, p + d * ln[:, None], rng.uniform(.0045, .0085, n), 4, sag=-ln * .30, col=np.clip(np.array(col) * rng.uniform(.88, 1.05, (n, 1)), 0, 1), segs=3, fall=.8)
+    lie = 1.1 * H.nz(px * 5.5, py * 5.5, 7) + .5 * H.nz(px * 16, py * 16, 3) + .35                               # the wool lies in swirls, not on end
+    d = norm(np.stack([np.cos(a) * .55 * rr + np.cos(lie * 3) * .75, np.sin(a) * .55 * rr + np.sin(lie * 3) * .75, .42 - .36 * rr], 1) + rng.normal(0, .34, (n, 3)))
+    ln = rng.uniform(.018, .046, n)                                            # fine crimped staples; some hundred to the hand
+    H.bars(k, "HB_Fleece", p, p + d * ln[:, None], rng.uniform(.0013, .0036, n), 3, sag=ln * rng.uniform(-.45, .30, n), col=np.clip(np.array(col) * (rng.uniform(.80, 1.05, n) * (.90 + .16 * H.nz(px * 12, py * 12, 5)))[:, None], 0, 1), segs=2, fall=.5)
     v = list(k.p["HB_Fleece"][-1])                                           # lit as one soft surface, not lock by lock
     soft = norm(np.stack([np.cos(a) * rr ** 4 * .8, np.sin(a) * rr ** 4 * .8, np.full(n, .8)], 1)); m_ = len(v[0]) // n
-    v[1] = norm(np.asarray(v[1], float) * .45 + np.repeat(soft, m_, 0) * .75).astype("f4"); k.p["HB_Fleece"][-1] = tuple(v)
+    v[1] = norm(np.asarray(v[1], float) * .28 + np.repeat(soft, m_, 0) * .90).astype("f4"); k.p["HB_Fleece"][-1] = tuple(v)
     g.join(k.moved(rotz(yaw), c))
 
 

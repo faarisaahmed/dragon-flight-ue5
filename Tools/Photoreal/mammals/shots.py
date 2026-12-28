@@ -1,4 +1,4 @@
-"""Studio pictures of an exported skinned FBX in game-like poses: shots.py -- file.fbx prefix(out) light shot[,shot...] [--res WxH] [--samples n] [--pose rest|trot|lie|bay|sniff] 
+"""Studio pictures of an exported skinned FBX in game-like poses: shots.py -- file.fbx prefix(out) light shot[,shot...] [--res WxH] [--samples n] [--pose rest|trot|lie|bay|sniff|curl] 
 shot: 3q side front ... or  close:x:y:z:dist:az:el[:lens]. The ORM map is wired as M_PersonOutfit does (FBX has no slot for it)."""
 import sys,os,math,bpy,numpy as np
 HERE=os.path.dirname(os.path.abspath(__file__)); sys.path[:0]=[HERE,os.path.join(HERE,'..')]
@@ -44,6 +44,8 @@ def pose(arm,name):
     elif name=='bay':
         r.move('pelvis',(0,0,-.02)); r.pitch('pelvis',2.5); r.pitch('neck_01',-14.3); r.pitch('neck_02',-11.7); r.pitch('head',-32); r.pitch('jaw',24)
         for h,sd in ((0,'l'),(0,'r'),(1,'l'),(1,'r')): r.leg(h,sd,0,0)
+    elif name=='curl':
+        for n,(p,y) in dict(tail_01=(16,0),tail_02=(14,3),tail_03=(24,5),tail_04=(38,8)).items(): r.pitch(n,p); r.yaw(n,y) # hound_fur.TAIL_CURL
     elif name=='sniff':
         r.pitch('neck_01',13); r.pitch('neck_02',11); r.pitch('head',26)
         for h,sd in ((0,'l'),(0,'r'),(1,'l'),(1,'r')): r.leg(h,sd,0,0)

@@ -37,6 +37,24 @@ class Dresser:
         self._c = {}
         self.garments = {}
 
+    def use_real_head(self):
+        """Above the collar the finished head (heads/) replaces the stand-in's in the collision cloud."""
+        f = os.path.join(CACHE, "heads", self.B.id + ".npz")
+        if not os.path.exists(f):
+            return
+        z = np.load(f)
+        x, F = z["body.x"].astype(float), z["body.F"].astype(np.int64)
+        zc = self.B.H("neck_01")[2] + 0.03
+        m = (x[:, 2] > zc) & (np.hypot(x[:, 0], x[:, 1] + 0.05) < 0.17)
+        n = vnormals(x, F)[m]
+        hm = (self.co[:, 2] > zc) & (np.hypot(self.co[:, 0], self.co[:, 1] + 0.05) < 0.17)
+        d, i = cKDTree(self.co).query(x[m], k=4)
+        w = 1 / (d + 0.003); w /= w.sum(1, keepdims=True)
+        W = np.einsum("nk,nkb->nb", w, self.W[i])
+        self.co, self.no, self.W = np.vstack([self.co[~hm], x[m]]), np.vstack([self.no[~hm], n]), np.vstack([self.W[~hm], W])
+        self.keep = np.ones(len(self.co), bool)
+        self._c = {}
+
     def J(self, b):
         """Joint position in the sewing pose."""
         return self._j[self.B.bi[b]]
@@ -216,7 +234,7 @@ class Dresser:
         return c, R + off, np.linalg.norm(q - np.roll(q, -1, 0), axis=1).sum()
 
 
-def tunic(D, hem_z, ease=0.22, gore=0.46, sleeve_wrist=0.23, sleeve_extra=0.05, h=0.0085, neck=0.07, neck_front=0.08, slit=0.0, gore_top=None, ah=0.235, drop=0.02, shoulder_up=0.02, lift=0.07, out=0.0):
+def tunic(D, hem_z, ease=0.22, gore=0.46, sleeve_wrist=0.23, sleeve_extra=0.05, h=0.0085, neck=0.07, neck_front=0.08, slit=0.0, gore_top=None, ah=0.235, drop=0.02, shoulder_up=0.02, lift=0.07, out=0.0, split=(0.0, 0.0), slit_x=0.0):
     """A T-cut tunic: front, back, two sleeves, two side gores. Dimensions follow the wearer."""
     B, L = D.B, D.B.L
     _, _, chest = D.hull(L["chest_z"] + 0.06)
@@ -237,7 +255,9 @@ def tunic(D, hem_z, ease=0.22, gore=0.46, sleeve_wrist=0.23, sleeve_extra=0.05, 
         if slit and sgn > 0:
             s = slit
             neckline = np.concatenate([arc((nk, H), (0.004, H - nf), nf * 0.28), [(0.0, H - nf - s)], arc((-0.004, H - nf), (-nk, H), nf * 0.28)])
-        return [("hem", [(-w, 0), (w, 0)]), ("gore_l", [(w, 0), (w, yg)]), ("side_l", [(w, yg), (w, ya)]), ("arm_l", [(w, ya), (w, H - drop)]),
+        sp = split[0 if sgn > 0 else 1]
+        hem = [(-w, 0), (w, 0)] if not sp else [(-w, 0), (-0.006, 0), (0.0, sp), (0.006, 0), (w, 0)]
+        return [("hem", hem), ("gore_l", [(w, 0), (w, yg)]), ("side_l", [(w, yg), (w, ya)]), ("arm_l", [(w, ya), (w, H - drop)]),
                 ("sh_l", [(w, H - drop), (nk, H)]), ("neck", neckline), ("sh_r", [(-nk, H), (-w, H - drop)]), ("arm_r", [(-w, H - drop), (-w, ya)]),
                 ("side_r", [(-w, ya), (-w, yg)]), ("gore_r", [(-w, yg), (-w, 0)])]
     g.panel("front", body_panel(1, neck_front), lambda q: np.stack([q[:, 0], np.full(len(q), yf), q[:, 1] + hem_z + lift], 1))
@@ -917,25 +937,20 @@ class Out:
         self.d.update({f"{name}.x": c.x, f"{name}.bind": bind, f"{name}.F": c.F, f"{name}.uv": c.R2, f"{name}.pid": g.pid[g.F[:, 0]], f"{name}.W": W.astype(np.float32),
                        f"{name}.panels": np.array(g.names), f"{name}.edges": np.array(json.dumps(ek)), f"{name}.thick": np.array(thick), f"{name}.mat": np.array(mat)})
 
-    def borrow(self, name, src):
-        """A garment already draped on another of the nine, altered to this body (the bodies share one mesh)."""
-        from body import Body, lbs
-        z = np.load(os.path.join(CACHE, "drape", src + ".npz"), allow_pickle=False)
-        A, B = Body(src), self.D.B
-        x, W, F = z[f"{name}.bind"].astype(float), z[f"{name}.W"].astype(float), z[f"{name}.F"]
-        m = ~np.isin(np.array(A.bones)[A.W.argmax(1)], [b for b in A.bones if b.startswith(("index", "middle", "ring", "pinky", "thumb", "hand", "head"))])
-        d, i = cKDTree(A.co[m]).query(x, k=60)
-        w = np.exp(-(d / (d[:, :1] + 0.03)) ** 2 * 1.5); w /= w.sum(1, keepdims=True)
-        mv = np.einsum("nk,nki->ni", w, (B.co - A.co)[m][i])
-        e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]]); dg = np.bincount(e[:, 0], minlength=len(x))[:, None]
-        for _ in range(20):
-            mv = 0.5 * mv + 0.5 * np.stack([np.bincount(e[:, 0], mv[e[:, 1], k], len(x)) for k in range(3)], 1) / dg
-        W = W / W.sum(1, keepdims=True)
-        y = lbs(B.skinmats(B.drape_loc(self.D.k)), W, x + mv)
-        bind = self.D.add_layer(name, y, F, W, True)
+    def reuse(self, name):
+        """Take a garment from the last drape of this person, as a layer for the ones to come. False when there is none."""
+        f = os.path.join(CACHE, "drape", self.D.B.id + ".npz")
+        if not os.path.exists(f):
+            return False
+        if not hasattr(self, "_z"):
+            self._z = np.load(f, allow_pickle=False)
+        z = self._z
+        if name not in [str(n) for n in z["names"]]:
+            return False
+        self.D.add_layer(name, z[f"{name}.x"].astype(float), z[f"{name}.F"], z[f"{name}.W"].astype(float), True)
         self.names.append(name)
-        self.d.update({k: z[k] for k in z.files if k.startswith(name + ".")} | {f"{name}.x": y, f"{name}.bind": bind})
-        print(f"[{B.id}/{name}] altered from {src}: moved {1000 * np.linalg.norm(mv, axis=1).mean():.0f} mm", flush=True)
+        self.d.update({k: z[k] for k in z.files if k.startswith(name + ".")})
+        return True
 
     def save(self):
         os.makedirs(os.path.join(CACHE, "drape"), exist_ok=True)
@@ -945,138 +960,142 @@ class Out:
 TK = {"sleeve": "sleeve", "": "torso"}
 
 
-BORROW = {"tiund_hornman": "tiund_thrownetter"}      # his coat is cut from the net-thrower's pattern and altered
+# Six men of one crew, six different coats: length, closing, splits, how loose; what their jerkin does; read also by build.py (VAR[...]["quilt"] ...)
+VAR = {
+    "tiund_lagleader": dict(hem=-0.010, ease=0.24, gore=0.42, neck_front=0.07, slit=0.09, wrist=0.245),
+    "tiund_netthrower": dict(hem=0.045, ease=0.26, gore=0.34, neck_front=0.05, slit=0.0, split=(0.30, 0.24), wrist=0.25, jhem=-0.045),
+    "tiund_thrownetter": dict(hem=0.095, ease=0.20, gore=0.36, neck_front=0.09, slit=0.05, wrist=0.235, jhem=-0.105),
+    "tiund_hornman": dict(hem=-0.075, ease=0.26, gore=0.54, neck_front=0.06, slit=0.07, split=(0.0, 0.34), wrist=0.26, jhem=-0.085),
+    "tiund_smokeman": dict(hem=0.015, ease=0.22, gore=0.48, neck_front=0.06, slit=0.05, split=(0.0, 0.26), wrist=0.24, jhem=-0.125),
+    "tiund_watch": dict(hem=0.120, ease=0.17, gore=0.40, neck_front=0.07, slit=0.12, wrist=0.225, sleeve=-0.012, jhem=-0.055),
+}
 
 
-def dress(cid):
+def dress(cid, only=None):
+    """only: names of garments to drape afresh; the ones before them come from the last drape."""
     import json
+    import headwear as HW
     from body import ROOT
     spec = next(s for s in json.load(open(os.path.join(ROOT, "Tools", "People", "cast.json")))["cast"] if s["id"] == cid)
     items = {}
     for it in spec["outfit"]:
         items[it["r"]] = it
     D = Dresser(cid)
+    D.use_real_head()
     B, L = D.B, D.B.L
     O = Out(D)
     wz = L["waist_z"] - 0.012
     tiund = spec["faction"] == "tiund"
     women = spec["phenotype"]["gender"] < 0.5
     garter = L["knee_z"] - 0.085
-    if not women:
+    V = VAR.get(cid, {})
+    todo = lambda n: only is None or n in only or not O.reuse(n)
+    if not women and todo("breeks"):
         g = leg_tubes(D, L["crotch_z"] - 0.05, garter)
         c = drape(D, g, "breeks", start=D.k, sew_frames=20, settle=60, pins=(g.pin_ids, lambda f, t=g.pin_to, s=g.X[g.pin_ids]: s + (t - s) * min(1, f / 25), 25), bend=1.5e-5)
         O.add("breeks", g, c, "leg", 8)
     # ---- the main garment
-    if women:
-        g = tunic(D, hem_z=L["ankle_z"] + 0.035, ease=0.16, gore=0.62, gore_top=L["waist_z"] + 0.0, neck=0.075, neck_front=0.075, sleeve_wrist=0.215, sleeve_extra=0.05, h=0.0098, slit=0.07)
-        c = drape(D, g, "kirtle", belts=[belt_env(D, wz, room=0.012, hw=0.016)], bend=1.3e-5)
-    elif cid in BORROW:
-        O.borrow("coat", BORROW[cid])
-    elif tiund:
-        g = tunic(D, hem_z=L["knee_z"] - 0.005, ease=0.24, gore=0.42, neck=0.075, neck_front=0.07, sleeve_wrist=0.245, sleeve_extra=0.03, h=0.0092, slit=0.06)
-        c = drape(D, g, "coat", thick=0.007, belts=[belt_env(D, wz, room=0.02, hw=0.022)], bend=7e-5, density=0.9)
+    main = "coat" if tiund else "kirtle" if women else "tunic"
+    f_main = os.path.join(CACHE, "drape", f"{cid}_main.npz")
+    if todo(main):
+        if women:
+            g = tunic(D, hem_z=L["ankle_z"] + 0.035, ease=0.16, gore=0.62, gore_top=L["waist_z"] + 0.0, neck=0.075, neck_front=0.075, sleeve_wrist=0.215, sleeve_extra=0.05, h=0.0098, slit=0.07)
+            c = drape(D, g, "kirtle", belts=[belt_env(D, wz, room=0.008, hw=0.016)], bend=1.3e-5)
+        elif tiund:
+            g = tunic(D, hem_z=L["knee_z"] + V["hem"], ease=V["ease"], gore=V["gore"], neck=0.075, neck_front=V["neck_front"], sleeve_wrist=V["wrist"], sleeve_extra=0.03 + V.get("sleeve", 0), h=0.0092, slit=V["slit"], split=V.get("split", (0, 0)))
+            c = drape(D, g, "coat", thick=0.007, belts=[belt_env(D, wz, room=0.016, hw=0.022)], bend=7e-5, density=0.9)
+        else:
+            g = tunic(D, hem_z=L["knee_z"] - 0.015, ease=0.22, gore=0.5, slit=0.07)
+            c = drape(D, g, "tunic", belts=[belt_env(D, wz, room=0.010)])
+        O.add(main, g, c, TK, thick=0.007 if tiund else 0.0035)
+        import pickle
+        pickle.dump((dict(names=g.names, X2=g.X2, F=g.F, pid=g.pid, edge=g.edge, seams=g.seams, h=g.h, hem_z=g.hem_z), dict(x=c.x, F=c.F, R2=c.R2, X2=c.X2, panel=c.panel)), open(f_main, "wb"))
+        g_main, c_main = g, c
     else:
-        g = tunic(D, hem_z=L["knee_z"] - 0.015, ease=0.22, gore=0.5, slit=0.07)
-        c = drape(D, g, "tunic", belts=[belt_env(D, wz, room=0.013)])
-    g_main, c_main = g, c
-    if cid not in BORROW:
-        O.add("coat" if tiund else "kirtle" if women else "tunic", g, c, TK, thick=0.007 if tiund else 0.0035)
+        import pickle
+        from types import SimpleNamespace as NS
+        q, r = pickle.load(open(f_main, "rb"))
+        g_main, c_main = NS(**q), NS(**r)
     # ---- over it
-    if "jerkin" in items and cid in BORROW:
-        O.borrow("jerkin", BORROW[cid])
-    elif "jerkin" in items:
-        g, c = worn_over(D, "jerkin", g_main, c_main, L["hip_z"] - 0.075, None, neck=0.018, off=0.015, grow=(1.035, 1.0), arm=0.012, gores=False, lace=True, smooth=45,
-                         thick=0.010, belt=belt_env(D, wz, room=0.016, hw=0.024, frames=30), bend=6e-4, density=3.0, mu=0.5, k=4000, settle=70)
+    if "jerkin" in items and todo("jerkin"):
+        g, c = worn_over(D, "jerkin", g_main, c_main, L["hip_z"] + V.get("jhem", -0.075), None, neck=0.018, off=0.015, grow=(1.035, 1.0), arm=0.012, gores=False, lace=True, smooth=45,
+                         thick=0.010, belt=belt_env(D, wz, room=0.014, hw=0.024, frames=30), bend=6e-4, density=3.0, mu=0.5, k=4000, settle=70)
         O.add("jerkin", g, c, "torso", thick=0.0045)
-    if "mail_shirt" in items:
-        g, c = worn_over(D, "mail", g_main, c_main, L["crotch_z"] + 0.03, 0.17, thick=0.0085, belt=belt_env(D, wz, room=0.014, hw=0.022, frames=30), bend=4e-5, density=6.0, mu=0.4, k=9000)
+    if "mail_shirt" in items and todo("mail"):
+        g, c = worn_over(D, "mail", g_main, c_main, L["crotch_z"] + 0.03, 0.17, thick=0.0085, belt=belt_env(D, wz, room=0.012, hw=0.022, frames=30), bend=4e-5, density=6.0, mu=0.4, k=9000)
         O.add("mail", g, c, TK, thick=0.004)
-    if "apron" in items:
-        g = apron(D, wz)
-        c = drape(D, g, "apron", start=D.k, pins=(g.pin_ids, lambda f, t=g.pin_to: t, 20), bend=1.0e-5)
+    if "apron" in items and todo("apron"):
+        g = apron(D, wz, w=0.56)
+        c = drape(D, g, "apron", start=D.k, pins=(g.pin_ids, lambda f, t=g.pin_to: t, 20), bend=0.9e-5, belts=[belt_env(D, wz, room=0.006, hw=0.016, frames=25)], settle=90)
         O.add("apron", g, c, "torso")
-    if "sash" in items:
-        g = loop_strip(D, "sash", 0.15, "l", squeeze=0.74, h=0.0080, ease=0.965, hip_drop=-0.075)
-        c = drape(D, g, "sash", thick=0.005, start=D.k, sew_frames=0, settle=90, bend=2.5e-5, mu=0.9, g0=0.8, pins=(g.pin_ids, lambda f, a=g.X[g.pin_ids], b=g.pin_to: a + (b - a) * min(1, f / 12), 15))
+    if "sash" in items and todo("sash"):
+        fine = cid == "tiund_thrownetter"
+        g = loop_strip(D, "sash", 0.15 if fine else 0.115, "l", squeeze=0.74 if fine else 0.56, h=0.0080, ease=0.965, hip_drop=-0.075)
+        c = drape(D, g, "sash", thick=0.005, start=D.k, sew_frames=0, settle=90, bend=2.5e-5 if fine else 1.4e-5, mu=0.9, g0=0.8, pins=(g.pin_ids, lambda f, a=g.X[g.pin_ids], b=g.pin_to: a + (b - a) * min(1, f / 12), 15))
         O.add("sash", g, c, "torso", 40)
-    if "bandolier" in items:
+    if "bandolier" in items and todo("bandolier"):
         g = loop_strip(D, "bandolier", 0.05, "r", h=0.0085, ease=0.975, hip_drop=-0.05)
         c = drape(D, g, "bandolier", thick=0.006, start=D.k, sew_frames=0, settle=50, pins=(g.pin_ids, lambda f, a=g.X[g.pin_ids], b=g.pin_to: a + (b - a) * min(1, f / 12), 15), bend=6e-4, density=3, mu=0.8, g0=0.3)
         O.add("bandolier", g, c, "torso", 40)
     if "hood" in items:
-        g = cape(D)
-        s0 = g.X[g.pin_ids]
-        c = drape(D, g, "cape", thick=0.007, start=D.k, sew_frames=0, pins=(g.pin_ids, lambda f, a=s0, b=g.pin_to: a + (b - a) * min(1, f / 15), 25), bend=1.1e-4, density=1.3, settle=110, mu=0.35)
-        O.add("cape", g, c, "any", 45)
-        g, c = shaped_hood(D)
-        O.add("hood", g, c, "head", 45)
-    if "cape" in items:
-        skin = items["cape"]["kind"] == "sheepskin"
-        g = cloak(D, W=0.92, H=0.78, pin_u=0.19, skin=True, pin=(0.0, None), h=0.0105) if skin else cloak(D, W=1.45, H=0.92, pin_u=0.33, pin=(-0.055, None))
-        tg = g.pin_to[g.pin_k]
-        s0 = g.X[g.pin_ids]
-        mid = np.array([[0.16, -0.26, L["shoulder_z"] + 0.13], [-0.16, -0.26, L["shoulder_z"] + 0.13]])[g.pin_k]
-        d0 = np.clip((g.X2[g.pin_ids] - g.X2[g.pin_ids].mean(0)) * 0.0, -1, 1)
+        if todo("cape"):
+            g = cape(D, width=dict(tiund_netthrower=0.25, tiund_hornman=0.28, tiund_watch=0.21).get(cid, 0.25))
+            s0 = g.X[g.pin_ids]
+            c = drape(D, g, "cape", thick=0.007, start=D.k, sew_frames=0, pins=(g.pin_ids, lambda f, a=s0, b=g.pin_to: a + (b - a) * min(1, f / 15), 25), bend=1.1e-4, density=1.3, settle=110, mu=0.35)
+            O.add("cape", g, c, "any", 45)
+        if todo("hood"):
+            g, c = HW.hood(D)
+            O.add("hood", g, c, "head", 45)
+    if "cape" in items and todo("cloak"):
+        if items["cape"]["kind"] == "sheepskin":
+            g = cloak(D, W=0.92, H=0.78, pin_u=0.19, skin=True, pin=(0.0, None), h=0.0105)
+            tg = g.pin_to[g.pin_k]
+            s0 = g.X[g.pin_ids]
+            mid = np.array([[0.16, -0.26, L["shoulder_z"] + 0.13], [-0.16, -0.26, L["shoulder_z"] + 0.13]])[g.pin_k]
 
-        def path(f, n=50):
-            t = min(1, f / n)
-            return (1 - t) ** 2 * s0 + 2 * t * (1 - t) * mid + t * t * tg
-        c = drape(D, g, "cloak", thick=0.013 if skin else 0.006, start=D.k, pins=(g.pin_ids, path, 60), bend=3.5e-4 if skin else 2.2e-5, density=2.0 if skin else 0.6, settle=110)
-        O.add("cloak", g, c, "any", 90, thick=0.006 if skin else 0.004)
+            def path(f, n=50):
+                t = min(1, f / n)
+                return (1 - t) ** 2 * s0 + 2 * t * (1 - t) * mid + t * t * tg
+            c = drape(D, g, "cloak", thick=0.013, start=D.k, pins=(g.pin_ids, path, 60), bend=3.5e-4, density=2.0, settle=110)
+        else:
+            g, c = HW.mantle(D)
+        O.add("cloak", g, c, "any", 90, thick=0.006 if items["cape"]["kind"] == "sheepskin" else 0.004)
     if "headscarf" in items:
-        g = kerchief(D)
-        e = [int(np.argmax(g.X2[:, 0])), int(np.argmin(g.X2[:, 0]))]
-        ids, kk = [], []
-        for k, j in enumerate(e):
-            n = np.nonzero(np.linalg.norm(g.X2 - g.X2[j], axis=1) < 0.03)[0]
-            ids += list(n); kk += [k] * len(n)
-        fr = np.nonzero((np.abs(g.X2[:, 0]) < 0.05) & (g.X2[:, 1] > -0.02))[0]
-        n0 = len(ids)
-        ids += list(fr); kk += [2] * len(fr)
-        kk = np.array(kk)
-        s0 = g.X[ids]
-        F0 = B.co[(np.abs(B.co[:, 0]) < 0.07) & (np.abs(B.co[:, 2] - L["nose_z"] - 0.085) < 0.02)]
-        px = g.X2[fr]
-        brow = np.stack([-px[:, 0], np.array([F0[np.argsort(np.abs(F0[:, 0] + u))[:12], 1].min() for u in px[:, 0]]) - 0.005 - px[:, 1] * 0.45, L["nose_z"] + 0.083 - px[:, 1] * 0.9], 1)
-        nz = L["neck_z"] + 0.055
-        hw = np.abs(B.co[B.co[:, 2] > L["head_z"]][:, 0]).max()
-        ny = B.co[(np.abs(B.co[:, 2] - nz) < 0.01)][:, 1].max() + 0.02
-        way = np.array([[[-0.30, -0.04, L["top"] - 0.12], [-hw - 0.05, 0.04, nz + 0.06], [0.012, ny, nz]], [[0.30, -0.04, L["top"] - 0.12], [hw + 0.05, 0.04, nz + 0.06], [-0.012, ny + 0.004, nz]], np.zeros((3, 3))])
-
-        def path(f, n=70):
-            t = min(1, f / n) * 3
-            pts = np.concatenate([s0[:, None], way[kk]], 1)
-            a = min(2, int(t))
-            q = pts[:, a] * (1 - (t - a)) + pts[:, a + 1] * (t - a)
-            b = min(1, f / 18)
-            q[n0:] = s0[n0:] * (1 - b) + brow * b
-            return q
-        c = drape(D, g, "kerchief", thick=0.004, start=D.k, pins=(np.array(ids), path, 80), bend=8e-6, density=0.25, settle=70, mu=0.7)
-        O.add("kerchief", g, c, "head", 25)
-    if "smoke_mask" in items:
+        if todo("kerchief"):
+            (g, c), K = HW.scarf(D)
+            O.add("kerchief", g, c, "head", 25)
+            np.save(os.path.join(CACHE, "drape", cid + "_knot.npy"), K)
+        if todo("kertail"):
+            g, c = HW.scarf_tail(D, np.load(os.path.join(CACHE, "drape", cid + "_knot.npy")))
+            O.add("kertail", g, c, "head", 25)
+    if "smoke_mask" in items and todo("mask"):
         g = mask(D)
         z = L["nose_z"] + 0.018
-        c = drape(D, g, "mask", thick=0.006, start=D.k, belts=[belt_env(D, z, room=0.009, hw=0.012, cloud=B.co)], bend=2.2e-4, density=1.2)
+        c = drape(D, g, "mask", thick=0.006, start=D.k, belts=[belt_env(D, z, room=0.009, hw=0.012, cloud=D.co)], bend=2.2e-4, density=1.2)
         O.add("mask", g, c, "head", 30, thick=0.006)
-    if items.get("iron_cap", {}).get("curtain"):
+    if items.get("iron_cap", {}).get("curtain") and todo("aventail"):
         rim, cc, tilt = cap_rim(D, 0.010)
         a = np.linspace(0, 360, len(rim), endpoint=False)
         r = rim[(a > 62) & (a < 298)] - [0, 0, 0.004]
-        g = aventail(D, r)
-        c = drape(D, g, "aventail", thick=0.007, start=D.k, pins=(g.pin_ids, lambda f, t=g.pin_to: t, 30), bend=4e-5, density=6.0, k=9000, settle=150)
+        g = aventail(D, r, drop=dict(tiund_lagleader=0.20, tiund_thrownetter=0.165, tiund_smokeman=0.185).get(cid, 0.185))
+        c = drape(D, g, "aventail", thick=0.007, start=D.k, pins=(g.pin_ids, lambda f, t=g.pin_to: t, 30), bend=1.2e-5, density=6.0, k=9000, settle=150)
         O.add("aventail", g, c, "head", 40)
     O.save()
     P, _ = D.cloud(D.k)
     from rast import look
     rv = os.path.join(CACHE, "drape", cid + ".png")
-    look([(P, D.F)] + [(O.d[n + ".x"], O.d[n + ".F"]) for n in O.names], rv, views=(-25, 35, 90, 180), size=(560, 900), span=2.05, cen=(0, -0.03, 0.95))
+    look([(lbs(D.B.skinmats(D.B.drape_loc(D.k)), B.W, B.co), B.tri)] + [(O.d[n + ".x"], O.d[n + ".F"]) for n in O.names], rv, views=(-25, 35, 90, 180), size=(560, 900), span=2.05, cen=(0, -0.03, 0.95))
     print("[dress]", rv, flush=True)
 
 
 if __name__ == "__main__":
-    for q in sys.argv[1:]:
+    av = sys.argv[1:]
+    only = None
+    if "--only" in av:
+        i = av.index("--only"); only = av[i + 1].split(","); av = av[:i] + av[i + 2:]
+    for q in av:
         try:
-            dress(q)
+            dress(q, only)
         except Exception:
             import traceback
             traceback.print_exc()

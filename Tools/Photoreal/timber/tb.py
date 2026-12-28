@@ -1,6 +1,6 @@
 """Wood, as it is worked and as it weathers: logs with drying cracks that open at the ends, riven planks, shakes, trenails, iron, and the weather paint.
 
-Builds on the geometry bag, noise and .glb writer of ../stone_turf (st.py), so that both artists' houses share materials and file format.
+Builds on the geometry bag, noise and .glb writer in lib/ (st.py), so that both artists' houses share materials and file format.
 Metres, Z up. Everything is numpy; nothing here needs Blender.
 """
 import json
@@ -10,7 +10,7 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "stone_turf"))
+sys.path.insert(0, os.path.join(HERE, "lib"))          # a frozen copy of the stone-and-turf kit (round 2)
 import st  # noqa: E402
 from st import norm, smooth  # noqa: E402
 
@@ -19,7 +19,13 @@ NY = st.Noise(911)
 _own = os.path.join(st.MATDIR, "MANIFEST_timber.json")
 if os.path.exists(_own):
     st.MAN.update(json.load(open(_own))["sets"])
-SP, LB, DW, TP, EG = "SilverPine", "TB_OldLog", "Driftwood", "TarredPine", "TB_LogEnd"
+SP, LB, DW, TP, EG = "TB_Board", "TB_OldLog", "Driftwood", "TarredPine", "TB_LogEnd"
+HALFV = (SP, LB)                                             # these sheets are 1 m across and 2 m along: timber.finish halves their V
+
+
+def disc(rng):
+    """one of the four log ends in TB_LogEnd: its centre in UV"""
+    return np.array([.25, .75])[rng.integers(0, 2, 2)]
 Z3 = np.array([0, 0, 1.0])
 
 
@@ -77,7 +83,7 @@ def _checks(rng, n, L, u, open_ends=(True, True), deep=.030, wide=.006, sides=No
 
 
 def log(g, a, b, w, h=None, rng=None, mat=LB, up=Z3, p=2.0, col=None, checks=3, ends=(True, True), taper=.0, bow=.006, wob=.055, facet=.35,
-        nc=20, ds=.075, neck=(), deep=.030, wide=.006, bevel=.012, face=None, flat_under=None, endcol=.92, crack_sides=None, clip=None):
+        nc=20, ds=.075, neck=(), deep=.030, wide=.006, bevel=.012, face=None, flat_under=None, endcol=.92, crack_sides=None, clip=None, cut=.10):
     """A log from a to b: w wide (across), h high (along up). p: 2 round, 3 hewn on the sides. neck: [(s, half length, share)] narrowed places (notches).
     ends: capped and showing end grain."""
     a, b, up = np.asarray(a, float), np.asarray(b, float), np.asarray(up, float)
@@ -143,7 +149,13 @@ def log(g, a, b, w, h=None, rng=None, mat=LB, up=Z3, p=2.0, col=None, checks=3, 
         Y = np.maximum(Y, -flat_under)
     cx = L * bow * rng.normal() * np.sin(np.pi * u / L) + .004 * NZ(np.column_stack([u + sd, 0 * u, 0 * u]), .8, 2)
     cy = L * bow * .5 * rng.normal() * np.sin(np.pi * u / L)
-    P = a + T * u[:, None, None] + S * (X + cx[:, None])[..., None] + U * (Y + cy[:, None])[..., None]
+    du = np.zeros_like(X)                                                      # no end is sawn square: an axe or a long saw leaves a slant
+    for on, k, sg in ((ends[0], 0, -1), (ends[1], 1, 1)):
+        if on and cut and L > .3:
+            t1, t2 = rng.normal(0, cut, 2)
+            near = 1 - smooth(u if k == 0 else L - u, 0, min(.16, L * .3))
+            du = du + sg * near[:, None] * ((X * t1 + Y * t2) - .35 * cut * np.abs(X * np.cos(sd) + Y * np.sin(sd)) * (rng.random() < .5))
+    P = a + T * (u[:, None] + du)[..., None] + S * (X + cx[:, None])[..., None] + U * (Y + cy[:, None])[..., None]
     if clip is not None:
         P = clip(P)
     c0 = tint(rng) if col is None else np.asarray(col, float)
@@ -157,7 +169,7 @@ def log(g, a, b, w, h=None, rng=None, mat=LB, up=Z3, p=2.0, col=None, checks=3, 
     skin(g, mat, P, uu, np.repeat((u / tl + o2)[:, None], TH1.shape[1], 1), np.clip(C, 0, 1))
     for i, s in ((0, -1), (-1, 1)):
         if ends[0 if i == 0 else 1]:
-            end_cap(g, P[i], T * s, TH[i], K[i], rng, c0 * endcol, dep=.035)
+            end_cap(g, P[i], T * s, TH[i], K[i], rng, c0 * endcol * np.array([.93, .98, 1.03]), dep=.035)
     return P
 
 
@@ -185,14 +197,13 @@ def end_cap(g, ring, out, th, crack, rng, col, dep=.03, rough=.004, off=None, si
     P[2] -= d * (cut * .30)[:, None]
     sd = rng.random() * 40
     cr = ck[None] * rk
-    h = np.array([-.012, .0045, .007, .008, .008, .008])[:, None] * min(1, R_ / .06) + rough * NZ(P * 14 + sd, 1.0, 2) * (rho[:, None] < .97) - dep * cr
-    h[1] -= cut * .9; h[2] -= cut * .35
+    h = np.array([-.0005, .003, .006, .008, .008, .008])[:, None] * min(1, R_ / .06) + rough * NZ(P * 14 + sd, 1.0, 2) * (rho[:, None] < .97) - dep * cr
+    h[1] -= cut * .55; h[2] -= cut * .30                                     # the rim starts on the log's own edge: no open shell
     P = P + out * h[..., None]
     a0 = rng.random() * 6.283
-    ur = .428 * size * np.array([1.0, .985, .90, .72, .42, 0])[:, None]
-    uv = np.stack([.5 + ur * np.cos(t + a0)[None], .5 + ur * np.sin(t + a0)[None]], -1)
-    if off is not None:
-        uv = uv + off
+    ur = .2165 * size * np.array([1.0, .985, .90, .72, .42, 0])[:, None]
+    cc = disc(rng) if off is None else off
+    uv = np.stack([cc[0] + ur * np.cos(t + a0)[None], cc[1] + ur * np.sin(t + a0)[None]], -1)
     C = np.asarray(col) * (1 - .88 * np.clip(cr * 1.2, 0, 1))[..., None] * (1 - np.array([.30, .30, .10, 0, 0, 0])[:, None] * np.clip(.25 + cut / .008, 0, 1)[None])[..., None]
     w = lambda a: np.concatenate([a, a[:, :1]], 1)  # noqa: E731
     Q = w(P)
@@ -277,17 +288,24 @@ def plank(g, a, b, w, t, up, rng, mat=SP, col=None, splits=1, wane=.006, cup=Non
             j = np.searchsorted(r, lim - .002)
             j = min(max(j, 1), nr - 1)
             X[j:, i] = np.linspace(min(r[j - 1] + .001, lim), lim, nr - j + 1)[1:]
+    Zu, Yu = Z.copy(), Y.copy()
     if twist:
         th = twist * (xs / L - .5)[:, None]
         Y, Z = Y * np.cos(th) - Z * np.sin(th), Y * np.sin(th) + Z * np.cos(th)
     P = a + np.stack([X, Y, Z], -1) @ M.T
     tl = st.tile(mat)
     u0, v0 = rng.random(2)
-    R0 = np.stack([Z[0], Y[0]], -1)
-    per = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.vstack([R0, R0[:1]]), axis=0), axis=1))])
+    # U is the true position on the face in every row (splits wander, so a width measured in one row would smear the grain in the others);
+    # round the arrises and over the back it is the length walked
+    U = np.empty((nr, m + 1))
+    U[:, :nf] = Zu[:, :nf]
+    for j in range(nf, m + 1):
+        q_, r_ = j % m, j - 1
+        U[:, j] = U[:, j - 1] + np.hypot(Zu[:, q_] - Zu[:, r_], Yu[:, q_] - Yu[:, r_])
+    U = U * rng.choice([-1, 1])
     c0 = tint(rng) if col is None else np.asarray(col, float)
     C = c0 * (1 - .85 * K)[..., None] * (1 + .10 * NZ(q * [.6, .5, .5] + 7, 1.0, 2))[..., None]
-    skin(g, mat, P, np.repeat(per[None], nr, 0) / tl + u0, np.concatenate([X, X[:, :1]], 1) / tl + v0, np.clip(C, 0, 1))
+    skin(g, mat, P, U / tl + u0, np.concatenate([X, X[:, :1]], 1) * rng.choice([-1, 1]) / tl + v0, np.clip(C, 0, 1))
     for i, s in ((0, -1), (-1, 1)):
         if not ends[0 if s < 0 else 1]:
             continue
@@ -295,8 +313,10 @@ def plank(g, a, b, w, t, up, rng, mat=SP, col=None, splits=1, wane=.006, cup=Non
         ang, r_ = rng.random() * 6.283, rng.uniform(.10, .30)
         cz, sz = np.cos(ang), np.sin(ang)
         z, y = Z[i], Y[i]
-        px, py = z / .45, (y + r_ * .45 * .8) / .45
-        uv = np.stack([.5 + px * cz - py * sz, .5 + px * sz + py * cz], 1)
+        px, py = z, y + r_ * .36
+        k_ = min(1.0, .186 / max(1e-6, float(np.hypot(px, py).max()))) / .90
+        cc = disc(rng)
+        uv = np.stack([cc[0] + (px * cz - py * sz) * k_, cc[1] + (px * sz + py * cz) * k_], 1)
         c = P[i].mean(0)
         F = _strip_cap(nf, m)
         Q = P[i]
@@ -350,7 +370,8 @@ def shakes(g, at, w, L, t, rng, mat=TP, tip="round", col=None, nu=5, nv=5, curl=
     elif tip == "point":
         cut = .62 * Wn * a ** 1.15
     elif tip == "axe":
-        cut = (.10 * rng.normal(0, 1, (n, 1, 1)) * U + .012 * np.abs(NZ(np.stack(np.broadcast_arrays(U * 2 + r, r, 0 * r), -1), 1.0, 2))) * 1.0 * Wn / .12 * .5
+        cut = (.055 * rng.normal(0, 1, (n, 1, 1)) * (U + 1) + (rng.random((n, 1, 1)) < .3) * rng.uniform(.1, .5, (n, 1, 1)) * np.clip(U * rng.choice([-1, 1], (n, 1, 1)) - .45, 0, 1)) * Wn
+        cut = cut - cut.min(1, keepdims=True) + .016 * np.abs(NZ(np.stack(np.broadcast_arrays(U * 2.6 + r, r, 0 * r), -1), 1.0, 3))
     else:
         cut = .01 * a
     cut = cut + .007 * NZ(np.stack(np.broadcast_arrays(U * 1.5 + r, r * 0 + 3, 0 * r), -1), 1.0, 2)
@@ -359,7 +380,7 @@ def shakes(g, at, w, L, t, rng, mat=TP, tip="round", col=None, nu=5, nv=5, curl=
     d[..., -1] = (Ln - cut)[..., 0] if d[..., -1].shape != (Ln - cut)[..., 0].shape else (Ln - cut)[..., 0]
     ed = 1 + .05 * NZ(np.stack(np.broadcast_arrays(np.sign(U) * 3 + r, V * 2, 0 * r), -1), 1.0, 2)
     x = U * Wn / 2 * ed
-    cv = rng.normal(0, .004, (n, 1, 1)) * U ** 2 + curl * rng.gamma(1.4, .5, (n, 1, 1)) * V ** 2.2 + rng.normal(0, .003, (n, 1, 1)) * U * V
+    cv = rng.normal(.002, .0045, (n, 1, 1)) * U ** 2 * (Wn / .13) + curl * rng.gamma(1.4, .5, (n, 1, 1)) * V ** 2.2 + rng.normal(0, .003, (n, 1, 1)) * U * V
     th = t * rng.uniform(.75, 1.3, (n, 1, 1)) * (.45 + .55 * V)
     z = cv + th + .0016 * NZ(np.stack(np.broadcast_arrays(U * 1.6 + r, V * 3, 0 * r), -1), 1.0, 2)
     B = lambda x, d, z: O[:, None, None] + X[:, None, None] * x[..., None] + Y[:, None, None] * d[..., None] + N[:, None, None] * z[..., None]  # noqa: E731
@@ -447,9 +468,10 @@ COARSE = 1.0                                                        # big halls:
 INSIDE = None                                                       # set by tparts.Roof.shelter: says what stands indoors
 
 
-def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.52, .38, .27), runs=1.0, age=1.0, silver=(1, 1, 1), green=.6, warm=(.80, .50, .29)):
-    """-> paint function. shelter(P) 0 open .. 1 dry under the eaves. Tar and brown wood keep in shelter, silver wins on the rain side,
-    water washes streaks, damp climbs from the ground, a green film on the north side."""
+def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.150, .112, .080), runs=1.0, age=1.0, silver=(.90, .92, .92), green=.6, warm=(.62, .43, .275), low=.55):
+    """-> paint function over the light base wood (mean .33 linear). shelter(P): 0 open .. 1 dry under the eaves.
+    Rain bleaches wood to silver; where it does not reach, the wood stays sunburnt brown with rests of black tar that has run down.
+    The two meet in a ragged line of runs; water off the eaves keeps the lowest boards pale; a green film on the north side, damp at the foot."""
     no, ra = norm(np.array([*north, 0.0])), norm(np.array([*rain, .55]))
     tar, silver, warm = np.array(tar), np.array(silver), np.array(warm)
 
@@ -457,27 +479,30 @@ def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.52, .38, .27),
         P, N = P.astype(float), N.astype(float)
         sh = np.clip(shelter(P), 0, 1)
         fa = np.clip(N @ ra, -1, 1)
-        along = P[:, 0] * .7 + P[:, 1] * .7 + P[:, 0] * 0
         h = np.stack([P[:, 0], P[:, 1], P[:, 2] * .055], -1)
         st1 = NZ(h, 17.0, 2)                                             # narrow runs of water and tar, straight down
         st2 = NZ(h, 4.3, 2)
         big = NZ(P, .55, 3)
-        e = .50 + .34 * fa + .26 * np.clip(N[:, 2], -1, 1) + .42 * (1 - 1.9 * sh) + .30 * big + .09 * st2
-        e = e + runs * .13 * st1 * (1 - np.abs(2 * np.clip(e, 0, 1) - 1) * .6)
-        e = np.clip(age * smooth(e, .15, 1.0), 0, 1)
-        wk = np.clip(1 - np.abs(e - .42) / .42, 0, 1)[:, None] * np.clip(.62 + .5 * NZ(P + 11, 1.3, 2), 0, 1)[:, None]   # sunburnt brown between black and grey
-        k = tar * (1 + .15 * np.clip(st1, -.6, .8))[:, None] * (1 - e[:, None]) + silver * e[:, None]
-        k = k * (1 - wk) + warm * (.40 + .75 * e[:, None]) * wk
+        e = .80 - .92 * sh + .17 * fa + .16 * np.clip(N[:, 2], -.6, 1) + .17 * big + .10 * st2 + .17 * runs * st1
+        e = np.clip(age * smooth(e, .22, .66), 0, 1)[:, None]            # 1 silver, 0 brown
+        t1 = (1 + .13 * st2 + .12 * NZ(P + 21, 1.1, 2) + .07 * st1)[:, None]
+        yel = np.clip(NZ(P + 63, .8, 2) + .25, 0, 1)[:, None]            # straw-coloured where the grey is thin
+        s_ = silver * (1 - .55 * yel * np.array([.02, .16, .36])) * t1
+        w_ = warm * (1 + .22 * st2 + .24 * NZ(P + 11, 1.3, 2))[:, None] * (1 - .25 * smooth(sh, .6, 1.0))[:, None]
+        k = w_ * (1 - e) + s_ * e
+        # tar: rests of it in the shelter, in runs
+        tr = smooth(st1 * .8 + .7 * NZ(P + 87, .9, 2) + .35 * sh - .55 * e[:, 0], .30, .78) * np.clip(sh * 1.5, 0, 1) * runs * .85
+        k = k * (1 - tr[:, None]) + tar * tr[:, None]
         # green film where the sun does not come
-        nn = np.clip(N @ no, 0, 1) * green * smooth(NZ(P + 40, .9, 3) + .55 * (1 - np.clip((P[:, 2] - base) / 2.2, 0, 1)), -.05, .75) * (1 - .5 * sh)
-        k = k * (1 - nn[:, None] * (1 - np.array([.66, .80, .42])))
+        nn = np.clip(N @ no, 0, 1) * green * smooth(NZ(P + 40, .9, 3) + low * (1 - np.clip((P[:, 2] - base) / 2.2, 0, 1)), -.05, .75) * (1 - .6 * sh)
+        k = k * (1 - nn[:, None] * (1 - np.array([.62, .72, .36])))
         # wet foot
-        d = 1 - smooth(P[:, 2] - base + .12 * NZ(P, 2.6, 2), .02, .55)
-        k = np.clip(k * (1 - d[:, None] * np.array([.42, .36, .50])), 0, 1)
-        if ins is not None:                                               # indoors: dry brown wood, sooted towards the roof
+        d = 1 - smooth(P[:, 2] - base + .12 * NZ(P, 2.6, 2), .02, .42)
+        k = k * (1 - d[:, None] * np.array([.34, .28, .42]))
+        if ins is not None:                                               # indoors: dry pale-brown wood, sooted towards the roof
             i, z = ins(P)
-            so = smooth(z + .10 * NZ(P, 1.5, 2), .22, .75)[:, None]
-            k = np.where(i[:, None], (np.array([.98, .80, .60]) * (1 - so) + np.array([.42, .34, .27]) * so) * (1 + .10 * st2)[:, None], k)
-        return np.clip(k, 0, 1)
+            so = smooth(z + .10 * NZ(P, 1.5, 2), .30, .85)[:, None]
+            k = np.where(i[:, None], (np.array([.86, .66, .47]) * (1 - so) + np.array([.40, .30, .22]) * so) * (1 + .12 * st2)[:, None], k)
+        return np.clip(k, .09, 1)
     ins = INSIDE
     return f

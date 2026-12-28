@@ -52,7 +52,7 @@ def cover(H, cell, X, Z, ha, sd, scree=None, forest=None, volc=0.0, moor=0.0, ic
     snowl, cold = snowline(X, Z)
     w = {}
     # bare rock: the walls and the bands; lips and knolls worn through the turf
-    rock = sm(1.02, 1.42, s + 0.10 * n3 + 0.06 * n2 + 0.08 * n4 + 0.30 * rib * sm(0.45, 0.8, s) * (1 - sm(1.8, 2.8, s)) + 0.6 * np.clip(curv, 0, 0.5))
+    rock = sm(1.02, 1.42, s + 0.10 * n3 + 0.06 * n2 + 0.08 * n4 + 0.10 * rib * sm(0.45, 0.8, s) * (1 - sm(1.8, 2.8, s)) + 0.6 * np.clip(curv, 0, 0.5))
     lip = sm(0.055, 0.15, curv + 0.018 * n3 + 0.012 * n2) * sm(0.5, 0.8, s) * 0.9
     fell = sm(0.62, 1.05, (H + 60 * n1 + 40 * n2) / (snowl * 0.95)) * 0.9
     knoll = sm(0.05, 0.12, curv + 0.03 * n3) * fell
@@ -81,13 +81,18 @@ def cover(H, cell, X, Z, ha, sd, scree=None, forest=None, volc=0.0, moor=0.0, ic
     w["Boulder"] = np.clip(boulder, 0, 1) * (left - w["Sand"])
     w["Shingle"] = shore * (left - w["Sand"] - w["Boulder"])
     left = np.clip(left - w["Sand"] - w["Boulder"] - w["Shingle"], 0, 1)
-    snow = np.clip(sm(snowl - 50, snowl + 70, H + 45 * n1 + 30 * n2 - 60 * np.clip(curv, -.3, .3) / 0.1) * (1 - sm(0.8, 1.15, s)) + sm(0.2, 0.6, ice) * (1 - sm(1.0, 1.5, s)), 0, 1)
-    # drifts that last the summer: hollows and north-east benches of the high ground
-    drift = sm(0.10, 0.22, -curv + 0.03 * n3) * sm(0.62, 0.95, (H + 40 * n2) / snowl) * sm(-0.2, 0.5, (gy - gx) / np.maximum(s, 0.1))
-    snow = np.maximum(snow, drift * 0.95)
-    # a melting edge: patches and tongues, not a cut line
-    soft = G(snow, 9.0 / cell)
-    snow = sm(0.30, 0.72, soft + (0.17 * n3 + 0.13 * n4 + 1.2 * np.clip(-curv, -.12, .12)) * sm(0.10, 0.40, soft))
+    # snow lies where the wind drops it and the sun does not reach: hollows, the lee (north-east) side, gully floors, the foot of faces.
+    # the height only decides how much of that ground still holds it; the edge follows metre-scale relief, broken 0.5 to 5 m
+    base_ = np.maximum(snowl, 110.0)
+    shade = np.clip((gy - 0.7 * gx) / np.maximum(s, 0.08) / 1.22, -1, 1) * sm(0.06, 0.4, s)
+    hollow = np.clip(-curv, -0.16, 0.20) / 0.16
+    wide = np.clip((G(H, 45 / cell) - H) / 14.0, -1, 1)
+    gut = sm(1.2, 5, ha) * sm(0.35, 0.65, s)
+    have = 1.9 * (H + 45 * n1 + 25 * n2 - base_) / 130.0
+    lie = np.clip(have, -1.5, 1.7) + 0.95 * hollow + 0.70 * wide + 0.65 * shade + 0.8 * gut * sm(-1.4, -0.3, have) + 0.42 * n2 + 0.40 * n3 + 0.36 * n4
+    snow = sm(0.30, 0.62, lie - 0.55) * (1 - sm(0.76, 1.02, s + 0.05 * n3)) * sm(-1.45, -0.9, have) * sm(25, 60, H)
+    snow = np.maximum(snow, sm(0.2, 0.6, ice) * (1 - sm(1.0, 1.5, s)))
+    late = sm(-0.35, 0.30, lie - 0.55) * sm(-1.45, -0.9, have) * (1 - snow)                        # ground just come out from under it: flat dead straw
     for q in w:
         w[q] = w[q] * (1 - snow)
     w["Snow"] = snow
@@ -110,5 +115,5 @@ def cover(H, cell, X, Z, ha, sd, scree=None, forest=None, volc=0.0, moor=0.0, ic
     tot = sum(w.values())
     w = {k: (np.clip(v, 0, 1) / np.maximum(tot, 1e-3)).astype(np.float32) for k, v in w.items()}
     # how fresh the turf is: flushes, gullies, bird cliffs and home fields bright; ridges and north slopes straw and olive
-    green = np.clip(0.55 + 0.42 * wet + 0.12 * n1 + 0.10 * n2 + 0.12 * n3 + 0.10 * n4 - 0.30 * sm(90, 360, H) + 0.22 * (1 - sm(30, 250, sd)) - 1.0 * np.clip(curv, -0.1, 0.2), 0, 1)
+    green = np.clip(0.55 + 0.42 * wet + 0.12 * n1 + 0.10 * n2 + 0.12 * n3 + 0.10 * n4 - 0.30 * sm(90, 360, H) + 0.22 * (1 - sm(30, 250, sd)) - 1.0 * np.clip(curv, -0.1, 0.2) - 0.45 * late, 0, 1)
     return w, wet.astype(np.float32), green.astype(np.float32)

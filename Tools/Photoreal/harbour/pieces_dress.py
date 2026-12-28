@@ -446,7 +446,7 @@ def woolline(rng):
         H.seizing(g, p0 - [0, 0, .06], Z3, .024, .014, .004, rng, mat="Wadmal", col=np.array(c) * .8)
         x += .125
     for x, c in ((.82, (1, .96, .86)), (1.42, (.62, .54, .46))):                  # fleeces over the line, wool out
-        kk = Geo(); fleece(kk, rng, np.zeros(3), 1.15, .56, 0, c, h=.06, n=2400)
+        kk = Geo(); fleece(kk, rng, np.zeros(3), 1.15, .56, 0, c, h=.06, n=12000)
         p0 = at(x + .10)
         for m in kk.p:
             q = []
@@ -466,7 +466,7 @@ def woolline(rng):
         u, w = np.meshgrid(np.linspace(-.49, .49, 60), np.linspace(-.19, .19, 16), indexing="ij")
         H.shell(g, "HB_Skin", fold(np.stack([u, w * (1 - .3 * (np.abs(u) / .49) ** 4), 0 * u - .003], -1).reshape(-1, 3)).reshape(60, 16, 3), .003, np.stack([u, w], -1), .8)
     H.basket(g, At((.35, .55, 0), (0, 1, 0)), rng, lambda z: .20 + .07 * z, .28, n=26, r=.0046, pitch=.0092, stake=.006)
-    fleece(g, rng, np.array([.35, .55, .20]), .46, .42, .3, (1, .96, .86), h=.10, n=900)
+    fleece(g, rng, np.array([.35, .55, .20]), .46, .42, .3, (1, .96, .86), h=.10, n=5000)
     grass(g, [(-L / 2, 0), (L / 2, 0), (.35, .55)], rng, 34, .24)
     return g
 

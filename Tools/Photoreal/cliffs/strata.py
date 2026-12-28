@@ -273,6 +273,26 @@ def clean(r, tol=.12):
     return np.array(out)
 
 
+def opened(r, w=.45):
+    """The outline without fins thinner than 2 w (rock that thin has fallen long ago). Shapely is a build tool, kept in the cache."""
+    import os
+    import sys
+    p = os.path.join(lib.ROOT, "Data/Photoreal/_cache/cliffs_py")
+    if p not in sys.path:
+        sys.path.insert(0, p)
+    from shapely.geometry import Polygon
+    g = Polygon(r)
+    if not g.is_valid:
+        g = g.buffer(0)
+    q = g.buffer(-w, join_style=2, mitre_limit=4).buffer(w, join_style=2, mitre_limit=4)
+    if q.geom_type != "Polygon":
+        q = max(q.geoms, key=lambda a: a.area)
+    o = np.array(q.exterior.coords)[:-1]
+    if q.exterior.is_ccw is False:
+        o = o[::-1]
+    return o
+
+
 # ------------------------------------------------------------------------------------------------ dual contouring
 def contour(S, lo, hi, h, block=8, grow=1, log=print, chunk=2_000_000):
     """S(p) < 0 is rock; it may jump. Returns verts, quads (outward), numpy."""
