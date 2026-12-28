@@ -164,6 +164,24 @@ def unit(name, base, nor, orm, note, sources, two=False, cmul=1.0, cadd=None, si
 def fish():
     for k, n, m in (("cod_dried", "HB_DryCod", (.92, .86, .78)), ("herring_dried", "HB_DryHerring", (.95, .84, .70)), ("cod_dead", "HB_FreshCod", 1.0)):
         a, b, c = glb_images(os.path.join(ROOT, "Data", "Photoreal", "Animals", k + ".glb"))
+        if n != "HB_FreshCod":                                                                 # weeks in the wind: bleached, leathery, drawn into long folds
+            global S
+            S = 2048; rng = np.random.default_rng(71)
+            f = lambda im: np.asarray(im.convert("RGB").resize((S, S), Image.LANCZOS), "f4") / 255  # noqa: E731
+            q = lin(f(a)); lum = (q @ np.array([.3, .6, .1], "f4"))[..., None]
+            cod = n == "HB_DryCod"
+            q = q * (.38 if cod else .6) + lum * np.array([1.13, 1.0, .78], "f4") * (.80 if cod else .45)
+            fold = noise(rng, 3, 46, 1.0); fine = noise(rng, 14, 190, 1.0); bl = noise(rng, 7, 11); salt = smooth(noise(rng, 60, 90, .8) + .6 * bl, 1.1, 2.4)
+            h = -np.abs(fold) * .0011 + fine * .00016
+            occ = np.exp(-(fold / .16) ** 2)
+            q = q * (1 + .16 * bl + .05 * fine)[..., None] * (1 - .0 * occ[..., None]) * (1 + .22 * np.clip(np.abs(fold), 0, 1.5) - .16)[..., None]
+            q = q * (1 - .35 * salt[..., None]) + salt[..., None] * .35 * np.array([.52, .49, .43], "f4")
+            n2 = normal(h, 1.0 / S, 1.0) * 2 - 1; n1 = f(b) * 2 - 1
+            nn = np.stack([n1[..., 0] + n2[..., 0], n1[..., 1] + n2[..., 1], n1[..., 2]], -1); nn = nn / np.linalg.norm(nn, axis=-1, keepdims=True) * .5 + .5
+            o = f(c); o[..., 1] = np.clip(o[..., 1] * .5 + .42 + .06 * bl, .45, .95)
+            G = lambda x: np.where(x < .0031308, x * 12.92, 1.055 * np.clip(x, 1e-6, None) ** (1 / 2.4) - .055)  # noqa: E731
+            I = lambda x: Image.fromarray((np.clip(x, 0, 1) * 255 + .5).astype("u1"))  # noqa: E731
+            a, b, c, m = I(G(np.clip(q, .012, .7))), I(nn), I(o), 1.0
         unit(n, a, b, c, f"The hung fish of the drying racks: the skin of Data/Photoreal/Animals/{k}.glb, toned. Fits that mesh's UVs only.", [dict(id=k, licence="own work (animals domain)", page="see Data/Photoreal/Animals manifest")], two=True, cmul=m)
 
 

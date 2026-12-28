@@ -38,6 +38,8 @@ def write(npz, out, size=None, cut=0.4, name=None, quality=93):
 
     def image(path, kind):
         im = cv2.imread(path, cv2.IMREAD_UNCHANGED)
+        if kind == "rgba" and im.shape[2] == 3:
+            kind = "rgb"
         if size and im.shape[0] > size:
             if kind == "rgba":
                 a = im[..., 3:4].astype(np.float32) / 255

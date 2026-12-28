@@ -375,7 +375,7 @@ def sod_sheet(g, rng, Pg, seed=0, F=None, d=.035, amp=1.0, uv=None, weld=None, w
     c = np.array([1.0, .95, .84]) * (1 - gr) + np.array([.74, .88, .52]) * gr
     c = c * (1 - mo) + np.array([.62, .74, .30]) * mo
     c = c * (.84 + .16 * smooth(F.lump(P0_), .01, .05))[..., None]
-    fl = np.cross(P2[1, 0] - P2[0, 0], P2[0, 1] - P2[0, 0])[2] < 0
+    fl = np.cross(P2[1:, :-1] - P2[:-1, :-1], P2[:-1, 1:] - P2[:-1, :-1])[..., 2].sum() < 0      # the whole sheet decides: one corner can stand upright
     st.sheet(g, "ST_SodMat", P2, uv / t, np.clip(c, 0, 1), flip=fl)
     return P2, N, F
 
@@ -464,15 +464,15 @@ def sod_edge(g, rng, E, out, h=.2, depth=.30, rows=None, proud=.03, closed=False
                 n = max(5, int((b - a) / .028))
                 x = np.r_[a, a, np.linspace(a, b, n), b, b]
                 # section ring: top back, along the lip, down the front, back under
-                yy = np.array([-1, -.55, -.16, -.03, 0, 0, 0, -.03, -.16, -1.0]); zz = np.array([1, 1, 1, .97, .80, .5, .2, .04, 0, .0])
+                yy = np.array([-1, -.55, -.16, -.05, -.012, 0, -.004, -.014, -.05, -.16, -1.0]); zz = np.array([1.16, 1.14, 1.10, 1.03, .86, .62, .38, .14, -.06, -.12, -.12])
                 m = len(yy)
                 X_, J = np.meshgrid(x, np.arange(m + 1) % m, indexing="ij")
                 fp = f(E, np.clip(x, 0, l[-1])); fo = norm(f(out, np.clip(x, 0, l[-1])))
                 q = np.stack([X_, yy[J] * depth * .8 + 5 * r, zz[J] * t + z], -1)
-                pr = proud * (1 - .55 * r) + rng.normal(0, .012) + .016 * nz(np.stack([x, 0 * x + r, 0 * x], -1), 2.4, 2)
+                pr = proud * (1 - .40 * r) + rng.normal(0, .007) + .020 * nz(np.stack([x, 0 * x + r, 0 * x], -1), 2.4, 2)
                 front = np.exp(-((yy[J]) / .12) ** 2)
-                Y = yy[J] * depth + pr[:, None] + front * (_crumb(nz, q, 1.2) + .012 * nz(q, 4.0, 2))
-                Zz = -z - (1 - zz[J]) * t + .008 * nz(q + 8, 5.0, 2) * front - sag * r * .01
+                Y = yy[J] * depth + pr[:, None] + front * (_crumb(nz, q, 1.7) + .018 * nz(q * [1, 1, .6], 4.0, 2) - .030 * smooth(nz(q + 77, 3.1, 2), .35, .9))
+                Zz = -z - (1 - zz[J]) * t + .012 * nz(np.stack([X_, 0 * X_ + z * 0 + 8, 0 * X_], -1), 2.2, 2) * front + .008 * nz(q + 8, 7.0, 2) * front - sag * r * .01
                 cap = np.zeros(len(x)); cap[0] = cap[-1] = 1                       # ends close to a line in the middle of the section
                 Y = Y * (1 - cap[:, None]) + (-.5 * depth) * cap[:, None]; Zz = Zz * (1 - cap[:, None]) + (-z - .5 * t) * cap[:, None]
                 P_ = np.concatenate([(fp[:, None, :2] + fo[:, None] * Y[..., None]), (fp[:, 2][:, None] + Zz)[..., None]], -1)
@@ -480,14 +480,19 @@ def sod_edge(g, rng, E, out, h=.2, depth=.30, rows=None, proud=.03, closed=False
                 mt = "ST_TurfRust" if W.moss(P_[n // 2, 4][None])[0] + rng.normal(0, .2) > .42 else "ST_TurfOld"
                 tl = st.tile(mt); o = rng.random(2)
                 c = W.paint(P_) * rng.uniform(.88, 1.0) * (1 - .25 * smooth(-yy[J], .1, .5))[..., None]
-                st.sheet(g, mt, P_, np.stack([X_ / tl + o[0], per[None] / tl + o[1] + 0 * X_], -1), np.clip(c, 0, 1), away=P_.mean((0, 1)))
+                c = np.clip(c, 0, 1)
+                st.sheet(g, mt, P_[1:-1], np.stack([X_ / tl + o[0], per[None] / tl + o[1] + 0 * X_], -1)[1:-1], c[1:-1], away=P_.mean((0, 1)))
+                for e, r_ in ((0, 1), (-1, -2)):                                  # the cut ends, mapped flat (as part of the tube they would smear)
+                    tg = P_[e, 0] - P_[len(x) // 2, 0]
+                    Q = np.stack([P_[r_], P_[r_] * .5 + P_[e] * .5, P_[e]]); y_ = np.stack([Y[r_], (Y[r_] + Y[e]) / 2, Y[e]]); z_ = np.stack([Zz[r_], (Zz[r_] + Zz[e]) / 2, Zz[e]])
+                    st.sheet(g, mt, Q, np.stack([y_, z_], -1) / tl + o + .37, np.stack([c[r_], c[r_] * .92, c[r_] * .85]), out=tg)
                 k = np.linspace(2, len(x) - 3, max(2, int((b - a) / .02))).astype(int)
                 pf.append(P_[k, 2]); of.append(fo[k])
             s += w * rng.uniform(.96, 1.0)
         z += t; r += 1
     if fr and pf:
         p, o = np.concatenate(pf), np.concatenate(of)
-        fringe(g, rng, p, o, max(1, int(round(3 * fr))), .11, .0034, dead=1 - green * .5)
+        fringe(g, rng, p, o, max(1, int(round(2 * fr))), .09, .0034, dead=1 - green * .5)
         q = p[rng.integers(0, len(p), int(len(p) * 2.2 * fr))]                       # roots
         n = len(q)
         blades(g, rng, q - [0, 0, 1] * rng.uniform(0, .07, (n, 1)), rng.random(n) * 6.28, rng.uniform(.03, .10, n), rng.uniform(.0008, .0016, n), rng.uniform(1.6, 2.7, n), rng.uniform(-.3, .6, n), rng.choice(DEAD, n), 2, tint=.6)
@@ -497,7 +502,7 @@ def sod_edge(g, rng, E, out, h=.2, depth=.30, rows=None, proud=.03, closed=False
 def lip(g, rng, E, out, L=.24, per=120, green=.45, wide=1.0):
     """The grass that hangs over the eaves: long, combed outwards, green and straw. per: blades per metre"""
     l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(E, axis=0), axis=1))]
-    n = int(l[-1] * per)
+    n = int(l[-1] * per * 1.9)
     s = rng.random(n) * l[-1]
     nz = st.Noise(int(rng.integers(9e5)))
     s = s[rng.random(n) < np.clip(.75 + .6 * nz(np.stack([s, 0 * s], 1), 1.1, 2), .15, 1)]; n = len(s)
@@ -505,7 +510,7 @@ def lip(g, rng, E, out, L=.24, per=120, green=.45, wide=1.0):
     e, o = f(np.asarray(E, float)), norm(f(np.asarray(out, float)))
     e = e - np.column_stack([o, 0 * s]) * rng.uniform(-.01, .10, n)[:, None] + [0, 0, .004]
     dd = rng.random(n) > green + .3 * nz(np.stack([s, 0 * s + 5], 1), .7, 2)
-    blades(g, rng, e, np.arctan2(o[:, 1], o[:, 0]) + rng.normal(0, .55, n), L * rng.gamma(8, 1 / 8, n) * (.8 + .5 * np.clip(nz(np.stack([s, 0 * s + 9], 1), .9, 2), -.6, 1)), wide * .0046 * rng.uniform(.6, 1.4, n), rng.uniform(.6, 1.45, n), rng.uniform(.9, 1.75, n),
+    blades(g, rng, e, np.arctan2(o[:, 1], o[:, 0]) + rng.normal(0, .55, n), L * rng.gamma(8, 1 / 8, n) * (.8 + .5 * np.clip(nz(np.stack([s, 0 * s + 9], 1), .9, 2), -.6, 1)), wide * .0046 * rng.uniform(.6, 1.4, n), rng.uniform(.7, 1.75, n), rng.uniform(.9, 1.7, n),
            np.where(dd, rng.choice(DEAD, n), rng.choice(GREEN + OLIVE, n)), 4, power=.85, daz=rng.normal(0, .5, n), ao0=.55, tint=.75)
 
 
@@ -568,7 +573,7 @@ def cushions(g, rng, p, N, s=(.35, .8), k=("PL_moss_cushion_b",), tint=.95):
         plant(g, k[int(rng.integers(len(k)))], q - n * .012, rng, s=rng.uniform(*s), up=n, tint=tint)
 
 
-def earth(g, rng, blobs, seed=0, mat="ST_Earth", res=.07, h=.014, fade=.9, mask=None, tufts=1.0, rough=.35, col=1.0):
+def earth(g, rng, blobs, seed=0, mat="ST_Earth", res=.07, h=.006, fade=1.1, mask=None, tufts=1.0, rough=.35, col=1.0):
     """Worn ground: a film of trodden earth or shingle that breaks up into crumbs and islands and is gone after `fade` metres. The slot is
     alpha-tested; cover (uv1.x) falls from 1 to 0. blobs: [(x, y, radius)] or [((x0, y0), (x1, y1), radius)] joined together."""
     nz = st.Noise(900 + seed)
@@ -587,10 +592,10 @@ def earth(g, rng, blobs, seed=0, mat="ST_Earth", res=.07, h=.014, fade=.9, mask=
         d = d + rough * nz(q, .9, 3) + .4 * rough * nz(q, 3.0, 2)
         return np.clip(1 - (d + fade * .35) / fade, 0, 1) ** .9
     C = cover(q)
-    Z = h * smooth(C, 0, .5) + .010 * nz(q, 2.2, 3) * C + .007 * nz(q, 7.0, 2) * C - .004
+    Z = h * smooth(C, .1, .8) + .008 * nz(q, 2.2, 3) * C ** 2 + .005 * nz(q, 7.0, 2) * C ** 2
     if mask is not None:
         C = C * mask(q)
-    Pg = np.concatenate([q, np.maximum(Z, .003)[..., None]], -1)
+    Pg = np.concatenate([q, np.maximum(Z, .0015)[..., None]], -1)
     t = st.grid_tris(*C.shape)
     t = t[C.ravel()[t].max(1) > .02]
     if not len(t):

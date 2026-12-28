@@ -29,6 +29,7 @@ LOOKDIR = os.environ.get("CLIFFS_LOOK", "/tmp")
 SLOTS = {n: (f"M_Basalt{n}", f"T_Basalt{n}", R.SETS[n][1]) for n in R.ORDER}
 SLOTS.update(Turf=("M_CliffTurf", "T_CliffTurf", 4.), Peat=("M_CliffPeat", "T_CliffPeat", 3.), Scree=("M_CliffScree", "T_CliffScree", 5.),
              **{f"Stone{c}": (f"M_Stone{c}", f"T_Stone{c}", 1.) for c in "ABCDEFG"})
+SLOTS["Pool"] = ("M_TidePool", None, 1.)
 NAMES = list(SLOTS)
 STONES = {  # scan, parts, slot
     "A": [("namaqualand_boulder_03", 0)], "B": [("namaqualand_boulder_04", 0)], "C": [("boulder_01", 0)], "D": [("rock_moss_set_01", k) for k in range(6)],
@@ -114,7 +115,26 @@ class Build:
         o = np.cumsum([0] + [len(p["P"]) for p in self.parts])
         cat = lambda k: torch.cat([p[k] for p in self.parts])
         return dict(P=cat("P"), N=cat("N"), UV=cat("UV"), tint=cat("tint"), wet=cat("wet"), mat=cat("mat"), F=torch.cat([p["F"] + int(a) for p, a in zip(self.parts, o)]).contiguous(),
-                    tiles={i: (n, SLOTS[n][2], "rock/" + SLOTS[n][1]) for i, n in enumerate(NAMES)})
+                    tiles={i: (n, SLOTS[n][2], "rock/" + SLOTS[n][1]) for i, n in enumerate(NAMES) if SLOTS[n][1]})
+
+    def stretch(self):
+        """Share of the area whose texture is drawn out more than 2:1 (tiled slots only)."""
+        M = self.merged()
+        f = M["F"].long()
+        t = M["mat"] < NAMES.index("StoneA")
+        f = f[t]
+        P, U = M["P"][f], M["UV"][f]
+        e1, e2, d1, d2 = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0], U[:, 1] - U[:, 0], U[:, 2] - U[:, 0]
+        l1 = e1.norm(dim=1).clamp(min=1e-6)
+        x2 = (e2 * e1).sum(1) / l1
+        y2 = (e2 - e1 * (x2 / l1)[:, None]).norm(dim=1).clamp(min=1e-6)
+        a, b = d1 / l1[:, None], None
+        b = (d2 - a * x2[:, None]) / y2[:, None]
+        s, dt = (a ** 2).sum(1) + (b ** 2).sum(1), (a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]).abs()
+        r = (s ** 2 - 4 * dt ** 2).clamp(min=0).sqrt()
+        q = ((s + r) / (s - r).clamp(min=1e-9)).sqrt()
+        ar = l1 * y2 / 2
+        return float((ar * (q > 2.)).sum() / ar.sum())
 
     def write(self):
         M = {k: (v.cpu().numpy() if torch.is_tensor(v) else v) for k, v in self.merged().items()}
@@ -127,6 +147,10 @@ class Build:
             uv = uv - np.floor(uv.min(0))
             uv = np.stack([uv[:, 0], 1 - uv[:, 1]], 1)
             C = np.concatenate([np.clip(M["tint"][u] / .40, 0, 1), 1 - M["wet"][u][:, None]], 1)
+            if tx is None:
+                prims.append(dict(P=M["P"][u], N=M["N"][u], F=inv.reshape(-1, 3), UV0=uv, mat=len(mats)))
+                mats.append({"name": n, "pbrMetallicRoughness": {"baseColorFactor": [.012, .016, .014, 1.], "metallicFactor": 0., "roughnessFactor": .04}})
+                continue
             prims.append(dict(P=M["P"][u], N=M["N"][u], F=inv.reshape(-1, 3), UV0=uv, C=C, mat=len(mats)))
             i = len(ims)
             ims += [(f"{tx}_{k}", f"rock/{tx}_{k}.jpg") for k in ("D", "N", "ORM")]
@@ -139,16 +163,28 @@ class Build:
             for p in self.plants:
                 d.setdefault(p[0], []).append(p[1:])
             json.dump({"piece": self.name, "columns": ["x", "y", "z", "yaw_deg", "scale", "nx", "ny", "nz"], "axes": "metres, z up, y into the land (Blender axes)", "plants": d}, open(f[:-4] + ".plants.json", "w"), separators=(",", ":"))
-        print(f"  {self.name}: {len(M['F']) / 1e6:.2f} M tris, {len(prims)} slots, {os.path.getsize(f) / 1e6:.0f} MB, {len(self.plants)} plants", flush=True)
+        print(f"  {self.name}: {len(M['F']) / 1e6:.2f} M tris, {len(prims)} slots, {os.path.getsize(f) / 1e6:.0f} MB, {len(self.plants)} plants, {self.stretch() * 100:.2f} % of the area stretched over 2:1; rock {sum(int((p['mat'] < 7).sum()) for p in self.parts) / 1e6:.2f} M", flush=True)
 
     def look(self, cams=None):
         M = self.merged()
         import view
+        sea = float(M["P"][:, 2].min()) < -2.
         lo, hi = M["P"].min(0)[0].cpu().numpy(), M["P"].max(0)[0].cpu().numpy()
         H, W = hi[2] - max(lo[2], 0), hi[0] - lo[0]
         c = (lo + hi) / 2
         D = max(W * 1.35, H * 1.75)
         cams = cams or [((c[0] - D * .45, lo[1] - D * .85, max(H * .35, 1.7)), (c[0], c[1], H * .47), 32), ((c[0] + W * .25, lo[1] - D * .32, max(H * .18, 1.7)), (c[0] - W * .05, c[1], H * .42), 26)]
+        if H < .32 * W:
+            cams = [((c[0] - W * .35, lo[1] - W * .55, W * .36), (c[0], c[1], H * .3), 32), ((c[0] + W * .12, lo[1] - 3., H * .4 + 1.7), (c[0] - W * .05, c[1], H * .4), 24)]
+        # the sea or the ground it stands on
+        g = np.arange(-20, 21) * 15.
+        q = T(np.stack([*np.meshgrid(g + c[0], g + c[1], indexing="ij"), np.zeros((41, 41))], -1).reshape(-1, 3))
+        ij = np.arange(41 * 41).reshape(41, 41)
+        a_, b_, c_, d_ = [w.ravel() for w in (ij[:-1, :-1], ij[1:, :-1], ij[1:, 1:], ij[:-1, 1:])]
+        n, col = len(M["P"]), [.02, .03, .034] if sea else [.045, .06, .02]
+        up = torch.zeros_like(q); up[:, 2] = 1
+        M.update(P=torch.cat([M["P"], q]), N=torch.cat([M["N"], up]), UV=torch.cat([M["UV"], q[:, :2]]), tint=torch.cat([M["tint"], T([col] * len(q))]), wet=torch.cat([M["wet"], torch.zeros(len(q), device=DEV)]),
+                 F=torch.cat([M["F"], T(np.concatenate([np.stack([a_, b_, c_], 1), np.stack([a_, c_, d_], 1)]) + n, torch.int32)]).contiguous(), mat=torch.cat([M["mat"], torch.full((3200,), NAMES.index("Pool"), device=DEV)]))
         for i, (e, t, l) in enumerate(cams):
             fast.render(M["P"], M["F"], M["N"], view.shade(M, 2048), e, t, lens=l, res=(1400, 1050), ss=2, exposure=1.35).save(os.path.join(LOOKDIR, f"L_{self.name}_{i}.jpg"), quality=90)
 

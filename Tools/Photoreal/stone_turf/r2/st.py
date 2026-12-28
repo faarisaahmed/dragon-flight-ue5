@@ -174,8 +174,8 @@ def _mat(name):
 
 ALPHA = ("ST_Earth", "ST_Shingle")
 # linear albedo that the visible faces of a slot must have on average (texture mean x paint, by area)
-BAND = {"ST_Gneiss": (.16, .28), "ST_GneissCrust": (.17, .29), "ST_Basalt": (.085, .14), "ST_BasaltCrust": (.10, .17), "ST_TurfOld": (.09, .16), "ST_TurfRust": (.09, .16),
-        "ST_SodMat": (.08, .17), "ST_Thatch": (.13, .24), "ST_PeatDry": (.04, .06), "ST_Earth": (.08, .15), "ST_Shingle": (.10, .19), "ST_Boards": (.14, .28), "pl_grass": (.10, .30)}
+BAND = {"ST_Stockfish": (.13, .30), "ST_Gneiss": (.16, .28), "ST_GneissCrust": (.17, .29), "ST_Basalt": (.085, .14), "ST_BasaltCrust": (.10, .17), "ST_TurfOld": (.09, .16), "ST_TurfRust": (.09, .16),
+        "ST_SodMat": (.08, .17), "ST_Thatch": (.13, .24), "ST_PeatDry": (.04, .06), "ST_Earth": (.09, .18), "ST_Shingle": (.10, .19), "ST_Boards": (.14, .28), "pl_grass": (.10, .30)}
 
 
 def albedo(geo):

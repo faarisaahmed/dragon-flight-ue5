@@ -39,7 +39,7 @@ for i in ["boulder_01", "rock_moss_set_01", "rock_moss_set_02", "namaqualand_bou
     for k, o in enumerate(parts):
         full = len(o.data.polygons)
         d = {}
-        for t in (60000, 12000, 3000, 700):
+        for t in (60000, 12000, 3000, 700, 220):
             r = min(1., t / full)
             m = o.modifiers.new("d", "DECIMATE"); m.ratio = r
             e = o.evaluated_get(bpy.context.evaluated_depsgraph_get())

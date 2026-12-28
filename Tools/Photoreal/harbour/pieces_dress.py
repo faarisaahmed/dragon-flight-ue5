@@ -385,6 +385,8 @@ def hayrack(rng):
         z = h + .055 * full * (1 - a * 3).clip(0, 1) + .03 - drop * np.clip((a - .12) / .88, 0, 1) + .012 * H.nz(Xg * 8, V * 4, lv + 5)
         P = np.stack([Xg, y, z], -1)
         st.sheet(g, "ReedThatch", P, np.stack([Xg * 2, z * 2], -1) / st.tile("ReedThatch"), np.array([.95, .88, .60]), away=(0, .04, h - .25) if False else None, out=np.stack([0 * V, np.sign(V) + (V == 0) * 0, .3 + 0 * V + (a < .2) * 2], -1))
+        o_ = np.stack([0 * V, np.sign(V), .3 + (a < .2) * 2.0], -1)                          # the underside of the hay, in shade
+        st.sheet(g, "ReedThatch", P - np.sign(V)[..., None] * np.array([0, .002, 0]) + np.array([0, 0, .002]), np.stack([Xg * 2, z * 2], -1) / st.tile("ReedThatch"), np.array([.42, .38, .26]), out=-o_)
         n = 9500
         i, j = rng.integers(1, nx - 1, n), rng.integers(1, 22, n)
         p = P[i, j] + np.stack([rng.normal(0, .015, n), np.sign(v[j]) * rng.uniform(-.01, .012, n), rng.normal(0, .01, n)], 1)

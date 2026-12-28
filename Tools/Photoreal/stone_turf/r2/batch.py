@@ -1,4 +1,4 @@
-"""Several looks in one Blender: bl.py stone_turf/batch.py -- jobs.txt   (each line: the arguments of look.py)"""
+"""Several looks in one Blender: bl.py stone_turf/r2/batch.py -- jobs.txt   (each line: the arguments of look.py)"""
 import os
 import runpy
 import shlex

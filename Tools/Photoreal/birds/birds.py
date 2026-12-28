@@ -186,7 +186,7 @@ def body_tract(sp, B_, rng, tract, eye, yE, r, s0=0.08):
 
 
 def fly(sp, out, size=None):
-    sp = dict(sp, lift=sp.get("lift", 1.0) * 0.40)             # in the air the plumage lies sleek
+    sp = dict(sp, lift=sp.get("lift", 1.0) * (0.0 if sp.get("graft") else 0.40))             # in the air the plumage lies sleek
     rng = np.random.default_rng(sp.get("seed", 5))
     mk = Maker(rng)
     sp["bank"](mk)
@@ -221,6 +221,11 @@ def fly(sp, out, size=None):
     x0, x1, xh = b[0][0][0], b[-1][0][0], sp["headx"] * CM
     sh_ = (xh - x0) / (x1 - x0)
     fl.finish(np.concatenate([np.linspace(0.10, sh_, 42), np.linspace(sh_, 1.0, 42)[1:]]), body_strength=0.75)
+    g = sp.get("graft")
+    if g:
+        import graft
+        dn = graft.Donor(g["donor"])
+        graft.skin(fl, BO, dn, g["line"], g["xs"], g.get("share"), g.get("phimap"))
     sh = A.Shelf(0, 2112, 4096, 1984)
     pt = fl.pt
     eyes(pt, sh, sp, (ex, ez), yE, r, bone="head")
@@ -264,6 +269,8 @@ def fly(sp, out, size=None):
     fl.C.save(out, trans=True, size=size)
     fl.mb.save_lods(out, [sp["id"] + "_plumage"], [out], dict(rig=sp["rig"]))
     fl.mb.lod(3, 4, 2, 0.0, 0.004).save(out + "_flock.npz", [sp["id"] + "_plumage"], [out])
+    if g:
+        graft.head(fl, BO, dn, f["X"], out, plum=sp["id"], **g["head"])
     print("contour", n, "tris", fl.mb.tris(), flush=True)
     return fl
 
@@ -521,6 +528,8 @@ def stand(sp, mode, out, size=None):
     shut_tail(mb, K, sp, st, M, ps, rng, mk)
     C.save(out, size=size)
     mb.save_lods(out, [sp["id"] + "_plumage"], [out])
+    if g:
+        graft.head(fl, BO, dn, f["X"], out, plum=sp["id"], **g["head"])
     print("contour", n0, "tris", mb.tris(), flush=True)
     return mb
 

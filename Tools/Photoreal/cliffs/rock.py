@@ -27,7 +27,7 @@ def relief(ks, uv_m):
 
 class Rock:
     """flows: dicts bottom-up: set, top (contact height), kind ('lava' | 'tuff'), panels, gain, wob."""
-    def __init__(self, rings, shear, flows, seed, dip=(0., 0.), win=None, warp=(.45, .10), extra=None, foot=1.0, zmin=-4., cut=None, topfn=None, closed=False):
+    def __init__(self, rings, shear, flows, seed, dip=(0., 0.), win=None, warp=(.45, .10), extra=None, foot=1.0, zmin=-4., cut=None, topfn=None, closed=False, prism=None):
         self.O, self.f, self.seed, self.dip, self.win, self.warp = X.Outline(rings, shear), flows, seed, dip, win, warp
         self.N = Noise(seed)
         rng = np.random.default_rng(seed + 5)
@@ -40,6 +40,7 @@ class Rock:
         ts = [SETS[q["set"]][1] for q in flows]
         self.uscale = X.T(np.array([max(1, round(L / t)) * t / L if closed else 1. for L, t in zip(self.O.L, ts)]))
         self.pan = X.Panels(self.O.L, [q.get("panels") for q in flows], rng)
+        self.prism = prism
         self.extra, self.foot, self.zmin, self.cut, self.topfn = extra, foot, zmin, cut, topfn
         a = np.concatenate(rings)
         lo, hi, st = a.min(0) - 3, a.max(0) + 3, .1
@@ -70,7 +71,7 @@ class Rock:
         if self.topfn and k == len(self.f) - 1:
             return self.topfn(x, y, self)
         nz = self.N.fbm(V(x * .06, y * .06, k * 3.7 + .5), 3, 70) * 2.2
-        return q["top"] + self.dip[0] * x + self.dip[1] * y + nz * q.get("wob", .6) * w
+        return q["top"] + self.dip[0] * x + self.dip[1] * y + nz * q.get("wob", .95) * w
 
     def parts(self, p):
         q = self.warped(p)
@@ -79,16 +80,37 @@ class Rock:
         zr = z - self.zref[f]
         d, u, seg = self.O(x, y, zr, f)
         o, pid = self.pan(u, zr, f)
+        if self.prism:
+            m = f == self.prism["flow"]
+            i = torch.tensor(np.flatnonzero(m.cpu().numpy()), device=DEV)
+            if len(i):
+                r = self.prism
+                bx, by = r["bend"](z[i]) if r.get("bend") else (0., 0.)
+                e, c = r["P"](x[i] + bx, y[i] + by, z[i])
+                rn = r["P"].rnd[c[:, 0]]
+                # cross joints: each column cut into drums of its own height, a hair out of line
+                sp = r.get("drum", (.5, 1.7))
+                h = sp[0] + (sp[1] - sp[0]) * rn[:, 0]
+                t = z[i] / h + rn[:, 1] * 7
+                k = torch.floor(t)
+                dj = torch.minimum(t - k, 1 - t + k) * h
+                jit = torch.frac(torch.sin(k * 12.9 + rn[:, 2] * 80.) * 43758.5)
+                d[i] = e[:, 0]
+                o[i] = .055 * ss(.075, 0., e[:, 1]) + .035 * ss(.05, 0., dj) + (jit - .4) * .05 + .03 * self.N.fbm(torch.stack([x[i], y[i], z[i]], 1) * 1.1, 3, 77)
+                pid[i] = (c[:, 0] * 8 + k.long() % 8).to(pid.dtype)
         uv = torch.stack([u * self.uscale[f], z], 1) + self.off[f]
         return x, y, z, f, d, u, seg, o, pid, uv, top
 
     def S(self, p):
         x, y, z, f, d, u, seg, o, pid, uv, top = self.parts(p)
-        s = d + o - relief(self.kset[f], uv) * self.gain[f]
+        g = self.gain[f]
+        if self.prism:
+            g = torch.where(f == self.prism["flow"], 0., g)
+        s = d + o - relief(self.kset[f], uv) * g
         # the sea has planed and undercut the foot
         if self.foot:
             n = self.N.fbm(V(u * .07, .3, .1), 2, 60)
-            s = s + self.foot * torch.exp(-((z - 1.8) / 1.5) ** 2) * (.5 + 2.2 * n).clamp(min=0)
+            s = s + self.foot * torch.exp(-((z - .8).clamp(min=0) / 1.9) ** 2) * (.5 + 2.2 * n).clamp(min=0)
         s = torch.maximum(s, z - top)
         if self.cut:
             s = torch.maximum(s, self.cut(p, x, y, z, self))
@@ -124,16 +146,46 @@ def normals2(r):
     return n / np.maximum(np.linalg.norm(n, axis=1, keepdims=True), .5)
 
 
-def stackup(master, flows, rng, back=None, jit=.45, lean=(-.01, .05), fine=(2.2, 6.), fstep=(.25, .8)):
-    """Each flow's outline: the master stepped back, its corners moved, with facets of its own. flows[i]['back'] is the step."""
-    rings, shear, bk = [], [], 0.
-    nm = normals2(master)
-    slow = rng.normal(size=len(master))
+def wave(n, L, rng, lam):
+    """Smooth random values 0..1 along an outline: L arc positions, lam wave length in metres."""
+    k = np.arange(-lam, L.max() + 2 * lam, lam)
+    v = np.clip(rng.normal(size=len(k)) * .3 + .5, 0, 1)
+    j = np.clip(np.searchsorted(k, L) - 1, 0, len(k) - 2)
+    t = (L - k[j]) / lam
+    t = t * t * (3 - 2 * t)
+    return v[j] * (1 - t) + v[j + 1] * t
+
+
+def landward(W, depth, side=.30):
+    """Walls go back into the land, not into themselves: straight back everywhere, a little inwards on the ends."""
+    def f(r):
+        e = np.clip((np.abs(r[:, 0]) - W / 2 + 6) / 6, 0, 1)
+        return np.stack([np.sign(r[:, 0]) * side * e, np.where(r[:, 1] > depth - 1, 0., -1.)], 1)
+    return f
+
+
+def stackup(master, flows, rng, back=None, jit=.45, lean=(-.01, .05), fine=(2.2, 6.), fstep=(.25, .8), dirs=None):
+    """Each flow's outline: the master stepped back, its corners moved, with facets of its own. flows[i]['back'] is the mean step;
+    along the face it varies between nothing and twice that, so benches run out and come again. Never steps out by more than a little."""
+    nm = normals2(master) if dirs is None else dirs(master)
+    e = np.linalg.norm(np.roll(master, -1, 0) - master, axis=1)
+    L = np.concatenate([[0], np.cumsum(e)[:-1]])
+    a, A = np.zeros(len(master)), []
     for q in flows:
-        bk += q.get("back", 0.)
-        a = bk + q.get("in", 0.)
-        r = master - nm * (a + jit * (.6 * slow + .8 * rng.normal(size=len(master))) * (0 if q.get("kind") == "tuff" else 1))[:, None]
-        r = r + rng.normal(size=r.shape) * jit * .4
+        if q.get("kind") != "tuff":
+            bk = q.get("back", 0.)
+            a = a + (bk * (.1 + 1.8 * wave(len(L), L, rng, 13.)) if bk > 0 else bk) + jit * (np.abs(rng.normal(size=len(L))) * .7 - .3) * (bk != 0)
+        A.append(a.copy())
+    for i, q in enumerate(flows):       # a tuff band lies back a little further than the flow that stands on it
+        if q.get("kind") == "tuff":
+            A[i] = np.maximum(A[min(i + 1, len(A) - 1)], A[i]) + .45
+    rings, shear = [], []
+    for q, a in zip(flows, A):
+        r = master - nm * a[:, None]
+        r = r + rng.normal(size=r.shape) * jit * .35
+        if back is not None:
+            r[:, 1] = np.minimum(r[:, 1], back)
+            r = X.clean(r)
         if q.get("kind") != "tuff":
             r = X.ragged(r, rng, fine, fstep)
         r = X.clean(r)

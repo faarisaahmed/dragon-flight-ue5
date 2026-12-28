@@ -152,7 +152,7 @@ def strakes(g, hu, rng, riv=.165, wood=(HT, HW), du=.022, col=(.78, 1.0), incol=
                 und = np.exp(-((1 - v) * wm - hu.lap) ** 2 / .012 ** 2)[None] * (k < hu.K - 1)
                 zz = Po[..., 2]
                 nz = NZ(Po * [1.0, 1, 2.2] + 3, 1.5, 3)
-                shade = 1 - .10 * fro - .55 * und + .08 * NZ(q * [2.4, 5, 1], 1.0, 3)
+                shade = 1 - .10 * fro - .72 * und + .08 * NZ(q * [2.4, 5, 1], 1.0, 3)
                 Co = c * shade[..., None] * np.ones(3)
                 Co = Co + (.20 * np.exp(-((v - v[0]) * wm / .006) ** 2)[None] * (k > 0) * np.clip(.5 + 1.1 * NZ(q * [4, 1, 1] + 20, 1.0, 2), 0, 1))[..., None]      # the proud edge rubbed bare
                 wet = np.clip(smooth(nz * .10 + zz, water[1] + .05, water[0]), 0, 1)
@@ -306,13 +306,14 @@ def rib(g, hu, x, rng, sided=.05, deep=(.055, .038), top=.96, mat=HW, col=(.62, 
     C = c0 * (1 + .12 * NZ(ring * 4, 1.0, 3))[..., None] * (1 - .35 * smooth(ring[..., 2], hu.Z[0] + .16, hu.Z[0]))[..., None]
     C[:, (0, -1)] *= .55
     ctr = np.stack([np.full(len(t), x), sm[0][:, 0], sm[0][:, 1]], 1)
-    st.sheet(g, mat, ring, uv, np.clip(C, 0, 1), out=ring - ctr[:, None] + np.array([0, 0, .0]))
-    for i in (0, -1):
-        q = ring[i]
-        F = np.array([(0, j, j + 1) for j in range(1, len(q) - 1)])
-        if np.cross(q[F[:, 1]] - q[0], q[F[:, 2]] - q[0]).sum(0)[2] < 0:
-            F = F[:, ::-1]
-        g.add(mat, q, F, uv[i], C[i] * .8, np.repeat([[0, 0, 1.0]], len(q), 0))
+    with tuck(g, hu, .001):
+        st.sheet(g, mat, ring, uv, np.clip(C, 0, 1), out=ring - ctr[:, None] + np.array([0, 0, .0]))
+        for i in (0, -1):
+            q = ring[i]
+            F = np.array([(0, j, j + 1) for j in range(1, len(q) - 1)])
+            if np.cross(q[F[:, 1]] - q[0], q[F[:, 2]] - q[0]).sum(0)[2] < 0:
+                F = F[:, ::-1]
+            g.add(mat, q, F, uv[i], C[i] * .8, np.repeat([[0, 0, 1.0]], len(q), 0))
     # trenails through the lands, seen inside and out
     for sd in (1, -1):
         for k in range(1, hu.K):
@@ -322,7 +323,7 @@ def rib(g, hu, x, rng, sided=.05, deep=(.055, .038), top=.96, mat=HW, col=(.62, 
                 P_, N_, _ = hu.skin(k, np.array([u - .003, u, u + .003]), np.array([vv]))
                 oo = hu.offs(k, np.array([u - .003, u, u + .003]), np.array([vv]))[1, 0]
                 p = (P_[1, 0] + N_[1, 0] * (oo + hu.t + .001)) * [1, sd, 1]
-                B.trenail(g, p, N_[1, 0] * [1, sd, 1], rng, .0085, .0035, col=tint(rng, .30, .5), mat=HW)
+                B.trenail(g, p, N_[1, 0] * [1, sd, 1], rng, .0085, .0035, col=tint(rng, .10, .17), mat=HW)
     return ring
 
 
@@ -510,8 +511,9 @@ def faering(rng, gear=True, ribs=(-1.95, -1.0, -.12, .82, 1.78)):
     for x in ribs:
         rib(g, hu, x, rng, top=.93)
     rail(g, hu, rng, outer=.018, wear=[(.62, .10), (-.66, .10)])
-    for x, z in ((-1.42, .40), (-.55, .365), (.42, .365), (1.36, .40)):
-        thwart(g, hu, x, z, rng, w=.20)
+    with tuck(g, hu):
+        for x, z in ((-1.42, .40), (-.55, .365), (.42, .365), (1.36, .40)):
+            thwart(g, hu, x, z, rng, w=.20)
     for x in (.62, -.36):
         for sd in (1, -1):
             thole(g, hu, x + .02 * sd, sd, rng, aft=-1)
@@ -521,7 +523,8 @@ def faering(rng, gear=True, ribs=(-1.95, -1.0, -.12, .82, 1.78)):
             q, _ = hu.sheer(sg * x)
             B.plank(g, (sg * x, -q[1] + .014, q[2] - .028), (sg * x, q[1] - .014, q[2] - .028), .115, .026, (0, 0, 1), rng, HW, tint(rng, .7, .95), splits=0, endmat=HW)
     if gear:
-        floorboards(g, hu, rng, [(-.95, .78), (-.98, .75), (-.10, 1.70), (-1.88, -.16)], [.13, -.16, .01, -.02], [.185, .19, .182, .184])
+        with tuck(g, hu):
+            floorboards(g, hu, rng, [(-.95, .78), (-.98, .75), (-.10, 1.70), (-1.88, -.16)], [.13, -.16, .01, -.02], [.185, .19, .182, .184])
         bilge(g, hu, -.92, .75, .098, rng)
     return g, hu
 
@@ -570,18 +573,20 @@ def sexaering(rng):
     for x in (-3.05, -2.2, -1.38, -.55, .28, 1.12, 1.95, 2.85):
         rib(g, hu, x, rng, sided=.055, deep=(.06, .042), top=.93)
     rail(g, hu, rng, w=.045, h=.05, outer=.022, wear=[(-1.45, .12), (.05, .12), (1.55, .12)])
-    for x, z in ((-2.55, .56), (-.95, .47), (.55, .47), (2.05, .49), (2.95, .60)):
-        thwart(g, hu, x, z, rng, w=.24, t=.032)
+    with tuck(g, hu):
+        for x, z in ((-2.55, .56), (-.95, .47), (.55, .47), (2.05, .49), (2.95, .60)):
+            thwart(g, hu, x, z, rng, w=.24, t=.032)
     for x in (-1.45, .05, 1.55):
         for sd in (1, -1):
             thole(g, hu, x, sd, rng, aft=-1)
     # a broad harpooner's board in the bow, a steersman's in the stern
-    for x0, x1, z in ((3.05, 3.55, .66), (-3.62, -3.15, .66)):
-        for i in range(3):
-            x = x0 + (x1 - x0) * (i + .5) / 3
-            y = min(hu.half(x - .07, z), hu.half(x + .07, z)) - .01
-            B.plank(g, (x, -y, z), (x, y, z), .155, .026, (0, 0, 1), rng, HW, tint(rng, .65, .95), splits=1, endmat=HW)
-    floorboards(g, hu, rng, [(-1.35, .30), (-1.35, .32), (.25, 1.95), (.30, 1.9), (-2.9, -1.3)], [.15, -.16, .15, -.15, .0], [.215, .22, .218, .213, .225])
+    with tuck(g, hu):
+        for x0, x1, z in ((3.05, 3.55, .66), (-3.62, -3.15, .66)):
+            for i in range(3):
+                x = x0 + (x1 - x0) * (i + .5) / 3
+                y = min(hu.half(x - .07, z), hu.half(x + .07, z)) - .01
+                B.plank(g, (x, -y, z), (x, y, z), .155, .026, (0, 0, 1), rng, HW, tint(rng, .65, .95), splits=1, endmat=HW)
+        floorboards(g, hu, rng, [(-1.35, .30), (-1.35, .32), (.25, 1.95), (.30, 1.9), (-2.9, -1.3)], [.15, -.16, .15, -.15, .0], [.215, .22, .218, .213, .225])
     bilge(g, hu, -1.4, 1.2, .118, rng)
     return g, hu
 
@@ -632,3 +637,38 @@ def sealfloat(g, c, d, rng, L=.62, r=.17, neck=1, tie=True):
         st.tube(g, "Sealskin", [o - dd * .02, o + dd * .03, o + dd * .055], [r * .20, r * .10, r * .12], 9, .7, cap=True)
         H.seizing(g, o + dd * .034, dd, r * .10, .012, .005, rng, mat=TROPE, col=(1, .9, .8), sides=4)
     return M
+
+
+class tuck:
+    """with tuck(g, hu): everything laid inside the hull meanwhile keeps its ends behind the planking (corners of beams and boards that would show outside are drawn in)."""
+
+    def __init__(s, g, hu, gap=.002):
+        s.g, s.hu, s.gap = g, hu, gap
+
+    def __enter__(s):
+        s.n = {m: len(v) for m, v in s.g.p.items()}
+
+    def __exit__(s, *e):
+        if e[0]:
+            return False
+        hu = s.hu
+        if not hasattr(hu, "_tree"):
+            from scipy.spatial import cKDTree
+            Q, M = [], []
+            for k in range(hu.K):
+                u = np.linspace(-.985, .985, 1200); v = np.linspace(0, 1, 14)
+                P, N, _ = hu.skin(k, u, v)
+                Q.append((P + N * hu.offs(k, u, v)[..., None]).reshape(-1, 3)); M.append(N.reshape(-1, 3))
+            hu._Q, hu._N = np.vstack(Q), np.vstack(M); hu._tree = cKDTree(hu._Q)
+        for m, parts in s.g.p.items():
+            for i in range(s.n.get(m, 0), len(parts)):
+                q = list(parts[i]); A = np.array(q[0], float)
+                sg = np.where(A[:, 1] < 0, -1.0, 1.0); B_ = A * np.stack([0 * sg + 1, sg, 0 * sg + 1], 1)
+                d, j = hu._tree.query(B_, distance_upper_bound=.35)
+                ok = np.isfinite(d); j = np.where(ok, j, 0)
+                o = ((B_ - hu._Q[j]) * hu._N[j]).sum(1); lat = np.linalg.norm(B_ - hu._Q[j] - hu._N[j] * o[:, None], axis=1)
+                w = ok & (lat < .05) & (o > -s.gap)
+                if w.any():
+                    B_[w] -= hu._N[j[w]] * (o[w] + s.gap)[:, None]
+                    A = B_ * np.stack([0 * sg + 1, sg, 0 * sg + 1], 1); q[0] = A.astype(np.asarray(parts[i][0]).dtype); parts[i] = tuple(q)
+        return False

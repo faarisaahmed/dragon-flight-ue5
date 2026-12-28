@@ -16,6 +16,7 @@ import st  # noqa: E402
 import stones as X  # noqa: E402
 import turf as T  # noqa: E402
 import borrow as BO  # noqa: E402
+import fish as FI  # noqa: E402
 from st import Geo, Path, norm, smooth  # noqa: E402
 
 
@@ -46,10 +47,13 @@ def finish(g, name, front, fire=None, smoke=None, door=None, ridge=None):
                   ("stats", dict(tris=n, min=[round(float(x), 2) for x in lo], max=[round(float(x), 2) for x in hi], materials=[st.slot(m) for m in sorted(g.p)],
                                  glbMB=round(os.path.getsize(os.path.join(OUTDIR, name + ".glb")) / 1e6, 2), slots={st.slot(k): c for k, c in g.tris(True).items()},
                                  visible_albedo={st.slot(k): round(c, 3) for k, c in al.items()}))):
+        import fcntl
+        lk = open(os.path.join(st.PR, "_cache", "stone_turf", "json.lock"), "w"); fcntl.flock(lk, fcntl.LOCK_EX)      # several builds run side by side
         p = os.path.join(OUTDIR, f"kit_stone_turf_{fn}.json")
         d = json.load(open(p)) if os.path.exists(p) else {}
         d[name] = v
         json.dump(d, open(p + f".{os.getpid()}.tmp", "w"), indent=1); os.replace(p + f".{os.getpid()}.tmp", p)
+        lk.close()
     print(name, n, "tris", lo.round(2), hi.round(2), round(time.time() - t, 1), flush=True)
 
 
@@ -165,7 +169,7 @@ def turf_porch(g, rng, xc, yf, hw, zp, ze, back, F, dw=.86, dh=1.45, seed=0, z0=
     under = lambda x: zp - z0 - .11 - max(0.0, abs(x) - .02) * slope  # noqa: E731
     gable_boards(g, rng, at, -hw + .10, -dw / 2 - .12, .02, under)
     gable_boards(g, rng, at, dw / 2 + .12, hw - .10, .02, under)
-    gable_boards(g, rng, at, -dw / 2 - .12, dw / 2 + .12, dh + .15, under, dirt=False)
+    gable_boards(g, rng, at, -dw / 2 - .12, dw / 2 + .12, dh + .03, under, dirt=False)
     R.door(g, at.moved(0, .02, .02), dw, dh, rng, jamb=.12)
     G = gable_sheet(yf + .16, yf - back, hw + .16, zp, ze - .16 * slope, seed=seed) + [xc, 0, 0]
     S, N, _ = T.sod_sheet(g, rng, G, F=F, amp=.6, uv="arc")
@@ -185,7 +189,8 @@ def turf_porch(g, rng, xc, yf, hw, zp, ze, back, F, dw=.86, dh=1.45, seed=0, z0=
         x = xc + s * (hw - .04)
         st.pole(g, "LogBarkless", (x, yf + .22, ze - .10), (x, yf - .7, ze - .10), .06, rng, col=(.82, .78, .72))
         a2 = R.At((xc + s * (hw - .08), yf - .02, z0), (s, 0, 0))              # side cheeks between timber front and turf wall
-        gable_boards(g, rng, a2, -.02 if s > 0 else -.34, .34 if s > 0 else .02, .02, lambda x: ze - z0 - .10)
+        gable_boards(g, rng, a2, *((-.02, .80) if s > 0 else (-.80, .02)), .02, lambda x: ze - z0 - .10)
+        st.beam(g, "LogBarkless", (xc + s * (hw - .055), yf + .005, z0), (xc + s * (hw - .055), yf + .005, ze - .13), .10, .10, (0, 1, 0), rng, col=(.84, .81, .76))   # corner post
     return at, S, N
 
 
@@ -194,7 +199,7 @@ def turfhouse(name, a, b, door_x, ridge, byre=False):
     g = Geo()
     n = 2.35
     sid = len(name) + int(a * 10)
-    wide = 1.12 if not byre else 1.3
+    wide = 1.25 if not byre else 1.6
     mix = X.Mix(X.BA, ["ST_BasaltCrust"], seed=sid, top=.6, odds=.03)
     F = T.Sward(sid)
     ring = st.superellipse(a - .06, b - .06, n, 720)
@@ -584,7 +589,7 @@ def rope_over(S, i, side, bump=(), r=.010, tail=True):
     return a
 
 
-def ropes(g, rng, S, N, lines, rows, x0, hs, d=.018, stones=(.24, .40), mix=None, second=.5, hip=9, seed=0):
+def ropes(g, rng, S, N, lines, rows, x0, hs, d=.018, stones=(.21, .33), mix=None, second=.5, hip=9, seed=0):
     """Heather rope over the thatch: from eave to eave across the ridge, fanned over the hips and made fast to the last cross rope; long ropes round
     the roof hold them. In every end hangs a stone, resting on the thatch above the wall head; some carry a second one higher up."""
     ns, nt = S.shape[:2]
@@ -710,7 +715,7 @@ def blackhouse_cell(g, rng, a, b, x0, H, Tw, zr, n, door=None, cut=None, seed=0,
     prof = [(0, 0), (.10, .15), (.30, .42), (.6, .76), (.85, .955), (1, 1)]
     Pg, _ = hip_roof(ai, bi, 2.7, H + .16, zr - .03, prof, seed=seed, x0=x0, sag=.05, lump=.05, ns=360, nt=44)
     hs = ai - bi * .98
-    lines = np.linspace(-hs - .05, hs + .05, max(4, int(round((2 * hs) / .29)))) + x0
+    lines = np.linspace(-hs - .05, hs + .05, max(4, int(round((2 * hs) / .345)))) + x0
     lines = lines + np.r_[0, rng.normal(0, .035, len(lines) - 2), 0]
     rows = (.17, .44, .74)
     S, N = thatch_sheet(g, Pg, lines, rows, seed)
@@ -805,7 +810,7 @@ def gable_roof(g, rng, x0, x1, hy, ze, zr, seed=0, thick=.20, dens=1.0, L=1.0, n
     x = np.linspace(x0, x1, nv)
     zr = zr - .04 * ridge
     h = zr - (np.sqrt((np.abs(u) * (zr - ze)) ** 2 + .13 ** 2) - .13) - .05 * np.sin(np.pi * np.abs(u)) * (zr - ze)
-    V, U = np.meshgrid(x, u * hy, indexing="ij")
+    V, U = np.meshgrid(x, np.where(u < 0, u * hy if np.ndim(hy) == 0 else u * hy[0], u * hy if np.ndim(hy) == 0 else u * hy[-1]), indexing="ij")      # hy: one half width, or one for each side
     t = (x - x0) / (x1 - x0)
     nz = st.Noise(900 + seed)
     Z = h[None] - sag * np.sin(np.pi * t)[:, None] * (1 - .5 * np.abs(u))[None] + .035 * nz(np.stack([V, U], -1), .7, 2)
@@ -820,6 +825,9 @@ def gable_roof(g, rng, x0, x1, hy, ze, zr, seed=0, thick=.20, dens=1.0, L=1.0, n
         T.lip(g, rng, E, o, L=.25 * L, per=150 / wide, wide=wide)
         if poles:                                                     # the eaves pole that holds the sods, on wooden hooks
             q = E + o @ np.array([[1, 0, 0], [0, 1, 0]]) * .045 - [0, 0, thick * .80]
+            from scipy.ndimage import gaussian_filter1d as gf                 # a pole is stiff: it does not follow every tussock
+            q = gf(q, len(q) / 7, axis=0, mode="nearest"); q[:, 2] -= .02
+            q[:, 0] = E[:, 0]
             i = np.linspace(0, len(q) - 1, 26).astype(int)
             st.tube(g, "Driftwood", q[i] + rng.normal(0, .004, (26, 3)), np.linspace(.045, .034, 26), 10, st.wood_tint(rng, .75, .95), wob=.12)
     for e, sg, on in ((0, -1, ends[0]), (-1, 1, ends[1])):
@@ -1025,7 +1033,7 @@ def naust(name, hl, hw, He, zr, boat=False):
     st.pole(g, "Driftwood", (hl - .02, -ow + .15, He + .10), (hl - .02, ow - .15, He + .12), .11, rng, r1=.095, sides=14, wob=.14, col=(.95, .92, .88), tmat="EndGrain")
     at = R.At((hl + .06, 0, He + .14), (1, 0, 0))
     un = lambda x: zr - .24 - (He + .14) - abs(x) * zu  # noqa: E731
-    gable_boards(g, rng, at, -(hw + .25), hw + .25, lambda x: rng.uniform(-.05, .04), lambda x: max(un(x), .0), col=(.72, 1.0), w=(.15, .25), gap=.016)
+    gable_boards(g, rng, at, -(hw + .25), hw + .25, lambda x: rng.uniform(-.13, -.075), lambda x: max(un(x), .0), col=(.72, 1.0), w=(.15, .25), gap=.016)
     for sg in (-1, 1):
         a = np.array([hl + .30, sg * .0, zr - .16]); b = np.array([hl + .30, sg * (hw + Tw * .80), zr - .16 - (hw + Tw * .80) * zu])
         st.board(g, GB, a, b, .18, .034, (1, 0, 0), rng, col=st.wood_tint(rng, .75, .95), nw=5)
@@ -1207,7 +1215,7 @@ def cone_wall(g, rng, r, z0, z1, band=.9, mix=None, size=None, maxh=.34, tries=1
 
 def cairn_a(name="cairn_a"):
     """Waymarker: a man-high pile of field stones with a pointer on top, an offering slab before it."""
-    rng = np.random.default_rng(zlib.crc32(name.encode()))
+    rng = np.random.default_rng(zlib.crc32(b"cairn_a/3"))
     g = Geo()
     H = 2.5
     mix = X.Mix(X.GN, ["ST_Basalt"], seed=61, top=2.2, odds=.02, crust=.56)
@@ -1233,11 +1241,6 @@ def cairn_a(name="cairn_a"):
     a = np.linspace(0, 6.283, 90)
     o = np.stack([np.cos(a), np.sin(a)], 1)
     T.foot(g, rng, o * 1.22, o, 1.0, .19)
-    # moss and grass in the lee side joints
-    k = 7
-    t, z = rng.normal(2.4, .8, k), rng.uniform(.1, 1.5, k)
-    p = np.stack([np.cos(t) * (r(z) + .0), np.sin(t) * (r(z) + .0), z], 1)
-    T.cushions(g, rng, p, norm(np.stack([np.cos(t), np.sin(t), 0 * t + .8], 1)), (.35, .7))
     finish(g, name, "+x", ridge=H)
 
 
@@ -1337,7 +1340,7 @@ def austrvarda_a(name="austrvarda_a"):
         if k == 0:
             z0 = .55
         f = tier(k)
-        cone_wall(w, rng, lambda z, f=f: f(np.asarray(z) * K) / K, z0 / K, z1 / K, band=.80, mix=dark, size=lambda z: (.42, .33) if z < .6 else (.33, .27), maxh=.29, tries=120, depth=(.20, .28), boost=1 if k < 1 else 2, pin_boost=1, cres=.4,
+        cone_wall(w, rng, lambda z, f=f: f(np.asarray(z) * K) / K, z0 / K, z1 / K, band=.80, mix=dark, size=lambda z: (.42, .33) if z < .6 else (.33, .27), maxh=.29, tries=120, depth=(.20, .28), boost=1 if k < 1 else 2 + (k > 2), pin_boost=1, cres=.4,
                   pins=k < 2, core=.12, big=.18, shade=weather, cone=lambda *q, k=k, **kw: Tier(*q, k=k, **kw))
     for m in w.p:                                                         # back to full size, the texture with it
         w.p[m] = [(q[0] * K, q[1], q[2] * K) + tuple(q[3:]) for q in w.p[m]]
@@ -1378,7 +1381,7 @@ def austrvarda_a(name="austrvarda_a"):
     T.sod_edge(g, rng, E, norm(E[:, :2]), h=.17, seed=4, layer=(.07, .10), fr=.7)
     T.lip(g, rng, E, norm(E[:, :2]), L=.26, per=70, wide=1.7)
     # the worn way up to the walkway stays open
-    T.grow(g, rng, S, F_, 1.0, lambda p: np.abs(np.arctan2(p[:, 1], p[:, 0]) - phis) * Ra > .8, L=1.15, wide=2.1, mat=True)
+    T.grow(g, rng, S, F_, .8, lambda p: np.abs(np.arctan2(p[:, 1], p[:, 0]) - phis) * Ra > .8, L=1.15, wide=3.0, mat=True)
     # steps up the terrace
     o = np.array([np.cos(phis), np.sin(phis)])
     for k in range(5):
@@ -1685,10 +1688,11 @@ def gabled(g, rng, x_f, y0, L_in, W_in, Hw, pitch, front, shared=(None, None), s
     gy = W_in / 2 + .30
     rise = np.tan(np.radians(pitch)) * cy
     ze, zr = Hw + .16, Hw + .10 + rise
-    hy = cy + .30
-    slope = (zr - ze) / hy
+    hys = [cy + (.84 if s is None else .30) for s in shared]                # a free eave runs out over the whole thickness of the turf wall
+    slopes = [(zr - ze) / h for h in hys]
+    sl = lambda y: np.where(np.asarray(y) < 0, slopes[0], slopes[1])  # noqa: E731
     path = Path(st.rounded([(x_f, y0 + gy), (x_f, y0 + ow[1]), (x_b, y0 + ow[1]), (x_b, y0 - ow[0]), (x_f, y0 - ow[0]), (x_f, y0 - gy)], [0, .38 if shared[1] is None else .06, 1.3, 1.3, .38 if shared[0] is None else .06, 0], False, 14))
-    under = lambda p: np.maximum(Hw + .10, np.where(p[:, 0] < x_b + 1.5, zr - .16 - np.abs(p[:, 1] - y0) * slope, Hw) - .0)  # noqa: E731
+    under = lambda p: np.maximum(Hw + .10, zr - .13 - np.abs(p[:, 1] - y0) * sl(p[:, 1] - y0))      # every wall head goes up into the roof  # noqa: E731
     Hs = outline(path, under, 20 + seed, .03)
 
     def hid(s, z=0):
@@ -1716,24 +1720,26 @@ def gabled(g, rng, x_f, y0, L_in, W_in, Hw, pitch, front, shared=(None, None), s
     X.core(g, pl, path.L, lambda s: fz(s) + .02, rng, back=.22, skip=H0, inset=.12)
     T.klambra(g, X.OnPath(path, -.05, .09), path.L, Hs, rng, z0=.36, skip=lambda s, z: hid(s), res=res, seed=70 + seed)
     X.core(g, X.OnPath(path, -.11, .09), path.L, lambda s: Hs(s) + .04, rng, back=.0, skip=H0, inset=.06)
-    fa = Path([(x_f - .03, y0 - ow[0] + .12), (x_f - .03, y0 + ow[1] - .12)])      # the turf shows its end beside the timber front
-    X.core(g, X.OnPath(fa, 0, 0, 1), fa.L, lambda s: np.where(np.abs(s + y0 - ow[0] + .12 - y0) > gy - .05, Hw + .1, -.5), rng, back=.02, inset=0, z0=-.05)
+    fa = Path([(x_f - .17, y0 - ow[0] + .12), (x_f - .17, y0 + ow[1] - .12)])      # the turf shows its end beside the timber front
+    X.core(g, X.OnPath(fa, 0, 0, 1), fa.L, lambda s: np.where(np.abs(s - ow[0] + .12) > gy - .05, np.maximum(Hw + .1, zr - .14 - np.abs(s - ow[0] + .12) * sl(s - ow[0] + .12)), -.5), rng, back=.02, inset=0, z0=-.05)
     # the roof
-    xr0, xr1 = x_b - .02, x_f + .28
-    S, N = gable_roof(g, rng, xr0, xr1, hy, ze, zr, seed=seed, thick=.21, dens=dens, ends=(True, True), sag=.09, poles=False, under=True, F=F_, wide=wide, y0=y0, skip=smoke and (lambda x: np.abs(x - smoke) < .32))
+    xr0, xr1 = x_b - .10, x_f + .28
+    S, N = gable_roof(g, rng, xr0, xr1, hys, ze, zr, seed=seed, thick=.21, dens=dens, ends=(True, True), sag=.09, poles=False, under=True, F=F_, wide=wide, y0=y0, skip=smoke and (lambda x: np.abs(x - smoke) < .32))
     # timber front
     at = R.At((x_f - .02, y0, 0), (1, 0, 0))
-    top = lambda x: zr - .20 - abs(x) * slope  # noqa: E731
+    top = lambda x: zr - .20 - abs(x) * float(sl(-x))  # noqa: E731
     dw, dh = .86, 1.62
     for sg in (-1, 1):
         a, b = sorted((sg * (dw / 2 + .12), sg * (gy + .06)))
         gable_boards(g, rng, at, a, b, .16, top)
     if front == "door":
-        gable_boards(g, rng, at, -dw / 2 - .12, dw / 2 + .12, dh + .32, top, dirt=False)
+        gable_boards(g, rng, at, -dw / 2 - .12, dw / 2 + .12, dh + .20, top, dirt=False)
         R.door(g, at.moved(0, .02, .17), dw, dh, rng, jamb=.12)
     else:
         gable_boards(g, rng, at, -dw / 2 - .12, dw / 2 + .12, .16, lambda x: min(top(x), 1.30))
         gable_boards(g, rng, at, -dw / 2 - .12, dw / 2 + .12, 1.78, top, dirt=False)
+        for sg in (-1, 1):
+            gable_boards(g, rng, at, *sorted((sg * .385, sg * (dw / 2 + .125))), 1.24, lambda x: 1.86, dirt=False)
         _light(g, at.moved(0, .02, 1.28), .74, .50, rng)
     _light(g, at.moved(0, .035, Hw + .95), .40, .38, rng, shut=False)
     # sill stones, a cross rail, barge boards, plates looking out
@@ -1741,6 +1747,7 @@ def gabled(g, rng, x_f, y0, L_in, W_in, Hw, pitch, front, shared=(None, None), s
     f2 = X.Face(F2.L, .20, rng, size=lambda z: (.5, .2), maxh=.26, tries=60)
     f2.build(g, X.OnPath(F2, .06, 0, 1), rng, mix, depth=(.24, .34))
     for sg in (-1, 1):
+        hy, slope = hys[(sg + 1) // 2], slopes[(sg + 1) // 2]
         a = np.array([x_f + .30, y0 - sg * .04, zr - .10]); b = np.array([x_f + .30, y0 + sg * (hy + .10), zr - .10 - (hy + .10) * slope])
         if horns:
             a = a + (a - b) / np.linalg.norm(b - a) * .42
@@ -1762,7 +1769,10 @@ def gabled(g, rng, x_f, y0, L_in, W_in, Hw, pitch, front, shared=(None, None), s
 def _light(g, at, w, h, rng, shut=True):
     """A light opening: frame, a scraped skin stretched in it, a shutter hanging open."""
     q = np.array([at(-w / 2, -.02, 0), at(w / 2, -.02, 0), at(w / 2, -.02, h), at(-w / 2, -.02, h)])
-    g.add("WhaleBone", q, [(0, 1, 2), (0, 2, 3), (0, 2, 1), (0, 3, 2)], np.array([[0, 0], [1, 0], [1, 1], [0, 1]]) * .3, (.62, .52, .38), np.repeat(at.v(0, 1, 0)[None], 4, 0))
+    n = at.v(0, 1, 0)
+    for sg in (1, -1):                                                         # two skins back to back: each has its own normals
+        front = np.dot(np.cross(q[1] - q[0], q[2] - q[0]), n) * sg > 0
+        g.add("WhaleBone", q + n * .002 * sg, [(0, 1, 2), (0, 2, 3)] if front else [(0, 2, 1), (0, 3, 2)], np.array([[0, 0], [1, 0], [1, 1], [0, 1]]) * .3, (.62, .52, .38), np.repeat(n[None] * sg, 4, 0))
     for (a, b) in (((-w / 2 - .07, 0), (w / 2 + .07, 0)), ((-w / 2 - .07, h), (w / 2 + .07, h)), ((-w / 2, 0), (-w / 2, h)), ((w / 2, 0), (w / 2, h))):
         st.beam(g, "LogBarkless", at(a[0], .02, a[1]), at(b[0], .02, b[1]), .075, .09, at.v(0, 1, 0), rng, col=st.wood_tint(rng, .75, .95))
     st.beam(g, "LogBarkless", at(0, 0, 0), at(0, 0, h), .035, .04, at.v(0, 1, 0), rng, col=(.85, .8, .74))
@@ -1818,7 +1828,7 @@ def turf_b(name="turf_b"):
     for k, (w, L, xf, front, hw) in enumerate(units):
         yc = y + cys[k]
         sh = (None if k == 0 else back[k - 1], None if k == 2 else back[k + 1])
-        S, zr = gabled(g, rng, 4.0 + xf, yc, L, w, hw, 40 + 2 * k, front, sh, seed=k, res=.85, horns=k == 1, mix=mix, F_=F_, wide=1.45, smoke=None if k == 1 else -1.2)
+        S, zr = gabled(g, rng, 4.0 + xf, yc, L, w, hw, 40 + 2 * k, front, sh, seed=k, res=.85, horns=k == 1, mix=mix, F_=F_, wide=1.8, smoke=None if k == 1 else -1.2)
         if k != 1:
             zs = float(ridge_z(S, -1.2))
             _smoke_box(g, rng, (-1.2, yc, zs - .10))
@@ -1859,7 +1869,7 @@ def fish_rack(g, rng, at, L, h=2.05):
             a, b = at(-L / 2 - .25, y, z), at(L / 2 + .25, y, z + rng.normal(0, .02))
             st.pole(g, "LogBarkless", a, b, .030, rng, sides=8, bow=.0, col=st.wood_tint(rng, .8, 1.0), tmat="EndGrain")
             d = norm(b - a)
-            BO.cod_rail(g, rng, a + d * .30, b - d * .30, .030, step=(.12, .19), dens=.88)
+            FI.rail(g, rng, a + d * .30, b - d * .30, .030, step=(.12, .19), dens=.88)
 
 
 def _bench(g, rng, c, ang, L=2.2, z=.42, mix=None):
@@ -1954,12 +1964,12 @@ def square_a(name="square_a"):
         a = k * .785
         X.loose(g, (-1.8 + np.cos(a) * .36, -4.8 + np.sin(a) * .36), rng.uniform(.26, .36), rng, mix, z=.0, sink=.1)
     # the day's things on the counter and round it: stockfish in a bundle, creels, a quern, a cod rail against the stall
-    k = BO.get("cod", .95)
+    k = FI.cod(2)
     for i in range(9):
         M_ = st.rotz(np.pi / 2 + rng.normal(0, .12)) @ np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0.0]]) @ st.rotz(rng.choice([0, np.pi]) + rng.normal(0, .15))
         g.join(k.moved(M_ * rng.uniform(1.0, 1.2), (sx + 1.05 + rng.normal(0, .06), sy - .70 + rng.normal(0, .05), .985 + .022 * i)))
     st.pole(g, "LogBarkless", (sx - 1.28, sy + .80, 1.72), (sx + 1.28, sy + .80, 1.74), .028, rng, sides=8, bow=0, col=(.95, .9, .84), tmat="EndGrain")
-    BO.cod_rail(g, rng, (sx - 1.1, sy + .80, 1.72), (sx + .2, sy + .80, 1.73), .028, step=(.13, .20))
+    FI.rail(g, rng, (sx - 1.1, sy + .80, 1.72), (sx + .2, sy + .80, 1.73), .028, step=(.13, .20))
     for q, w_ in (((2.1, 4.35), .30), ((-3.1, 2.15), .24)):
         R.tub(g, R.At((*q, .02), (0, 1, 0)), rng, r=w_ * .8, h=w_ * 1.3, staves=12, hoops=(.2, .8))
     finish(g, name, "+x", ridge=4.2)

@@ -38,7 +38,7 @@ def get(name, tone=1.0):
     return g
 
 
-def cod_rail(g, rng, a, b, r, step=(.10, .15), s=(1.0, 1.3), dens=.95, tone=(.85, 1.0)):
+def cod_rail(g, rng, a, b, r, step=(.10, .15), s=(1.0, 1.3), dens=.95, tone=(.88, 1.0)):
     """Split cod, headless, tied in pairs by the tail and thrown over the pole a-b."""
     import st
     k = get("cod")
@@ -56,7 +56,7 @@ def cod_rail(g, rng, a, b, r, step=(.10, .15), s=(1.0, 1.3), dens=.95, tone=(.85
                 ca, sa, cb, sb = np.cos(A), np.sin(A), np.cos(B), np.sin(B)
                 M = st.rotz(np.arctan2(ax[1], ax[0]) + rng.choice([-1, 1]) * np.pi / 2 + rng.normal(0, .5)) @ np.array([[1, 0, 0], [0, ca, -sa], [0, sa, ca]]) @ np.array([[cb, 0, sb], [0, 1, 0], [-sb, 0, cb]])
                 o = k.moved(M * z, p)
-                c = rng.uniform(*tone) * np.array([1.0, .97 + rng.normal(0, .01), .92 + rng.normal(0, .02)])
+                c = rng.uniform(*tone) * np.array([.84 + rng.normal(0, .02), .93 + rng.normal(0, .015), 1.0])
                 o.paint(lambda P, N, c=c: c)
                 g.join(o)
             t = np.linspace(-.62 * np.pi, .62 * np.pi, 9)

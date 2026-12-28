@@ -30,6 +30,7 @@ SCANS = {  # name: (uid in the open Objaverse mirror of Sketchfab, title, maker,
     "goldeagle": ("dd0552b1f93b441cbdd626a5b2abebbf", "Golden eagle", "Virtual Museums of Malopolska", "CC0"),
     "herring": ("00d9af1156df4440acd5d98912f9a6e2", "Herring", "Amy Scott-Murray", "CC BY 4.0"),
     "herring_live": ("e36819a39e5841f5971a01e1af6bf399", "Pacific Herring, Clupea pallasii", "ffish.asia / floraZia.com", "CC0"),
+    "nest": ("063b4b0102214272b572be91ea464cad", "Feral-Pigeon Nest", "Thian Qi Zhe", "CC BY 4.0"),
     "cod": ("c5b7542e148c40838d1519bf8a35c57e", "Cod", "Amy Scott-Murray", "CC BY 4.0"),
 }
 

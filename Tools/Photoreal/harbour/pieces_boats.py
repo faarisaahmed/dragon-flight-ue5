@@ -55,7 +55,7 @@ def sexaering_a(rng):
     for x in (2.62, 3.45):
         z = hu.sheer(x)[0][2]
         y = -.30
-        B.log(b, (x, y, .62 if x > 3 else .2), (x, y, 1.40), .05, .05, rng, HW, checks=1, col=tint(rng, .7, .9), taper=.1)
+        B.log(b, (x, y, .66 if x > 3 else .40), (x, y, 1.40), .05, .05, rng, HW, checks=1, col=tint(rng, .7, .9), taper=.1)
         for k in (-1, 1):
             B.log(b, (x, y, 1.30), (x, y + k * .075, 1.46), .032, .032, rng, HW, checks=0, col=tint(rng, .7, .9), taper=.2)
         H.seizing(b, (x, y, 1.33), Z3, .027, .05, .008, rng, col=(.6, .5, .4))
@@ -209,26 +209,28 @@ def knarr(rng, cargo):
     xs = np.arange(-6.65, 6.7, .92)
     for x in xs:
         O.rib(g, hu, x, rng, sided=.11, deep=(.13, .075), top=.90, foot=.17, ds=.05)
-        mid = -2.9 < x < 3.3
-        if abs(x) < 5.8:
-            z = .93; y = hu.half(x, z) - .03
-            B.beam(g, (x, -y, z), (x, y, z), .15, .13, rng, mat=HW, col=tint(rng, .5, .8), checks=2)
-        if not mid and abs(x) < 6.9:
-            y = hu.half(x, 1.35) - .03
-            B.beam(g, (x, -y, 1.345), (x, y, 1.345), .15, .13, rng, mat=HW, col=tint(rng, .5, .8), checks=2)
-        elif mid:                                                                    # standing knees on the open beams
-            y = hu.half(x, 1.75) - .03
-            B.beam(g, (x, -y, 1.75), (x, y, 1.75), .16, .13, rng, mat=HW, col=tint(rng, .6, .9), checks=3) if abs(x - .6) > .5 and (abs(x + 1.13) < .3 or abs(x - 2.55) < .4) else None
+        with O.tuck(g, hu):
+            mid = -2.9 < x < 3.3
+            if abs(x) < 5.8:
+                z = .93; y = hu.half(x, z) - .03
+                B.beam(g, (x, -y, z), (x, y, z), .15, .13, rng, mat=HW, col=tint(rng, .5, .8), checks=2)
+            if not mid and abs(x) < 6.9:
+                y = hu.half(x, 1.35) - .03
+                B.beam(g, (x, -y, 1.345), (x, y, 1.345), .15, .13, rng, mat=HW, col=tint(rng, .5, .8), checks=2)
+            elif mid:                                                                    # standing knees on the open beams
+                y = hu.half(x, 1.75) - .03
+                B.beam(g, (x, -y, 1.75), (x, y, 1.75), .16, .13, rng, mat=HW, col=tint(rng, .6, .9), checks=3) if abs(x - .6) > .5 and (abs(x + 1.13) < .3 or abs(x - 2.55) < .4) else None
     O.rail(g, hu, rng, w=.075, h=.085, outer=.045, rise=.02, col=(.6, .9))
     # inner stringers at the deck clamp and mid wale outside
-    deck(g, hu, rng, 3.25, 7.05, 1.45)
-    deck(g, hu, rng, -7.15, -2.85, 1.45)
-    deck(g, hu, rng, -2.80, 3.20, .46, col=(.45, .75))
-    for x, d in ((3.24, 1), (-2.84, -1)):                                               # bulkhead boards under the deck edge
-        y = hu.half(x, .95) - .03
-        for z in (.62, .84, 1.06, 1.27):
-            w = hu.half(x, z) - .03
-            B.plank(g, (x, -w, z), (x, w, z), .21, .028, (-d, 0, 0), rng, HW, tint(rng, .45, .75), splits=2, endmat=HW, ds=.12)
+    with O.tuck(g, hu, .008):
+        deck(g, hu, rng, 3.25, 7.05, 1.45)
+        deck(g, hu, rng, -7.15, -2.85, 1.45)
+        deck(g, hu, rng, -2.80, 3.20, .46, col=(.45, .75))
+        for x, d in ((3.24, 1), (-2.84, -1)):                                               # bulkhead boards under the deck edge
+            y = hu.half(x, .95) - .03
+            for z in (.62, .84, 1.06, 1.27):
+                w = min(hu.half(x - .03, z - .06), hu.half(x + .03, z - .06)) - .015
+                B.plank(g, (x, -w, z), (x, w, z), .21, .028, (-d, 0, 0), rng, HW, tint(rng, .45, .75), splits=2, endmat=HW, ds=.12)
     # mast in its keelson, partner beam
     B.log(g, (-.9, 0, .30), (2.2, 0, .30), .34, .32, rng, HW, checks=3, col=tint(rng, .5, .7), taper=.2, p=3)
     B.log(g, (.6, 0, .35), (.6, 0, 12.5), .30, .30, rng, HW, checks=7, col=tint(rng, .8, 1.0), taper=.42, bow=.003, nc=26, ds=.14)
@@ -314,8 +316,9 @@ def knarr(rng, cargo):
     if cargo == "net":
         # wattle pen for the nets, nets piled in it
         Ls = [((-2.55, s * 1.22), (.0, s * 1.22)) for s in (-1, 1)] + [((1.05, s * 1.22), (3.05, s * 1.22)) for s in (-1, 1)] + [((-2.6, -1.22), (-2.6, 1.22)), ((3.08, -1.22), (3.08, 1.22))]
-        for a, b in Ls:
-            wattle(g, rng, np.append(a, .48), np.append(b, .48), .98)
+        with O.tuck(g, hu, .012):
+            for a, b in Ls:
+                wattle(g, rng, np.append(a, .48), np.append(b, .48), .98)
         for c, r, h, kd in (((-1.75, .45, .48), .62, .52, "bark"), ((-1.2, -.55, .48), .60, .46, "old"), ((1.95, .15, .48), .66, .52, "bark")):
             N.heap(g, c, r, h, rng, n=(70, 48), bar=.085, r=.002, floats=8, stones=4, kind=kd)
         for sd in (-1, 1):
@@ -333,16 +336,17 @@ def knarr(rng, cargo):
                 R_(tip - d * .12, (.6, sd * .10, 9.9), .022, .12, HEMP, (.6, .52, .42))
                 H.seizing(g, tip - d * .12, d, .062, .08, .014, rng, col=(.6, .52, .42))
     else:
-        i = 0
-        for x, y in ((-2.35, -.85), (-1.55, -.95), (-.75, -.90), (-2.3, .05), (-1.5, -.05), (1.35, -.95), (2.1, -.95), (2.75, -.80)):
-            H.cask(g, H.At((x, y + rng.normal(0, .03), .47), (np.cos(i), np.sin(i), 0)), rng, r=.35, h=.90, col=(.45, .85)); i += 1
-        for x, y, yaw in ((-2.2, .98, .02), (-1.15, 1.0, -.05)):
-            crate(g, (x, y, .47), rng, .95, .62, .52, yaw)
-        crate(g, (-1.65, .98, 1.02), rng, .85, .55, .44, .06)
-        for k in range(5):
-            bale(g, (1.35 + .85 * (k % 2) + .1 * (k > 1), .25 + .62 * (k // 2 % 2), .47 + (.40 if k == 4 else 0)), rng, .82, .56, .42, rng.normal(0, .1), col=((.62, .52, .40), (.50, .42, .33), (.72, .62, .5))[k % 3])
-        for k in range(3):
-            bale(g, (4.75 + k * .62, .55 + .1 * (k % 2), 1.455), rng, .6, .5, .36, .3 + k, col=((.62, .52, .40), (.45, .28, .20), (.72, .62, .5))[k])
+        with O.tuck(g, hu, .012):
+            i = 0
+            for x, y in ((-2.35, -.85), (-1.55, -.95), (-.75, -.90), (-2.3, .05), (-1.5, -.05), (1.35, -.95), (2.1, -.95), (2.75, -.80)):
+                H.cask(g, H.At((x, y + rng.normal(0, .03), .47), (np.cos(i), np.sin(i), 0)), rng, r=.35, h=.90, col=(.45, .85)); i += 1
+            for x, y, yaw in ((-2.2, .98, .02), (-1.15, .97, -.05)):
+                crate(g, (x, y, .47), rng, .95, .62, .52, yaw)
+            crate(g, (-1.65, .98, 1.02), rng, .85, .55, .44, .06)
+            for k in range(5):
+                bale(g, (1.35 + .85 * (k % 2) + .1 * (k > 1), .25 + .62 * (k // 2 % 2), .47 + (.40 if k == 4 else 0)), rng, .82, .56, .42, rng.normal(0, .1), col=((.62, .52, .40), (.50, .42, .33), (.72, .62, .5))[k % 3])
+            for k in range(3):
+                bale(g, (4.75 + k * .62, .55 + .1 * (k % 2), 1.455), rng, .6, .5, .36, .3 + k, col=((.62, .52, .40), (.45, .28, .20), (.72, .62, .5))[k])
         # lashings over the casks
         for x in (-2.35, -1.5, 2.1):
             R_((x, -1.75, 1.2), (x + .1, .0 if x < 0 else -.4, 1.42), .02, .0, HEMP, (.6, .52, .42))

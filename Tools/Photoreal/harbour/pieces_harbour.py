@@ -218,8 +218,8 @@ def fishes(g, rng, a, b, r, step=(.085, .14), kind="HB_DryCod", s=(.95, 1.25), p
                 p = a + ax * (x + rng.normal(0, .008)) + q * sd * (r + .016)
                 M = rotz(np.arctan2(ax[1], ax[0]) + (np.pi / 2 if rng.random() < .55 else -np.pi / 2) + rng.normal(0, .55)) @ tilt(rng.normal(0, .05), rng.normal(0, .05))
                 M = M * [1, 1, 1]
-                o = k.moved(M * z, p - Z3 * (r * .2 + .045 * z))
-                c = np.array([1, .97, .93]) * rng.uniform(.62, 1.0)
+                o = (N_dry(kind, int(rng.integers(12))) if kind != "HB_FreshCod" else k).moved(M * z, p - Z3 * (r * .2 + .045 * z))
+                c = np.array([1, rng.uniform(.93, 1.0), rng.uniform(.84, 1.0)]) * rng.uniform(.55, 1.0)
                 for m in o.p:
                     o.p[m] = [(v[0], v[1], v[2], np.clip(v[3] * c, 0, 1), v[4], v[5]) for v in o.p[m]]
                 g.join(o)
@@ -250,6 +250,35 @@ def N_fish(kind):
             g.add(kind, P, t, uv, 1.0, Nn)
         _F[kind] = g
     return _F[kind]
+
+
+_D = {}
+
+
+def N_dry(kind, i):
+    """No two fish dry alike: shrunk, twisted, curled at the belly, the flanks drawn in"""
+    if (kind, i) not in _D:
+        r = np.random.default_rng(500 + i); g = Geo()
+        tw, cu, th, wd, ln = r.normal(0, .75), r.normal(0, .035), r.uniform(.60, 1.0), r.uniform(.80, 1.12), r.uniform(.84, 1.10)
+        for P, Nn, uv, c, t in lod(dict(HB_DryCod="cod_dried", HB_DryHerring="herring_dried")[kind]):
+            P = np.array(P, float); L = -P[:, 2].min(); f = np.clip(-P[:, 2] / L, 0, 1)
+            big = 1.0 if kind == "HB_DryCod" else .5
+            P[:, 0] *= 1 + (wd - 1) * smooth(f, .1, .4); P[:, 1] *= 1 + (th - 1) * smooth(f, .1, .4)
+            ph = np.arctan2(P[:, 1], P[:, 0])
+            d = .006 * big * np.sin(3 * ph + i + 4 * f) * smooth(f, .2, .5) + .005 * big * np.sin(9 * f + i * 1.7 + ph)
+            rad = np.maximum(np.hypot(P[:, 0], P[:, 1]), .004); P[:, :2] *= (1 + d / np.maximum(rad, .02))[:, None]
+            P[:, 0] += cu * big * f ** 2 * 1.4 + .006 * np.sin(6 * f + i); P[:, 1] += cu * .6 * big * np.sin(f * 3.1)
+            a = tw * f ** 1.5; ca, sa = np.cos(a), np.sin(a)
+            P[:, 0], P[:, 1] = P[:, 0] * ca - P[:, 1] * sa, P[:, 0] * sa + P[:, 1] * ca
+            P[:, 2] *= np.where(P[:, 2] < 0, ln, 1.0)
+            # normals: averaged over welded points, so the seams stay closed
+            key = np.round(np.asarray(P) * 1e5).astype(np.int64); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
+            fn = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); N_ = np.zeros((inv.max() + 1, 3))
+            for j in range(3):
+                np.add.at(N_, inv[t[:, j]], fn)
+            g.add(kind, P, t, uv, 1.0, norm(N_[inv]))
+        _D[(kind, i)] = g
+    return _D[(kind, i)]
 
 
 def netrack_b(rng):
@@ -642,12 +671,14 @@ ISLES = dict(vardey=(0, -3600, 1500), lundr=(4300, 7000, 1200), hagey=(-2200, 98
 
 def laced(g, Pfn, edge, frame_pts, rng, d=.0055, mat=HEMP, col=(.62, .54, .42), wrap=.05):
     """Thong through slits along the edge and round the frame: edge (n, 3) points, frame_pts (n, 3) nearest points on the frame's axis."""
+    n_ = np.asarray(Pfn, float); edge, frame_pts = np.asarray(edge, float), np.asarray(frame_pts, float)
     pts = []
-    for i, (e, f) in enumerate(zip(edge, frame_pts)):
-        o = norm(f - e); far = f + o * wrap
-        n_ = Pfn
-        pts += [e + n_ * .012, f + n_ * wrap * 1.0, far, f - n_ * wrap * 1.0, e - n_ * .008]
-    st.rope(g, H.spline(np.array(pts), .012), d, mat, 5, col)
+    for i, (e, f) in enumerate(zip(edge, frame_pts)):                          # drawn tight: straight runs, bent only round the pole
+        j = min(i + 1, len(edge) - 1); st_ = frame_pts[j] - f; o = norm(f - e)
+        a = np.linspace(.62, -.62, 9) * np.pi
+        arc = f + st_ * np.linspace(.30, .70, 9)[:, None] + (o * np.cos(a)[:, None] + n_ * np.sin(a)[:, None]) * wrap * .96
+        pts += [e + n_ * .009, e + n_ * .012 + o * .012] + list(arc) + [edge[j] - n_ * .009 + o * .010, edge[j] - n_ * .006]
+    st.rope(g, np.array(pts), d, mat, 5, col)
 
 
 def stickchart_a(rng):
@@ -767,11 +798,21 @@ def hide_a(rng):
     hair = hair * (1 - white) + np.array([.92, .86, .76]) * white                                      # brindled with a pale blaze
     hair = hair * (1 - .42 * wetz)[..., None] * (1 - .30 * edge)[..., None]
     sc = np.zeros_like(y)                                                                            # scorch marks
-    for i in range(9):
-        cy, ch, r = rng.uniform(-1.0, 1.0), rng.uniform(.3, 1.6), rng.uniform(.03, .09)
-        sc = np.maximum(sc, smooth(np.hypot(y - cy, h - ch) * (1 + .25 * NZ(q * 6, 1.0, 2)), r, r * .45))
+    for i in range(14):
+        cy, ch, r = rng.uniform(-1.0, 1.0), rng.uniform(.3, 1.6), rng.choice([.012, .018, .03, .07])
+        sc = np.maximum(sc, rng.uniform(.4, 1) * smooth(np.hypot((y - cy) * rng.uniform(.8, 1.3), h - ch) * (1 + .8 * NZ(q * 9 + i, 1.0, 3)), r, r * .3))
     hair = hair * (1 - .88 * sc)[..., None]
     H.shell(g, "HB_Skin", P, .0055, np.stack([y, h], -1), np.clip(hair, .03, 1), col2=np.clip(np.array([.95, .82, .64]) * (1 - .25 * wetz)[..., None], 0, 1))
+    # the hair itself: short, laid from the backbone outward and down, clotted where it is wet
+    n = 52000; i, j = rng.random(n) * (nu - 1.01), rng.random(n) * (nv - 1.01); i0, j0 = i.astype(int), j.astype(int)
+    fi, fj = (i - i0)[:, None], (j - j0)[:, None]
+    lerp = lambda A: (A[i0, j0] * (1 - fi) + A[i0 + 1, j0] * fi) * (1 - fj) + (A[i0, j0 + 1] * (1 - fi) + A[i0 + 1, j0 + 1] * fi) * fj  # noqa: E731
+    p, hc = lerp(P), lerp(hair); yy = p[:, 1]
+    fl = np.stack([0 * yy, np.tanh(yy * 5) * .8 + .5 * NZ(p * 2.2, 1.0, 2), -.75 + .3 * NZ(p * 2.6 + 9, 1.0, 2)], 1) + rng.normal(0, .16, (n, 3)); fl = fl - nx * (fl @ nx)[:, None]
+    k0 = len(g.p.get("HB_Fleece", [])); L_ = rng.uniform(.018, .040, n)
+    p = p + nx * .0062
+    H.bars(g, "HB_Fleece", p - nx * .002, p + norm(fl) * L_[:, None] + nx * rng.uniform(.0005, .0045, n)[:, None], rng.uniform(.0007, .0017, n), 3, col=np.clip(hc * rng.uniform(.75, 1.35, (n, 1)), .02, 1), segs=1)
+    q_ = list(g.p["HB_Fleece"][k0]); q_[1] = norm(np.asarray(q_[1], float) * .30 + nx * .9).astype("f4"); g.p["HB_Fleece"][k0] = tuple(q_)
     # lacing through slits, uneven, to the poles
     for sd, n in (("t", 13), ("b", 13), ("l", 9), ("r", 9)):
         i = np.linspace(4, (nu if sd in "tb" else nv) - 5, n).astype(int)
@@ -783,18 +824,17 @@ def hide_a(rng):
             t = (E - O_) @ up
             F_ = O_ + up * t[:, None] + [0, -1.40 if sd == "l" else 1.40, 0]
         for e, f in zip(E, F_):                                            # separate ties, some with loose ends
-            o = norm(f - e)
-            c = (e + o * .015)
-            st.rope(g, H.spline([c + nx * .012, f + nx * .046, f + o * .046, f - nx * .046, c - nx * .012, c + nx * .010], .010), .006, HEMP, 5, np.array([.6, .52, .4]) * rng.uniform(.7, 1))
+            o = norm(f - e); w = .046                                       # two parts drawn tight from the slit round the pole
+            t_ = np.linspace(.66, -.66, 11) * np.pi; ax_ = np.cross(o, nx) * rng.normal(0, .012)
+            arc = f + (o * np.cos(t_)[:, None] + nx * np.sin(t_)[:, None]) * w + ax_ * np.linspace(-1, 1, 11)[:, None]
+            c = e - o * .010
+            st.rope(g, np.vstack([c - nx * .008, c + nx * .010, c + nx * .012 + o * .012, arc, c - nx * .012 + o * .012, c - nx * .010, c + nx * .008]), .0055, HEMP, 5, np.array([.6, .52, .4]) * rng.uniform(.7, 1))
             if rng.random() < .6:
                 k = f + nx * .05
                 st.rope(g, H.spline([k, k + nx * .02 - Z3 * .03, k + nx * .015 - Z3 * rng.uniform(.06, .12)], .012), .005, HEMP, 4, np.array([.6, .52, .4]) * .8)
     # crew side: tub, dipper, mat of straw, hand grips
     H.cask(g, At((-.72, -.55, 0), (1, 0, 0)), rng, r=.30, h=.42, belly=-.10, staves=14, hoops=(.18, .78), top="open", liquid=("ST_Water", .72), col=(.5, .8), wet=1, handles=True)
     k = H.scan("wooden_bowl_01"); H.place(g, k, (-.72, -.52, .315), tilt(.15, .1), .62)
-    for y in (-.45, .45):
-        a = P[int((y / 2.6 + .5) * nu), 74]
-        st.rope(g, H.spline([a - nx * .01 + [0, -.10, 0], a - nx * .06 + [0, -.04, -.03], a - nx * .06 + [0, .04, -.03], a - nx * .01 + [0, .10, 0]], .02), .016, HEMP, 7, (.55, .47, .37))
     straw(g, rng, (-.55, .55), .62, 260)
     grass(g, [(.10, -1.4), (.10, 1.4), (-1.36, 1.44), (-1.36, -1.44)], rng, 20, .15)
     return g

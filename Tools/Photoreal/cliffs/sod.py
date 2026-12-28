@@ -13,15 +13,15 @@ from strata import T
 def side(K, x, y, z, f):
     """Distance in front of flow f's face at these points, whatever lies above or below."""
     q = K.warped(torch.stack([x, y, z], 1))
-    zr = q[:, 2] - K.zref[f]
-    ff = torch.full((len(x),), f, device=DEV)
+    ff = f if torch.is_tensor(f) else torch.full((len(x),), f, device=DEV)
+    zr = q[:, 2] - K.zref[ff]
     d, u, seg = K.O(q[:, 0], q[:, 1], zr, ff)
     o, _ = K.pan(u, zr, ff)
     import rock as R
-    return d + o - R.relief(K.kset[ff], torch.stack([u * K.uscale[ff], q[:, 2]], 1) + K.off[ff]) * K.gain[f]
+    return d + o - R.relief(K.kset[ff], torch.stack([u * K.uscale[ff], q[:, 2]], 1) + K.off[ff]) * K.gain[ff]
 
 
-def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.14, skirt=0., bare=.5, seed=0, zmin=9., lip=(.12, .30), box=None, capbank=.10):
+def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5, seed=0, zmin=9., lip=(.12, .30), box=None, capbank=.10):
     """The sheet on top of flow k. Returns P, F (numpy) with per-vertex rim (metres in from the edge) and lushness, or None."""
     n = len(K.f)
     last = k == n - 1
@@ -38,12 +38,15 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.14, skirt=0., bare=.5
     q = torch.stack([x, y, zz], 1)
     gi = lambda g: _grid(K, g, x, y)
     zc = gi(K.smooth[k])
-    b = -side(K, x, y, zc - .45, k)
+    # a sloping top cuts several flows: ask the flow that is really there
+    kf = K.Cs(K.warped(torch.stack([x, y, zc - .45], 1)))[0] if last else k
+    b = -side(K, x, y, zc - .45, kf)
     ys_back = float(np.max([r[:, 1].max() for r in K.O.rings]))
     if last:
         a = torch.full_like(x, 99.)
         if skirt:
-            b = torch.maximum(b, y - ys_back + 3.)          # the land joins on behind
+            xr = max(r[:, 0].max() for r in K.O.rings), min(r[:, 0].min() for r in K.O.rings)
+            b = torch.maximum(b, torch.minimum(y - ys_back + 3., torch.minimum(xr[0] - x, x - xr[1]) - 1.5 - .75 * (y - ys_back + 1.).clamp(min=0) + .4 * torch.sin(y * 1.3)))          # the land joins on behind
     else:
         up = k + 1
         while up < n - 1 and K.f[up].get("kind") == "tuff":
@@ -56,31 +59,35 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.14, skirt=0., bare=.5
         w3 = K.warped(torch.stack([x, y, zc], 1))
         c3 = K.cut(torch.stack([x, y, zc], 1), w3[:, 0], w3[:, 1], w3[:, 2], K)
         b = torch.minimum(b, -c3)
-    bs = torch.tensor(ndi.gaussian_filter(b.view(sh).cpu().numpy(), 1.6), device=DEV).reshape(-1)
-    as_ = torch.tensor(ndi.gaussian_filter(a.clamp(max=99).view(sh).cpu().numpy(), 1.6), device=DEV).reshape(-1)
+    bs = torch.tensor(ndi.gaussian_filter(b.view(sh).cpu().numpy(), 1.25), device=DEV).reshape(-1)
+    as_ = torch.tensor(ndi.gaussian_filter(a.clamp(max=99).view(sh).cpu().numpy(), 1.25), device=DEV).reshape(-1)
     N = K.N
     fb = lambda s, o, salt: N.fbm(torch.stack([x * s, y * s, zz + k * 5.3 + seed], 1), o, salt) * 2
     w = as_ + bs
+    ztop = gi(K.smooth[n - 1])
     m = ss(-.12, .18, fb(.11, 4, 300) + (cover - .5) * 1.5) * ss(.35, .8, w) * ss(zmin - 1., zmin + 1., zc)
+    if not last:
+        m = m * ss(.6, 1.6, ztop - zc)
+    mw = torch.tensor(ndi.gaussian_filter((m * (bs > 0)).view(sh).cpu().numpy(), 1.3 / step), device=DEV).reshape(-1)
     if last:
         # bare rock shows along the rim in places
         m = m * ss(0., .9, bs - bare * ss(-.1, .5, fb(.22, 3, 301)) * 1.6 + .5)
-        t = lip[0] + (lip[1] - lip[0]) * (fb(.3, 3, 302) + .5).clamp(0, 1) + capbank * bs.clamp(0, 6) + .30 * fb(.10, 3, 303) * ss(.5, 4., bs)
+        t = lip[0] + (lip[1] - lip[0]) * (fb(.3, 3, 302) + .5).clamp(0, 1) + capbank * bs.clamp(0, 5) + .30 * fb(.10, 3, 303) * ss(.5, 4., bs)
     else:
         sl = slope[0] + (slope[1] - slope[0]) * (fb(.09, 2, 304) * .8 + .5).clamp(0, 1)
-        t = lip[0] + (lip[1] - lip[0]) * (fb(.4, 3, 302) + .5).clamp(0, 1) + (sl * bs.clamp(min=0)).clamp(max=rise)
+        t = lip[0] + (lip[1] - lip[0]) * (fb(.4, 3, 302) + .5).clamp(0, 1) + (sl * bs.clamp(min=0) * ss(.12, .55, mw)).clamp(max=rise)
     # tussocks, little terraces where the slope is steep
     tus = fb(1.7, 3, 305) * .10 + fb(.6, 2, 306) * .12
     t = t + tus * ss(-.1, .5, bs)
     st = .34
     t = t + .07 * torch.sin((zc + t) / st * 2 * np.pi + 2 * fb(.4, 2, 307)) * ss(.5, 1.4, t)
     # over the edge it hangs down, ragged
-    hang = (.06 + .10 * fb(1.3, 3, 308) - bs).clamp(min=0) / .30
-    z = zc + t * m - .5 * (1 - m) - hang.clamp(max=1.4) ** 1.4 * (.55 + .35 * fb(.9, 3, 309))
+    hang = (.05 + .08 * fb(1.3, 3, 308) - bs).clamp(min=0) / .30
+    z = zc + t * m - .5 * (1 - m) - hang.clamp(max=1.) ** 1.6 * (.42 + .20 * fb(.9, 3, 309))
     if skirt and last:
         o = (y - ys_back).clamp(min=0)
-        z = z - .018 * o ** 2 - .10 * o
-    keep = (m > .03) & (bs > -.34) & (as_ > -.45)
+        z = z - .05 * o ** 2 - .15 * o
+    keep = (m > .03) & (bs > -.24) & (as_ > -.45) & ((m > .45) | (bs > .25))
     if box:
         keep = keep & box(x, y)
     kk = keep.view(sh).cpu().numpy()
@@ -114,24 +121,25 @@ def _grid(K, g, x, y):
     return (q(a, b) * (1 - fb) + q(a, b + 1) * fb) * (1 - fa) + (q(a + 1, b) * (1 - fb) + q(a + 1, b + 1) * fb) * fa
 
 
-def planar(P, F, N=None, level=1.0):
+def planar(P, F, N=None, level=1.0, small=.25):
     """Charts of upright and level planes for any mesh. Returns split mesh, as skin.split."""
     N = fast.vnormals(P, F) if N is None else N
     f = F.long()
     n = skin.smooth(F, N, 2)[f].sum(1)
     n = n / n.norm(dim=1, keepdim=True).clamp(min=1e-9)
     az = torch.floor((torch.atan2(n[:, 1], n[:, 0]) / (2 * np.pi) + 1) * skin.NAZ + .5).long() % skin.NAZ
-    lab = torch.where(n[:, 2].abs() > n[:, :2].norm(dim=1) * level, torch.full_like(az, 120), 100 + az)
+    lab = 100 + torch.where(n[:, 2].abs() > n[:, :2].norm(dim=1) * level, torch.full_like(az, skin.LEVEL + skin.STEP), az)
     a, b, c = P[f[:, 0]], P[f[:, 1]], P[f[:, 2]]
-    ar = torch.cross(b - a, c - a, dim=1).norm(dim=1) / 2
+    g = torch.cross(b - a, c - a, dim=1)
+    ar = g.norm(dim=1) / 2
     ta, tb = skin.adjacency(F, len(P))
-    lab = skin.settle(lab.cpu().numpy(), ta, tb, ar.cpu().numpy(), .25)
-    key = f.cpu().numpy().reshape(-1) * 200 + np.repeat(lab, 3)
+    lab = skin.settle(lab.cpu().numpy(), ta, tb, ar.cpu().numpy(), small)
+    lab = skin.repair(lab, g, skin.LEVEL + skin.STEP, 0)
+    key = f.cpu().numpy().reshape(-1) * skin.MUL + np.repeat(lab, 3)
     u, inv = np.unique(key, return_inverse=True)
-    s, l = T(u // 200, torch.long), T(u % 200, torch.long)
+    s, l = T(u // skin.MUL, torch.long), T(u % skin.MUL, torch.long)
     p = P[s]
-    aa = (l - 100).float() / skin.NAZ * 2 * np.pi
-    uv = torch.where((l >= 120)[:, None], p[:, :2] + 3.1, torch.stack([-p[:, 0] * torch.sin(aa) + p[:, 1] * torch.cos(aa) + 5.3 * aa, p[:, 2] + 2.7 * aa], 1))
+    uv = skin.plane_uv(p, p, l)
     return dict(P=p, N=N[s], UV=uv, F=T(inv.reshape(-1, 3), torch.int32).contiguous(), src=s, lab=lab)
 
 
@@ -141,7 +149,7 @@ def dress(K, S, green=.5):
     P, N = S["P"], fast.vnormals(S["P"], S["F"])
     fb = lambda s, o, salt: K.N.fbm(P * s, o, salt) * 2
     l = (S["lush"] + (green - .5) + .25 * fb(.9, 3, 320))[:, None].clamp(0, 1)
-    lush, straw, brown = T([.066, .092, .024]), T([.140, .122, .052]), T([.070, .055, .030])
+    lush, straw, brown = T([.050, .072, .021]), T([.098, .088, .040]), T([.056, .044, .025])
     c = straw * (1 - l) + lush * l
     w = ss(.35, .9, fb(.35, 4, 321))[:, None]
     c = c * (1 - .6 * w) + brown * .6 * w
@@ -169,7 +177,7 @@ def plants(K, S, rng, kind="ledge", dens=1.):
     if not len(ok):
         return out
     f = S["F"].cpu().numpy()
-    cell = .14 ** 2
+    cell = .18 ** 2
     # outward direction: down the rim distance
     ga = np.zeros((len(P), 2))
     for a, b in ((0, 1), (1, 2), (2, 0)):
@@ -199,13 +207,14 @@ def plants(K, S, rng, kind="ledge", dens=1.):
             out.append((names[rng.integers(len(names))], *np.round(P[j] - n * sink, 3).tolist(), round(float(yaw(j)), 1), round(float(rng.uniform(*sc)), 3), *np.round(n, 3).tolist()))
     wind = lambda j: rng.normal() * 22
     free = lambda j: rng.uniform(0, 360)
-    add(pick((rim > .05) & (rim < .45), 6 * dens, .62), ["PL_fescue_edge_1m_a", "PL_fescue_edge_1m_b", "PL_fescue_edge_1m_c"], lambda j: yo[j] + rng.normal() * 12, (.75, 1.1), .3)
+    add(pick((rim > .05) & (rim < .45), 9 * dens, .50), ["PL_fescue_edge_1m_a", "PL_fescue_edge_1m_b", "PL_fescue_edge_1m_c"], lambda j: yo[j] + rng.normal() * 12, (.75, 1.1), .3)
     if kind == "cap":
-        add(pick((rim > .8), .9 * dens, 1.25), ["PL_fescue_drift_b", "PL_fescue_mid_drift_b", "PL_fescue_drift_b"], wind, (.9, 1.2), .2)
-        add(pick((rim > .3), .5 * dens, 1.1), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.9, 1.35), .4)
+        add(pick((rim > .8), 1.4 * dens, .95), ["PL_fescue_drift_b", "PL_fescue_mid_drift_b", "PL_fescue_drift_b"], wind, (.9, 1.2), .2)
+        add(pick((rim > .3), 1.5 * dens, .7), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.9, 1.35), .4)
         add(pick((rim > 1.) & (S["lush"].cpu().numpy() < .45), .16 * dens, 1.4), ["PL_tussock_dry_a", "PL_tussock_dry_b", "PL_tussock_dry_c"], wind, (.6, .95), .6)
     else:
-        add(pick((rim > .3), 2.6 * dens, .55), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.75, 1.25), .5)
+        add(pick((rim > .9) & (S["back"].cpu().numpy() > .7), 1.1 * dens, 1.0), ["PL_fescue_drift_b", "PL_fescue_mid_drift_b"], wind, (.7, .95), .15)
+        add(pick((rim > .25), 7. * dens, .34), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.75, 1.35), .4)
         add(pick((rim > .6), .10 * dens, 1.6), ["PL_tussock_dry_a", "PL_tussock_dry_b", "PL_tussock_dry_c"], wind, (.5, .8), .7)
         add(pick((rim > .5), .05 * dens, 2.), ["PL_angelica_leaves_a"], free, (.7, 1.), .8)
     pat = K.N.fbm(S["P"] * T([.35, .35, .35]), 3, 330).cpu().numpy()

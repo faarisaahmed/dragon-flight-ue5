@@ -149,12 +149,12 @@ class Scene:
                 if p.get('bc') is not None: A[k_] = s2l(samp(p['bc'][..., :3], uv[k_, 0], uv[k_, 1]) / 255) * fac
                 elif p.get('col') is not None: A[k_] = mix(s.COL)[k_] ** 2.2
                 else: A[k_] = fac
-                if p.get('orm') is not None: R[k_] = samp(p['orm'][..., :3], uv[k_, 0], uv[k_, 1])[:, 1] / 255
+                if p.get('orm') is not None: o_ = samp(p['orm'][..., :3], uv[k_, 0], uv[k_, 1]) / 255; R[k_] = o_[:, 1]; A[k_] = A[k_] * o_[:, :1] if mode == 'flat' else A[k_]
                 if p.get('nr') is not None:
                     ff = F[k_]; e1, e2 = s.V[ff[:, 1]] - s.V[ff[:, 0]], s.V[ff[:, 2]] - s.V[ff[:, 0]]; d1, d2 = s.U[ff[:, 1]] - s.U[ff[:, 0]], s.U[ff[:, 2]] - s.U[ff[:, 0]]; det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]; sg = np.sign(det)[:, None]; tg = (e1 * d2[:, 1:2] - e2 * d1[:, 1:2]) * sg; n_ = N[k_]; tg = nrm(tg - (tg * n_).sum(1, keepdims=True) * n_); bt = -np.cross(n_, tg) * sg; bt *= 1.; m = samp(p['nr'][..., :3], uv[k_, 0], uv[k_, 1]) / 127.5 - 1; N[k_] = nrm(tg * m[:, :1] - bt * -m[:, 1:2] * -1 * -1 + n_ * m[:, 2:3]) if False else nrm(tg * m[:, :1] + np.cross(n_, tg) * (-sg) * m[:, 1:2] + n_ * m[:, 2:3])
         if flip: N[back] = -N[back]
         img = np.zeros((H, W, 3), 'f4')
-        if mode == 'tex': img[iy, ix] = A; bg = .2
+        if mode in ('tex', 'flat'): img[iy, ix] = A; bg = .2 if mode == 'tex' else 1.
         elif mode == 'clay':
             L = nrm(np.array([r * .5 + u * .6 + d * .6, -r * .8 + u * .1 + d * .4, u])); sh = np.maximum(0, N @ L.T) @ [.62, .25, .18] + .06; img[iy, ix] = (sh * .62)[:, None]; bg = .03
         else:

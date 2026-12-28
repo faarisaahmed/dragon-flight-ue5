@@ -36,7 +36,9 @@ def cell(rng, W, H, r, ss=3):
     if r.get('kink'): x = x + r['kink'] / W * np.sin(s * f * 3.3 * 6.283 + rng.uniform(0, 6.28, n)[:, None]) * np.minimum(1, t * 4)
     wd = np.where(g, r['w'], r.get('w2', r['w'] * .7))[:, None] * ss * rng.uniform(.7, 1.25, n)[:, None] * np.minimum(1, .6 + t * 3) * np.clip((1 - t) / r.get('taper', .45), 0, 1) ** .6
     col = np.empty((n, m, 3)); jit = rng.normal(0, r.get('jit', .05), n)
-    for a, key in ((g, 'stops'), (~g, 'stops2')):
+    pl = rng.random(n) < r.get('plain', 0.) # guard hairs without the dark tip
+    for a, key in ((g & ~pl, 'stops'), (g & pl, 'plains' if 'plains' in r else 'stops2'), (~g, 'stops2')):
+        if not a.any(): continue
         st = r.get(key, r['stops']); T = [q[0] for q in st]; u = np.clip(t[None] + jit[a][:, None], 0, 1); col[a] = np.stack([np.interp(u, T, [q[1][c] for q in st]) for c in range(3)], 2)
     dep = np.where(g, rng.uniform(.25, 1, n), rng.uniform(0, .55, n)); col *= np.exp(rng.normal(0, r.get('tint', .12), n))[:, None, None] * (1 + rng.normal(0, .025, (n, 1, 3))); col *= (r.get('deep', .82) + (1 - r.get('deep', .82)) * dep)[:, None, None]; rd = r.get('root', .85); col *= (rd + (1 - rd) * np.minimum(1, s / .35))[..., None]
     buf = np.zeros((h, w, 5), 'f4'); key = np.full((h, w), -1., 'f4'); _cell(w, h, x * w, L * h, wd, dep, col, buf, key); a = (key >= 0).astype('f4'); ds = lambda q: q.reshape(H, ss, W, ss, -1).mean((1, 3)); A_ = ds(a)[..., 0]; return A_, ds(buf * a[..., None]) / np.maximum(A_, 1e-6)[..., None]
@@ -115,3 +117,9 @@ def cards(fd, P, N, D, L, W, lift, seg, rng, row, nrow, cols, sparse=1, fly=.08,
         I = np.nonzero(seg == k)[0]; m = len(I); R = Q[I, :k + 1]; Nn = M[I, :k + 1]; dl = nrm(np.gradient(R, axis=1)); sd = nrm(np.cross(Nn, dl)); up = nrm(np.cross(dl, sd)); r = ro[I][:, None, None]; s2 = sd * np.cos(r) + up * np.sin(r); u2 = up * np.cos(r) - sd * np.sin(r); t = np.linspace(0, 1, k + 1); w = W[I][:, None, None] * (1 + (widen - 1) * t)[None, :, None]; A, B = R - s2 * w / 2, R + s2 * w / 2; bn = nrm(Nn * (1 - nmix) + u2 * nmix); v = np.stack([A, B], 2).reshape(-1, 3); vn = np.stack([nrm(bn - s2 * round_), nrm(bn + s2 * round_)], 2).reshape(-1, 3); ua = np.where(mi[I], .985, .015); u = np.zeros((m, k + 1, 2, 2)); u[:, :, 0, 0] = ((col[I] + ua) / cols)[:, None]; u[:, :, 1, 0] = ((col[I] + 1 - ua) / cols)[:, None]; u[..., 1] = ((row[I][:, None] + .004 + t[None] * .990) / nrow)[..., None]
         q = np.array([f for j in range(k) for f in ((2 * j, 2 * j + 1, 2 * j + 3), (2 * j, 2 * j + 3, 2 * j + 2))]); g = np.cross(v.reshape(m, -1, 3)[:, 1] - v.reshape(m, -1, 3)[:, 0], v.reshape(m, -1, 3)[:, 2] - v.reshape(m, -1, 3)[:, 0]); bad = (g * Nn[:, 0]).sum(1) < 0; F = q[None] + (np.arange(m) * (2 * k + 2))[:, None, None] + base; F[bad] = F[bad][:, :, ::-1]; Vs.append(v); Ns.append(vn); Us.append(u.reshape(-1, 2)); Fs.append(F.reshape(-1, 3)); Is.append(np.repeat(I, 2 * k + 2)); base += len(v)
     return np.concatenate(Vs), np.concatenate(Ns), np.concatenate(Us), np.concatenate(Fs), np.concatenate(Is)
+
+
+def coverage(P, L, V, F, tol=.004):
+    """no bald patch: every furred skin point P (coat length L there) must have hair cards close over it. stops the build if more than `tol` have none"""
+    from scipy.spatial import cKDTree
+    a = V[F]; C = np.concatenate([a.mean(1), (a[:, 0] + a[:, 1]) / 2, (a[:, 1] + a[:, 2]) / 2]); d, _ = cKDTree(C).query(P, workers=8); bare = d > np.maximum(.0065, .45 * L); print('  coverage: furred points', len(P), 'bare', int(bare.sum()), 'worst %.1f mm' % (d.max() * 1e3), 'at', P[d.argmax()].round(3), flush=True); assert bare.mean() < tol, 'bald patch'

@@ -1,67 +1,93 @@
-"""MANIFEST_cliffs.json from what is really in the exported files (sizes read back from each glb) and what each piece is for."""
+"""MANIFEST_cliffs.json from what is really in the exported files (sizes read back from each glb) and what each piece is for:
+python3 manifest.py. The stretch and hang figures come from tests.json, written by tests.py."""
 import glob
-import io
 import json
 import os
 import struct
+import sys
 
 from PIL import Image
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.."))
 OUT = os.path.join(ROOT, "Data/Photoreal/Cliffs")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 Image.MAX_IMAGE_PIXELS = None
 CRAG = "New piece. Takes over what DragonScatter's Crags use today (/Game/World/Models/cliffs/rock_face_01, rock_face_02): sheer faces along the shore."
 STACK = "New piece. Replaces the rings of /Game/World/Models/cliffs/mountainside that BuildStackSkins puts round the heightfield cones, and the cones themselves."
-USE = [("cliff_wall_", CRAG), ("columnar_wall_", CRAG), ("sea_stack_", STACK), ("sea_arch", "New landmark; nothing to replace."), ("crag_", "New piece, for the scattered crags of the uplands (today: rock_face_01/02 scaled down)."),
-       ("talus_fan_", "New piece: lies at the foot of a wall."), ("boulder_", "Stands in for the scattered rocks of /Game/World/Models/rocks."), ("shore_platform_", "New piece: lies in the sea at a wall's foot, z = 0 is mean sea level."),
-       ("rock_shelter", "New piece: a cave mouth 16-17 m wide, 7 m high and 15 m deep that a 15 m dragon can lie in; floor nearly level, z = 0.0 to 0.5 m.")]
-PH = lambda *n: [dict(id=i, page="https://polyhaven.com/a/" + i, licence="CC0", by="Poly Haven") for i in n]
-ROCK = PH("marble_cliff_02", "marble_cliff_04", "marble_cliff_05", "rock_face_03", "tiger_rock", "cliff_side", "coast_land_rocks_01", "lichen_rock")
-AMB = [dict(id=i, page="https://ambientcg.com/view?id=" + i, licence="CC0", by="ambientCG") for i in ("Grass004", "Ground037", "Ground048")] + PH("brown_mud_03")
+USE = [("cliff_wall_", CRAG), ("columnar_wall_", CRAG), ("cliff_corner_", "New piece: turns the coast through 90 degrees."), ("cliff_nose_", "New piece: ends a wall in the sea."), ("cliff_gully_", "New piece: stands between two walls and hides the join."),
+       ("sea_stack_", STACK), ("sea_arch", "New landmark; nothing to replace."), ("crag_", "New piece, for the scattered crags of the uplands (today: rock_face_01/02 scaled down)."),
+       ("talus_fan_", "New piece: lies at the foot of a wall or crag, its top edge (y = 0) against the rock."), ("boulder_", "Stands in for the scattered rocks of /Game/World/Models/rocks."), ("shore_platform_", "New piece: lies in the sea at a wall's foot; its back edge goes into the wall."),
+       ("rock_shelter", "New piece: a wall with a cave mouth about 17 m wide, 8 m high and 16 m deep that a 15 m dragon can lie in; its own floor, nearly level, z = 0.0 to 0.6 m.")]
+PH = lambda i: dict(id=i, page="https://polyhaven.com/a/" + i, licence="CC0", by="Poly Haven")
+AC = lambda i: dict(id=i, page="https://ambientcg.com/view?id=" + i, licence="CC0", by="ambientCG")
+SOFT = lambda *n: [PH(i) for k in n for i in json.load(open(os.path.join(ROOT, "Data/Photoreal/Ground/layers.json")))[k]["scans"]]
+GRAIN = [PH("seaside_rock"), PH("lichen_rock")]
+SET = dict(Sheet=[PH("marble_cliff_05")] + GRAIN, Jointed=[PH("marble_cliff_04")] + GRAIN, Block=[PH("marble_cliff_06")] + GRAIN, Ledge=[PH("marble_cliff_03")] + GRAIN, Rib=[PH("marble_cliff_01")] + GRAIN, Dark=[PH("dark_rock_02")] + GRAIN, Tuff=[PH("rock_face")] + GRAIN)
+SRC = {**{"M_Basalt" + k: v for k, v in SET.items()}, "M_CliffTurf": [AC("Grass004"), AC("Ground037")] + SOFT("Grass", "Heath"), "M_CliffPeat": [AC("Ground048"), PH("brown_mud_dry"), PH("excavated_soil_wall")], "M_CliffScree": SOFT("Scree"), "M_TidePool": [],
+       "M_StoneA": [PH("namaqualand_boulder_03")], "M_StoneB": [PH("namaqualand_boulder_04")], "M_StoneC": [PH("boulder_01")], "M_StoneD": [PH("rock_moss_set_01")], "M_StoneE": [PH("rock_moss_set_02")], "M_StoneF": [PH("namaqualand_boulder_02")], "M_StoneG": [PH("namaqualand_boulder_05")]}
 
 
 def facts(p):
     b = open(p, "rb").read()
     n = struct.unpack("<I", b[12:16])[0]
     g = json.loads(b[20:20 + n])
-    o = 28 + n
     A = g["accessors"]
     pr = [q for m in g["meshes"] for q in m["primitives"]]
     lo = [min(A[q["attributes"]["POSITION"]]["min"][k] for q in pr) for k in range(3)]
     hi = [max(A[q["attributes"]["POSITION"]]["max"][k] for q in pr) for k in range(3)]
-    im = {}
-    for i in g.get("images", []):
-        v = g["bufferViews"][i["bufferView"]]
-        im[i["name"]] = "%dx%d" % Image.open(io.BytesIO(b[o + v["byteOffset"]:o + v["byteOffset"] + v["byteLength"]])).size
     return dict(tris=sum(A[q["indices"]]["count"] // 3 for q in pr), size_m=dict(x=round(hi[0] - lo[0], 2), y=round(hi[2] - lo[2], 2), z=round(hi[1] - lo[1], 2)), z_min=round(lo[1], 2), z_max=round(hi[1], 2),
-                slots={g["materials"][q["material"]]["name"]: A[q["indices"]]["count"] // 3 for q in pr}, textures=im, MB=round(len(b) / 1e6, 1))
+                slots={g["materials"][q["material"]]["name"]: A[q["indices"]]["count"] // 3 for q in pr}, MB=round(len(b) / 1e6, 1))
 
 
 def main():
-    F = {}
+    import kit
+    t = os.path.join(OUT, "tests.json")
+    T = json.load(open(t)) if os.path.exists(t) else {}
+    F, tot = {}, 0
     for p in sorted(glob.glob(OUT + "/*.glb")):
         n = os.path.basename(p)[:-4]
         d = facts(p)
-        m = p[:-4] + ".meta.json"
-        m = json.load(open(m)) if os.path.exists(m) else {}
-        d.update(rock_px_per_cm=m.get("px_per_cm"), detail_tile_m=m.get("detail_tile_m"), replaces=next(t for k, t in USE if n.startswith(k)))
-        d["sources"] = ROCK + (AMB if any("Turf" in s for s in d["slots"]) else []) + (PH("gray_rocks") if n.startswith("talus") else [])
+        d["what"] = " ".join((kit.PIECES[n].__doc__ or "").split())
+        d["replaces"] = next(t for k, t in USE if n.startswith(k))
+        q = p[:-4] + ".plants.json"
+        if os.path.exists(q):
+            P = json.load(open(q))["plants"]
+            d["plants"] = dict(file=n + ".plants.json", instances=sum(map(len, P.values())), kinds=sorted(P))
+        d.update(T.get(n, {}))
+        d["source_slots"] = "see materials"
+        del d["source_slots"]
         F[n + ".glb"] = d
+        tot += d["MB"]
+    from make import SLOTS
+    M = {}
+    for k, (m, tx, tile) in SLOTS.items():
+        e = dict(sources=SRC[m])
+        if tx:
+            e.update(tile_m=tile if not k.startswith("Stone") else "own unwrap, 0..1", textures={x: "%dx%d" % Image.open(f"{OUT}/rock/{tx}_{x}.jpg").size for x in ("D", "N", "ORM")}, files=f"rock/{tx}_D.jpg, _N.jpg, _ORM.jpg")
+        else:
+            e.update(note="Flat colour, roughness 0.04: standing water in the pools. Give it the game's still-water material (opaque is enough).")
+        M[m] = e
+    tm = sum(os.path.getsize(f) for f in glob.glob(OUT + "/rock/*.jpg")) / 1e6
     json.dump(dict(
-        kit="Layered flood basalt: cliffs, stacks, crags, screes, boulders, shore",
-        licence="All shipped files: made here; every scan used is CC0 (no credit required, listed per file). Reference photographs in _refs/cliffs were only looked at.",
-        axes="glTF: Y up, metres. After import Z is up; a wall's face looks towards -Y (Blender/kit axes) and its uneven back lies in the hill; z = 0 is mean sea level for walls, stacks, arch and platforms, the ground line for crags, boulders and talus.",
+        kit="Layered flood basalt of the Faroe kind: cliffs, stacks, crags, screes, boulders, shore",
+        licence="Shapes made here from scripts; every scan used is CC0 (Poly Haven, ambientCG), listed per material. No credit is required. Reference photographs in _refs/cliffs were only looked at.",
+        axes="glTF: Y up, metres. After import Z is up; a wall's face looks towards -Y and its back (y = +20) goes into the land; z = 0 is mean sea level for walls, stacks, arch, corner, nose, gullies and platforms (they go on to z = -4.5), and the ground line for crags, boulders, talus and the shelter (they go on to z = -1.5).",
+        joining=dict(contacts_m=[q[0] for q in kit.LAVA], how="Every piece is cut from one pile of lava flows (kit.py, LAVA): the contacts between flows pass through the ends of all walls, corners and gullies at the same heights, so pieces stand side by side at the same z with their bands in line. Overlap neighbours by 1.5 m, turn each by no more than 8 degrees, keep scale 1. Where two walls of different height meet, or a step shows, set a cliff_gully between them.",
+                     lengths_m=dict(cliff_wall_a=56, cliff_wall_b=56, cliff_wall_c=60, cliff_wall_d=58, cliff_wall_e=48, columnar_wall_a=48, columnar_wall_b=44, rock_shelter=46, cliff_gully_a=13, cliff_gully_b=18, cliff_corner_a="16 on each side of its origin; takes a wall on its left end and one behind it", cliff_nose_a="34 wide, runs back 40"), example="review.py, ROW and OUT: a 300 m coast"),
         importer=[
-            "Build Nanite for every file (no LODs, no lightmap UVs). M_CliffGrass is real blade geometry, two-sided, no mask: import it as Nanite with 'preserve area' (or as its own section with foliage shading).",
-            "UV0 = unique atlas (base colour + ORM). UV1 = tiled detail in repeats: M_CliffRock_* takes T_BasaltDetail_N on UV1. The embedded copy is 2K, the embedded turf maps 1K; assign the full sets in Cliffs/detail/ once and share them between all pieces.",
-            "At close range multiply the base colour by T_BasaltDetail_D (UV1) / 0.214 (linear), fading out from 15 to 40 m: glTF cannot carry this, so the files alone look softer up close than the game can.",
-            "M_CliffTurf and M_CliffPeat are tiled (UV0, 1.4 m) and MUST be multiplied by the vertex colour (COLOR_0, linear), as the glTF standard says. Without it the turf is too bright.",
-            "M_CliffTurf, M_CliffPeat, M_CliffGrass, M_CliffScree, M_CliffRubble and M_TidePool are the same in every file: make one of each.",
-            "Normal maps are OpenGL (+Y): flip green. ORM: R occlusion, G roughness, B metal (0). Base colour is sRGB.",
-            "Keep the builder's weathering (wet band, snow) off the tide zones: they are painted between z = -1 and about +5 m, so a sea-side piece must stand at its own z = 0 and at scale 1 +- 0.1.",
-            "Collision: use the Nanite fallback at about 2 % (complex as simple) for walls, stacks, shelter and platforms; convex hull for boulders."],
-        detail={os.path.basename(p): "%dx%d" % Image.open(p).size for p in sorted(glob.glob(OUT + "/detail/*"))}, files=F), open(OUT + "/MANIFEST_cliffs.json", "w"), indent=1)
-    print(len(F), "files", round(sum(d["MB"] for d in F.values())), "MB", max(d["tris"] for d in F.values()), "tris at most")
+            "TEXTURES ARE SHARED: the glb files hold no images, they point to rock/*.jpg by relative path. Import the 17 slot materials and their textures ONCE (one material instance per slot name, listed under materials) and assign by slot name in every piece; do not let each glb make its own copies.",
+            "COLOUR IS IN THE VERTICES: base colour = D texture (sRGB, mean 0.40 linear) x COLOR_0.rgb (linear, 8 bit, value = true albedo / 0.40). This is the glTF standard rule, but the Unreal importer must keep vertex colours ('Replace', not 'Ignore') and the material must multiply. Without it all rock is pale grey. The game's own use of vertex colour as a paint mask must not be applied to these pieces.",
+            "WETNESS IS COLOR_0 ALPHA (1 dry, 0 wet): roughness = ORM.g x lerp(0.38, 1, alpha). The darkening of wet rock is already in the colour. Blend mode stays opaque.",
+            "PLANTS ARE NOT IN THE GLB: <piece>.plants.json lists instances of Data/Photoreal/Plants (x, y, z, yaw_deg, scale, normal; metres, z up, piece space, Blender axes: Unreal is x, -y, z times 100 and yaw negated). Rotation = turn z to the normal, then yaw. Make instanced (Nanite) foliage of them, parented to the piece: grass clumps and flowers to 60-80 m, the hanging fescue mats (PL_fescue_edge_*) and drifts to 150 m. Without them the ledges are bare turf.",
+            "Build Nanite for every glb; no LODs, no lightmap UVs. UV0 is in tiles, wrap both ways.",
+            "Normal maps are OpenGL (+Y): flip green. ORM: R occlusion, G roughness, B metal (0). D is sRGB, N and ORM are not. Sheet, Jointed and Block are 8K: stream them as virtual textures, or cap them at 4K on the Mac mini.",
+            "Keep the builder's own weathering (wet band, snow on slopes is fine) off the tide zones: black lichen, barnacles and weed are painted between z = -1 and about +8 m, so sea pieces must stand at their own z = 0.",
+            "Collision: complex as simple from a Nanite fallback of about 2 % for walls, stacks, arch, shelter, platforms, talus; convex hull for boulders.",
+            "Optional: add the game's micro detail normal under 3 m; the maps carry 5-14 px per cm."],
+        looking="Plain studio.py shows the rock, its colour and the turf as they are, but not wetness and plants. Tools/Photoreal/cliffs/review.py adds both the way the game should, and the sea; the pictures in _review/cliffs come from it.",
+        tests="stretched_over_2to1_pct: share of the tiled area whose texture is drawn out more than 2:1 (limit 2). rock_bodies: separate bodies of living rock (1 = nothing hangs loose).",
+        budget=dict(glb_MB=round(tot), textures_MB=round(tm)), materials=M, files=F), open(OUT + "/MANIFEST_cliffs.json", "w"), indent=1)
+    print(len(F), "files", round(tot), "MB + textures", round(tm), "MB; most tris", max(d["tris"] for d in F.values()))
 
 
 if __name__ == "__main__":

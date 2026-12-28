@@ -222,9 +222,36 @@ def stones(r=4096):
         print(name, i, n, flush=True)
 
 
+def small(names=("Ledge", "Rib", "Dark", "Tuff")):
+    """The sets with short tiles need no 8K: 4K still gives them 5-14 px/cm. Their ORM goes to 2K."""
+    for n in names:
+        for k, r in (("D", 4096), ("N", 4096), ("ORM", 2048)):
+            f = os.path.join(OUT, f"T_Basalt{n}_{k}.jpg")
+            im = Image.open(f)
+            if im.size[0] <= r:
+                continue
+            a = np.asarray(im, "f4") / 255
+            q = im.size[0] // r
+            if k == "D":
+                a = lib.lin(a)
+            a = a.reshape(r, q, r, q, 3).mean((1, 3))
+            if k == "N":
+                a = a * 2 - 1
+                a[..., :2] *= 1.15      # averaging flattens the slopes a little
+                a = a / np.linalg.norm(a, axis=-1, keepdims=True) * .5 + .5
+            if k == "D":
+                a = srgb(a)
+            Image.fromarray((np.clip(a, 0, 1) * 255 + .5).astype("u1")).save(f, quality=92, subsampling=0)
+            print(n, k, r, flush=True)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["small"]:
+        small()
+        sys.exit()
     if sys.argv[1:] == ["stones"]:
         stones()
         sys.exit()
     for n in sys.argv[1:] or rock.ORDER + ["soft"]:
         softs() if n == "soft" else build(n)
+    small()

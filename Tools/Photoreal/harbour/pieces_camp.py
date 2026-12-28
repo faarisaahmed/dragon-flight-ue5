@@ -236,7 +236,7 @@ def leanto(rng):
                 gr = rng.uniform(.72, 1.0)
                 st.sheet(g, "LivingTurf" if rng.random() < .7 else "ST_TurfMossy", P, np.stack([yy, ss], -1) / 1.4 + rng.random(2), gr * (1 - .5 * smooth(e, .75, 1.0))[..., None] * np.ones(3), out=nn)
                 if r < 3:                                                        # the earthy underside, seen from below at the eave
-                    st.sheet(g, "ST_TurfCrumb", surf(yy, ss, np.minimum(off, .080)), np.stack([yy, ss], -1) / 1.3, .5, out=-nn)
+                    st.sheet(g, "ST_TurfCrumb", surf(y + w / 2 + (yy - y - w / 2) * .93, s0 + (ss - s0) * .93, np.minimum(off, .085)), np.stack([yy, ss], -1) / 1.3, .5, out=-nn)
                 m = int(w * h * 1100)
                 q = rng.uniform(-.92, .92, (m, 2))
                 pi = surf(y + w / 2 + q[:, 0] * w / 2, s0 + q[:, 1] * h / 2 * 1.1, .075 + th * (1 - smooth(np.abs(q).max(1), .72, 1.0)) - .01)

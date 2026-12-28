@@ -1,11 +1,11 @@
-"""check.py for all our files in one Blender: bl.py --cpu stone_turf/checkall.py -- [names]   -> one CHECK line each"""
+"""check.py for all our files in one Blender: bl.py --cpu stone_turf/r2/checkall.py -- [names]   -> one CHECK line each"""
 import json
 import os
 import runpy
 import sys
 
 H = os.path.dirname(os.path.abspath(__file__))
-PH = os.path.dirname(H)
+PH = os.path.dirname(os.path.dirname(H))
 ROOT = os.path.dirname(os.path.dirname(PH))
 sys.path.insert(0, PH)
 V = os.path.join(ROOT, "Data", "Photoreal", "Village")

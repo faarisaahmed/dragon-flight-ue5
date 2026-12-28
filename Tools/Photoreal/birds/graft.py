@@ -1,0 +1,300 @@
+"""The scanned bird's own skin and head on the flying mesh.
+
+skin(): the flying body is painted from the standing bird: both are unrolled as (length along the back, angle round it) and the photographed plumage is looked up.
+head(): the scanned head is cut off obliquely behind the cheeks, turned to look ahead, its cut edge pulled on to the flying neck, with its own small texture and the painted eyes."""
+import json
+import os
+import subprocess
+
+import cv2
+import numpy as np
+from scipy.spatial import cKDTree
+
+import avian as A
+import flight as W
+from scanbake import Bake, mix, noise, smooth, srgb, unit
+
+CM = 0.01
+CACHE, ROOT = A.CACHE, A.CACHE.split("/Data/")[0]
+rd = lambda p: cv2.imread(p)[..., 2::-1].astype(np.float32) / 255  # noqa: E731
+
+
+REUSE = bool(os.environ.get("HEAD_REUSE"))
+
+
+class Donor:
+    """A finished scanned bird as points: place, normal, colour, roughness, relief (the part of the normal that lies in the surface)."""
+
+    def __init__(self, name):
+        base = os.path.join(CACHE, name)
+        self.name = name
+        b = Bake(base + "_lo.npz", 4096)
+        c, n, o = (rd(base + s)[b.m] for s in ("_BaseColor.png", "_Normal.png", "_ORM.png"))
+        t = n * 2 - 1
+        self.P, self.N, self.C, self.R = b.P, b.N, c, o[:, 1]
+        self.D = (b.T * t[:, :1] + b.B * t[:, 1:2]) / np.maximum(t[:, 2:], 0.25)
+        self.lo = (b.v, b.f, b.w)
+        z = np.load(base + ".npz")
+        me = json.loads(str(z["meta"]))
+        k = [i for i, a in enumerate(me["mats"]) if a.endswith("_parts")][0]
+        f = z["f"][z["m"] == k]
+        self.parts = dict(v=z["v"], n=z["n"], uv=z["uv"], f=f, tex=me["tex"][k])
+
+    def eyes(self, near):
+        """The painted parts of the head (eyes, lids, a painted bill): faces, the piece each belongs to, and the two eyeballs' centres."""
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        p = self.parts
+        f = p["f"]
+        c = connected_components(coo_matrix((np.ones(len(f) * 2), (np.r_[f[:, 0], f[:, 1]], np.r_[f[:, 1], f[:, 2]])), (len(p["v"]),) * 2), False)[1][f[:, 0]]
+        k = np.zeros(len(f), bool)
+        ball = []
+        for i in np.unique(c):
+            q = np.unique(f[c == i])
+            m = p["v"][q].mean(0)
+            if np.linalg.norm(m - np.asarray(near) * CM) < 0.10 and m[2] > near[2] * CM - 0.055:
+                k |= c == i
+                if len(q) == 376:                                        # an eyeball of avian.eye
+                    ball.append(m)
+        assert len(ball) == 2, ball
+        ball.sort(key=lambda a: -a[1])
+        return (f[k], c[k]), ball
+
+
+def smoothline(p, n=400):
+    from scipy.interpolate import PchipInterpolator
+    p = np.asarray(p, float) * CM
+    t = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))])
+    s = np.linspace(0, t[-1], n)
+    return s, PchipInterpolator(t, p)(s)
+
+
+def unroll(P, line):
+    """line: (n, 3) down the middle from the head to the tail. -> index along it, angle from the belly (0) over the side to the back (+-pi), distance."""
+    _, i = cKDTree(line).query(P, workers=-1)
+    T = unit(np.gradient(line, axis=0))
+    v = np.stack([-T[:, 2], 0 * T[:, 0], T[:, 0]], 1)                 # in the bird's middle plane, square to the line
+    v = v * np.where(v[:, 2:] > 0, -1, 1) if (T[:, 0] < -0.7).all() else v * np.sign(-T[:, :1] * 0 + 1)
+    r = P - line[i]
+    V = v[i]
+    return i, np.arctan2(r[:, 1], (r * V).sum(1)), np.linalg.norm(r, axis=1), T, v
+
+
+def skin(fl, B, d, line, xs, share=None, phimap=None, seed=3):
+    """fl: Flyer after finish(); B: its body skin; d: Donor; line: (x, y, z) cm down the standing bird; xs: flying x (cm) that go with those points.
+    share(x cm, angle) -> 0..1 how much of the photographed skin to use."""
+    C, (x, y, w, h) = fl.C, B.rect
+    n = 400
+    s, L = smoothline(line, n)
+    T = unit(np.gradient(L, axis=0))
+    v = np.stack([-T[:, 2], 0 * T[:, 0], T[:, 0]], 1)                  # walking down the breast the belly side is in front
+    P = d.P.astype(float)
+    _, i = cKDTree(L).query(P, workers=-1)
+    r = P - L[i]
+    phi, rho = np.arctan2(r[:, 1], (r * v[i]).sum(1)), np.linalg.norm(r, axis=1)
+    bi = (i * 90 // n) * 48 + ((phi + np.pi) / (2 * np.pi) * 47.99).astype(int)     # only the outermost layer
+    top = np.zeros(90 * 48)
+    np.maximum.at(top, bi, rho)
+    ok = rho > 0.72 * top[bi]
+    R = 0.045
+    tr = cKDTree(np.stack([s[i[ok]], phi[ok] * R], 1))
+    idx = np.nonzero(ok)[0]
+    # the flying bird, texel by texel
+    S_, Q_ = (np.arange(w) + 0.5) / w, -np.pi + (np.arange(h) + 0.5) / h * 2 * np.pi
+    cen = B.at(np.linspace(0, 1, 512), np.zeros(512))[:, 0]
+    X = np.interp(S_, np.linspace(0, 1, 512), cen) / CM
+    lp = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.asarray(line, float), axis=0), axis=1))]) * CM
+    o = np.argsort(xs)
+    tt = np.interp(X, np.asarray(xs, float)[o], lp[o])
+    side = np.sign(B.at(np.full(3, 0.5), np.array([1.0, 1.5, 2.0]))[1, 1])
+    ang = (np.pi - np.abs(Q_)) * side * np.sign(Q_)
+    if phimap:
+        ang = np.sign(ang) * np.interp(np.abs(ang), *np.radians(np.array(phimap, float).T))
+    TT, AA = np.meshgrid(tt, ang)
+    out = np.zeros((h, w, 7), np.float32)
+    Tb = T.astype(np.float32)
+    for a in range(0, h, 100):
+        q = np.stack([TT[a:a + 100].ravel(), AA[a:a + 100].ravel() * R], 1)
+        _, j = tr.query(q, k=3, workers=-1)
+        j = idx[j]
+        e1 = unit(Tb[i[j]] - d.N[j] * (Tb[i[j]] * d.N[j]).sum(-1, keepdims=True))      # tailward over the donor's surface
+        e2 = np.cross(d.N[j], e1)
+        rel = np.stack([(d.D[j] * e1).sum(-1), (d.D[j] * e2).sum(-1)], -1).mean(1)
+        out[a:a + 100] = np.concatenate([d.C[j].mean(1), d.R[j].mean(1)[:, None], rel, np.zeros((len(q), 1))], 1).reshape(-1, w, 7)
+    k = np.ones((h, w), np.float32)
+    if share:
+        k = share(X[None], np.degrees(np.abs((np.pi - np.abs(Q_))))[:, None]).astype(np.float32)
+        k = np.broadcast_to(k, (h, w))
+    reg = np.s_[y:y + h, x:x + w]
+    K = k[..., None]
+    C.rgb[reg] = C.rgb[reg] * (1 - K) + out[..., :3] * K
+    C.rou[reg] = C.rou[reg] * (1 - k) + out[..., 3] * k
+    # canvas x runs from the tail to the head (-e1); y runs with phi. Handedness of the skin decides the sign of e2
+    ps, pp = B._s(B.Ps, np.array([0.5]), np.array([0.6]))[0], B._s(B.Pp, np.array([0.5]), np.array([0.6]))[0]
+    nn = B.normal(np.array([0.5]), np.array([0.6]))[0]
+    hand = np.sign(np.cross(nn, -ps) @ pp)                                             # +phi against e2 = N x e1
+    nrm = unit(np.stack([-out[..., 4], -hand * out[..., 5], np.ones((h, w), np.float32)], -1))   # picture y runs down, green points up
+    C.nrm[reg] = unit(C.nrm[reg] * (1 - K) + nrm * K)
+    C.occ[reg] = C.occ[reg] * (1 - k) + k
+    return out
+
+
+def head_frame(d, near, tip=None):
+    f, (l, r) = d.eyes(near)
+    mid = (l + r) / 2
+    v, F, w = d.lo
+    c = v[(np.linalg.norm(v - mid, axis=1) < 0.16) & (v[:, 2] > mid[2] - 0.045) & (v[:, 0] > mid[0] - 0.01)]
+    t = c[np.argmax(np.hypot(*(c - mid)[:, :2].T))] if tip is None else np.asarray(tip) * CM
+    yaw = np.arctan2(t[1] - mid[1], t[0] - mid[0])
+    X = np.array([np.cos(yaw), np.sin(yaw), 0])
+    return f, mid, np.stack([X, [-X[1], X[0], 0], [0, 0, 1.0]]), t
+
+
+def head(fl, B, d, sp_X, out, near, at, a, tilt, pitch=0.0, scale=1.0, tris=8000, size=2048, plum="bird", reach=2.2, tip=None, blend=1.6, roll=0.0):
+    """near: where the donor's eyes are (cm). at: (x, z) cm of the eyes' middle on the flying bird. a: the cut, cm behind the eyes; tilt: degrees it leans (0 = square to the body)."""
+    f_eye, mid, M, t = head_frame(d, near, tip)
+    p = np.radians(pitch)
+    Rp = np.array([[np.cos(p), 0, -np.sin(p)], [0, 1, 0], [np.sin(p), 0, np.cos(p)]])            # + looks up
+    R = Rp @ M
+    to = lambda P: (P - mid) @ R.T * scale + np.array([at[0], 0, at[1]]) * CM  # noqa: E731
+    back = lambda P: (P - np.array([at[0], 0, at[1]]) * CM) / scale @ R + mid  # noqa: E731
+    th = np.radians(tilt)
+    nrm = np.array([np.cos(th), 0, np.sin(th)])
+    c0 = np.array([at[0], 0, at[1]]) * CM - np.array([a, 0, 0]) * CM
+    dist = lambda P: ((P - c0) @ nrm) / CM  # noqa: E731
+    v, F, wd = d.lo
+    V = np.zeros((wd.max() + 1, 3))
+    V[wd] = v
+    G = wd[F]
+    V = to(V)
+    k = (dist(V)[G] > -0.25).all(1) & (np.linalg.norm(V - to(mid[None]), axis=1)[G] < 0.20).all(1)
+    G = G[k]
+    ix = np.unique(G)
+    m = np.full(len(V), -1)
+    m[ix] = np.arange(len(ix))
+    tag = os.path.basename(out) + "_head"
+    hi, lo = (os.path.join(CACHE, tag + s) for s in ("_hi.npz", "_lo.npz"))
+    np.savez(hi, V=V[ix].astype(np.float32), F=m[G].astype(np.int32))
+    bl = ["python3", os.path.join(ROOT, "Tools", "Photoreal", "bl.py"), "--cpu"]
+    here = os.path.join(ROOT, "Tools", "Photoreal", "birds")
+    if not (os.path.exists(lo) and REUSE): subprocess.run(bl + [os.path.join(here, "retopo.py"), "--", hi, lo, str(tris), "--dirs", "7", "--blur", "30"], check=True)
+    z = dict(np.load(lo))
+    z["uv"] = z["uv"] * [1, 0.86]                                         # room above for the eyes
+    b = Bake(z, size)
+    tr = cKDTree(d.P)
+    _, i = tr.query(back(b.P.astype(float)), k=4, workers=-1)
+    col, rou = d.C[i].mean(1), d.R[i].mean(1)
+    D = d.D[i].mean(1) @ R.T
+    # the body under the cut edge
+    q, s = np.meshgrid(np.linspace(-np.pi, np.pi, 300), np.linspace(0.3, 1, 700))
+    BP = B.at(s.ravel(), q.ravel())
+    BN = B.normal(s.ravel(), q.ravel())
+    x, y, w, h = B.rect
+    BC = fl.C.rgb[np.clip(y + (q.ravel() + np.pi) / (2 * np.pi) * h, y, y + h - 1).astype(int), np.clip(x + s.ravel() * w, x, x + w - 1).astype(int)]
+    bt = cKDTree(BP)
+    e = dist(b.P.astype(float))
+    m_ = e < blend + 0.4
+    _, j = bt.query(b.P[m_].astype(float), k=3, eps=0.6, workers=-1)          # far from the surface an exact search never ends
+    n1 = noise(b.P[m_], 0.0035, 5, 3)
+    kk = smooth(blend, 0.35, e[m_] + 0.9 * (n1 - 0.5))[:, None]
+    col[m_] = mix(col[m_], BC[j].mean(1), kk)
+    n = unit(b.N + D - b.N * (D * b.N).sum(1, keepdims=True))
+    base = os.path.join(CACHE, tag)
+    b.write(base, col, rou, None, normal=n)
+    # eyes and bill: their cells go to the strip at the top of the texture
+    im = [cv2.imread(base + s) for s in ("_BaseColor.png", "_Normal.png", "_ORM.png")]
+    pt = d.parts
+    f_eye, piece = f_eye
+    src = [cv2.imread(pt["tex"] + s) for s in ("_BaseColor.png", "_Normal.png", "_ORM.png")]
+    H = src[0].shape[0]
+    iu, inv = np.unique(f_eye, return_inverse=True)
+    inv = inv.reshape(-1, 3)
+    of = np.zeros(len(iu), int)
+    of[inv] = piece[:, None]
+    px = np.stack([pt["uv"][iu, 0] * H, (1 - pt["uv"][iu, 1]) * H], 1)
+    eu, cells, cx = np.zeros((len(iu), 2)), {}, 2
+    for i in sorted(np.unique(of), key=lambda i: -np.ptp(px[of == i], 0).prod()):
+        q = px[of == i]
+        lo_, hi_ = np.maximum(q.min(0) - 3, 0).astype(int), np.minimum(q.max(0) + 4, H).astype(int)
+        inside = [k for k in cells if (lo_ >= np.array(k[:2]) - 3).all() and (hi_ <= np.array(k[2:]) + 3).all()]
+        if not inside:
+            w_, h_ = hi_ - lo_
+            g = min(1.0, (0.135 * size) / h_)
+            W_, H_ = int(w_ * g), int(h_ * g)
+            for o_, t_ in zip(im, src):
+                o_[2:2 + H_, cx:cx + W_] = cv2.resize(t_[lo_[1]:hi_[1], lo_[0]:hi_[0]], (W_, H_), interpolation=cv2.INTER_AREA)
+            inside = [(*lo_, *hi_)]
+            cells[inside[0]] = (cx, W_ / w_, H_ / h_)
+            cx += W_ + 6
+            assert cx < size, "head parts do not fit"
+        k = inside[0]
+        at_, gx, gy = cells[k]
+        eu[of == i] = np.stack([(q[:, 0] - k[0]) * gx + at_, (q[:, 1] - k[1]) * gy + 2], 1) / size
+    for g, s in zip(im, ("_BaseColor.png", "_Normal.png", "_ORM.png")):
+        cv2.imwrite(base + s, g, [cv2.IMWRITE_PNG_COMPRESSION, 4])
+    eu[:, 1] = 1 - eu[:, 1]
+    vv, ff = b.v.copy(), b.f
+    ev = dist(vv)
+    _, j = bt.query(vv, k=1, eps=0.02)
+    off = np.interp(ev, [0, 0.5, 0.9], [-0.0006, 0.0003, 0.0007])[:, None]
+    k = smooth(reach, 0.25, ev)[:, None]
+    vv = vv * (1 - k) + (BP[j] + BN[j] * off) * k
+    nn = np.zeros((b.w.max() + 1, 3))
+    fn = np.cross(vv[ff[:, 1]] - vv[ff[:, 0]], vv[ff[:, 2]] - vv[ff[:, 0]])
+    for c in range(3):
+        np.add.at(nn, b.w[ff[:, c]], fn)
+    nn = unit(nn)[b.w]
+    kn = smooth(1.2, 0.2, ev)[:, None]
+    nn = unit(nn * (1 - kn) + BN[j] * kn)
+    he = dict(v=np.concatenate([vv, to(pt["v"][iu].astype(float))]), n=np.concatenate([nn, unit(pt["n"][iu] @ R.T)]), uv=np.concatenate([b.uv, eu]), f=np.concatenate([ff, inv.reshape(-1, 3) + len(vv)]))
+    hw = smooth(0.0, 2.6, dist(he["v"]))
+    hw[len(vv):] = 1
+    bw = dict(W.body_weights(he["v"], sp_X))
+    ws = {k: v * (1 - hw) for k, v in bw.items()}
+    ws["head"] = ws["head"] + hw
+    he["w"] = ws
+    lods = [he] + [thin(he, len(vv), len(ff), r, base, here, bl) for r in (0.36, 0.11)]
+    gone = lambda P: dist(P) > 0.75  # noqa: E731
+    for suf, h_ in ((".npz", lods[0]), ("_lod1.npz", lods[1]), ("_lod2.npz", lods[2]), ("_flock.npz", lods[2])):
+        if os.path.exists(out + suf):
+            join_head(out + suf, h_, gone, plum + "_head", base)
+
+
+def thin(he, nv, nf, r, base, here, bl):
+    """The head with a share r of its faces, seams kept."""
+    a, b = base + "_t0.npz", base + "_t1.npz"
+    np.savez(a, v=he["v"], uv=he["uv"], f=he["f"], n=he["n"], nv=nv, nf=nf)
+    subprocess.run(bl + [os.path.join(here, "thin.py"), "--", a, b, str(r)], check=True)
+    z = np.load(b)
+    _, i = cKDTree(he["v"]).query(z["v"])
+    os.remove(a), os.remove(b)
+    return dict(v=z["v"], n=z["n"], uv=z["uv"], f=z["f"], w={k: x[i] for k, x in he["w"].items()})
+
+
+def join_head(path, h, gone, mat, tex):
+    z = np.load(path)
+    d = {k: z[k] for k in z.files}
+    me = json.loads(str(d["meta"]))
+    if mat in me["mats"]:
+        raise SystemExit("head already on " + path)
+    g = gone(d["v"].astype(float)) & (d["tag"] == 0)
+    f, m = d["f"], d["m"]
+    k = ~g[f].all(1)
+    f, m = f[k], m[k]
+    ix = np.unique(f)
+    mp = np.full(len(d["v"]), -1)
+    mp[ix] = np.arange(len(ix))
+    f = mp[f]
+    names = list(me["bones"])
+    for b in h["w"]:
+        if b not in names:
+            names.append(b)
+    Wt = np.zeros((len(ix) + len(h["v"]), len(names)), np.float32)
+    Wt[:len(ix), :d["W"].shape[1]] = d["W"][ix]
+    for b, x in h["w"].items():
+        Wt[len(ix):, names.index(b)] = x
+    me["bones"] = names
+    me["mats"], me["tex"] = me["mats"] + [mat], me["tex"] + [tex]
+    np.savez(path, v=np.concatenate([d["v"][ix], h["v"]]).astype(np.float32), n=np.concatenate([d["n"][ix], h["n"]]).astype(np.float32), uv=np.concatenate([d["uv"][ix], h["uv"]]).astype(np.float32),
+             f=np.concatenate([f, h["f"] + len(ix)]).astype(np.int32), m=np.concatenate([m, np.full(len(h["f"]), len(me["mats"]) - 1)]), W=Wt, tag=np.concatenate([d["tag"][ix], np.zeros(len(h["v"]), np.int8)]), meta=json.dumps(me))
+    print("[head]", os.path.basename(path), len(f) + len(h["f"]), "tris", flush=True)

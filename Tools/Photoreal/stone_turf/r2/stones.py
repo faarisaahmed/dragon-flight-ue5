@@ -314,16 +314,16 @@ def upright(rng, w=.18, d=.15):
         for s in (-1, 1):
             n = rng.normal(0, .07, 3); n[ax] = s
             pn.append(norm(n)); pd.append(rng.uniform(.86, 1.0))
-    a = rng.choice([-1, 1]) * rng.uniform(.16, .34)
-    pn += [norm(np.array([-1, 0, 0.])), norm(np.array([1, a, rng.normal(0, .12)])), norm(np.array([1, -a * 1.9, rng.normal(0, .3)]))]
-    pd += [1.0, .90, .99]
+    a = rng.choice([-1, 1]) * rng.uniform(.10, .24)
+    pn += [norm(np.array([-1, 0, 0.])), norm(np.array([1, a, rng.normal(0, .12)])), norm(np.array([1, -a * 1.1, rng.normal(0, .16)]))]
+    pd += [1.0, .93, .95]
     for _ in range(5):                                                                    # chipped arrises
         n = rng.normal(size=3) * [.35, 1, 1]
         n = norm(n); pn.append(n); pd.append(np.abs(n).sum() * rng.uniform(.80, .92))
     i = len(L["H"])
     for l, k in enumerate((6, 5, 4, 3)):
         D, T = icosphere(k)
-        D = norm(np.sign(D) * np.abs(D) ** np.array([.62, 1, 1]))                               # more rings along the length
+        D = norm(D * np.array([.45, 1, 1]))                               # more rings along the length
         q = np.maximum(D @ np.array(pn).T, 0) / np.array(pd)
         P = D / np.maximum((q ** 26).sum(1), 1e-12)[:, None] ** (1 / 26) * sz
         nr = vnormals(P, T)

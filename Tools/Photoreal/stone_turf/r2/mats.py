@@ -319,7 +319,7 @@ def turf():
     mh = turf_h(q2.mean(-1))
     hh = h * (1 - cov[..., 0]) + (.62 + .5 * (mh - .5)) * cov[..., 0]
     c2 = c * (1 - cov) + mc * cov
-    out("ST_TurfRust", c2 / c2.mean() * .125, norm_h(hh, 15), orm(np.clip(.5 + hh, .3, 1), .95), "The same turf grown over in patches by rust, orange and olive wall moss.", .95, LAU, hm=.03)
+    out("ST_TurfRust", c2 / c2.mean() * .135, norm_h(hh, 15), orm(np.clip(.5 + hh, .3, 1), .95), "The same turf grown over in patches by rust, orange and olive wall moss.", .95, LAU, hm=.03)
 
 
 # ------------------------------------------------------------------------------------------------ roofs, ground, peat
@@ -355,16 +355,16 @@ def ground():
     c, n, a, h = ph("brown_mud_dry")
     h = (h - h.min()) / np.ptp(h)
     sm = lin(sh("MudStraw", "BaseColor"))
-    c = tone(flat(c, 260), .135, .55, 1.0, (1.12, 1.0, .82))
+    c = tone(flat(c, 260), .155, .55, .9, (1.20, 1.0, .74))
     w = np.clip(.15 + .30 * nz(r, 40), 0, .6)[..., None]
-    c = c * (1 - w) + tone(sm, .115, .8, .9, (1.1, 1.0, .82)) * w
+    c = c * (1 - w) + tone(sm, .14, .8, .8, (1.18, 1.0, .74)) * w
     rk = lambda x: np.argsort(np.argsort(x.ravel())).reshape(x.shape).astype("f4") / x.size * .49 + .51  # noqa: E731   (even spread .51..1: vertex alpha 1 / (2 - cover) then shows just that cover)
-    al = rk(g_(h, 1.0) + .16 * h.std() * nz(r, 9) + .5 * h.std() * nz(r, 30))
+    al = rk(.35 * g_(h, 1.0) / h.std() + .55 * nz(r, 1.6) + .45 * nz(r, 4) + .30 * nz(r, 11))    # goes out in crumbs, not in flakes
     out("ST_Earth", c, n, orm(np.clip(a[..., 0], .4, 1), np.clip(.80 + .15 * a[..., 1], 0, .97)), "Trodden earth at doors and on paths, half dry, chaff in it.", 1.9, P0("brown_mud_dry"), alpha=al)
     c, n, a, h = ph("ganges_river_pebbles")
     h = (h - h.min()) / np.ptp(h)
     c = tone(flat(c, 260), .165, .40, 1.05, (1.04, 1.0, .93))
-    al = rk(g_(h, .8) + .35 * h.std() * nz(r, 25))
+    al = rk(g_(h, .8) / h.std() + .30 * nz(r, 2) + .35 * nz(r, 25))
     out("ST_Shingle", c, n, orm(np.clip(a[..., 0], .35, 1), np.clip(a[..., 1], .5, .95)), "Beach shingle: grey basalt and gneiss pebbles.", 1.5, P0("ganges_river_pebbles"), alpha=al)
 
 
@@ -426,7 +426,44 @@ def boards():
     out("ST_Boards", C, Nn, orm(O[..., 0], np.clip(.72 + .2 * O[..., 1], 0, .95)), "Fourteen weathered silver boards side by side, grain along V, one per 1/14 of U (no gaps drawn). Put each modelled board inside one of them.", 2.0, P0("brown_planks_03", "wood_planks_grey"))
 
 
-ALL = dict(gneiss=gneiss, basalt=basalt, turf=turf, sod=sod, thatch=thatch, ground=ground, peat=peat, boards=boards)
+def stockfish():
+    """U 0..0.5 the dried skin round the body (0.25 = the back), 0.5..1 the flesh inside (0.75 = the backbone); V 0 tail .. 1 neck"""
+    r = np.random.default_rng(77)
+    an = lambda sv, su: (lambda x: (x - x.mean()) / x.std())(ndi.gaussian_filter(r.random((N, N)).astype("f4"), (sv, su), mode="wrap"))  # noqa: E731
+    U, V = np.meshgrid((np.arange(N) + .5) / N, (np.arange(N) + .5) / N)
+    k = np.abs(U * 4 - 1) ; ln = lambda x: x[..., None]  # noqa: E731                                    # skin: 0 the back .. 1 the belly
+    back, belly = A(.175, .143, .092), A(.41, .335, .210)
+    w = np.clip((k - .30 + .10 * an(60, 40)) / .45, 0, 1)
+    w = w * w * (3 - 2 * w)
+    c = back * (1 - ln(w)) + belly * ln(w)
+    sp = np.clip((an(9, 7) + .5 * an(4, 4) - .75) / .5, 0, 1) * np.clip(1.25 - k * 1.3, 0, 1)             # the spots of the living fish, faded
+    c = c * (1 - .42 * ln(sp) * A(.8, 1.0, 1.25))
+    ll = np.exp(-((k - .42 - .05 * np.clip(V - .6, 0, 1) * 2) / .018) ** 2)                            # side line
+    c = c * (1 - ln(ll) * .5) + A(.40, .35, .26) * ln(ll) * .5
+    fl = np.clip((an(70, 26) + .35 * an(6, 6) - 1.0) / .9, 0, 1)                                        # skin scuffed off: flesh shows
+    c = c * (1 - .75 * ln(fl)) + A(.43, .33, .19) * .75 * ln(fl)
+    bl = np.clip((an(120, 50) - .9) / .8, 0, 1)
+    c = c * (1 - .35 * ln(bl) * A(.7, 1.0, 1.2))
+    cr = an(70, 5) ; cr2 = an(16, 22) ; pl = an(3, 3)                                                    # folds along, wrinkles across, grain
+    c = c * np.exp(ln(.10 * cr + .06 * cr2 + .05 * pl))
+    h = .9 * cr + .45 * cr2 + .16 * pl - .5 * fl
+    kf = np.abs(U * 4 - 3)                                                                                # flesh
+    f = A(.45, .345, .195) * np.exp(ln(.10 * an(90, 60) + .05 * an(14, 14)))
+    chev = ((V * 26 + kf * 2.2 + .25 * an(60, 60)) % 1)
+    ch = np.exp(-((chev - .5) / .10) ** 2)
+    f = f * (1 - .32 * ln(ch) * A(.7, 1.0, 1.25))
+    sp2 = np.exp(-(kf / .10) ** 2)
+    f = f * (1 - .72 * ln(sp2) * A(.75, 1.0, 1.1)) * (1 - .30 * ln(np.clip((an(50, 30) - .8) / .8, 0, 1)) * A(.6, 1.0, 1.2))
+    fi = an(60, 2.5)
+    f = f * np.exp(ln(.10 * fi))
+    hf = .5 * fi - 1.2 * ch + .3 * an(20, 14)
+    s_ = U < .5
+    c, h = np.where(ln(s_), c, f), np.where(s_, h, hf)
+    ph_ = np.clip(.75 + .12 * g_(h, 2), .35, 1)
+    out("ST_Stockfish", c, norm_h(g_(h, 1.2) * .02, 95), orm(ph_, np.clip(np.where(s_, .50, .62) + .07 * an(12, 12), .3, .9)), "Wind-dried cod: U 0..0.5 skin (0.25 = the back), 0.5..1 flesh (0.75 = the backbone), V tail to neck. Drawn from measured colours of dried cod, no photograph in it.", 1.0, [])
+
+
+ALL = dict(stockfish=stockfish, gneiss=gneiss, basalt=basalt, turf=turf, sod=sod, thatch=thatch, ground=ground, peat=peat, boards=boards)
 if __name__ == "__main__":
     for k in sys.argv[1:] or ALL:
         ALL[k]()

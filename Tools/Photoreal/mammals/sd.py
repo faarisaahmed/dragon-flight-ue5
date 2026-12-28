@@ -70,7 +70,8 @@ def loft(x, y, z, T, x0, dx):
     zt = lk(T, x, x0, dx, 0); zb = lk(T, x, x0, dx, 1); w = lk(T, x, x0, dx, 2); zw = lk(T, x, x0, dx, 3); q = z - zw; h = max(zt - zw, 1e-4) if q > 0 else max(zw - zb, 1e-4); e = lk(T, x, x0, dx, 4) if q > 0 else lk(T, x, x0, dx, 5); a = abs(y) / w; b = abs(q) / h; r = (a ** e + b ** e) ** (1 / e) + 1e-9
     # distance along the ray, corrected by the gradient of r
     ga = (a / r) ** (e - 1) / w; gb = (b / r) ** (e - 1) / h; gx = ga * a * lk(T, x, x0, dx, 8) + gb * (b * (lk(T, x, x0, dx, 6) if q > 0 else -lk(T, x, x0, dx, 7))); g = math.sqrt(ga * ga + gb * gb + gx * gx); d = (r - 1) / (g + 1e-9); m = min(w, h); d = max(d, (r - 1) * m) if r < 1 else d
-    return max(d, max(x0 - x, x - (x0 + dx * (len(T) - 1))))
+    q = max(x0 - x, x - (x0 + dx * (len(T) - 1)))
+    return max(d, q) if q <= 0 or d <= 0 else math.sqrt(d * d + q * q)
 
 
 def table(rows, dx=.002, sm=.012):
@@ -182,7 +183,7 @@ def unwrap(v, f, zoom=None, size=4096, strip=.06, pad=6, part=None):
     for k in range(K): # upright boxes
         q = T3[st[k]:st[k + 1]].reshape(-1, 2); best = min((np.ptp(q @ np.array([math.cos(t), math.sin(t)])) * np.ptp(q @ np.array([-math.sin(t), math.cos(t)])), t) for t in np.linspace(0, math.pi / 2, 19)[:-1]); rot[k] = best[1]
     c, d = np.cos(rot), np.sin(rot); R2 = np.stack([np.stack([c, d], 1), np.stack([-d, c], 1)], 1); uv = np.einsum('nij,nj->ni', R2[lab], uv); lo = np.full((K, 2), 1e9); np.minimum.at(lo, lab, uv); uv -= lo[lab]; T3 = uv[fi][o]; order = np.argsort(-area); sc = math.sqrt(G * H * .86 / area.sum()); good = None
-    for _ in range(12):
+    for _ in range(45):
         pos = _pack(T3 * sc, st, order, G, H)
         if pos[0, 0] >= 0: good = (sc, pos); break
         sc *= .965
