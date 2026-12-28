@@ -1,15 +1,18 @@
-"""Slims finished files without baking again: the embedded turf normal at 1K (the full one is in detail/) and at most N grass triangles.
+"""Slims finished files without baking again: the embedded turf maps at 1K (the full ones are in detail/), the atlas' ORM at 4K,
+at most N grass triangles, and every JPEG repacked without loss (jpegtran, same pixels).
 python3 slim.py file.glb ... (writes in place)"""
 import io
 import json
 import os
 import struct
+import subprocess
 import sys
 
 import numpy as np
 from PIL import Image
 
-NMAX = 340_000
+Image.MAX_IMAGE_PIXELS = None
+NMAX = 318_000
 SZ = {5126: "<f4", 5125: "<u4", 5121: "u1"}
 CN = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
@@ -21,12 +24,21 @@ def slim(path):
     A, V = g["accessors"], g["bufferViews"]
     raw = [b[o + v["byteOffset"]:o + v["byteOffset"] + v["byteLength"]] for v in V]
     for i in g["images"]:
-        if i["name"] == "T_CliffTurf_N":
+        if i["name"] in ("T_CliffTurf_N", "T_CliffTurf_D"):
             im = Image.open(io.BytesIO(raw[i["bufferView"]]))
             if im.size[0] > 1024:
                 f = io.BytesIO()
                 im.resize((1024, 1024), Image.BOX).save(f, "JPEG", quality=91, subsampling=0)
                 raw[i["bufferView"]] = f.getvalue()
+        if i["name"].endswith("_ORM"):
+            im = Image.open(io.BytesIO(raw[i["bufferView"]]))
+            if im.size[0] > 4096:
+                f = io.BytesIO()
+                im.resize((4096, 4096), Image.BOX).save(f, "JPEG", quality=91, subsampling=0)
+                raw[i["bufferView"]] = f.getvalue()
+        r = subprocess.run(["jpegtran", "-copy", "none", "-progressive"], input=raw[i["bufferView"]], capture_output=True, check=True).stdout
+        if len(r) < len(raw[i["bufferView"]]):
+            raw[i["bufferView"]] = r
     for p in g["meshes"][0]["primitives"]:
         if g["materials"][p["material"]]["name"] != "M_CliffGrass":
             continue

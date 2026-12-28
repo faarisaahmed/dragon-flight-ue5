@@ -9,7 +9,9 @@ PH = os.path.dirname(H)
 ROOT = os.path.dirname(os.path.dirname(PH))
 sys.path.insert(0, PH)
 V = os.path.join(ROOT, "Data", "Photoreal", "Village")
-names = sys.argv[sys.argv.index("--") + 1:] or sorted(json.load(open(os.path.join(V, "kit_stone_turf_stats.json"))))
+names = (sys.argv + ["--"])[(sys.argv + ["--"]).index("--") + 1:]
+names = [n for n in names if n != "--"]
+names = names or sorted(json.load(open(os.path.join(V, "kit_stone_turf_stats.json"))))
 for n in names:
     sys.modules.pop("studio", None)
     old = os.path.join(ROOT, "Data", "Village", n + ".glb")

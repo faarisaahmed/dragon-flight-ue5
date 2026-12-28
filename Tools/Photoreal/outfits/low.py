@@ -19,6 +19,10 @@ if "--budget" in a:
     i = a.index("--budget"); a = a[:i] + a[i + 2:]
 KEEP = dict(wrap=0.75, shoe=0.55, guard=0.6, cap=0.55, nal=0.45, under=0.3, hose=0.35, shift=0.35, sinker=0.7, float=0.55, belt=0.8, cord=0.62, lace=0.6, horn=0.6)   # share of a gear part's tris that survives
 
+# A dressed person may have 90,000 triangles in LOD0 (README). What the finished body, face and hair leave for the clothes:
+CAP = dict(islander_oldman=37500, tiund_hornman=37200, tiund_lagleader=36300, tiund_netthrower=36200, tiund_smokeman=48000, tiund_thrownetter=46300, tiund_watch=47800, islander_gaelwoman=50800, islander_woman=50000)
+SLIM = dict(garter=0.5, shoe=0.36, cap=0.36, belt=0.55, cord=0.44, mcord=0.45, line=0.55, wrap=0.6, sinker=0.45, float=0.4, horn=0.4, knife=0.6, buckle=0.7, guard=0.45, nal=0.4, lace=0.45)
+
 
 def mesh_of(name, x, F, uv):
     me = bpy.data.meshes.new(name)
@@ -108,10 +112,11 @@ def hem(x, F, uv, thick, depth=0.018, scale=1.0, rim=None):
     return xn, f, u, np.concatenate([bv, bv])
 
 
-def level(z, meta, info, lod):
+def level(z, meta, info, lod, total=None, slim=0):
     """One level of detail: 0 = full, 1 = about a third, 2 = about a tenth (small fittings go, hems stay flat)."""
     f_ = (1.0, 0.33, 0.10)[lod]
-    budget = BUDGET * f_
+    budget = total or BUDGET * f_
+    KEEP = {**globals()["KEEP"], **({k: v * 0.86 ** (slim - 1) for k, v in SLIM.items()} if slim else {})}
     n = [len(z[f"{i}.F"]) for i in range(len(meta))]
     want, area = {}, {}
     gear = 0
@@ -120,6 +125,8 @@ def level(z, meta, info, lod):
         x, F = z[f"{i}.x"], z[f"{i}.F"]
         if m["ref"]:                    # cards: never decimated, thinned out instead
             keep = np.arange(len(F))
+            if slim and m["name"].startswith("tuft"):
+                keep = keep[(keep < m["ref"]) | ((keep - m["ref"]) // 4 % 4 != 0)]
             if lod == 1:
                 keep = keep[(keep < m["ref"]) | ((keep - m["ref"]) // 4 % 3 == 0)] if m["name"].startswith("tuft") else keep[:0]
             if lod == 2 or not len(keep):
@@ -194,6 +201,14 @@ def run(cid):
     out = {}
     for lod in range(3):
         d, rep = level(z, meta, info, lod)
+        if lod == 0 and cid in CAP:
+            aim = CAP[cid]
+            for t_ in range(7):
+                n_ = int((~d["drop"]).sum())
+                if n_ <= CAP[cid]:
+                    break
+                d, rep = level(z, meta, info, 0, aim, slim=t_ + (1 if CAP[cid] < 45000 else 0))
+                aim *= CAP[cid] / max(int((~d["drop"]).sum()), 1) * 0.995
         out.update(d if lod == 0 else {f"l{lod}_{k}": d[k] for k in ("x", "F", "uv", "W", "part", "n", "drop")})
         print("[low]", cid, "LOD", lod, len(d["F"]), "tris", rep if lod == 0 else "", flush=True)
     np.savez_compressed(os.path.join(GEO, cid + "_low.npz"), **out)

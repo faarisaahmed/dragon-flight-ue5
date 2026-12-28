@@ -189,6 +189,58 @@ def beard_low(cid):
     return None
 
 
+def through(cid, o):
+    """Hair or beard cards that come out through the cloth lying over them (bind pose): within 4.5 cm of an opening
+    (a fringe, temple hair) they are tucked under the edge, deeper in they are removed. Returns how many faces went."""
+    import bmesh
+    from mathutils.kdtree import KDTree
+    from body import vnormals
+
+    def near(P, Q):
+        t = KDTree(len(P))
+        for k, p in enumerate(P):
+            t.insert(p, k)
+        t.balance()
+        r = [t.find(q) for q in Q]
+        return np.array([k[2] for k in r]), np.array([k[1] for k in r])
+    z = np.load(os.path.join(CACHE, "geo", cid + ".npz"))
+    B = Body(cid)
+    hc = np.array([0.0, B.H("head")[1] - 0.01, B.H("head")[2] + 0.06])
+    X, N, R = [], [], []
+    for i, m in enumerate(json.loads(str(z["meta"]))):
+        if m["name"] == "cloak" and o.name.endswith("_beard"):               # a long beard lies over an open cloak
+            continue
+        if m["name"] in ("hood", "kerchief", "cape", "cap", "nal", "nal_brim", "cloak", "mask"):
+            x, F = z[f"{i}.x"].astype(float), z[f"{i}.F"]
+            n = vnormals(x, F)
+            c = hc if m["name"] not in ("cape", "cloak") else B.H("neck_01") - np.array([0, 0, 0.12])
+            if ((x - c) * n).sum(1).mean() < 0:
+                n = -n
+            X.append(x); N.append(n)
+            e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1)
+            u, k = np.unique(e, axis=0, return_counts=True)
+            r = np.zeros(len(x), bool); r[np.unique(u[k == 1])] = True
+            R.append(near(x[r], x)[0] if r.any() else np.full(len(x), 1.0))
+    if not X:
+        return 0
+    X, N, R = np.vstack(X), np.vstack(N), np.concatenate(R)
+    v = np.array([p.co for p in o.data.vertices])
+    d, i = near(X, v)
+    s = ((v - X[i]) * N[i]).sum(1)
+    out = (d < 0.035) & (s > -0.0015) & (R[i] > 0.007)
+    edge = out & (R[i] < 0.045)
+    t = v - N[i] * (np.maximum(s, -0.0015) + 0.0025)[:, None]
+    for k in np.nonzero(edge)[0]:
+        o.data.vertices[int(k)].co = t[k]
+    out &= ~edge
+    bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
+    f_ = [f for f in bm.faces if any(out[p.index] for p in f.verts)]
+    n = len(f_)
+    bmesh.ops.delete(bm, geom=f_, context="FACES")
+    bm.to_mesh(o.data); bm.free()
+    return n
+
+
 def plain_materials(cid):
     """The heads artist's shaders do not travel through glTF; the preview gets the same maps in a plain material (alpha test 0.33)."""
     tex = os.path.join(OUT, "textures")
@@ -301,6 +353,9 @@ for cid in a:
             bm = bmesh.new(); bm.from_mesh(me)
             bmesh.ops.delete(bm, geom=[f for f in bm.faces if max(v.co.z for v in f.verts) < zb], context="FACES")
             bm.to_mesh(me); bm.free()
+        for k_ in ("_hair", "_beard"):
+            if cid + k_ in bpy.data.objects:
+                print("   ", k_[1:], "cards through the cloth:", through(cid, bpy.data.objects[cid + k_]), "faces removed", flush=True)
         plain_materials(cid)
         print("[finish]", cid, "dressed on the finished body; skin groups removed:", HIDE_GROUPS(names), "under_cap" if hats else "", flush=True)
         o, x, F, mats = outfit(cid, rig)

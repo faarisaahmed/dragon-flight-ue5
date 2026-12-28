@@ -121,6 +121,20 @@ def step(g, rng, c, n, z0, w=1.0):
     R.slab(g, np.asarray(c, float) + n * .17, w * rng.uniform(1.0, 1.1), .46, .30, rng, z0 * .54 - .15, np.arctan2(n[1], n[0]) + np.pi / 2 + rng.normal(0, .02), tilt=.006)
 
 
+def lining(wd, rng, path, rf, back=.62):
+    """Upright boards inside a turf wall, up to the roof: nobody sits against bare sods."""
+    s = np.linspace(0, path.L, int(path.L / .25))
+    p, _, n = path.at(s)
+    q = (p - n * back)[::-1]
+    k = np.concatenate([[True], np.linalg.norm(np.diff(q, axis=0), axis=1) > .02])
+    ip = Path(q[k])
+
+    def top(s):
+        c, _, _ = ip.at(np.array([float(np.clip(s, 0, ip.L))]))
+        return float(rf.z(np.array(c[0, 0]), abs(c[0, 1]))) - .05
+    H.board_wall(wd, rng, ip, .06, top, (), "stave", w=(.30, .46), t=.04, sill=(0, 0), plate=0, splits=.4)
+
+
 def gable_top(rf, x):
     return lambda y: float(rf.z(np.array(x), np.array(y))) - .045
 
@@ -314,6 +328,7 @@ def longhouse_b(name="longhouse_b"):
     slope = lambda x: (rf.ridge(x) - rf.He) / hw(x)  # noqa: E731
     top = lambda p: np.where(p[:, 0] < xb + 1.3, np.maximum(Hw + .15, rf.z(p[:, 0] + .1, np.abs(p[:, 1])) - .02), Hw + .15)  # noqa: E731
     H.sod_wall(g, rng, path, top, foot=.40, seed=3)
+    lining(wd, np.random.default_rng(71), path, rf)
     H.roof_wood(wd, rng, rf, purlins=2)
     H.turf_roof(r, rng, rf, thick=.24, dens=dens(620), L=.27, W=.0085, seed=8, hold=None, bark=False, heads=5)
     # the timber front, set between the two wall ends
@@ -429,7 +444,7 @@ def hallhouse_a(name="hallhouse_a"):
         B.log(wd, (x, yw + gd, zb), (x, yw + gd, zq), .21, .21, rng, up=(0, 1, 0), p=2.0, checks=5, col=tint(rng, .75, 1.0), ends=(False, False), taper=.10, nc=24)
         for s in (-1, 1):
             if -gl / 2 + .3 < x + s * .5 < gl / 2 - .3:
-                a, b = np.array([x + s * .06, yw + gd, zq - .62]), np.array([x + s * .62, yw + gd, zq - .06])
+                a, b = np.array([x + s * .02, yw + gd, zq - .68]), np.array([x + s * .74, yw + gd, zq + .04])
                 B.beam(wd, a, b, .10, .12, rng, up=(0, 1, 0), col=tint(rng, .7, .95), checks=1, ds=.08)
         B.beam(wd, (x, yw - .1, He - .46), (x, yw + gd + .16, zq + .02), .11, .13, rng, col=tint(rng, .6, .85), checks=2)
     B.beam(wd, (-gl / 2 - .25, yw + gd, zq + .08), (.1, yw + gd, zq + .08), .18, .18, rng, col=tint(rng, .75, .95), checks=4)
@@ -525,7 +540,7 @@ def hallhouse_b(name="hallhouse_b"):
         R.slab(kr, (D - .12, ypp), .48, .44, .22, rng, .03, 0, tilt=.01)
         B.log(k, (D - .12, ypp, .13), (D - .12, ypp, ep - .02), .22, .22, rng, up=(0, 1, 0), checks=5, col=tint(rng, .8, 1), ends=(False, False), nc=24)
         B.beam(k, (-.05, ypp, ep - .04), (D + .22, ypp, ep - .04), .17, .17, rng, col=tint(rng, .75, .95), checks=3)
-        a, b = np.array([D - .12, ypp, ep - .75]), np.array([D - .12, ypp - s * .55, ep - .10])
+        a, b = np.array([D - .12, ypp, ep - .75]), np.array([D - .12, ypp - s * .66, ep + .03])
         B.beam(k, a, b, .10, .10, rng, up=(1, 0, 0), col=tint(rng, .7, .95), checks=1, ds=.08)
         for q in range(4):                                                                  # low side walls of staves, a seat inside
             B.plank(k, (.28 + q * .46, ypp, .10), (.28 + q * .46, ypp, 1.02 + rng.normal(0, .01)), .44, .045, (0, s, 0), rng, SP, tint(rng, .75, 1), splits=1)
@@ -552,7 +567,7 @@ def hallhouse_b(name="hallhouse_b"):
         a = rng.random() * 6.28
         H.split_wood(wd, rng, np.array([-7.2 + rng.normal(0, .55), W / 2 + 2.8 + rng.normal(0, .3), .06]), np.array([np.cos(a), np.sin(a), 0]) * .44, .062)
     sh = rf.shelter(1.2)
-    wd.paint(B.weather(lambda P: np.maximum(sh(P), np.where((np.abs(P[:, 0] - dx) < 1.25) & (P[:, 1] > W / 2 - .3) & (P[:, 1] < W / 2 + D - .25) & (P[:, 2] < 2.6), .5 + .4 * smooth(P[:, 2], .4, 2.2), 0)), base=z0 - .15, green=.6, tar=(.74, .57, .42)), B.WOOD)
+    wd.paint(B.weather(lambda P: np.maximum(sh(P), np.where((np.abs(P[:, 0] - dx) < 1.25) & (P[:, 1] > W / 2 - .3) & (P[:, 1] < W / 2 + D - .25) & (P[:, 2] < 2.6), .5 + .4 * smooth(P[:, 2], .4, 2.2), 0)), base=z0 - .15, green=.5, tar=(.92, .72, .53)), B.WOOD)
     kc.paint(carvepaint, B.WOOD)
     g.join(kc)
     g.join(wd).join(r)
@@ -941,6 +956,7 @@ def stickhall_a(name="stickhall_a"):
     pts = st.rounded([(-xp, cy), (-hl, cy), (-hl, -cy), (hl, -cy), (hl, cy), (xp, cy)], [0, 1.4, 1.4, 1.4, 1.4, 0], False, 14)
     path = Path(np.asarray(pts))
     H.sod_wall(g, rng, path, He + .10, foot=.45, seed=5, batter=.09)
+    lining(wd, np.random.default_rng(72), path, rf)
     for s in (0, -1):
         BT._cheek(g, rng, path, -.02, .5, s, X.ROCK) if False else None
     H.roof_wood(wd, rng, rf, purlins=4, boards=(.20, .32), pr=.10)
@@ -964,7 +980,7 @@ def stickhall_a(name="stickhall_a"):
         R.slab(g, (x, cy), .56, .52, .22, rng, .02, rng.random() * 6, tilt=.01)
         B.log(wd, (x, cy, .12), (x, cy, He - .10), .27, .27, rng, up=(0, 1, 0), p=2.1, checks=6, col=tint(rng, .78, 1.0), ends=(False, False), nc=26, taper=.08)
         for s in (-1, 1):
-            a, b = np.array([x + s * .08, cy, He - .98]), np.array([x + s * .84, cy, He - .16])
+            a, b = np.array([x + s * .03, cy, He - 1.03]), np.array([x + s * .99, cy, He + .0])
             t = np.linspace(0, 1, 9)[:, None]
             B.beam(wd, a, b, .12, .15, rng, up=(0, 1, 0), col=tint(rng, .7, .95), checks=2, ds=.08)
         B.beam(wd, (x, yb, He + .02), (x, cy + .30, He + .02), .17, .20, rng, col=tint(rng, .6, .85), checks=3)
@@ -1106,8 +1122,8 @@ def mew_a(name="mew_a"):
     wd.paint(B.weather(lambda P: sh(P) * .8, base=-.05, green=1.0), B.WOOD)
     g.join(wd)
     BT._threshold(g, rng, np.array([h + .2, dy]), np.array([1.0, 0]), .36, 1, seed=38)
-    rr_ = box(2 * h + .3, 2 * h + .3)
-    T.foot(g, rng, rr_.p, rr_.nn, dens(.9), .17, avoid=lambda q: (q[:, 0] > h) & (np.abs(q[:, 1] - dy) < .75), nettles=0)
+    rr_ = box(2 * h + .1, 2 * h + .1)
+    T.foot(g, rng, rr_.p, rr_.nn, dens(.9), .14, avoid=lambda q: (q[:, 0] > h) & (np.abs(q[:, 1] - dy) < .75), nettles=0)
     finish(g, name, "+x", door=(h + .3, dy, 0), ridge=3.05)
 
 
@@ -1327,7 +1343,7 @@ def ropewalk_a(name="ropewalk_a"):
             B.log(wd, (x + rng.normal(0, .025), s * (hw - .1), .12), (x, s * (hw - .1), He - .08), .18, .18, rng, LB, up=(0, 1, 0), p=2.4, checks=4, col=tint(rng, .75, 1), ends=(False, False), wob=.06, ds=.09)
             for d in (-1, 1):
                 if abs(x + d * .5) < hl:
-                    B.beam(wd, (x + d * .07, s * (hw - .1), He - .72), (x + d * .58, s * (hw - .1), He - .12), .085, .10, rng, up=(0, 1, 0), col=tint(rng, .7, .95), checks=1, ds=.08)
+                    B.beam(wd, (x + d * .02, s * (hw - .1), He - .78), (x + d * .68, s * (hw - .1), He - .01), .085, .10, rng, up=(0, 1, 0), col=tint(rng, .7, .95), checks=1, ds=.08)
         if i % 2 == 0:
             B.beam(wd, (x, -hw - .14, He - .02), (x, hw + .14, He - .02), .15, .17, rng, col=tint(rng, .65, .9), checks=3)
     for s in (-1, 1):

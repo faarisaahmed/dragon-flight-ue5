@@ -70,9 +70,9 @@ def scree():
     return im(detail.srgb(col)), im(n), im(np.dstack([a[..., 0], np.clip(a[..., 1], .7, 1), a[..., 0] * 0]))
 
 
-FANS = dict(talus_fan_a=dict(cones=[(0, 2., 17., 27.)], x=(-33, 33), y=(-31, 3), n=(60, 620, 3000), seed=1, moss=.35),
+FANS = dict(talus_fan_a=dict(cones=[(0, 2., 17., 27.)], x=(-33, 33), y=(-31, 3), n=(60, 620, 2880), seed=1, moss=.35),
             talus_fan_b=dict(cones=[(0, 1.5, 9., 14.5)], x=(-18, 18), y=(-17.5, 3), n=(20, 240, 1700), seed=2, moss=.9),
-            talus_fan_c=dict(cones=[(-17, 2, 11., 17.), (1, 2.5, 14., 21.), (18, 2, 9.5, 15.)], x=(-39, 39), y=(-24.5, 3), n=(62, 640, 3000), seed=3, moss=.6))
+            talus_fan_c=dict(cones=[(-17, 2, 11., 17.), (1, 2.5, 14., 21.), (18, 2, 9.5, 15.)], x=(-39, 39), y=(-24.5, 3), n=(62, 640, 2500), seed=3, moss=.6))
 
 
 def heap(c, X, Y, rng):

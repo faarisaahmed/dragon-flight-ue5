@@ -13,6 +13,11 @@ def body(M,n):
     col=X.pad(np.clip(col,.004,.85),ok&np.repeat(np.repeat(ok[::2,::2],2,0),2,1),16); rough=X.pad(rough,ok,14); ORM=np.stack([.35+.65*np.where(ok,ao,1),rough,np.zeros_like(rough)],2); E=M.EYE_TEX; eye=X.eye_disc(256,E[0],E[1],E[2],rng=np.random.default_rng(4),sclera=E[3]); eye=M.eye_fix(eye) if hasattr(M,'eye_fix') else eye; PT.paint_strip(col,rough,eye,n,**getattr(M,'PATCHES',{})); ORM[...,1]=rough; e=int(.942*n); nb[e:]=(0,0,1); ORM[e:,:,0]=1
     out=os.path.join(C,M.LOW); s=lambda a:np.where(a<=.0031308,12.92*a,1.055*np.clip(a,0,None)**(1/2.4)-.055)
     X.Image.fromarray((np.clip(s(col),0,1)[::-1]*255+.5).astype('u1')).save(out+'_BC.jpg',quality=93,subsampling=0); X.Image.fromarray((np.clip(nb*.5+.5,0,1)[::-1]*255+.5).astype('u1')).save(out+'_NRM.png'); X.Image.fromarray((np.clip(ORM,0,1)[::-1]*255+.5).astype('u1')).resize((n//2,n//2)).save(out+'_ORM.jpg',quality=92); print('TEX body',M.LOW,n,'%.0fs'%(time.time()-t0),flush=True)
+def pow2(p):
+    """card atlases with 5 or 6 rows are brought to a power-of-two height"""
+    for k in ('BaseColor','Normal','ORM'):
+        f=p+'_'+k+'.png'; a=X.Image.open(f); a.load(); h=2048 if a.size[1]<3000 else 4096
+        if a.size[1] not in (2048,4096): a.resize((2048,h),X.Image.LANCZOS).save(f)
 def atlas(M):
     t0=time.time(); A=M.ATLAS; cl=[]
     for r,c0 in enumerate(A['rows']):
@@ -20,7 +25,7 @@ def atlas(M):
             c=dict(A['base'],**c0)
             if q>=6: c.update(n_guard=max(5,int(c['n_guard']*.35)),n_under=int(c['n_under']*.10),clumps=3,lmin=.7,clump=.35,stray=.35)
             cl.append(c)
-    p=os.path.join(C,A['name']); strands.atlas(cl,8,len(A['rows']),A.get('cw',256),A.get('ch',512),p,seed=A.get('seed',7),rough=A.get('rough',.6),nstrength=A.get('nstr',.75)); print('TEX atlas',A['name'],'%.0fs'%(time.time()-t0),flush=True)
+    p=os.path.join(C,A['name']); strands.atlas(cl,8,len(A['rows']),A.get('cw',256),A.get('ch',512),p,seed=A.get('seed',7),rough=A.get('rough',.6),nstrength=A.get('nstr',.75)); pow2(p); print('TEX atlas',A['name'],'%.0fs'%(time.time()-t0),flush=True)
 if __name__=='__main__':
     q=sys.argv[1].split(':'); M=importlib.import_module(q[0]); M=M.make(q[1]) if len(q)>1 else M; n=int(sys.argv[2]) if len(sys.argv)>2 and sys.argv[2].isdigit() else 4096
     if '--body' not in sys.argv: atlas(M)

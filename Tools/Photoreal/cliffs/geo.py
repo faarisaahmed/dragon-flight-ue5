@@ -408,7 +408,7 @@ class Relief:
     def __call__(self, p, N, which=None):
         n = torch.stack([g(p) for g in self.nrm], -1)
         w = (n / n.norm(dim=-1, keepdim=True).clamp(min=1e-4)).abs() ** 5
-        w = w / w.sum(-1, keepdim=True)
+        w = w / w.sum(-1, keepdim=True).clamp(min=1e-12)
         r = 0
         import lib
         for a, tile, gain, salt in self.layers:

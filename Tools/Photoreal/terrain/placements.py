@@ -55,12 +55,14 @@ def main():
     lines = [q[:, ::-1] for q in contour_generator(z=f).lines(0.5)]
     top = ndimage.maximum_filter(H, 13)                                  # the brow within about 35 m
     nwall = 0
+    drop_ = set()
     for L in lines:
         if len(L) < 40:
             continue
         d = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(L, axis=0).T))]) * CELL
         s = 0.0
         last = None
+        steps = []                                                        # (tier, index in out, base) of every step along the shore
         while s < d[-1]:
             j, i = np.interp(s, d, L[:, 0]), np.interp(s, d, L[:, 1])
             jj, ii = int(round(j)), int(round(i))
@@ -74,6 +76,7 @@ def main():
                 near = big.query((x, z))[0]
                 # a wall's top must meet the ground behind it: a face that leans is climbed in tiers, each standing where the last one ended
                 m0, base, w = 0.0, 0.0, 0.0
+                row_ = []; steps.append((s, row_))
                 for tier in range(3):
                     ht = q(m0 + 23) - base
                     if ht < (15 if tier == 0 else 20):
@@ -92,8 +95,8 @@ def main():
                     if min(qs(m0 + 23, 0.42 * wt), qs(m0 + 23, -0.42 * wt)) < base + 0.62 * ht:
                         break
                     last = k
-                    out_ = 2.0 + 6.5 * float(np.clip(q(4) / max(ht, 1), 0, 1)) if tier == 0 else 2.0            # stand clear of ground that is itself sheer
-                    put(k, x + g[0] * (out_ - m0), z + g[1] * (out_ - m0), base, g, sc, max(0.0, WALL[k][0] * sc - ht) + (3.0 if tier else 0.0), "sea_wall" if tier == 0 else "sea_wall_tier"); nwall += 1
+                    out_ = 2.0 + 6.5 * float(np.clip(q(4) / max(ht, 1), 0, 1)) if tier == 0 else -4.5           # stand clear of ground that is itself sheer
+                    put(k, x + g[0] * (out_ - m0), z + g[1] * (out_ - m0), base, g, sc, max(0.0, WALL[k][0] * sc - ht) + (3.0 if tier else 0.0), "sea_wall" if tier == 0 else "sea_wall_tier"); nwall += 1; row_.append((tier, len(out) - 1, base))
                     w = max(w, wt)
                     top_ = base + WALL[k][0] * sc
                     m1 = m0 + 6
@@ -112,6 +115,18 @@ def main():
             else:
                 last = None
                 s += 16
+        # a lone wall high on a slope reads as a tooth: upper tiers stay only where three or more stand side by side at about one level
+        for tier in (1, 2):
+            run = []
+            for s_, row_ in steps + [(1e18, [])]:
+                e = next((q for q in row_ if q[0] == tier), None)
+                if e and run and s_ - run[-1][0] < 62 and abs(e[2] - run[-1][2]) < 16:
+                    run.append((s_, e[1], e[2])); continue
+                if len(run) < 3:
+                    drop_.update(q[1] for q in run)
+                run = [(s_, e[1], e[2])] if e else []
+    out[:] = [p for n_, p in enumerate(out) if n_ not in drop_]
+    print(len(drop_), "lone upper walls taken out"); nwall -= len(drop_)
     # inland: the lips of the hamrar
     sl = np.hypot(*np.gradient(H, CELL))
     c = H - G(H, 3)
@@ -155,6 +170,10 @@ def main():
                     break
                 pc = min(KH, key=lambda q: abs(np.log(dr * 0.95 / KH[q][0])) + 0.25 * rng.random())
                 sc = float(np.clip(dr * 0.95 / KH[pc][0], 0.75, 1.45))
+                hh_ = KH[pc][0] * sc - 1.2                                 # how far the foot lies below the lip
+                hw = 0.4 * KH[pc][1] * sc / CELL
+                if min(samp(H, j + g[1] * 11 / CELL + g[0] * e, i + g[0] * 11 / CELL - g[1] * e) for e in (-hw, 0, hw)) < samp(H, j, i) - hh_ + 1:
+                    break                                                 # the face is too sheer: the foot would hang in the air
                 if not (n_ == 0 and side == -1):
                     row.append((pc, x, z, samp(H, j, i), g, sc, a, b))
                 st = side * 0.72 * KH[pc][1] * sc / CELL

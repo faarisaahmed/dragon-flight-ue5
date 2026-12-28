@@ -8,7 +8,7 @@ POSES=dict( # knots (s, deg): pitch nose up, yaw to the left, roll to the right 
  cow_b=dict(pitch=[(-.9,-3),(.2,0),(.45,3),(.62,9),(.8,4)],yaw=[(-.8,20),(-.2,4),(.4,-4),(.75,-16)],roll=[(-.8,40),(-.3,66),(.35,62),(.72,26)],sink=.060),
  bull_a=dict(pitch=[(-1,-2),(.05,0),(.28,12),(.50,32),(.68,40),(.90,16),(1.,10)],yaw=[(-1,16),(-.3,0),(.45,4),(.95,42)],roll=[(-1,0),(1,0)],sink=.095),
  bull_b=dict(pitch=[(-1,-2),(.2,0),(.50,-4),(.72,-8),(.95,-1)],yaw=[(-1,-24),(-.3,0),(.4,6),(.95,22)],roll=[(-.9,4),(0,14),(.9,5)],sink=.085),
- pup=dict(pitch=[(-.45,-3),(.05,0),(.14,14),(.23,36),(.30,38),(.39,14),(.44,8)],yaw=[(-.4,-10),(.1,0),(.25,2),(.40,16)],roll=[(-1,0),(1,0)],sink=.036))
+ pup=dict(pitch=[(-.45,-3),(.05,0),(.14,14),(.23,36),(.30,38),(.39,14),(.44,8)],yaw=[(-.4,-10),(.1,0),(.25,2),(.40,16)],roll=[(-1,0),(1,0)],sink=.036,scale=1.13))
 def smooth_knots(k,x): a=np.array(k,float); t=np.interp(x,a[:,0],a[:,1]); n=41; ker=np.hanning(n); ker/=ker.sum(); return np.convolve(np.pad(t,n//2,'edge'),ker,'valid')
 def bender(P,sec,body):
     s=np.linspace(-1.4,1.4,1401); ds=s[1]-s[0]; p,y,r=[np.radians(smooth_knots(P[k],s)) for k in ('pitch','yaw','roll')]; T=np.stack([np.cos(p)*np.cos(y),np.cos(p)*np.sin(y),np.sin(p)],1); pos=np.cumsum((T+np.roll(T,1,0))/2*ds,0); B=np.stack([-np.sin(y),np.cos(y),0*y],1); N=np.cross(T,B); cr,sr=np.cos(r)[:,None],np.sin(r)[:,None]; B2=B*cr-N*sr; N2=N*cr+B*sr; pos-=pos[700]; prone=np.clip(np.cos(r)*1.6-.6,0,1); se=np.array(sec); wd=np.interp(s,se[:,0],se[:,1])
@@ -22,7 +22,7 @@ def bender(P,sec,body):
     def raw(V): q=raw0(V); q[:,2]-=np.interp(V[:,0],ce,dn); return q
     b=raw(body); z0=np.percentile(b[tr,2],1.); lo,hi=b.min(0),b.max(0); cx,cy=(lo[0]+hi[0])/2,(lo[1]+hi[1])/2; t=P['sink']*1.25
     def pose(V):
-        q=raw(V); q=q-np.array([cx,cy,z0+P['sink']]); z=q[:,2]; q[:,2]=np.where(z<t,t*np.exp(np.clip((z-t)/t,-6,0)),z)-t*.16; return q
+        q=raw(V); q=q-np.array([cx,cy,z0+P['sink']]); z=q[:,2]; q[:,2]=np.where(z<t,t*np.exp(np.clip((z-t)/t,-6,0)),z)-t*.16; return q*P.get('scale',1.)
     return pose
 def make(which):
     kind=which.split('_')[0]; pup=kind=='pup'; _L=json.load(open(os.path.join(C,kind+'_lm.json'))); E,ax,u0,v0=[np.array(q) for q in _L['eye']]; Re=_L['eye_r']; H=np.array(_L['head'][:3]); hs,ml=_L['head'][3:]; nx=_L['nose_x']; mz=lambda x:np.interp(x,[p[0] for p in _L['mouth']],[p[1] for p in _L['mouth']]); m0=(ml-1)*.10

@@ -48,6 +48,12 @@ if "file" in people["tiund_hornman"]:
 man = dict(
     domain="people / clothes and gear", units="metres, Z up, facing -Y, wearer's left +X, A-pose bind; the game's 53 bones, unchanged",
     made_by="Tools/Photoreal/outfits: patterns cut in 2D and draped with our own position-based cloth solver (cloth.py; not Blender's cloth), fittings modelled, one 4096 atlas per person painted in texture space (cloths.py), skirt weights solved over 27 frames of the game's clips (fitw.py)",
+    joining=["delete_skin_groups: remove body faces whose vertices are all in these CONTRACT.md groups; hide_torso and hide_collar only below the given z",
+             "delete_hair_group_under_cap, delete_hair_above_z, delete_hair_behind_y, delete_beard_below_z: hair cards wholly beyond the line (metres, bind pose) pierce the headgear and must go",
+             "last, run finish.through(<id>, hair or beard object) from Tools/Photoreal/outfits/finish.py (or do the same test): it tucks a fringe under the edge of the headgear and removes hair faces that come out through the cloth further in",
+             "with those deletions every dressed person (body, face, hair, clothes) is under 90,000 triangles in LOD0, measured by check.py on preview/<id>_dressed.glb",
+             "preview/<id>_dressed.glb is a proof of fit with simplified hair and eye materials, not a game file"],
+    motion_tested="idle, walk, run, sit, net_throw, creep, cower, fall_back; skirts have no cloth bones, small poke-throughs remain in sit, cower, run and creep",
     people=people,
     importer_needs=["join <id>_outfit with <id>_body, then export one skinned FBX per LOD (max 4 influences, already so)",
                     "two materials: <id>_outfit opaque and <id>_outfit_masked (mail curtain, frayed threads, fur edge, wool locks) as Masked, clip 0.5, alpha in BaseColor.a; both Two Sided",

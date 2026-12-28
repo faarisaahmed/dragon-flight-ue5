@@ -112,7 +112,7 @@ def stack(H, a, b, seed=1, p=2.7, taper=.10, lean=(0., 0.), cap=(0., 0.), notch=
 def cliff_wall_a():
     """60 m, the plain Vestmanna face: two tuff bands, colonnade in the middle."""
     z = [(8 + 11, "block"), (1.3, "tuff"), (13, "col"), (7, "ent"), (1.8, "tuff"), (9, "block"), (1.1, "tuff"), (10, "slab"), (60, "col")]
-    return dict(crown=(50, 57), lo=(-29, -11, -4), hi=(29, 25, 69.5), macro=wall(seed=1), flows=pile(z, 3), seed=5, dip=(.035, -.02), look=Look(),
+    return dict(crown=(50, 57), lo=(-29, -11, -4), hi=(29, 25, 69.5), macro=wall(seed=1, notch=.5), flows=pile(z, 3), seed=5, dip=(.035, -.02), look=Look(),
                 turf=dict(), debris=foot((-24, 24)), hidden=lambda v: (v[:, 1] > 13.) | (v[:, 2] < -3.2), h=.1)
 
 
@@ -242,14 +242,14 @@ def sea_stack_c():
 @piece
 def sea_stack_d():
     """84 m, the giant: broad, blocky, sheer all round, a tilted meadow on top (Risin)."""
-    return dict(crown=(77.5, 82.5), lo=(-25, -21, -7), hi=(25, 21, 94), macro=stack(82, 16., 11.5, seed=4, taper=.09, cap=(.14, .10), but=2.3, turn=.3), flows=lava("e22 t1.5 b17 t1.3 c16 e7 t1.6 b16 s40", 19, base=-9, step=(-.5, .6)),
+    return dict(crown=(77.5, 82.5), lo=(-25, -21, -7), hi=(25, 21, 94), macro=stack(82, 16., 11.5, seed=14, taper=.12, cap=(.14, .10), but=1.7, turn=.3), flows=lava("e22 t1.5 b17 t1.3 c16 e7 t1.6 b16 s40", 19, base=-9, step=(-.5, .6)),
                 seed=134, dip=(.10, .07), look=Look(pale=.55, green=.4), turf=dict(cover=.85, zmin=14), hidden=lambda v: v[:, 2] < -5, h=.13)
 
 
 @piece
 def sea_stack_e():
     """110 m, the gannets' rock (Stac Lee): a leaning wedge, white with birds."""
-    return dict(crown=(100, 107), lo=(-32, -26, -7), hi=(32, 26, 124), macro=stack(104, 20., 13., seed=5, taper=.16, lean=(.05, .03), cap=(.42, .12), but=2.8, turn=-.2, p=3.2), flows=lava("b26 t1.6 e20 t1.2 b20 c18 t1.4 s16 b60", 27, base=-9, step=(-.4, .8)),
+    return dict(crown=(100, 107), lo=(-32, -26, -7), hi=(32, 26, 124), macro=stack(104, 20., 13., seed=9, taper=.16, lean=(.05, .03), cap=(.42, .12), but=2.8, turn=-.2, p=3.2), flows=lava("b26 t1.6 e20 t1.2 b20 c18 t1.4 s16 b60", 27, base=-9, step=(-.4, .8)),
                 seed=145, dip=(.14, .05), look=Look(guano=1.15, pale=.42, green=.35, dark=.5, splash=8.), loss=.30, birds=1.1, turf=dict(cover=.35, steep=.75, zmin=45), hidden=lambda v: v[:, 2] < -5, h=.155, facet=.6)
 
 
@@ -288,15 +288,15 @@ def crag_a():
 @piece
 def crag_b():
     """13 m, prow-shaped."""
-    return dict(tris=520000, grass_tris=170000, turf_tris=110_000, crown=(9, 13), lo=(-10, -9, -3), hi=(10, 10, 17), macro=crag(13, 5.6, 6., 2, slope=.42, lean=(.05, -.10)), flows=lava("e14 t.7 b30", 6, base=-6, step=(-.2, .4)), seed=212, look=crag_look(pale=.85), turf=dict(cover=.75, zmin=1.5, thick=(.08, .2)),
+    return dict(tris=520000, grass_tris=170000, turf_tris=110_000, crown=(9, 13), lo=(-10, -9, -3), hi=(10, 10, 17), tuff_back=.15, loss=.30, macro=crag(13, 5.6, 6., 2, slope=.42, lean=(.05, -.10), taper=.24), flows=lava("e14 t.7 b30", 6, base=-6, step=(-.2, .4)), seed=212, look=crag_look(pale=.85), turf=dict(cover=.75, zmin=1.5, thick=(.08, .2)),
                 hidden=lambda v: v[:, 2] < -1.5, h=.055, res=8192, tile=2.0, panels=[dict(BIG[0], size=4., cross=6., A=.8), dict(BIG[1], size=2., cross=2.6, A=.45)])
 
 
 @piece
 def crag_c():
     """9 m, a broken rib of columns."""
-    return dict(tris=430000, grass_tris=130000, turf_tris=110_000, crown=(6, 9), lo=(-10, -6, -3), hi=(10, 7, 13), macro=crag(9, 7.4, 3.2, 3, slope=.5, cap=(-.22, -.2)), flows=columns([(40, "col")], 5), seed=223, look=crag_look(pale=.8, ochre=.5), turf=dict(cover=.7, zmin=1., thick=(.08, .2)),
-                hidden=lambda v: v[:, 2] < -1.5, h=.05, grid=.25, res=8192, tile=2.0, chips=.25, panels=[dict(BIG[0], size=4., cross=6., A=.7)])
+    return dict(tris=430000, grass_tris=130000, turf_tris=110_000, crown=(6, 9), lo=(-10, -6, -3), hi=(10, 7, 13), loss=.20, macro=crag(9, 7.4, 4.3, 3, slope=.4, cap=(-.30, -.2), but=.7), flows=columns([(40, "col")], 5), seed=223, look=crag_look(pale=.8, ochre=.5), turf=dict(cover=.7, zmin=1., thick=(.08, .2)),
+                hidden=lambda v: v[:, 2] < -1.5, h=.05, grid=.25, res=8192, tile=2.0, chips=.08, panels=[dict(BIG[0], size=4., cross=6., A=.7)])
 
 
 @piece

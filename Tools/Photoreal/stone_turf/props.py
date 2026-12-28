@@ -237,8 +237,8 @@ def tub(g, at, rng, r=.27, h=.62, belly=.07, staves=15, open_top=True, mat=SP, h
     g.add(mat if water is None else "ST_Water", at.o + q @ at.M.T, f, q[:, :2] / st.tile(SP), .5 if water is None else 1.0)
 
 
-def heap(g, c, R, h, rng, mat="ST_Trodden", col=.8, res=.06, seed=0, stretch=(1, 1), yaw=0, sharp=1.5, amp=.05):
-    """A mound (midden, ash) whose foot dips into the ground."""
+def heap(g, c, R, h, rng, mat="ST_Trodden", col=.8, res=.06, seed=0, stretch=(1, 1), yaw=0, sharp=1.5, amp=.05, foot=False):
+    """A mound (midden, ash) whose foot dips into the ground. foot: dips fast, no lifted rim"""
     n = int(2 * R * 1.2 / res)
     x = np.linspace(-1.2, 1.2, n)
     A, B = np.meshgrid(x, x, indexing="ij")
@@ -247,6 +247,8 @@ def heap(g, c, R, h, rng, mat="ST_Trodden", col=.8, res=.06, seed=0, stretch=(1,
     d = np.hypot(A, B) + .14 * nz(q, 1.2, 3)
     H = h * np.clip(1 - d, -.25, 1) ** 1 * (1 + 0 * d)
     H = np.where(d < 1, h * (1 - np.maximum(d, 0) ** sharp), -h * (d - 1) * 1.5) + amp * nz(q, 2.2, 3) + .4 * amp * nz(q, 7, 2)
+    if foot:
+        H = np.maximum(H - .9 * np.maximum(d - .93, 0) - amp * .5 * smooth(d, .6, 1.0), -.25)
     W = q @ np.array([[np.cos(yaw), np.sin(yaw)], [-np.sin(yaw), np.cos(yaw)]]) + np.asarray(c)[:2]
     P_ = np.concatenate([W, H[..., None]], -1)
     t = st.tile(mat)

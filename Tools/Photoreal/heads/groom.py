@@ -92,15 +92,15 @@ def beard(H, S, g, rng):
 
 def scalp(H, S, g, rng):
     """styles: short (men's cropped or shaggy hair), back (drawn back to a knot or plait at the nape)"""
-    B = Bag(); st = g.get("style", "short"); L0 = g.get("len", .06); n = int(g.get("cards", 700)); cw = np.array([.012, .02, 0]) ; top = H.top; wx = g.get("wind", .5); gather = np.array(g.get("gather", [0, .062, -.150])) + [0, 0, top]
-    dens = lambda x, y, z: BD.hairline(x, y, z, S) * (g.get("side_only", 0) * K.smooth(1.752, 1.735, z) + 1 - g.get("side_only", 0)) * (1 + 3.2 * (1 - BD.hairline(x, y, z - .018, S)) * (y < -.05)) + 1e-9; cr = np.array([.008, .035, top])
+    B = Bag(); st = g.get("style", "short"); L0 = g.get("len", .06); n = int(g.get("cards", 700) * (1.45 if st == "short" else 1)); cw = np.array([.012, .02, 0]) ; top = H.top; wx = g.get("wind", .5); gather = np.array(g.get("gather", [0, .062, -.150])) + [0, 0, top]
+    dens = lambda x, y, z: BD.hairline(x, y, z, S) * (g.get("side_only", 0) * K.smooth(1.752, 1.735, z) + 1 - g.get("side_only", 0)) * (1 + 3.2 * (1 - BD.hairline(x, y, z - .018, S)) * (y < -.05)) * (1 + 1.5 * K.smooth(-.01, .03, y) * K.smooth(1.745, 1.72, z) * (st == "short")) + 1e-9; cr = np.array([.008, .035, top])
     def short(P, t):
         r = P - cr; r[:, 2] *= .3; h = nrm(r) * K.smooth(.004, .060, np.linalg.norm(r[:, :2], axis=1))[:, None] + np.array([.12, -.55, 0]) * K.smooth(.075, .015, np.linalg.norm(r[:, :2], axis=1))[:, None]; fr = K.smooth(-.02, -.08, P[:, 1])[:, None]; d = h * .75 + np.array([.10, -.05, -.85]) * K.smooth(top - .03, top - .09, P[:, 2])[:, None] + fr * np.array(g.get("fringe", [.35, -.35, -.15])); s = np.sin(P[:, 0] * 60 + 1.3) * np.sin(P[:, 1] * 50) ; d[:, 0] += .30 * s; d[:, 1] += .18 * np.cos(P[:, 2] * 60); return nrm(d)
     def back(P, t):
         r = gather - P; d = nrm(r); mid = K.smooth(.026, .0, np.abs(P[:, 0]))[:, None] * K.smooth(-.02, -.09, P[:, 1])[:, None] * g.get("part", 0); d = d + mid * np.sign(P[:, :1] + 1e-6) * np.array([.9, .2, -.15]) + np.array([0, .25, .10]) * K.smooth(top - .10, top - .05, P[:, 2])[:, None]; return nrm(d)
     p, nn, q, d = H.roots(rng, dens, int(n * 1.35)); o = rng.random(len(p)); wind = lambda P, t: np.array([wx * .8, .12, wx * .25]) * t * (1 + .7 * np.sin(P[:, 1] * 120))[:, None]
     if st == "short":
-        l = L0 * rng.uniform(.65, 1.2, len(p)) * (.45 + .55 * K.smooth(1.60, 1.70, q[:, 2])) * (.55 + .45 * np.clip(d, 0, 1))
+        l = L0 * rng.uniform(.65, 1.2, len(p)) * (.58 + .42 * K.smooth(1.57, 1.66, q[:, 2])) * (.55 + .45 * np.clip(d, 0, 1))
         for lay, kind, off, wd, lf, sel, lk in ((0, "dense", .0026, .0110, .30, o < .45, .9), (1, "dense", .0070, .0105, .45, (o >= .45) & (o < .74), 1.), (2, "medium", .0110, .0095, .55, (o >= .74) & (o < .92), 1.1), (3, "wisp", .0140, .0095, .70, o >= .92, 1.35)):
             if not sel.any(): continue
             G_ = grow(H, p[sel], nn[sel], l[sel] * lk, short, 5 if L0 > .05 else 4, off, lf + g.get("lift", 0) * (lay > 0), .55, grav=.5, wind=wind if lay > 0 else None, curl=g.get("curl", .15), hug=.35 if lay < 2 else 0, rng=rng); B.add(cards(H, G_, kind, wd * np.clip(l[sel] / .03, .5, 1.1), rng, roll=.22 + .12 * lay, taper=.7), q[sel][:, 2])
@@ -117,13 +117,31 @@ def scalp(H, S, g, rng):
     ed = lambda x, y, z: BD.hairline(x, y, z, S) * (1 - BD.hairline(x, y, z - .007, S)) + 1e-9; p, nn, q, d = H.roots(rng, ed, int(n * .22)); l = rng.uniform(.010, .024, len(p)); G_ = grow(H, p, nn, l, short if st == "short" else back, 3, .0012, .30, .5, curl=.2, rng=rng); B.add(cards(H, G_, "tuft", .0065, rng, roll=.3, taper=.9), q[:, 2]); return B
 
 
-def tube_cards(B, H, C, rad, rng, n=7, kind="wavy", rep=.09, seg_per=1, wmul=1.25):
-    """a lock: strips laid around a centre line C (k,3) with radius rad(k); the texture repeats every rep metres"""
-    tan = nrm(np.gradient(C, axis=0)); a = nrm(np.cross(tan, [1., .2, 0])); b = np.cross(tan, a); k = len(C); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]; r_, cs = CELLS[kind]
+_SPOT = []
+
+
+def solid_uv(rng):
+    """a texel deep inside an opaque strand: a closed core under strips shows depth, never daylight"""
+    if not _SPOT:
+        from scipy.ndimage import minimum_filter
+        A = np.load(K.CACHE + "/atlas.npz")["A"]; a = np.clip(A[..., 0].astype("f4") * 1.25, 0, 1); H_, W_ = a.shape; m = minimum_filter(a[:H_ // 2, :W_ * 6 // 16], 7) > .97; y, x = np.nonzero(m); k = (y > H_ * .12) & (y < H_ * .36); y, x = y[k], x[k]; dp = A[y, x, 2]; o = np.argsort(dp)[:max(40, len(y) // 5)]; _SPOT.append(np.c_[(x[o] + .5) / W_, 1 - (y[o] + .5) / H_])
+    return _SPOT[0][rng.integers(len(_SPOT[0]))]
+
+
+def tube_cards(B, H, C, rad, rng, n=7, kind="wavy", rep=.09, seg_per=1, wmul=1.35, core=.84, sq=1.0):
+    """a lock: a closed core with round strips laid over it, along a centre line C (k,3) with radius rad(k); the texture repeats every rep metres"""
+    tan = nrm(np.gradient(C, axis=0)); a = np.cross(tan[0], [1., .2, 0]); a = a / np.linalg.norm(a); As = []
+    for t_ in tan: a = a - t_ * (a @ t_); a = a / np.linalg.norm(a); As.append(a)
+    a = np.array(As); b = np.cross(tan, a); k = len(C); s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]; r_, cs = CELLS[kind]; ring = lambda th, r: C + (a * np.cos(th)[:, None] + b * np.sin(th)[:, None]) * r[:, None]
+    if core:
+        m = 7; P = np.stack([ring(np.full(k, 2 * np.pi * j / m), rad * core) for j in range(m)], 1); NN = nrm(P - C[:, None]); idx = np.arange(k * m).reshape(k, m); T = []
+        for j in range(m): A_, B_, C_, D_ = idx[:-1, j], idx[:-1, (j + 1) % m], idx[1:, (j + 1) % m], idx[1:, j]; T += [np.stack([A_, B_, C_], 1), np.stack([A_, C_, D_], 1)]
+        for e, o in ((0, 1), (k - 1, -1)): T.append(np.array([[idx[e, 0], idx[e, j + 1], idx[e, j]][::o] for j in range(1, m - 1)]))
+        B.add((P.reshape(-1, 3), np.concatenate(T), np.broadcast_to(solid_uv(rng), (k * m, 2)).copy(), NN.reshape(-1, 3)))
     for j in range(n):
-        th = 2 * np.pi * j / n + .25 * np.sin(s / .02 + j); o = nrm(a * np.cos(th)[:, None] + b * np.sin(th)[:, None]); sd = np.cross(tan, o); w = rad * 2 * np.pi / n * wmul; V, U, N = [], [], []
-        for c in (-.5, 0, .5): V.append(C + o * (rad * (1 - .28 * (2 * c) ** 2 / n * 2))[:, None] + sd * (w * c)[:, None]); N.append(nrm(o + sd * c * .8))
-        i0 = 0; c0 = rng.choice(cs); vv = (s / rep + rng.random()) ; seg = np.floor(vv).astype(int); f = vv - seg; f = np.abs(((vv) % 2) - 1); v = 1 - (r_ + .02 + .55 * f) / 2; P = np.stack(V, 1); NN = np.stack(N, 1); uu = (c0 + .5 + np.array([-.46, 0, .46])) / AT.NC; UV = np.stack([np.broadcast_to(uu, (k, 3)), np.broadcast_to(v[:, None], (k, 3))], -1); idx = np.arange(k * 3).reshape(k, 3); T = []
+        th = 2 * np.pi * j / n + .55 * s / .03 * .35; hw = np.pi / n * wmul; rr = rad * (1 + .05 * rng.normal() + .03 * np.sin(s / .013 + j * 2)); Vs, N = [], []
+        for c in (-1, 0, 1): x = ring(th + c * hw, rr * (1 - .03 * abs(c))); Vs.append(x); N.append(nrm(x - C))
+        c0 = rng.choice(cs); v = 1 - (r_ + .03 + .52 * np.abs(((s / rep + rng.random()) % 2) - 1)) / 2; P = np.stack(Vs, 1); NN = np.stack(N, 1); uu = (c0 + .5 + np.array([-.46, 0, .46])) / AT.NC; UV = np.stack([np.broadcast_to(uu, (k, 3)), np.broadcast_to(v[:, None], (k, 3))], -1); idx = np.arange(k * 3).reshape(k, 3); T = []
         for q in (0, 1): A_, B_, C_, D_ = idx[:-1, q], idx[:-1, q + 1], idx[1:, q + 1], idx[1:, q]; T += [np.stack([A_, B_, C_], 1), np.stack([A_, C_, D_], 1)]
         B.add((P.reshape(-1, 3), np.concatenate(T), UV.reshape(-1, 2), NN.reshape(-1, 3)))
 
@@ -137,14 +155,16 @@ def path_down(H, start, L, k, fwd):
 
 
 def plait(H, B, g0, g, rng):
-    L = g.get("plait_len", .42); C = path_down(H, g0 + [0, .012, 0], L, 60, g.get("over", [.55, -.30])); C = np.stack([np.convolve(np.pad(C[:, i], 4, mode="edge"), np.ones(9) / 9, "valid") for i in range(3)], 1); t = np.linspace(0, 1, len(C)); tan = nrm(np.gradient(C, axis=0)); q, _, _, nn = H.B.closest(C, 12); nn = nrm(nn - tan * (nn * tan).sum(1, keepdims=True)); sd = np.cross(tan, nn); R = .0125 * (1 - .45 * t) * K.smooth(1.02, .90, t) + .002; ph = 2 * np.pi * t * L / .052
-    for j in range(3): a = ph + 2 * np.pi * j / 3; c = C + sd * (R * .95 * np.sin(a))[:, None] + nn * (R * .55 * np.sin(2 * a))[:, None] ; tube_cards(B, H, c, R * .72 * (.9 + .12 * np.sin(ph * 1.7 + j)), rng, n=6, kind="dense", rep=.08)
+    L = g.get("plait_len", .42); C = path_down(H, g0 + [0, .004, .002], L, 96, g.get("over", [.55, -.30])); C = np.stack([np.convolve(np.pad(C[:, i], 4, mode="edge"), np.ones(9) / 9, "valid") for i in range(3)], 1); t = np.linspace(0, 1, len(C)); tan = nrm(np.gradient(C, axis=0)); q, _, _, nn = H.B.closest(C, 12); nn = nrm(nn - tan * (nn * tan).sum(1, keepdims=True)); sd = np.cross(tan, nn); R = .0125 * (1 - .45 * t) * K.smooth(1.02, .90, t) * (.62 + .38 * K.smooth(0, .07, t)) + .002; sp = K.smooth(0, .05, t); ph = 2 * np.pi * t * L / .052
+    for j in range(3): a = ph + 2 * np.pi * j / 3; c = C + sd * (R * .92 * np.sin(a) * sp)[:, None] + nn * (R * .50 * np.sin(2 * a) * sp)[:, None]; tube_cards(B, H, c, R * .70, rng, n=5, kind="dense", rep=.10)
     e = C[-1]; m = 16; G_ = np.stack([e + (rng.normal(0, .3, 3) * .03 + np.array([0, -.01, -.075 * rng.uniform(.6, 1)])) * u for u in np.linspace(-.25, 1, 5)[None].repeat(m, 0).reshape(m, 5, 1)[0:m].reshape(-1)[:0]] or [0]) if False else np.stack([np.stack([e + np.array([rng.normal(0, .010), rng.normal(-.004, .006), -.07]) * u for u in np.linspace(-.3, 1, 5)]) for _ in range(m)]); B.add(cards(H, G_, "wavy", .009, rng, roll=1.2, taper=.6))
     m = 60; i = rng.integers(3, len(C) - 6, m); o = nrm(nn[i] * rng.uniform(-.2, 1, (m, 1)) + sd[i] * rng.uniform(-1, 1, (m, 1))); G_ = np.stack([C[i] + o * (R[i] * 1.15 + .006 * u ** 1.4 * rng.uniform(.3, 1.6, m))[:, None] + tan[i] * .032 * u for u in np.linspace(0, 1, 4)], 1); B.add(cards(H, G_, "wisp", .007, rng, roll=.8, taper=.8))
 
 
 def bun(H, B, g0, g, rng):
-    a = np.linspace(0, 2 * np.pi * 2.3, 64); r = .021 * (1 - .22 * a / a.max()); c0 = g0 + np.array([0, .014, .004]); C = np.stack([c0[0] + r * np.cos(a), c0[1] + .009 * a / a.max(), c0[2] + r * np.sin(a) * 1.05], 1); tube_cards(B, H, C, np.full(len(a), .0135), rng, n=7, kind="dense", rep=.08)
+    """a twisted rope wound two and a half times on itself, closed in the middle"""
+    a = np.linspace(-.9, 2 * np.pi * 2.35, 72); u = np.clip(a / a.max(), 0, 1); r = .0195 * (1 - .86 * u ** 1.25); c0 = g0 + np.array([0, .006, .002]); C = np.stack([c0[0] + r * np.cos(a), c0[1] + .001 + .015 * u ** .8 + .002 * np.sin(a * 1.3), c0[2] + r * np.sin(a) * 1.08], 1); rad = np.interp(u, [0, .6, 1], [.0118, .0110, .0088]); tube_cards(B, H, C, rad, rng, n=7, kind="dense", rep=.10)
+    m = 26; i = rng.integers(4, 60, m); o = nrm(C[i] - c0 + rng.normal(0, .006, (m, 3)) + [0, .004, 0]); tn = nrm(np.gradient(C, axis=0))[i]; G_ = np.stack([C[i] + o * (rad[i] * 1.05 + .006 * k ** 1.5 * rng.uniform(.3, 1.6, m))[:, None] + tn * .03 * k for k in np.linspace(0, 1, 4)], 1); B.add(cards(H, G_, "wisp", .006, rng, roll=.8, taper=.8))
 
 
 def brows(H, S, g, rng):

@@ -411,7 +411,7 @@ def turf_roof(g, rng, rf, thick=.17, dens=900, L=.20, seed=0, pole=.075, hooks=1
         E = S[:, e]
         o = np.repeat([[0, float(sg)]], len(E), 0)
         F = E if sg < 0 else E[::-1]
-        T.sod_edge(g, rng, F, o, h=thick * .92, seed=seed + e, under=.02)
+        T.sod_edge(g, rng, F, o, h=thick * (.74 if thick > .2 and hold else .92), seed=seed + e, under=.02)
         T.fringe(g, rng, E - [0, 0, .005], o, max(3, int(11 * res / .1)), .19, .0052, dead=.6)
         T.fringe(g, rng, E - [0, 0, .06], o, max(2, int(5 * res / .1)), .14, .0046, dead=.9, paint=.9)
         if bark:
@@ -464,11 +464,12 @@ def eaves_pole(g, rng, rf, sg, r, hooks, thick, hold):
     """The pole (or plank on edge) that keeps the sods from sliding, on crooks of juniper pegged through the boards."""
     Lx = rf.x2 - rf.x1
     m = max(1, int(np.ceil(Lx / 6.5)))
+    o_ = .06 if thick > .2 else 0.0                                     # thick sods bulge: the pole lies further out
     for i in range(m):
         a, b = rf.x1 - .02 + (Lx + .04) * i / m - (.22 if i else 0), rf.x1 - .02 + (Lx + .04) * (i + 1) / m
         xs = np.array([a, b])
         lift = (.035 if i % 2 else 0) + r * .95
-        q = [rf.at(x, float(rf.len(x)) - .035, sg, lift) for x in xs]
+        q = [rf.at(x, float(rf.len(x)) - .035 + o_, sg, lift) for x in xs]
         if hold == "pole":
             B.log(g, q[0], q[1], r * 2, r * 2.15, rng, LB, p=2.1, col=tint(rng, .75, 1.0), checks=4, bow=.0010, ds=.08, wob=.10, nc=18)
         else:
@@ -477,7 +478,7 @@ def eaves_pole(g, rng, rf, sg, r, hooks, thick, hold):
     for x in np.arange(rf.x1 + rng.uniform(.25, .5), rf.x2 - .15, hooks):
         x = x + rng.normal(0, .07)
         Ln = float(rf.len(x))
-        c = [rf.at(x, Ln + dd, sg, uu) for dd, uu in ((-.55, .02), (-.20, .005), (.02, .0), (.075, .03), (.085, .10), (.06, r * 2 + .10), (.02, r * 2 + .17))]
+        c = [rf.at(x, Ln + dd + o_, sg, uu) for dd, uu in ((-.55, .02), (-.20, .005), (.02, .0), (.075, .03), (.085, .10), (.06, r * 2 + .10), (.02, r * 2 + .17))]
         c = np.array(c) + rng.normal(0, .006, (7, 3))
         t = np.linspace(0, 1, 22) * 6
         P = np.stack([np.interp(t, np.arange(7), c[:, j]) for j in range(3)], 1)

@@ -16,7 +16,7 @@ KIT = os.path.join(S.ROOT, "Data/Photoreal/Cliffs")
 # name, x, y, z, turn (deg), scale. The coast runs along x, the sea is at -y.
 WALLS = [("cliff_wall_d", -150, 10, 0, 14, 1.), ("cliff_wall_c", -104, 2, 0, 6, 1.), ("cliff_wall_a", -60, -4, 0, -6, 1.), ("cliff_wall_b", -17, -10, 0, 4, 1.), ("cliff_wall_e", 26, -9, 0, -5, 1.),
          ("columnar_wall_b", 66, 0, 0, -10, 1.), ("cliff_wall_a", 106, 10, 0, -14, .92), ("cliff_wall_c", 152, 22, 0, -12, 1.)]
-STACKS = [("sea_stack_d", 78, -58, 0, 20, 1.), ("sea_stack_b", 34, -92, 0, 70, 1.), ("sea_arch", -112, -70, 0, 18, 1.), ("sea_stack_a", -152, -66, 0, 40, 1.),
+STACKS = [("sea_stack_d", 78, -58, 0, 20, 1.), ("sea_stack_b", 18, -72, 0, 70, 1.), ("sea_arch", -112, -70, 0, 18, 1.), ("sea_stack_a", -152, -66, 0, 40, 1.),
           ("talus_fan_a", -38, -5, -1, 0, 1.), ("talus_fan_b", 47, -7, -1, 0, 1.), ("shore_platform_a", -84, -14, 0, 4, 1.), ("shore_platform_b", 4, -24, 0, -4, 1.),
           ("boulder_angular_d", -47, -27, 0, 30, 1.), ("boulder_sea_c", -62, -22, 0, 80, 1.), ("boulder_split_c", -31, -30, 0, 200, 1.)]
 CAMS = {  # eye, target, lens
@@ -127,6 +127,9 @@ def hill():
     smooth = np.mean(z0) + 14
     w = np.clip(d / 90, 0, 1)
     Z = z0 * (1 - w) + smooth * w + d * .13 + nz * np.clip(d / 14, 0, 1) * .8 - 1.2 * np.exp(-d / 4) - np.where(Y < y0, 30, 0)
+    # past the last walls the land runs down to the sea as a steep grass slope
+    t = np.clip((np.abs(X) - 176 - .12 * (Y - y0) - 9 * np.sin(Y * .045)) / 105, 0, 1)
+    Z = Z * (1 - t * t * (3 - 2 * t)) - 7 * t + nz * .5 * t * (1 - t)
     P = np.stack([X, np.maximum(Y, y0), Z], -1).reshape(-1, 3)
     I = np.arange(X.size).reshape(X.shape)
     q = np.stack([I[:-1, :-1], I[1:, :-1], I[1:, 1:], I[:-1, 1:]], -1).reshape(-1, 4)
@@ -176,7 +179,8 @@ def main():
     ap.add_argument("--light", default="sun")
     ap.add_argument("--res", default="1600x900")
     ap.add_argument("--samples", type=int, default=64)
-    ap.add_argument("--turn", type=float)
+    ap.add_argument("--turn", help="degrees the sky is turned, a list by commas")
+    ap.add_argument("--exp", type=float, default=0.)
     ap.add_argument("--tex", default="4096")
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
     S.reset()
@@ -189,12 +193,14 @@ def main():
     hill()
     sea()
     for l in a.light.split(","):
-        S.world(l, a.turn)
+      for turn in (a.turn.split(",") if a.turn else [None]):
+        S.world(l, None if turn is None else float(turn))
+        sc.view_settings.exposure += a.exp
         for c in a.cams.split(","):
             eye, tgt, lens = CAMS[c]
             v = Vector(eye) - Vector(tgt)
             S.camera(tgt, v.length, math.degrees(math.atan2(v.x, -v.y)), math.degrees(math.asin(v.z / v.length)), lens)
-            S.render(f"{a.out}_{l}_{c}.png")
+            S.render(f"{a.out}_{l}_{c}{'_t' + turn if a.turn and ',' in a.turn else ''}.png")
 
 
 if __name__ == "__main__":

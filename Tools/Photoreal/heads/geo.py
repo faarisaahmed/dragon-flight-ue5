@@ -152,7 +152,7 @@ def cc_uv(uv):
 
 def uv_raster(F, uv, size):
     """Quads -> texel map: triangle id, barycentrics; corners (position index) and uv triangles."""
-    t = np.vstack([F[:, [0, 1, 2]], F[:, [0, 2, 3]]]); u = np.concatenate([uv[:, [0, 1, 2]], uv[:, [0, 2, 3]]])
+    t, u = (F, uv) if F.shape[1] == 3 else (np.vstack([F[:, [0, 1, 2]], F[:, [0, 2, 3]]]), np.concatenate([uv[:, [0, 1, 2]], uv[:, [0, 2, 3]]]))
     P = np.stack([u[..., 0] * size - .5, (1 - u[..., 1]) * size - .5], -1); tid, bw, _ = rasterise(P, np.zeros(P.shape[:2]), size, size)
     return t, u, tid, bw
 

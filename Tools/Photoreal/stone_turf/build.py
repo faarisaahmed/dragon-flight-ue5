@@ -591,7 +591,14 @@ def blackhouse_b(name="blackhouse_b"):
     R.peat_stack(g, R.At((-a - .45, .6, 0), (-1, 0, 0)), rng, 2.2, 1.0, 1.15)
     R.tub(g, R.At((-2.45, b + .42, 0), (0, 1, 0)), rng, r=.27, h=.62, water=.84)
     _leaning(g, rng, (xb - 1.1, bb + .03, 0), 3, 1.4)
-    R.heap(g, (xb + 1.9, bb + 1.15), .85, .45, rng, mat="MudStraw", col=.75, seed=12, amp=.05)
+    c_ = np.array([xb + 1.9, bb + 1.15])                                                  # the dung heap: straw sticking out, growth round it
+    P_ = R.heap(g, c_, .85, .45, rng, mat="MudStraw", col=.85, res=.04, seed=12, amp=.07, foot=True)
+    q = P_[P_[..., 2] > .02]
+    q = q[rng.integers(0, len(q), 1500)] + np.column_stack([rng.normal(0, .02, (1500, 2)), np.full(1500, -.012)])
+    T.blades(g, rng, q, rng.random(1500) * 6.28, .16 * rng.gamma(5, 1 / 5, 1500), rng.uniform(.0025, .0045, 1500), rng.uniform(1.0, 1.7, 1500), rng.uniform(-.2, .8, 1500), rng.choice(T.DEAD, 1500), 3, tint=.75)
+    a_ = np.linspace(0, 2 * np.pi, 60)
+    o_ = np.stack([np.cos(a_), np.sin(a_)], 1)
+    T.foot(g, rng, c_ + o_ * .80, o_, 1.0, .20, nettles=.8)
     _strewn(g, rng, a + 1.2, b + .8, 12, lambda q: q[1] > b - .2 and abs(q[0]) < 10 and abs(q[1]) < b + 1.8)
     c, _, n = (q[0] for q in path.at(np.array([sd])))
     finish(g, name, "+y", smoke=(-1.8, 0, 3.45), door=(c[0], c[1] + .05, 0), ridge=3.45)
@@ -1177,7 +1184,7 @@ def austrvarda_a(name="austrvarda_a"):
     # the top: paving and a kerb with a gap where the walkway lands
     turns, width, zw0 = 1.5, 1.8, Ht + .42
     walk = lambda u: (phi0 + 2 * np.pi * turns * u, zw0 + (H - zw0) * u)  # noqa: E731
-    pav(g, rng, (0, 0), R1 - .05, H - .02, size=.55, yaw=.4, grass=.5)
+    pav(g, rng, (0, 0), R1 - .05, H - .02, size=.55, yaw=.4, grass=.5, earth=.76)
     land = walk(1.0)[0]
     for a in np.arange(0, 6.283, .125):
         if abs(np.arctan2(np.sin(a - land), np.cos(a - land))) > .40:
@@ -1272,7 +1279,7 @@ def pav(g, rng, c, r, z, size=.6, yaw=.3, hole=None, grass=1.0, mix=None, lod=1,
     F.build(k, pl, rng, mix or X.Mix({"ST_GreyFieldstone": .66, "BasaltFieldstoneA": .20, "GneissLichen": .14}, .85, 1.0), depth=thick, jut=.022, flat=.30, boost=lod)
     g.join(k)
     if earth:
-        T.mud(g, rng, (c[0], c[1]), r * .95, .012, 11, res=.10 if r > 4 else .06, col=.62)
+        T.mud(g, rng, (c[0], c[1]), r * (.95 if earth is True else earth), .012, 11, res=.10 if r > 4 else .06, col=.62)
         q_ = g.p["ST_Trodden"]
         q_[-1] = (q_[-1][0] + np.array([0, 0, z - .038], "f4"),) + tuple(q_[-1][1:])
     ij = np.argwhere(~F.occ)

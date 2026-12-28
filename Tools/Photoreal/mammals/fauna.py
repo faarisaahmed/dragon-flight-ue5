@@ -39,7 +39,7 @@ def groom(M,v,f,budget,rng,lod=0,wmul=1.):
     if hasattr(M,'trim'): L,li=M.trim(P,L,li)
     o=dict(roll=np.interp(L,[.012,.04],[4,16]),droop=.10,hug=.11,nmix=np.interp(L,[.01,.035],[.08,.30])[:,None,None]); o.update(getattr(M,'CARDS',{})); cv,cn,cf,cu,ci=fur.cards(bvh,P,N,D,L/.92,w,li,sg(L),rng,**o); K=len(M.ATLAS['rows']); uv=np.stack([(r[ci]+.012+cu[:,0]*.976)/8,(q[ci]+.004+cu[:,1]*.985)/K],1); print('DATA cards',n,'tris',len(cf),'k %.2f'%k,flush=True); return cv,cn,cf,uv,fi[ci],B[ci]
 def mesh_object(name,V,N,F,U,M_,mats):
-    F,U,M_=dedupe(F,U,M_); o=MB.to_obj(name,V,F); me=o.data; assert len(me.polygons)==len(F),(len(me.polygons),len(F)); u=me.uv_layers.new(name='UVMap'); u.data.foreach_set('uv',U.astype('f4').ravel())
+    a=np.linalg.norm(np.cross(V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]]),axis=1)/2>4e-12; F,U,M_=dedupe(F[a],U[a],M_[a]); o=MB.to_obj(name,V,F); me=o.data; assert len(me.polygons)==len(F),(len(me.polygons),len(F)); u=me.uv_layers.new(name='UVMap'); u.data.foreach_set('uv',U.astype('f4').ravel())
     for m in mats: me.materials.append(m)
     me.polygons.foreach_set('material_index',M_.astype('i4')); me.normals_split_custom_set_from_vertices(fur.nrm(N).tolist()); return o
 def build(M):

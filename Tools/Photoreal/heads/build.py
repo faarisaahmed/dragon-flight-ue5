@@ -243,11 +243,11 @@ def scalphair(mp, S, scalp):
 def hairline(X, Y, Z, S):
     """1 inside the hair-growing scalp (canonical frame); 'recede' pulls the temples and forehead back."""
     sx = np.abs(X); rc = S.get("recede", 0.); Z = Z - S.get("hl", 0) * K.smooth(-.05, -.075, Y); zf = np.interp(sx, [0, .02, .04, .052, .060, .068, .074, .08], [1.744, 1.746, 1.742 + rc * .020, 1.728 + rc * .030, 1.705 + rc * .018, 1.690, 1.672, 1.650]) + rc * .010
-    f = K.smooth(-.003, .005, Z + .30 * np.clip(-(Y + .10), -.02, .06) * 0 - zf + .0016 * np.sin(sx * 700)); side = K.smooth(-.074, -.064, Y) ; back = K.smooth(-.012, 0, Y); nape = K.smooth(1.545, 1.565, Z + .1 * sx)
+    f = K.smooth(-.003, .005, Z + .30 * np.clip(-(Y + .10), -.02, .06) * 0 - zf + .0016 * np.sin(sx * 700)); side = K.smooth(-.074, -.064, Y) ; back = K.smooth(-.012, 0, Y - S.get("taper", .55) * np.clip(1.645 - Z, 0, .1)); nape = K.smooth(1.545, 1.565, Z + .1 * sx)
     e = ((np.abs(Y + .038) / .026) ** 2 + ((Z - 1.650) / .029) ** 2) ** .5; ear = K.smooth(1.0, 1.18, e + (sx < .060) * 9)
     m = np.where(Y < -.066, f, np.where(Y < -.004, K.smooth(1.655, 1.668, Z), nape)); m = np.maximum(m, back * nape); m = np.where((sx < .055) & (Y < -.066), f, m); top = K.smooth(1.745, 1.76, Z); m = np.maximum(m, top * f)
     if S.get("bald", 0): m = m * (1 - S["bald"] * K.smooth(1.755, 1.775, Z) * K.smooth(.05, .02, Y))
-    return m * ear
+    return m * ear * (1 - ((Y > -.0655) & (Y < -.019) & (Z < 1.680) & (Z > 1.595)))                     # nothing grows on or in the ear itself
 
 
 def mhskin(mp, name):

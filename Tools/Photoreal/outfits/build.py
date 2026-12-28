@@ -270,7 +270,7 @@ def dress_kit(cid, D, g):
     K.belt(wz, w=0.040 if tiund else 0.030, t=0.0042 if tiund else 0.0032, buckle="iron" if tiund else "bronze", tail=0.18 if tiund else 0.14, buckle_at=0.03,
            names=[n for n in g if n in ("coat", "tunic", "kirtle", "jerkin", "mail", "apron")])
     if "knife" in belt_items:
-        K.knife(-58 if tiund else -28 if "cloak" in g else -64)
+        K.knife(-38 if cid == "tiund_thrownetter" else -58 if tiund else -28 if "cloak" in g else -64)
     if "horn_spoon" in belt_items:
         K.spoon(48)
     if "spindle_whorl" in belt_items:
@@ -390,6 +390,8 @@ def over_all(K, g, D):
             if u in g:
                 body_ = g[u]["W"][:, arm].sum(1) < 0.15          # the skirt, not the sleeves
                 P.append(lbs(S, g[u]["W"][body_], g[u]["bind"][body_]))
+        if p["name"].startswith("sash_end"):
+            P += [lbs(S, k["W"], k["x"]) for k in K.parts if k["name"].startswith(("sheath", "chape", "knife"))]
         P = np.vstack(P)
         c = P[P[:, 2] < P[:, 2].min() + 0.4][:, :2].mean(0)
         N = np.column_stack([unit(X[:, :2] - c), np.zeros(len(X))])
