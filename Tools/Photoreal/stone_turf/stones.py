@@ -104,8 +104,33 @@ def shape(seed, kind):
     return P, T
 
 
+def unfold(p, t, n, it=14):
+    """The simplifier leaves a few triangles folded over (a hole where back faces are not drawn): relax the points round them flat."""
+    p = p.astype(float)
+    for _ in range(it):
+        f = norm(np.cross(p[t[:, 1]] - p[t[:, 0]], p[t[:, 2]] - p[t[:, 0]]) + 1e-15)
+        b = (f * norm(n[t].mean(1))).sum(1) < .35
+        if not b.any():
+            break
+        v = np.zeros(len(p), bool); v[t[b].ravel()] = True
+        s, c = np.zeros_like(p), np.zeros(len(p))
+        for i, j in ((0, 1), (1, 2), (2, 0), (1, 0), (2, 1), (0, 2)):
+            np.add.at(s, t[:, i], p[t[:, j]]); np.add.at(c, t[:, i], 1)
+        p[v] = p[v] * .4 + (s / np.maximum(c, 1)[:, None])[v] * .6
+    return p.astype("f4")
+
+
 def library(n=360):
-    f = os.path.join(st.CACHE, f"stones_{n}_v5.npz")
+    f = os.path.join(st.CACHE, f"stones_{n}_v6.npz")
+    if not os.path.exists(f) and os.path.exists(f.replace("_v6", "_v5")):       # v5 + unfold
+        d = np.load(f.replace("_v6", "_v5"))
+        out = {k: d[k] for k in d.files}
+        for i in range(n):
+            for l in range(len(LOD)):
+                t = out[f"t{i}_{l}"]
+                p = unfold(out[f"p{i}_{l}"], t, out[f"n{i}_{l}"].astype(float))
+                out[f"p{i}_{l}"], out[f"n{i}_{l}"] = p, norm(.5 * out[f"n{i}_{l}"] + .5 * vnormals(p.astype(float), t)).astype("f4")
+        np.savez(f, **out)
     if not os.path.exists(f):
         import fast_simplification as fs
         ks = list(KINDS)
@@ -120,6 +145,7 @@ def library(n=360):
                 p, t = fs.simplify(P.astype("f4"), T.astype("i4"), target_count=k, agg=4)
                 j = tr.query(p)[1]
                 out[f"p{i}_{l}"], out[f"t{i}_{l}"] = p.astype("f4"), t.astype("i4")
+                p = unfold(p, t, nr[j].astype(float))
                 m = norm(.65 * nr[j] + .35 * vnormals(p.astype(float), t))
                 out[f"n{i}_{l}"] = m.astype("f4")
             # silhouettes seen from the front (x, z)
@@ -188,6 +214,8 @@ def put(g, i, lod, S, M, C, rng, mix=ROCK, mat=None, shade=None, mirror=1, defor
         j = np.where(k)[0]; k[j] = np.arange(len(j)); p, n, t = p[j], n[j], k[t]
     p, n, t, side = st.split_box(p, n, t)
     m, c = mat if mat else mix.pick(rng)
+    if not mat and m == "ST_GreyFieldstone" and abs(S[0]) > .5 and len(mix.m) > 2:            # its photo is too plain for a big face
+        m, c = mix.pick(rng)
     tl = st.tile(m)
     o = rng.random(2)
     q = p @ st.rotz(rng.uniform(-.5, .5)).T if True else p
@@ -209,8 +237,17 @@ def put(g, i, lod, S, M, C, rng, mix=ROCK, mat=None, shade=None, mirror=1, defor
 
 
 def lod_for(w, boost=0):
-    k = 0 if w > .55 else 1 if w > .26 else 2 if w > .13 else 3
+    k = 0 if w > .62 else 1 if w > .30 else 2 if w > .14 else 3
     return int(np.clip(k + boost, 0, 3))
+
+
+def upright(rng):
+    """a stone with two blunt ends, fit to stand as a post"""
+    L = lib()
+    h = L["TOP"] - L["BOT"]
+    e = np.minimum(h[:, 4], h[:, -5]) / h.max(1)
+    e = np.where(L["K"] >= 2, e, 0)                      # the bedded kinds would show their ledges as teeth at the top
+    return int(rng.choice(np.argsort(-e)[:8]))
 
 
 def loose(g, xy, w, rng, z=0.0, mix=ROCK, sink=.18, flat=None, yaw=None, lod=None, mat=None, kinds=None):
@@ -245,6 +282,8 @@ class Face:
         self.size = size or (lambda z: (.42, .28) if z < .35 else (.29, .2))
         self.big, self.tries, self.slabby, self.maxh, self.top_soft = big, tries, slabby, maxh, top_soft
         self.st, self.pins, self.joints = [], [], []
+        self.open_top = 1e9                           # stones reaching above this can be looked at from above: not hollowed out
+        self.free = ([] if closed else [0, L]) + [e for a, b, z in blocked for e in (a, b)]      # ends where a stone's flank can be seen
         if base is not None:                          # what is already standing below is not a hole
             self._mark(np.arange(n), None, self.sky)
         for a, b, z in blocked:
@@ -396,7 +435,7 @@ class Face:
             S = np.array([q["w"], sy, q["h"] * q["up"]])
             yf = rng.normal(0, jut * .6) + rng.uniform(-.3, .8) * jut
             zc, pull, w = q["z"], q["pull"], q["w"]
-            tl = rng.normal(0, .035)
+            tl = rng.normal(0, .035 if flat > .6 else .008)
 
             def deform(p, pull=pull, w=w):
                 k = np.interp(p[:, 0] / w + .5, (np.arange(len(pull)) + .5) / len(pull), pull)
@@ -406,10 +445,11 @@ class Face:
                 p[:, 2] -= k * f
                 front = p[:, 1].max()
                 fl = front * flat                                      # faces are roughly in line: squash what bulges
-                p[:, 1] = np.where(p[:, 1] > fl, fl + (p[:, 1] - fl) * (.6 if flat > .6 else .12), p[:, 1])
+                p[:, 1] = np.where(p[:, 1] > fl, fl + (p[:, 1] - fl) * (.6 if flat > .6 else .10), p[:, 1])
                 p[:, 1] += p[:, 2] * tl + yf - p[:, 1].max()
                 return p
-            self._put(g, i, lod_for(max(w, q["h"] * L["H"][i] * 1.4), boost), S, q["s"], zc, rng, mix, deform, place, q["mir"], shade)
+            self._put(g, i, lod_for(max(w, q["h"] * L["H"][i] * 1.4), boost), S, q["s"], zc, rng, mix, deform, place, q["mir"], shade,
+                      cull=None if any(abs(q["s"] - e) < w / 2 + .12 for e in self.free) or q["z"] + q["h"] * .5 > self.open_top else .23)
         if not pins:
             return
         for q in self.pins:
@@ -426,7 +466,7 @@ class Face:
             self._put(g, i, 3 if q["w"] < .16 else 2, S, q["s"], q["z"], rng, mix, deform, place, rng.choice([-1, 1]), shade, .80)
 
     @staticmethod
-    def _put(g, i, lod, S, s, z, rng, mix, deform, place, mir, shade, dim=1.0):
+    def _put(g, i, lod, S, s, z, rng, mix, deform, place, mir, shade, dim=1.0, cull=.23):
         def world(p, n):
             return place(s + p[:, 0], p[:, 1], z + p[:, 2]), place.turn(s + p[:, 0], p[:, 1], z + p[:, 2], n)
 
@@ -435,7 +475,7 @@ class Face:
             back = smooth(f - p[:, 1], .02, .15)                        # earth and shadow deep in the joints
             v = (1 - .62 * back) * dim
             return v * shade(P) if shade else v
-        put(g, i, lod, S, None, None, rng, mix, shade=sh, mirror=mir, deform=deform, world=world, cull=.23)
+        put(g, i, lod, S, None, None, rng, mix, shade=sh, mirror=mir, deform=deform, world=world, cull=cull)
 
 
 class OnPath:
@@ -469,4 +509,4 @@ def core(g, place, L, H, rng, back=.17, mat="MudStraw", res=.09, col=.55, closed
     P = place(S.ravel(), Y.ravel(), Z.ravel())
     if closed:
         P = P.reshape(S.shape + (3,)); P[-1] = P[0]
-    st.sheet(g, mat, P.reshape(S.shape + (3,)), np.stack([S, Z], -1) / st.tile(mat), col, flip=False)
+    st.sheet(g, mat, P.reshape(S.shape + (3,)), np.stack([S, Z], -1) / st.tile(mat), col, out=place(S.ravel(), Y.ravel() + 1, Z.ravel()).reshape(S.shape + (3,)) - P.reshape(S.shape + (3,)))

@@ -282,7 +282,7 @@ def finish(t, comp, H8, big, P, land8, log=print):
     # a pinned place high above the water by the shore makes its own headland
     req = np.zeros(sh, np.float32)
     cap_ = np.zeros(sh, np.float32)
-    lobe = 1.0 + 0.42 * fbm(sh, 170, seed + 27, 3) + 0.30 * (np.abs(fbm(sh, 75, seed + 28, 3)) - 0.6)                                      # no headland is a disc
+    lobe = np.clip(fbm(sh, 210, seed + 27, 4), -1.4, 1.4) * 13 - 9 * np.clip(1 - np.abs(fbm(sh, 95, seed + 28, 3)) * 2.2, 0, 1)          # metres: spurs and gullies
     for x, z, r, b, kind in P:
         y, c = C.ij(x, z); y, c = y - j0, c - i0
         yi, ci = int(round(y)), int(round(c))
@@ -296,9 +296,19 @@ def finish(t, comp, H8, big, P, land8, log=print):
         d = np.hypot(np.arange(a0, a1)[:, None] - y, np.arange(b0, b1)[None, :] - c) * CELL
         q = req[a0:a1, b0:b1]
         np.maximum(q, min(v * 1.12, 14.0) * (1 - sm(50, 225, d)), out=q)
-        q = cap_[a0:a1, b0:b1]
-        np.maximum(q, (old[yi, ci] + 5) * (1 - np.clip((d * lobe[a0:a1, b0:b1] - 18) / 205, 0, 1)) ** 1.8, out=q)
     slope = np.maximum(slope, G(req, 2))
+    # where the ice has dug beside a high place it leaves a ragged spur, never a pillar
+    for x, z, r, b, kind in P:
+        y, c = C.ij(x, z); y, c = y - j0, c - i0
+        yi, ci = int(round(y)), int(round(c))
+        if not (0 <= yi < sh[0] and 0 <= ci < sh[1]) or old[yi, ci] < 12 or sd[yi, ci] <= 0 or sd[yi, ci] > 1600:
+            continue
+        top = float(old[yi, ci]) + 3
+        R = int((top / 0.80 + r + 30) / CELL)
+        a0, a1, b0, b1 = max(0, yi - R), min(sh[0], yi + R + 1), max(0, ci - R), min(sh[1], ci + R + 1)
+        d = np.hypot(np.arange(a0, a1)[:, None] - y, np.arange(b0, b1)[None, :] - c) * CELL
+        q = cap_[a0:a1, b0:b1]
+        np.maximum(q, top - 0.88 * np.maximum(d - r - 8, 0) + lobe[a0:a1, b0:b1] * sm(r + 5, r + 90, d), out=q)
     # and a pinned place low above the water lies in its own open cove, not in a pit
     cove = np.full(sh, 9.0, np.float32)
     for x, z, r, b, kind in P:
@@ -327,7 +337,7 @@ def finish(t, comp, H8, big, P, land8, log=print):
     k_ = np.clip(1.0 + 0.24 * fbm(sh, 480, seed + 19, 3), 0.65, 1.4)
     dd = np.maximum(d, 0) * k_
     trough = bank * 0.6 * sm(0, 9, d) + np.where(dd < 171, 0.36 * dd + 0.0021 * dd ** 2, 0.36 * 171 + 0.0021 * 171 ** 2 + 1.08 * (dd - 171))
-    trough = softmax(trough * np.minimum(1, G(cove, 6) / 0.9), np.minimum(np.maximum(d, 0) * G(req, 4), G(cap_, 1.5)), 9.0)        # the pinned places keep their headland or cove
+    trough = softmax(trough * np.minimum(1, G(cove, 6) / 0.9), np.minimum(np.maximum(d, 0) * np.maximum(G(req, 4), 1.9), G(cap_, 1.2)), 12.0)        # the pinned places keep their headland or cove
     ramp = np.where(d > 0, openw * ramp + (1 - openw) * trough, 0)
     low = softmin(Bs, ramp, 10.0)
     B = low + (comp - Bs)

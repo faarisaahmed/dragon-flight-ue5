@@ -6,7 +6,7 @@ from plib import Geo, material, norm, ribbons, tubes, vnormals, basis, rot_z
 
 material("pl_grass", trans=.42)
 material("pl_heath", trans=.32)
-material("pl_leaf", trans=.40, res="4k")
+material("pl_leaf", trans=.32, res="4k")
 material("pl_thatch")
 material("pl_peat")
 material("pl_moss")
@@ -334,5 +334,5 @@ def corolla(g, c, ax, S, strip, n=5, prof=((0, .10), (.5, .30), (.9, .34), (1, .
         col = np.repeat(col[:, :, None], cols, 2)
         i = np.arange(R * cols).reshape(R, cols)
         a, b, e, h = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
-        tr = np.concatenate([np.stack([a, b, e], 1), np.stack([a, e, h], 1)])
+        tr = np.concatenate([np.stack([a, e, b], 1), np.stack([a, h, e], 1)])
         g.add(mat, Pp, Nn, uv, col.reshape(-1, 4), (tr[None] + (np.arange(N) * R * cols)[:, None, None]).reshape(-1, 3))

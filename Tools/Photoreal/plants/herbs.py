@@ -100,7 +100,7 @@ def moss_cushion(seed=1, R=.11, H=.05, kind=26, n=5200, L=.0072, grass=22):
     k = rng.choice(4, n, p=[.3, .3, .25, .15])
     for i in range(4):
         m = k == i
-        g.stamp(T[i], upright(norm(d[m] + rng.normal(0, .20, (m.sum(), 3))), rng.random(m.sum()) * 6.28, rng.uniform(.75, 1.35, m.sum())), q[m] - d[m] * .0012, bends=.15, phase=rng.random(m.sum()), tint=rng.normal(.5, .12, m.sum()), ao=fold[m])
+        g.stamp(T[i], upright(norm(d[m] + rng.normal(0, .20, (m.sum(), 3))), rng.random(m.sum()) * 6.28, rng.uniform(.75, 1.35, m.sum())), q[m] - d[m] * .0012, bends=.15, phase=rng.random(m.sum()), tint=np.clip(rng.normal(.26, .14, m.sum()) + .2 * (fold[m] - .7), 0, 1), ao=fold[m])
     b, e = on_pillow(rng, p, nn, grass)
     m = len(b)
     ribbons(g, "pl_grass", b, combed(rng, m, .8), rng.uniform(.03, .10, m), np.full(m, .0014), rng.uniform(.2, 1.2, m), rng.uniform(.2, .9, m), U(pick(rng, m, [(1, DEAD), (.8, GREEN)])), rng, segs=4)
@@ -156,7 +156,7 @@ def thrift(seed=1, R=.12, H=.055, heads=26, dead=.08, buds=.12, hh=(.07, .15)):
     low = np.clip(1 - q[:, 2] / H, 0, 1)
     old = rng.random(n) < .08 + .28 * low
     ribbons(g, "pl_heath", q - d * .008, az, rng.uniform(.015, .028, n) * (1 + .3 * low), rng.uniform(.0014, .0021, n), np.clip(el, 0, 1.45), rng.uniform(-.3, .25, n), U(np.where(old, 29, 17)), rng, segs=2, bends=.10, ao0=1, up=.1, width=lambda t: np.clip(1.02 - t ** 5, 0, 1),
-            tint=np.clip(.36 + .30 * (1 - low) + rng.normal(0, .08, n), 0, 1))
+            tint=np.clip(.62 + .30 * (1 - low) + rng.normal(0, .08, n), 0, 1))
     hq, hd = on_pillow(rng, p, nn, heads * 2)
     hq, hd = hq[hq[:, 2] > H * .35][:heads], hd[hq[:, 2] > H * .35][:heads]
     F = [thrift_head(seed * 7 + i, R=.0108 + .0011 * i) for i in range(4)] + [thrift_head(seed * 7 + 5, True, .0100)]
@@ -266,7 +266,11 @@ def cotton_tuft(seed, L=.036, form=0, hairs=80):
         a, b, e, f = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
         flip = r.random() < .5
         uv = np.stack([cu + .25 + .249 * X * (-1 if flip else 1), cv + .5 * (.05 + .94 * S)], -1)
-        g.add("pl_cotton", p, norm(rad + [0, 0, L * .25]), uv, np.stack([.8 + .2 * S, 0 * S + .5, 0 * S + .5, .72 + .28 * S], -1).reshape(-1, 4), np.concatenate([np.stack([a, b, e], 1), np.stack([a, e, f], 1)]))
+        nn, tr = norm(rad + [0, 0, L * .25]), np.concatenate([np.stack([a, b, e], 1), np.stack([a, e, f], 1)])
+        q, m = p.reshape(-1, 3), nn.reshape(-1, 3)
+        fl = (np.cross(q[tr[:, 1]] - q[tr[:, 0]], q[tr[:, 2]] - q[tr[:, 0]]) * m[tr].sum(1)).sum(1) < 0       # every face looks outwards, as its normals do
+        tr[fl] = tr[fl][:, ::-1]
+        g.add("pl_cotton", p, nn, uv, np.stack([.8 + .2 * S, 0 * S + .5, 0 * S + .5, .72 + .28 * S], -1).reshape(-1, 4), tr)
     sp = [.45, .75, 1.05, 1.45][form]
     a, q = r.random(hairs) * 6.28, r.random(hairs) ** .6
     d = np.column_stack([np.cos(a) * np.sin(sp * q), np.cos(sp * q), np.sin(a) * np.sin(sp * q)])

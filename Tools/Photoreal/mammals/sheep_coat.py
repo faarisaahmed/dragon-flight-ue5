@@ -22,7 +22,7 @@ def make(kind):
         fa=.0065*s**.5*(1-.35*S(.06,.12,q[:,0])); lg=.0085*s**.5; L=L0*(1+.22*vnoise(P,.09*s,sd+8))
         if kind=='ewe': L=L*(1-.25*S(.35,.95,N[:,2])*(1-nk))*(1-.25*S(.02,.0,q[:,0]+.06)*0); tk=wool*S(-.115,-.075,q[:,0])*S(.01,.045,q[:,2]); L=L*(1-tk)+.052*tk; D=D*(1-tk[:,None])+np.stack([.75+0*x,.55*sy*np.minimum(1,np.abs(y)/.02),-.35+0*x],1)*tk[:,None]
         if kind=='ram': b=wool*nk*S(-.25,-.8,N[:,2]-.55*N[:,0]); L=L*(1-b)+.125*b; D=D*(1-b[:,None])+np.array([-.05,0,-1])*b[:,None]
-        rb=S(-.19,-.05,q[:,0])*(P[:,0]>j['neck_01'][0])*S(.045,.01,q[:,2]); L=L*(1-(.80 if kind!='lamb' else .45)*rb); L=L*wool+fa*face+lg*leg; near=S(0,1,wool); lift=(20 if kind=='ewe' else 30 if kind=='ram' else 36)*wool+10*face+9*leg+12*wool*S(0,-.8,N[:,2]); return nrm(D),L,lift
+        rb=S(-.135,-.055,q[:,0])*(P[:,0]>j['neck_01'][0])*S(.045,.01,q[:,2]); L=L*(1-(.58 if kind!='lamb' else .30)*rb); L=L*wool+fa*face+lg*leg; near=S(0,1,wool); lift=(20 if kind=='ewe' else 30 if kind=='ram' else 36)*wool+10*face+9*leg+12*wool*S(0,-.8,N[:,2]); return nrm(D),L,lift
     def bare(P,N):
         q=refl(P); sp=E+ax*Re; e=1-S(Re*.86,Re*1.10,np.linalg.norm((q-sp)*[1,1,1.25],axis=1)); h,_=horn(P); hz=S(.030*s,.024*s,P[:,2]); hh=hq(P); n=S(.120,.126,hh[:,0])*S(.030,.020,np.abs(hh[:,1]))*S(-.012,-.002,hh[:,2]); return np.maximum.reduce([e,h,hz,n*.9])
     def nofur(P,N): return P[:,2]<.010*s

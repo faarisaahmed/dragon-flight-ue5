@@ -312,9 +312,15 @@ def grid_tris(nu, nv, wrap_u=False):
     return np.stack([np.stack([a, b, c], -1), np.stack([a, c, d], -1)], -2).reshape(-1, 3)
 
 
-def sheet(g, mat, P, uv, col=1.0, flip=False):
+def sheet(g, mat, P, uv, col=1.0, flip=False, out=None, away=None):
+    """out: a direction (3,) or field (nu, nv, 3) the front must look to; away: a point it must look away from. Either beats flip."""
     nu, nv = P.shape[:2]
     t = grid_tris(nu, nv)
+    if out is not None or away is not None:
+        q = np.asarray(P, float).reshape(-1, 3)
+        n = np.cross(q[t[:, 1]] - q[t[:, 0]], q[t[:, 2]] - q[t[:, 0]])
+        d = q[t].mean(1) - np.asarray(away, float) if away is not None else np.broadcast_to(np.asarray(out, float), P.shape).reshape(-1, 3)[t[:, 0]]
+        flip = (n * d).sum() < 0
     if flip:
         t = t[:, ::-1]
     c = np.asarray(col, float)
@@ -451,7 +457,7 @@ def board(g, mat, a, b, w, t, up, rng, col=None, nl=None, nw=4, wear=.004, cup=.
     C = np.repeat(np.repeat(c[None, None], nl, 0), k + 1, 1)
     if dirt is not None:
         C = C * dirt(P)[..., None]
-    sheet(g, mat, P, UV, C)
+    sheet(g, mat, P, UV, C, flip=True)
     for i, s in ((0, -1), (-1, 1)):
         ct = P[i, :k]
         f = np.array([(0, j, j + 1) for j in range(1, k - 1)])

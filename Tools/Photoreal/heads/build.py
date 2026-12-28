@@ -183,10 +183,12 @@ def head(cid, SZ):
     nh = nh[sel]; nm = np.zeros((SZ, SZ, 3), "f4"); v = np.stack([(nh * tt).sum(1), (nh * bt).sum(1), np.maximum((nh * nn).sum(1), .08)], -1); nm[Mb] = v / np.linalg.norm(v, axis=1, keepdims=True); nm = G.fill(nm, Mb)
     gx, gy = np.meshgrid((np.arange(SZ) + .5) / SZ, (np.arange(SZ) + .5) / SZ); fw = (K.smooth(.120, .098, np.abs(gx - .5)) * K.smooth(.7600, .7650, gy) * K.smooth(.7950, .7900, gy))[..., None].astype("f4"); nm = nm * (1 - fw) + np.array([0, 0, 1], "f4") * fw; nm /= np.linalg.norm(nm, axis=2, keepdims=True)      # folded strip of the unwrap under the chin
     # ---------------- save
-    s8 = lambda x: (np.clip(x, 0, 1) * 255 + rng.random(x.shape[:2] + ((1,) if x.ndim == 3 else ()))).clip(0, 255).astype("u1"); pre = K.TEX + f"/{cid}_skin_head_"
-    Image.fromarray(s8(srgb(A))).save(pre + "BaseColor.jpg", quality=95, subsampling=0); Image.fromarray(s8(nm * .5 + .5)).save(pre + "Normal.png", compress_level=6)
-    orm = np.stack([ao, Rg, np.zeros_like(ao)], -1); h2 = SZ // 2; Image.fromarray(s8(orm)).resize((h2, h2), Image.LANCZOS).save(pre + "ORM.jpg", quality=95, subsampling=0)
-    Image.fromarray(s8(np.stack([thick, np.clip(.5 + cavs * .33, 0, 1), np.clip(blood, 0, 1)], -1))).resize((SZ // 4, SZ // 4), Image.LANCZOS).save(pre + "Scatter.jpg", quality=92)
+    s8 = lambda x: (np.clip(x, 0, 1) * 255 + rng.random(x.shape[:2] + ((1,) if x.ndim == 3 else ()))).clip(0, 255).astype("u1"); pre = K.TEX + f"/{cid}_skin_head_"; GEO = bool(os.environ.get("GEO_ONLY"))       # GEO_ONLY: new lids or shape, maps stay
+    if not GEO: Image.fromarray(s8(srgb(A))).save(pre + "BaseColor.jpg", quality=95, subsampling=0)
+    if not GEO: Image.fromarray(s8(nm * .5 + .5)).save(pre + "Normal.png", compress_level=6)
+    orm = np.stack([ao, Rg, np.zeros_like(ao)], -1); h2 = SZ // 2
+    if not GEO: Image.fromarray(s8(orm)).resize((h2, h2), Image.LANCZOS).save(pre + "ORM.jpg", quality=95, subsampling=0)
+    if not GEO: Image.fromarray(s8(np.stack([thick, np.clip(.5 + cavs * .33, 0, 1), np.clip(blood, 0, 1)], -1))).resize((SZ // 4, SZ // 4), Image.LANCZOS).save(pre + "Scatter.jpg", quality=92)
     # weights and vertex data for Blender; drop unused vertices
     W = np.asarray(Sm @ D["W"][:PP.N]); lut = np.full(len(V3), -1); lut[used] = np.arange(len(used)); base = np.concatenate([np.arange(PP.N), np.full(len(V3) - PP.N, -1)])[used]
     np.savez_compressed(OUT + f"/{cid}.npz", V=V3[used], T=lut[tris], uv=tuv, mat=tm, W=W[used].astype("f4"), base=base, bones=D["bones"], heads=D["heads"], P=P, eyec=np.array([e["c"] for e in eyes]), eyer=np.array([e["r"] for e in eyes]), rim0=eyes[0]["rim"], rim1=eyes[1]["rim"], up0=eyes[0]["up"], up1=eyes[1]["up"], island=isl[src], used=used)

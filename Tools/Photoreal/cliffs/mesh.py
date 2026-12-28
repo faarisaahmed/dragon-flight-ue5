@@ -85,7 +85,7 @@ def charts(P, F, log=print):
         s /= np.abs(s).max() + 1e-20
     s /= np.linalg.norm(s, axis=1, keepdims=True) + 1e-20
     fd = fn @ DIRS.T
-    ok = fd > .14
+    ok = fd > .34
     ok[np.arange(nf), fd.argmax(1)] = True
     cost = np.where(ok, (s @ DIRS.T) * .8 + fd * .2 + .08 * (np.arange(len(DIRS)) < 4), -9)
     lab = cost.argmax(1)
@@ -96,7 +96,7 @@ def charts(P, F, log=print):
         same = lab[a] == lab[b]
         n, comp = connected_components(sp.coo_matrix((np.ones(same.sum()), (a[same], b[same])), (nf, nf)), directed=False)
         sz = np.bincount(comp)
-        crumb = sz[comp] < (150, 300, 600, 600, 600, 60, 60, 60, 60)[it]
+        crumb = sz[comp] < (60, 120, 250, 400, 400, 12, 12, 12, 12)[it]
         if not crumb.any():
             break
         one = sp.csr_matrix(((~crumb).astype("f4"), (np.arange(nf), lab)), (nf, len(DIRS)))
@@ -106,7 +106,7 @@ def charts(P, F, log=print):
         g = g.toarray()
         has = g.max(1) > 0
         new = g.argmax(1)[comp]
-        take = crumb & has[comp] & (fd[np.arange(nf), new] > (.02 if it < 5 else -.35))
+        take = crumb & has[comp] & (fd[np.arange(nf), new] > (.30 if it < 5 else -.1))
         lab[take] = new[take]
     same = lab[a] == lab[b]
     n, comp = connected_components(sp.coo_matrix((np.ones(same.sum()), (a[same], b[same])), (nf, nf)), directed=False)

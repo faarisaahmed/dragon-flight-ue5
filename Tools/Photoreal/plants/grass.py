@@ -128,7 +128,7 @@ def flowfield(r, size, seed, amp=.8):
     return WIND_AZ + amp * 2 * (tile_noise(r[:, :2], size, seed + 31, max(2, int(2 * size)), 2) - .5)
 
 
-def fescue_long(size=1.0, seed=1, dens=1.0, wide=1.0, mat="pl_thatch", tall=1.0, heads=26):
+def fescue_long(size=1.0, seed=1, dens=1.0, wide=1.0, mat="pl_thatch", tall=1.0, heads=26, swirl=.8, light=0.0):
     """Ungrazed red fescue of the cliff tops: 20-40 cm, fallen over and combed by the wind into swirls, on a thick mat of its own straw."""
     rng, g, hf, z, lush = base(size, seed, mat)
     A_ = size * size
@@ -136,14 +136,14 @@ def fescue_long(size=1.0, seed=1, dens=1.0, wide=1.0, mat="pl_thatch", tall=1.0,
     i, r, az = tillers(rng, tile_points(rng, n, size), 0, (1, 3), .01)
     r = z(r)
     m = len(r)
-    blades(g, rng, r, flowfield(r, size, seed) + rng.normal(0, .7, m), rng.uniform(.10, .24, m) * tall, rng.uniform(.0011, .002, m) * wide, rng.uniform(.7, 1.3, m), rng.uniform(.2, .6, m),
-           pick(rng, m, [(1, DEAD)]), 4, floor=.03, daz=rng.normal(0, .8, m), twist=rng.normal(0, 1.5, m), bends=.35, ao0=.25, aoh=.05)
+    blades(g, rng, r, flowfield(r, size, seed, swirl) + rng.normal(0, .7, m), rng.uniform(.10, .24, m) * tall, rng.uniform(.0011, .002, m) * wide, rng.uniform(.7, 1.3, m), rng.uniform(.2, .6, m),
+           pick(rng, m, [(1, DEAD)]), 4, floor=.03, daz=rng.normal(0, .8, m), twist=rng.normal(0, 1.5, m), bends=.35, ao0=.25 + light, aoh=.05, tint=rng.normal(.5 + .5 * light, .1, m))
     n = int(1750 * A_ * dens)
     i, r, az = tillers(rng, tile_points(rng, n, size, clump=.65, nclump=int(45 * A_), r=.03), 0, (3, 7), .006)
     r = z(r)
     q, m = lush(r), len(r)
-    blades(g, rng, r, flowfield(r, size, seed) + rng.normal(0, .42, m), rng.gamma(14, .0185, m) * (.72 + .55 * q) * tall, rng.uniform(.0011, .0021, m) * wide, rng.uniform(.05, .55, m), rng.uniform(1.0, 1.95, m),
-           pick(rng, m, [(.62, GREEN), (.22, OLIVE), (.16, DEAD)]), 7 if tall > .6 else 5, floor=.07 * tall, power=1.1, daz=rng.normal(0, .5, m), aoh=.12, ao0=.2, tint=.35 + .3 * q)
+    blades(g, rng, r, flowfield(r, size, seed, swirl) + rng.normal(0, .42, m), rng.gamma(14, .0185, m) * (.72 + .55 * q) * tall, rng.uniform(.0011, .0021, m) * wide, rng.uniform(.05, .55, m), rng.uniform(1.0, 1.95, m),
+           pick(rng, m, [(.62, GREEN), (.22, OLIVE), (.16, DEAD)]), 7 if tall > .6 else 5, floor=.07 * tall, power=1.1, daz=rng.normal(0, .5, m), aoh=.12, ao0=.2 + light, tint=.35 + .3 * q + .6 * light)
     n = int(heads * A_)
     r = z(np.column_stack([tile_points(rng, n, size), np.zeros(n)]))
     panicle(g, rng, r, combed(rng, n, 1.8), rng.uniform(.28, .46, n) * (.4 + .6 * tall), seed, 26 + seed % 2, .62, .5, .9)
@@ -284,8 +284,8 @@ for i, c in enumerate("ab"):
     BUILD[f"PL_fescue_long_1m_{c}"] = lambda i=i: fescue_long(1.0, 21 + i)
     BUILD[f"PL_sedge_wet_1m_{c}"] = lambda i=i: sedge(1.0, 31 + i)
 for i, c in enumerate("ab"):
-    BUILD[f"PL_fescue_drift_{c}"] = lambda i=i: drift(fescue_long(2.0, 25 + i, .85, 1.1), 2.0, [.95, .72][i], 7 + i)
-    BUILD[f"PL_fescue_mid_drift_{c}"] = lambda i=i: drift(fescue_long(2.0, 28 + i, .95, 1.1, tall=.42, heads=7), 2.0, [.98, .74][i], 17 + i, .75)
+    BUILD[f"PL_fescue_drift_{c}"] = lambda i=i: drift(fescue_long(2.0, 25 + i, .85, 1.1, swirl=.35, light=.25), 2.0, [.95, .72][i], 7 + i)
+    BUILD[f"PL_fescue_mid_drift_{c}"] = lambda i=i: drift(fescue_long(2.0, 28 + i, .95, 1.1, tall=.42, heads=7, swirl=.35, light=.25), 2.0, [.98, .74][i], 17 + i, .75)
     BUILD[f"PL_fescue_mid_1m_{c}"] = lambda i=i: fescue_long(1.0, 81 + i, 1.05, tall=.42, heads=8)
 BUILD["PL_sedge_drift_a"] = lambda: drift(sedge(2.0, 35, .8, 1.2), 2.0, .92, 9)
 BUILD["PL_turf_flower_1m_a"] = lambda: turf_short(1.0, 3, flowers=1)

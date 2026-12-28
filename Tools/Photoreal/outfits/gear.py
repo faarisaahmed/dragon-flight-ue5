@@ -1067,7 +1067,17 @@ class Kit:
         used, inv = np.unique(F[f], return_inverse=True)
         F2 = inv.reshape(-1, 3)
         N = vnormals(co, F)[used]
-        x = co[used] + N * off
+        base = co[used].copy()
+        e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]])
+        e = e[(co[e[:, 0], 2] < zhi) & (co[e[:, 1], 2] >= zhi)]          # the upper edge is cut straight, not along the body's triangles
+        d = co[e[:, 1]] - co[e[:, 0]]
+        steep = d[:, 2] / np.linalg.norm(d, axis=1)
+        o = np.argsort(steep)
+        at = np.full(len(co), -1); at[e[o, 0]] = o                       # the steepest edge that crosses the line wins
+        for i, v in enumerate(used):
+            if at[v] >= 0:
+                base[i] += d[at[v]] * (zhi - co[v, 2]) / d[at[v], 2]
+        x = base + N * off
         W = self.B.W[used]
         # cylinder unwrap in metres
         c = x.mean(0)

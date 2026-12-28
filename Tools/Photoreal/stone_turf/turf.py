@@ -136,7 +136,7 @@ def fringe(g, rng, p, out, n_per=1, L=.16, W=.0036, dead=.75, paint=.95, droop=1
     r = p[i] + rng.normal(0, .02, (n, 3)) * [1, 1, .5]
     az = np.arctan2(out[i, 1], out[i, 0]) + rng.normal(0, .55, n)
     dd = rng.random(n) < dead
-    blades(g, rng, r, az, L * rng.gamma(9, 1 / 9, n), W * rng.uniform(.6, 1.3, n), rng.uniform(.7, 1.5, n), rng.uniform(1.0, 1.75, n) * droop, np.where(dd, rng.choice(DEAD, n), rng.choice(GREEN + OLIVE, n)), 5, power=.8,
+    blades(g, rng, r, az, L * rng.gamma(9, 1 / 9, n), W * rng.uniform(.6, 1.3, n), rng.uniform(.7, 1.5, n), rng.uniform(1.0, 1.75, n) * droop, np.where(dd, rng.choice(DEAD, n), rng.choice(GREEN + OLIVE, n)), 3, power=.8,
            daz=rng.normal(0, .5, n), ao0=.45, paint=paint)
 
 
@@ -170,7 +170,7 @@ def klambra(g, place, L, H, rng, z0=.0, hc=(.23, .29), wb=(.19, .33), strip=(.04
         m = int(L * 34 * tufts)
         if m:
             q = rng.random(m) * L
-            q = q[nz(np.column_stack([q * 1.0, q * 0 + z * 3]), 1.3, 2) > -.05]
+            q = q[nz(np.column_stack([q * 1.0, q * 0 + z * 3]), 1.3, 2) > .08]
             ed_s.append(q); ed_z.append(np.full(len(q), z + hs * .9))
         z += hs
         k += 1
@@ -196,7 +196,7 @@ def _surf(g, mat, place, S, Y, Z, uvS, uvZ, col, ang, rng):
     U = (uvS * c + uvZ * s) / t + o[0]
     V = (-uvS * s + uvZ * c) / t + o[1]
     P_ = place(S.ravel(), Y.ravel(), Z.ravel()).reshape(S.shape + (3,))
-    st.sheet(g, mat, P_, np.stack([U, V], -1), col)
+    st.sheet(g, mat, P_, np.stack([U, V], -1), col, out=place(S.ravel(), Y.ravel() + 1, Z.ravel()).reshape(P_.shape) - P_)
 
 
 def _block(g, place, rng, nz, s, w, z, h, lean, L, Hf, mossy, res, skip, tint):
@@ -231,7 +231,9 @@ def _block(g, place, rng, nz, s, w, z, h, lean, L, Hf, mossy, res, skip, tint):
     k = rng.normal(0, .05)
     col = val * np.array([1 + k, 1, 1 - k])
     C = np.clip(col * (1 - .72 * smooth(fold, .1, 1.0))[..., None] * (.80 + .20 * vv)[..., None], 0, 1)
-    _surf(g, m, place, S, Y, Z, uu * w / 2, vv * h, C, (np.arctan2(h, lean) if lean else 0) + rng.normal(0, .5), rng)
+    if m == "ST_TurfMossy":
+        C = C * [.80, .88, 1.0]                                             # its rust is too loud on a whole block
+    _surf(g, m, place, S, Y, Z, uu * w / 2 + np.sign(u) * fu * .09, vv * h + np.sign(2 * v - 1) * fv * .09, C, (np.arctan2(h, lean) if lean else 0) + rng.normal(0, .5), rng)
 
 
 def _strip(g, place, rng, nz, a, b, z, h, L, Hf, mossy, skip, tint):
@@ -303,7 +305,7 @@ def sod_edge(g, rng, E, out, h=.2, seed=0, under=.12, mat="ST_TurfCrumb", col=.8
     hh = h * (1 + .42 * nz(q * [1, 0, 0], .7, 3))
     P_ = E[:, None] + np.stack([out[:, None, 0] * y, out[:, None, 1] * y, -V * hh], -1)
     t = st.tile(mat)
-    st.sheet(g, mat, P_, np.stack([S / t, -V * hh / t], -1), np.clip(col * (1 - .5 * smooth(np.abs(lay - .5), .3, .5))[..., None] * (1 - .35 * V)[..., None] * np.ones(3), 0, 1), flip=False)
+    st.sheet(g, mat, P_, np.stack([S / t, -V * hh / t], -1), np.clip(col * (1 - .5 * smooth(np.abs(lay - .5), .3, .5))[..., None] * (1 - .35 * V)[..., None] * np.ones(3), 0, 1), out=np.repeat(np.column_stack([out, 0 * out[:, 0]])[:, None], 11, 1))
     return P_
 
 
@@ -378,11 +380,15 @@ def mud(g, rng, c, R, h=.035, seed=0, mat="ST_Trodden", rim=.5, res=.035, stretc
     W = q @ np.array([[np.cos(yaw), np.sin(yaw)], [-np.sin(yaw), np.cos(yaw)]]) + np.asarray(c)[:2]
     P_ = np.concatenate([W, H[..., None]], -1)
     t = st.tile(mat)
-    st.sheet(g, mat, P_, W / t, col)
-    a = np.sqrt(rng.random(int(520 * R * R))) * 1.25; b = rng.random(len(a)) * 6.283                       # the turf closing in on it
+    st.sheet(g, mat, P_, W / t, col, out=(0, 0, 1))
+    e = g.p[mat][-1]                                                            # what is under the grass anyway is left out
+    tt = e[4][(e[0][e[4]][:, :, 2].max(1) > -.035) & (d.ravel()[e[4]].min(1) < 1.04)]
+    k = np.zeros(len(e[0]), int); k[tt.ravel()] = 1; j = np.where(k)[0]; k[j] = np.arange(len(j))
+    g.p[mat][-1] = tuple(x[j] for x in e[:4]) + (k[tt], None)
+    a = np.sqrt(rng.random(int(1050 * R * R))) * 1.25; b = rng.random(len(a)) * 6.283                       # the turf closing in on it
     p = np.column_stack([a * np.cos(b), a * np.sin(b)]) * R * np.array(stretch)
     dd = a + .22 * nz(p + seed, .9, 4)
-    p = p[(dd > .70) & (dd < 1.02) & (rng.random(len(a)) < smooth(dd, .62, .95))]
+    p = p[(dd > .66) & (dd < 1.06) & (rng.random(len(a)) < smooth(dd, .62, .95))]
     p = p @ np.array([[np.cos(yaw), np.sin(yaw)], [-np.sin(yaw), np.cos(yaw)]]) + np.asarray(c)[:2]
     i = np.repeat(np.arange(len(p)), 7)
     q = np.column_stack([p[i] + rng.normal(0, .022, (len(i), 2)), np.full(len(i), -.005)])

@@ -138,7 +138,7 @@ def hide(y, z=-3.2):
 @piece
 def cliff_wall_b():
     """72 m: thick flows with broad grassy benches between them, a gully in the middle."""
-    return dict(crown=(62, 69), lo=(-28, -13, -4), hi=(28, 27, 83), macro=wall(W=48, Hh=72, seed=2, but=3.2, lean=-.10), flows=lava("b17 t1.6 b15 t1.2 c14 e6 t1.8 b13 s8 t1 c40", 11, step=(.2, 2.2)), seed=21,
+    return dict(crown=(62, 69), lo=(-28, -13, -4), hi=(28, 27, 83), macro=wall(W=50, Hh=72, seed=2, but=2.6, lean=-.03, depth=23.), flows=lava("b17 t1.6 b15 t1.2 c14 e6 t1.8 b13 s8 t1 c40", 11, step=(-.1, 1.3)), seed=21,
                 dip=(-.045, -.01), look=Look(green=.45, pale=.45), turf=dict(cover=.75), debris=foot((-22, 22), n=22), hidden=hide(15), h=.11)
 
 

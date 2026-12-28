@@ -231,5 +231,5 @@ def bush(g, rng, at=(0, 0, 0), R=.24, H=.30, kinds=(("flower", 1.0),), dens=900,
 
 
 FLOWER = (("flower", .84), ("green", .16))
-GREENK = (("green", .84), ("dead", .16))
+GREENK = (("green", .93), ("dead", .07))
 WINTER = (("dead", .60), ("green", .32), ("old", .08))

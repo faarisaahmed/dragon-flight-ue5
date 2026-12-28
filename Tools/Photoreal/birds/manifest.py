@@ -62,7 +62,7 @@ for c, (n, _) in SN.SKINNED.items():
         if not os.path.exists(p) or not os.path.exists(z):
             continue
         z = np.load(z)
-        R[os.path.basename(p)] = dict(tris=len(z["f"]), size_m=[round(float(v), 3) for v in np.ptp(z["v"], 0)], materials=["SK_" + n], bones=19,
+        R[os.path.basename(p)] = dict(tris=len(z["f"]), size_m=[round(float(v), 3) for v in np.ptp(z["v"], 0)], materials=["gyrfalcon_outfit" if n == "Gyrfalcon" else c.replace("_flying", "_plumage")], bones=19,
                                       textures=[f"T_{n}_{k}.png {cv2.imread(os.path.join(OUT, f'T_{n}_{k}.png'), -1).shape[0]}" for k in ("BaseColor", "Normal", "ORM", "Trans")],
                                       replaces=f"Data/Falcon/SK_Gyrfalcon_LOD{i}.fbx" if n == "Gyrfalcon" and i < 2 else None, importer=SKN, source=src(n))
 json.dump(dict(domain="birds and fish", frame="Same as the files they replace: metres, facing +X in Blender, wings pivot at the shoulder; standing birds have their origin where the feet stand, swimming ones at the water line, hanging fish at the knot.",

@@ -331,7 +331,8 @@ def dress_kit(cid, D, g):
     neck = B.H("neck_01")
     near = np.linalg.norm(D.B.co[:, :2] - neck[:2], axis=1) < (0.20 if "kirtle" in g else 0.16)
     if "hood" not in g:
-        K.under(L["neck_z"] - (0.17 if "coat" not in g else 0.15), L["neck_z"] - 0.030, 0.0026, "shift", "linen", sel=near & ~K.arm[:len(near)])
+        K.under(L["neck_z"] - (0.17 if "coat" not in g else 0.15), L["neck_z"] - 0.006, 0.0026, "shift", "linen", sel=np.linalg.norm(D.B.co[:, :2] - neck[:2], axis=1) < 0.235 if "kirtle" in g else near & ~K.arm[:len(near)])
+        tuck(K.parts[-1], g, L)
     if spec["phenotype"]["gender"] < 0.5:
         K.under(L["ankle_z"] - 0.01, L["knee_z"] + 0.03, 0.004, "hose", "hose")
         h = next(p for p in K.parts if p["name"] == "hose")          # the calf is slimmed inside the long skirt, where it swings through the cloth
@@ -348,8 +349,57 @@ def dress_kit(cid, D, g):
 COVER = {"coat": ("jerkin", "mail", "cape"), "tunic": ("cloak",), "kirtle": ("cloak", "apron"), "jerkin": ("cape",), "mail": (), "breeks": (), "sash": ("cape",), "bandolier": ("cape",), "cape": ("hood",)}
 
 
+def tuck(s, g, L):
+    """The shift goes inside the garment over it: there it lies deeper and moves with that cloth; what is never seen is cut away."""
+    o = next((g[n] for n in ("coat", "tunic", "kirtle") if n in g), None)
+    if o is None:
+        return
+    r = o["rimx"]
+    r = r[(r[:, 2] > L["neck_z"] - 0.20) & (np.abs(r[:, 0]) < 0.17)]
+    x = s["x"]
+    d, i = cKDTree(o["bind"]).query(x, k=5)
+    dr = cKDTree(r).query(x)[0]
+    N = vnormals(x, s["F"])
+    over = ((o["bind"][i[:, 0]] - x) * N).sum(1) > -0.004
+    inn = np.clip((dr - 0.006) / 0.016, 0, 1) * (d[:, 0] < 0.018) * over
+    A = fitw.adj(s["F"], len(x))
+    for _ in range(3):
+        inn = 0.5 * inn + 0.5 * A(inn[:, None])[:, 0]
+    s["x"] = x - N * (0.008 * inn)[:, None]
+    w = 1 / (d + 0.004); w /= w.sum(1, keepdims=True)
+    k = np.clip(1.4 * inn, 0, 1)[:, None]
+    s["W"] = s["W"] * (1 - k) + np.einsum("nk,nkb->nb", w, o["W"][i]) * k
+    keep = ~((inn > 0.6) & (dr > 0.045))[s["F"]].all(1)
+    n = len(s["F"])
+    for q in ("F", "uv"):
+        if len(s[q]) == n:
+            s[q] = s[q][keep]
+    print(f"   shift: {n} -> {keep.sum()} tris, tucked in", flush=True)
+
+
 def over_all(K, g, D):
     """The outermost cloth lies over what hangs on the belt and over the cloth below, standing still."""
+    for p in K.parts:                                  # loose ends hang in front of the skirt, not in it
+        if not (p["name"].startswith("sash_end") or p["name"] == "belt_tail"):
+            continue
+        S = D.B.skinmats(D.B.clip_loc("idle", 0))
+        X = lbs(S, p["W"], p["x"])
+        arm = [i for b, i in D.B.bi.items() if any(k in b.lower() for k in ("arm", "hand", "clav", "finger", "thumb", "index", "middle", "ring", "pinky"))]
+        P = []
+        for u in ("coat", "tunic", "kirtle", "jerkin", "mail", "apron"):
+            if u in g:
+                body_ = g[u]["W"][:, arm].sum(1) < 0.15          # the skirt, not the sleeves
+                P.append(lbs(S, g[u]["W"][body_], g[u]["bind"][body_]))
+        P = np.vstack(P)
+        c = P[P[:, 2] < P[:, 2].min() + 0.4][:, :2].mean(0)
+        N = np.column_stack([unit(X[:, :2] - c), np.zeros(len(X))])
+        need = fitw.poke(X, N, P, 0.004, 0.014, 0.05)[:, None] * np.clip((X[:, 2].max() - 0.01 - X[:, 2]) / 0.05, 0, 1)[:, None]
+        A = fitw.adj(p["F"], len(X))
+        s = need
+        for k in range(60):
+            s = np.maximum(A(s), need) if k < 40 else A(s)
+        p["x"] = unlbs(S, p["W"], X + N * s)
+        print(f"   {p['name']} hung clear: at most {100 * need.max():.1f} cm", flush=True)
     for n, unders in (("cloak", ("kirtle",)), ("cape", ("jerkin", "coat"))):
         if n not in g:
             continue
@@ -401,7 +451,7 @@ def cull(g, D):
             h = (q * N).sum(1)
             tang = np.sqrt(np.maximum((q ** 2).sum(1) - h ** 2, 0))
             db = cKDTree(y[bd]).query(x)[0]
-            hid |= (h > 0) & (h < 0.05) & (tang < 0.012) & (db > (0.075 if o != "cloak" else 0.12))
+            hid |= (h > 0) & (h < 0.05) & (tang < 0.012) & (db > {"cloak": 0.12, "apron": 0.15}.get(o, 0.075))
         k = ~hid[F].all(1)
         if k.sum() < len(F):
             print(f"   {n}: {len(F) - k.sum()} hidden tris dropped")

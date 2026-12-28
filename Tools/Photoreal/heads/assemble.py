@@ -25,10 +25,13 @@ def skin(cid, part):
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = .3; mr.inputs["To Min"].default_value = .15; mr.inputs["To Max"].default_value = .62; L(s.outputs[0], mr.inputs["Value"]); L(mr.outputs[0], b.inputs["Specular IOR Level"]); b.inputs["Coat Weight"].default_value = .10; b.inputs["Coat Roughness"].default_value = .30; b.inputs["Coat IOR"].default_value = 1.4; L(nm.outputs[0], b.inputs["Coat Normal"]); return m
 
 
-def wet(name, rough=.03):
+def wet(name, rough=.03, rim=False):
     """clear film: mirror by Fresnel over transparency (no refraction: the iris is modelled at its apparent depth)"""
     m, nt, b = mat(name); nt.nodes.remove(b); out = nt.nodes["Material Output"]; g = nt.nodes.new("ShaderNodeBsdfGlossy"); g.inputs["Roughness"].default_value = rough; t = nt.nodes.new("ShaderNodeBsdfTransparent"); f = nt.nodes.new("ShaderNodeFresnel"); f.inputs["IOR"].default_value = 1.34; x = nt.nodes.new("ShaderNodeMixShader")
-    lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY"; L = nt.links.new; L(f.outputs[0], mu.inputs[0]); L(lp.outputs["Is Camera Ray"], mu.inputs[1]); L(mu.outputs[0], x.inputs[0]); L(t.outputs[0], x.inputs[1]); L(g.outputs[0], x.inputs[2]); L(x.outputs[0], out.inputs[0]); m.surface_render_method = "BLENDED"; return m
+    lp = nt.nodes.new("ShaderNodeLightPath"); mu = nt.nodes.new("ShaderNodeMath"); mu.operation = "MULTIPLY"; L = nt.links.new; L(f.outputs[0], mu.inputs[0]); L(lp.outputs["Is Camera Ray"], mu.inputs[1]); L(mu.outputs[0], x.inputs[0])
+    if rim:                                                               # the shell melts into the white of the eye: its steep edge must not mirror the nose
+        u = nt.nodes.new("ShaderNodeUVMap"); d = nt.nodes.new("ShaderNodeVectorMath"); d.operation = "DISTANCE"; d.inputs[1].default_value = (.5, .5, 0); L(u.outputs[0], d.inputs[0]); mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = .28; mr.inputs["From Max"].default_value = .44; mr.inputs["To Min"].default_value = 1; mr.inputs["To Max"].default_value = .12; L(d.outputs["Value"], mr.inputs["Value"]); m3 = nt.nodes.new("ShaderNodeMath"); m3.operation = "MULTIPLY"; L(mu.outputs[0], m3.inputs[0]); L(mr.outputs[0], m3.inputs[1]); L(m3.outputs[0], x.inputs[0])
+    L(t.outputs[0], x.inputs[1]); L(g.outputs[0], x.inputs[2]); L(x.outputs[0], out.inputs[0]); m.surface_render_method = "BLENDED"; return m
 
 
 def mesh(name, V, T, uv, mats, mi=None, smooth=True, corner=False):
@@ -54,7 +57,7 @@ def run(cid):
     # eyes
     me_, nt, b = mat(f"{cid}_eye"); c = tex(nt, K.TEX + f"/{cid}_eye_BaseColor.png"); n = tex(nt, K.TEX + f"/{cid}_eye_Normal.png", True); nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(n.outputs[0], nm.inputs[1]); nt.links.new(nm.outputs[0], b.inputs["Normal"]); nt.links.new(c.outputs[0], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = .28; b.inputs["Subsurface Weight"].default_value = .25; b.inputs["Subsurface Radius"].default_value = (1, .5, .3); b.inputs["Subsurface Scale"].default_value = .0008; b.inputs["Coat Roughness"].default_value = .06; b.inputs["Coat IOR"].default_value = 1.38; uvn = nt.nodes.new("ShaderNodeUVMap"); vd = nt.nodes.new("ShaderNodeVectorMath"); vd.operation = "DISTANCE"; vd.inputs[1].default_value = (.5, .5, 0); nt.links.new(uvn.outputs[0], vd.inputs[0]); mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = .262; mr.inputs["From Max"].default_value = .285; mr.inputs["To Max"].default_value = .8; nt.links.new(vd.outputs["Value"], mr.inputs["Value"]); nt.links.new(mr.outputs[0], b.inputs["Coat Weight"]); nt.links.new(mr.outputs[0], b.inputs["Specular IOR Level"])      # the iris is seen through the cornea shell: only that one may reflect
-    mc, mt = wet(f"{cid}_cornea", .02), wet(f"{cid}_tearline", .04); acc = {k: [[], [], [], 0] for k in range(1)}; Vs, Ts, Us, Ms, n0 = [], [], [], [], 0; P = D["P"]; ds = np.radians(S.get("squint", .6))
+    mc, mt = wet(f"{cid}_cornea", .02, True), wet(f"{cid}_tearline", .04); acc = {k: [[], [], [], 0] for k in range(1)}; Vs, Ts, Us, Ms, n0 = [], [], [], [], 0; P = D["P"]; ds = np.radians(S.get("squint", .6))
     for i, sd in enumerate((1, -1)):
         q = EY.meshes(D["eyec"][i], float(D["eyer"][i]), P[D[f"rim{i}"]], D[f"up{i}"], sd, sd * ds * -1)
         for k, s in (("ball", 0), ("caruncle", 0), ("fold", 0), ("cornea", 1), ("tear", 2)): v, t, u = q[k]; Vs.append(v); Ts.append(t + n0); Us.append(u); Ms.append(np.full(len(t), s)); n0 += len(v)

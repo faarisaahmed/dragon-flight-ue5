@@ -1,4 +1,4 @@
-"""Scatter scenes made from the EXPORTED files, to judge the kit in its place.  bl.py plants/scene.py -- <scene> [--shots a,b] [--res WxH] [--samples n] [--light x] [--out p]"""
+"""Scatter scenes made from the EXPORTED files, to judge the kit in its place.  bl.py plants/scene.py -- <scene,scene> [--shots a,b] [--res WxH] [--samples n] [--light x] [--out p]"""
 import argparse
 import math
 import os
@@ -427,17 +427,21 @@ SCENES.update(turf12=turf12, moor12=moor12, bog12=bog12, wood=wood, cliff=cliff)
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("scene"); ap.add_argument("--shots"); ap.add_argument("--res", default="960x540"); ap.add_argument("--samples", type=int, default=48)
-    ap.add_argument("--light", default="overcast"); ap.add_argument("--out"); ap.add_argument("--turn", type=float); ap.add_argument("--ev", type=float, default=.8, help="exposure, as a photographer would set it for grass")
+    ap.add_argument("--light", default="overcast"); ap.add_argument("--out", help="prefix"); ap.add_argument("--turn", type=float); ap.add_argument("--ev", type=float, default=.8, help="exposure, as a photographer would set it for grass")
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
-    S.reset(); S.cycles(tuple(map(int, a.res.split("x"))), a.samples)
-    bpy.context.scene.cycles.transparent_max_bounces = 48
-    sh = SCENES[a.scene](np.random.default_rng(7))
-    out = a.out or os.path.join(S.ROOT, "Data/Photoreal/_review/plants/scene_" + a.scene)
-    for l in a.light.split(","):
-        S.world(l, a.turn)
-        bpy.context.scene.view_settings.exposure += a.ev
-        if a.scene.startswith('match_'):      # for measuring: plain linear light
-            bpy.context.scene.view_settings.view_transform = 'Standard'; bpy.context.scene.view_settings.look = 'None'; bpy.context.scene.view_settings.exposure = -1
-        for k, v in sh.items():
-            if not a.shots or k in a.shots.split(","):
-                shoot(f"{out}_{l}_{k}.png", *v)
+    for name in a.scene.split(","):
+        try:
+            S.reset(); LIB.clear(); V.TRANS.clear(); S.cycles(tuple(map(int, a.res.split("x"))), a.samples)
+            bpy.context.scene.cycles.transparent_max_bounces = 48
+            sh = SCENES[name](np.random.default_rng(7))
+            out = (a.out or os.path.join(S.ROOT, "Data/Photoreal/_review/plants/scene_")) + name
+            for l in a.light.split(","):
+                S.world(l, a.turn)
+                bpy.context.scene.view_settings.exposure += a.ev
+                if name.startswith("match_"):      # for measuring: plain linear light
+                    bpy.context.scene.view_settings.view_transform = "Standard"; bpy.context.scene.view_settings.look = "None"; bpy.context.scene.view_settings.exposure = -1
+                for k, v in sh.items():
+                    if not a.shots or k in a.shots.split(","):
+                        shoot(f"{out}_{l}_{k}.png", *v)
+        except Exception as e:  # noqa: BLE001  one bad scene must not cost the others their slot
+            print("[scene] FAILED", name, repr(e), flush=True)

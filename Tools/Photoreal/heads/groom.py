@@ -79,7 +79,7 @@ def beard(H, S, g, rng):
     edge = MK.beard(q[:, 0] - np.sign(q[:, 0]) * -.004, q[:, 1], q[:, 2] + .011) < rng.uniform(.25, .9, len(q)); edge &= q[:, 2] > 1.560; o = np.where(edge, 2., o)
     if edge.any():                                                       # the rim of the beard: single short hairs, never a clump
         ll = l[edge] * .62; ee = np.nonzero(edge)[0]; hh = rng.random(len(ee)) < .5
-        for kind, s_ in (("tuft", ee[hh]), ("beardmed", ee[~hh])): B.add(cards(H, grow(H, p[s_], nn[s_], l[s_] * .55, flow(q[s_]), 3, .0014, .35, .6, grav=.3, curl=curl, rng=rng), kind, .0095, rng, roll=.4, taper=.8))
+        for kind, s_ in (("tuft", ee[hh]), ("beardmed", ee[~hh])): B.add(cards(H, grow(H, p[s_], nn[s_], np.maximum(l[s_] * .55, .0065), flow(q[s_]), 3, .0014, .35, .6, grav=.3, curl=curl, rng=rng), kind, .0095, rng, roll=.4, taper=.8))
     for lay, kind, off, wd, lf, sel, lk in ((0, "beard", .0012, .0098, .28, o < .42, .82), (1, "beard", .0034, .0090, .5, (o >= .42) & (o < .72), 1.0), (2, "beardmed", .0056, .0085, .55, (o >= .72) & (o < .93), 1.08), (3, "beardwisp", .0065, .0090, .7, (o >= .93) & (o < 1.5), 1.25)):
         if not sel.any(): continue
         ll = l[sel] * lk; seg = (6, 6, 5, 4)[lay] if L0 > .05 else (5, 4, 4, 3)[lay]; G_ = grow(H, p[sel], nn[sel], ll, flow(q[sel]), seg, off, lf, .62, grav=.35, wind=wind, curl=curl * (1 + .5 * (lay == 3)), rng=rng); w = wd * np.clip(ll / .035, .45, 1.15) * (.7 + .3 * np.clip(d[sel], 0, 1)); B.add(cards(H, G_, kind, w, rng, roll=.35 + .2 * lay, taper=.55, vmax=np.clip(1.0, 0, 1)))
@@ -87,7 +87,7 @@ def beard(H, S, g, rng):
         mo = lambda x, y, z: MK.beard(x, y, z) * K.smooth(1.5925, 1.597, z) * K.smooth(.036, .029, np.abs(x)) * (y < -.12) + 1e-9; pm, nm, qm, _ = H.roots(rng, mo, int(g.get("must_cards", 210))); lm = length(qm) * rng.uniform(.75, 1.15, len(pm)); om = rng.random(len(pm))
         for kind, off, sel in (("beard", .0010, om < .5), ("beardmed", .0026, (om >= .5) & (om < .92)), ("beardwisp", .0040, om >= .92)): G_ = grow(H, pm[sel], nm[sel], lm[sel], flow(qm[sel]), 5, off, .30, .55, grav=.35, wind=wind, curl=curl * .5, rng=rng); B.add(cards(H, G_, kind, .0062, rng, roll=.3, taper=.6))
     # short dense hairs at the root, so that the edge of the beard thins out like a real one
-    p, nn, q, d = H.roots(rng, lambda x, y, z: MK.beard(x, y, z) * (dens(x, y, z) > .02), int(n * .75)); l = np.minimum(length(q) * .4, .011) * rng.uniform(.6, 1.1, len(p)); G_ = grow(H, p, nn, l, flow(q), 2, .0006, .45, .6, rng=rng); B.add(cards(H, G_, "tuft", .0085, rng, roll=.3, taper=.95)); return B
+    p, nn, q, d = H.roots(rng, lambda x, y, z: MK.beard(x, y, z) * (dens(x, y, z) > .02), int(n * .75)); l = np.clip(length(q) * .4, .0060, .011) * rng.uniform(.6, 1.1, len(p)); G_ = grow(H, p, nn, l, flow(q), 2, .0006, .45, .6, rng=rng); B.add(cards(H, G_, "tuft", .0085, rng, roll=.3, taper=.95)); return B
 
 
 def scalp(H, S, g, rng):

@@ -56,7 +56,7 @@ def make(which):
         g=f*.85; W*=(1-g)[:,None]; W[:,0 if kind=='cow' else 3]+=g; return W/np.maximum(W.sum(1,keepdims=True),1e-6)
     SKIN=np.array([(.66,.59,.45),(.52,.43,.285),(.60,.535,.42),(.27,.24,.20),(.20,.175,.145)]) if pup else np.array([(.135,.118,.095),(.31,.252,.175),(.47,.395,.285),(.045,.037,.029),(.070,.050,.034),(.235,.178,.118)])
     def paint(c):
-        ok=c['ok']; P=c['P'][ok].astype('f8'); N=nrm(c['N'][ok].astype('f8')); b=c['B'][ok]; col=c['col'][ok]; r=c['rough'][ok]; h=c['hgt'][ok]; q=refl(P); bl=np.array([.020,.0165,.0145]); de=np.linalg.norm(q-(E+ax*Re),axis=1); dk=(1-S(Re*1.05,Re*1.9,de))*.8; col=col*(1-dk[:,None])+np.array([.035,.028,.023])*dk[:,None]
+        ok=c['ok']; P=c['P'][ok].astype('f8'); N=nrm(c['N'][ok].astype('f8')); b=c['B'][ok]; col=c['col'][ok]; r=c['rough'][ok]; h=c['hgt'][ok]; q=refl(P); bl=np.array([.020,.0165,.0145]); de=np.linalg.norm(q-(E+ax*Re),axis=1); dk=(1-S(Re*1.05,Re*(1.9 if not pup else 1.35),de))*.8; col=col*(1-dk[:,None])+np.array([.035,.028,.023])*dk[:,None]
         tear=np.exp(-((q[:,0]-E[0]-.010-.35*(E[2]-q[:,2]))/(.010*hs))**2)*S(E[2]+.0,E[2]-.02,q[:,2])*S(E[2]-.075*hs,E[2]-.03*hs,q[:,2])*.45*(q[:,0]>H[0]); col*=(1-tear)[:,None]; col=col*(1-b[:,None])+bl*b[:,None]; r=r*(1-b)+.30*b; f,hb=flip(P); rr=vnoise(P,.012*u,33,2); col*=(1-.10*f*rr)[:,None]; h=h*(1-.4*f)+.35*f*rr
         if kind=='bull': # old bite scars about the neck
             rg=np.random.default_rng(8)
@@ -71,7 +71,7 @@ def make(which):
     def parts(PT,LM,rng):
         o=[]
         for sg in (1,-1):
-            m=np.array([1,sg,1]); o.append(PT.eyeball((E+ax*Re*.10)*m,ax*m,(0,0,1),Re*1.05,PT.PATCH['eye'],40,16))
+            m=np.array([1,sg,1]); o.append(PT.eyeball((E+ax*Re*.10)*m,ax*m,(0,0,1),Re*(1.05 if not pup else 1.12),PT.PATCH['eye'],40,16))
             for key,L_,R_ in (('fore',.034,.0052),('hind',.012,.0032)):
                 for t,d in LM[key]: t,d=np.array(t)*m,np.array(d)*m; o.append(PT.tube([t-d*.014*u,t+d*(.006*u+L_*u*.25)+[0,0,.002*u],t+d*(.006*u+L_*u*.7),t+d*(.006*u+L_*u)+[0,0,-.005*u]],[R_*u,R_*u*.95,R_*u*.62,R_*u*.08],PT.PATCH['black'],8,squash=1.2))
             for i in range(30):
@@ -80,4 +80,4 @@ def make(which):
         return o
     z=os.path.join(C,kind+'_low.npz'); pose=bender(POSES[which],sec,np.load(z)['v'].astype('f8')) if os.path.exists(z) else None
     return SimpleNamespace(NAME='seal_pup' if pup else f'grey_seal_{which}',LOW=kind,LM=kind+'_lm',SKIN_TRIS=dict(cow=70000,bull=90000,pup=40000)[kind],BUDGET=300000 if not pup else 230000,STREAK=(.012,.006) if not pup else (.03,.012),STREAK_AMP=.45,STREAK_H=.6,ROUGH=.46 if not pup else .72,BAKE_EXT=.006,fields=fields,bare=bare,nofur=nofur,classes=classes,SKIN=SKIN,paint=paint,detail=detail,DETAIL=4.,ISLANDS=[(lambda c:c[:,0]>H[0]-.02,2.0)],ATLAS=AT,parts=parts,pose=pose,EYE_TEX=((.022,.014,.009),.56,.90,(.03,.022,.018)),PATCHES=dict(horn=(.30,.24,.17)),
-        WIDTH=([.004,.008,.013,.03],[.0085,.0115,.0140,.0190],[3.0,3.2,3.4,5.2]),SEG=(.016,.05),BLOB=(.02,.10,.12),CARDS=dict(roll=5 if not pup else 16,hug=.08 if not pup else .11),FLY=1.12)
+        WIDTH=([.004,.008,.013,.03],[.0085,.0115,.0140,.0190],[3.0,3.2,3.4,5.2]),SEG=(.016,.05),BLOB=(.02,.10,.12),CARDS=dict(roll=5 if not pup else 7,hug=.08 if not pup else .11),FLY=1.12)

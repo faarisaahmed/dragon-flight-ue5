@@ -29,7 +29,7 @@ def rubble(res=8192):
         return pickle.load(open(CACHE, "rb"))
     parts = []
     for i, (s, div) in enumerate(SIZES):
-        sp = pieces.boulder(s, 700 + i, chips=.55 if div > 20 else 0.)
+        sp = pieces.boulder(s, 700 + i, chips=.10 if div > 20 else 0.)
         sp.pop("turf", None)
         sp["tris"] = 4200 if div > 20 else 1100 if div > 12 else 300
         # one tile size and one pattern scale for all, so that they sit in one material

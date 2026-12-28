@@ -164,8 +164,9 @@ def torso_limit(cid, B):
 
 
 def back_hair(cid, names):
-    """Under a kerchief or hood all hair behind this y (bind pose) must go."""
-    return round(float(Body(cid).H("head")[1]) + 0.02, 3) if any(n in ("kerchief", "hood") for n in names) else None
+    """Under a kerchief or hood all hair behind this y (bind pose) must go; a hood leaves the front hair, a kerchief does not."""
+    y = float(Body(cid).H("head")[1])
+    return round(y + 0.02, 3) if "kerchief" in names else round(y - 0.045, 3) if "hood" in names else None
 
 
 def plain_materials(cid):
@@ -240,7 +241,7 @@ for cid in a:
     # the preview: on the finished body of the heads artist when there is one, else on the cast's stand-in
     fin = os.path.join(OUT, cid + "_body.blend")
     names = [m["name"] for m in json.loads(str(np.load(os.path.join(CACHE, "geo", cid + ".npz"))["meta"]))]
-    hats = any(n.startswith(("cap", "nal", "hood", "kerchief")) and n != "hood_patch" for n in names)
+    hats = any(n == "cap" or n.startswith(("nal", "kerchief")) for n in names)
     ok = False
     if os.path.exists(fin):
         try:

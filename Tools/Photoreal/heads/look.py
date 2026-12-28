@@ -2,7 +2,7 @@
 import argparse, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import bpy, numpy as np, common as K, studio as S
-ap = argparse.ArgumentParser(); ap.add_argument("ids"); ap.add_argument("out"); ap.add_argument("--light", default="overcast"); ap.add_argument("--az", default="-30"); ap.add_argument("--el", type=float, default=0); ap.add_argument("--dist", type=float, default=.5); ap.add_argument("--at", default="face"); ap.add_argument("--res", default="900x1100"); ap.add_argument("--samples", type=int, default=64); ap.add_argument("--turn", type=float); ap.add_argument("--hide", default=""); ap.add_argument("--lens", type=float, default=85); ap.add_argument("--clay", action="store_true"); ap.add_argument("--fstop", type=float); ap.add_argument("--exp", type=float, default=0); ap.add_argument("--off", default="0,0,0"); ap.add_argument("--assemble", action="store_true")
+ap = argparse.ArgumentParser(); ap.add_argument("ids"); ap.add_argument("out"); ap.add_argument("--light", default="overcast"); ap.add_argument("--az", default="-30"); ap.add_argument("--el", type=float, default=0); ap.add_argument("--dist", type=float, default=.5); ap.add_argument("--at", default="face"); ap.add_argument("--res", default="900x1100"); ap.add_argument("--samples", type=int, default=64); ap.add_argument("--turn", type=float); ap.add_argument("--hide", default=""); ap.add_argument("--lens", type=float, default=85); ap.add_argument("--clay", action="store_true"); ap.add_argument("--fstop", type=float); ap.add_argument("--exp", type=float, default=0); ap.add_argument("--off", default="0,0,0"); ap.add_argument("--assemble", action="store_true"); ap.add_argument("--key", type=float, help="azimuth of an extra real low sun (degrees, 0 = front, 90 = from +X)"); ap.add_argument("--keyel", type=float, default=11)
 a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
 if a.assemble:
     import assemble
@@ -24,5 +24,9 @@ for cid in a.ids.split(","):
     else: tg = tuple(float(x) for x in a.at.split(";"))
     tg = tuple(np.array(tg) + [float(x) for x in a.off.split(",")])
     for li in a.light.split(","):
-        S.world(li, a.turn); bpy.context.scene.view_settings.exposure += a.exp
+        S.world(li, a.turn)
+        if a.key is not None and li != "overcast":
+            from mathutils import Vector
+            z, e_ = math.radians(a.key), math.radians(a.keyel); d_ = Vector((math.sin(z) * math.cos(e_), -math.cos(z) * math.cos(e_), math.sin(e_))); sl = bpy.data.lights.new("lowsun", "SUN"); sl.energy = 3.2; sl.angle = math.radians(.6); sl.color = (1, .74, .50); so = bpy.data.objects.new("lowsun", sl); bpy.context.scene.collection.objects.link(so); so.rotation_euler = d_.to_track_quat("Z", "Y").to_euler()
+        bpy.context.scene.view_settings.exposure += a.exp
         for az in a.az.split(","): S.camera(tg, a.dist, float(az), a.el, a.lens, a.fstop); S.render(f"{a.out}_{cid}_{li}_{az}.png")

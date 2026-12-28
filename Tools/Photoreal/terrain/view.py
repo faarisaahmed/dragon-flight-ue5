@@ -187,8 +187,8 @@ def land_material(name, d, meta, ground, detail=True):
     t.link(pos, n2.inputs["Vector"])
     tus = t.new("ShaderNodeTexNoise"); tus.inputs["Scale"].default_value = 1 / 5.0; tus.inputs["Detail"].default_value = 5; tus.inputs["Roughness"].default_value = 0.68
     t.link(pos, tus.inputs["Vector"])
-    fd = t.math("ADD", t.ramp(dist, 40, 420), t.math("MULTIPLY", t.math("SUBTRACT", n1.outputs[0], 0.5), 1.1), clamp=True)
-    fd = t.math("MAXIMUM", fd, t.ramp(dist, 250, 800))
+    fd = t.math("ADD", t.ramp(dist, 90, 700), t.math("MULTIPLY", t.math("SUBTRACT", n1.outputs[0], 0.5), 1.1), clamp=True)
+    fd = t.math("MAXIMUM", fd, t.ramp(dist, 450, 1300))
     fine = t.math("SUBTRACT", n2.outputs[0], 0.5)
     col = nor = rough = tot = None
     for ln, (key, tile) in TILE.items():
@@ -210,11 +210,11 @@ def land_material(name, d, meta, ground, detail=True):
         ml = 0.21 * mean[0] + 0.72 * mean[1] + 0.07 * mean[2]
         if ln in ("Grass", "Heath", "Bog"):
             f = t.math("ADD", W["green"], t.math("MULTIPLY", fine, 0.55), clamp=True)
-            c = t.mix(1.0, c, t.mix(f, (1.10, 0.95, 0.68, 1), (0.60, 0.98, 0.42, 1)), blend="MULTIPLY")
+            c = t.mix(1.0, c, t.mix(f, (0.80, 0.77, 0.44, 1), (0.42, 0.72, 0.27, 1)), blend="MULTIPLY")
             mac = t.mix(n1.outputs[0], (0.66, 0.66, 0.66, 1), (1.30, 1.30, 1.24, 1))
             c = t.mix(1.0, c, mac, blend="MULTIPLY")
             # tussock and rush: light and dark at a few metres, still there from the air
-            c = t.vec("SCALE", c, scale=t.math("ADD", 1.0, t.math("ADD", t.math("MULTIPLY", fine, 1.5), t.math("MULTIPLY", t.math("SUBTRACT", tus.outputs[0], 0.5), 1.5))))
+            c = t.vec("SCALE", c, scale=t.math("ADD", 1.0, t.math("ADD", t.math("MULTIPLY", fine, 1.9), t.math("MULTIPLY", t.math("SUBTRACT", tus.outputs[0], 0.5), 2.6))))
         if rock:
             mac = os.path.join(ROOT, "Data", "Downloads", "Textures", "CliffMacro", "T_CliffMacro_diff.jpg")
             l1 = t.vec("DOT_PRODUCT", t.img(small(mac, 512), t.scaled(pos, 17.0), box=True), (0.3, 0.59, 0.11))
@@ -260,7 +260,7 @@ def land_material(name, d, meta, ground, detail=True):
     nxy = t.vec("SCALE", t.vec("MULTIPLY", nor, (2.0, 2.0, 0.0)), scale=t.math("SUBTRACT", 1.0, t.math("MULTIPLY", t.ramp(dist, 200, 1200), 0.85)))
     turf = t.math("SUBTRACT", 1.0, t.math("ADD", W["Rock"], t.math("MULTIPLY", W["Scree"], 0.4)), clamp=True)
     hgt = None
-    for wl, amp, det in ((14.0, 0.95, 3), (3.4, 0.42, 3), (0.9, 0.13, 2)):
+    for wl, amp, det in ((26.0, 4.2, 3), (7.0, 1.9, 4), (1.6, 0.62, 3), (0.5, 0.16, 2)):
         nn_ = t.new("ShaderNodeTexNoise"); nn_.inputs["Scale"].default_value = 1 / wl; nn_.inputs["Detail"].default_value = det; t.link(pos, nn_.inputs["Vector"])
         v = t.math("MULTIPLY", nn_.outputs[0], amp)
         hgt = v if hgt is None else t.math("ADD", hgt, v)
@@ -274,6 +274,7 @@ def land_material(name, d, meta, ground, detail=True):
     vx = t.new("ShaderNodeMapping"); vx.inputs["Scale"].default_value = (0.22, 0.22, 0.03); t.link(pos, vx.inputs["Vector"])
     vn = t.new("ShaderNodeTexVoronoi"); vn.inputs["Scale"].default_value = 1.0; t.link(vx.outputs[0], vn.inputs["Vector"])
     crag = t.math("ADD", t.math("MULTIPLY", ln_.outputs[0], 7.0), t.math("MULTIPLY", vn.outputs["Distance"], 1.6))
+    crag = t.math("MULTIPLY", crag, t.math("SUBTRACT", 1.0, t.math("MULTIPLY", t.ramp(dist, 700, 3200), 0.62)))
     hgt = t.mix(turf, t.math("ADD", crag, t.math("MULTIPLY", hgt, 0.5)), hgt, kind="FLOAT")
     bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.9; bp.inputs["Distance"].default_value = 1.0
     t.link(hgt, bp.inputs["Height"])
@@ -431,7 +432,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("prep"); ap.add_argument("out")
     ap.add_argument("--cam", action="append", required=True)
-    ap.add_argument("--noblocks", action="store_true"); ap.add_argument("--agl", action="store_true"); ap.add_argument("--fov", type=float, default=62)
+    ap.add_argument("--look", default="AgX - High Contrast"); ap.add_argument("--noblocks", action="store_true"); ap.add_argument("--agl", action="store_true"); ap.add_argument("--fov", type=float, default=62)
     ap.add_argument("--light", default="sun"); ap.add_argument("--sun", type=float, default=7.5); ap.add_argument("--turn", type=float, default=0)
     ap.add_argument("--res", default="1600x900"); ap.add_argument("--samples", type=int, default=64)
     ap.add_argument("--haze", type=float, default=52000); ap.add_argument("--clouds", type=float, default=0.4)
@@ -480,7 +481,7 @@ def main():
         lamp.rotation_euler = Vector(d).to_track_quat("Z", "Y").to_euler()
         sc.collection.objects.link(lamp)
     sc.view_settings.exposure = a.exposure
-    sc.view_settings.look = "AgX - Punchy"
+    sc.view_settings.look = a.look
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     sc.collection.objects.link(cam); sc.camera = cam
     cam.data.clip_start, cam.data.clip_end = 1.0, 200000

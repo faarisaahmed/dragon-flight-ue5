@@ -61,8 +61,8 @@ def main():
                 near = big.query((x, z))[0]
                 # a wall's top must meet the ground behind it: a face that leans is climbed in tiers, each standing where the last one ended
                 m0, base, w = 0.0, 0.0, 0.0
-                for tier in range(4):
-                    ht = q(m0 + 15) - base
+                for tier in range(3):
+                    ht = q(m0 + 23) - base
                     if ht < (15 if tier == 0 else 20):
                         break
                     fits = [(abs(np.log(ht / v[0])), k) for k, v in WALL.items() if 0.72 < ht / v[0] < 1.32]
@@ -74,12 +74,17 @@ def main():
                     wt = WALL[k][1] * sc
                     if near < 0.5 * wt + 4:
                         break
+                    # the face must be as broad as the piece: on a cone or a prow its ends would hang in the air
+                    qs = lambda m, a: float(H[int(np.clip(round(j - (g[1] * m - g[0] * a) / CELL), 0, H.shape[0] - 1)), int(np.clip(round(i - (g[0] * m + g[1] * a) / CELL), 0, H.shape[1] - 1))])  # noqa: E731,B023
+                    if min(qs(m0 + 23, 0.42 * wt), qs(m0 + 23, -0.42 * wt)) < base + 0.62 * ht:
+                        break
                     last = k
-                    put(k, x + g[0] * (2.0 - m0), z + g[1] * (2.0 - m0), base, g, sc, max(0.0, WALL[k][0] * sc - ht) + (3.0 if tier else 0.0), "sea_wall" if tier == 0 else "sea_wall_tier"); nwall += 1
+                    out_ = 2.0 + 6.5 * float(np.clip(q(4) / max(ht, 1), 0, 1)) if tier == 0 else 2.0            # stand clear of ground that is itself sheer
+                    put(k, x + g[0] * (out_ - m0), z + g[1] * (out_ - m0), base, g, sc, max(0.0, WALL[k][0] * sc - ht) + (3.0 if tier else 0.0), "sea_wall" if tier == 0 else "sea_wall_tier"); nwall += 1
                     w = max(w, wt)
                     top_ = base + WALL[k][0] * sc
                     m1 = m0 + 6
-                    while m1 < m0 + 40 and q(m1) < min(top_, base + ht) - 2:
+                    while m1 < m0 + 46 and q(m1) < min(top_, base + ht) - 2:
                         m1 += 3
                     base, m0 = q(m1) - 2, m1
                 if w == 0:

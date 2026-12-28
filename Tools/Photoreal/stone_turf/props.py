@@ -122,7 +122,7 @@ def flags(g, pts, rng, size=(.4, .75), t=.12, z=.0, mix=None, jitter=.05):
 
 
 # ------------------------------------------------------------------------------------------------ peat
-def peat_brick(rng, nz, l=.32, w=.13, h=.10, n=(9, 5, 5)):
+def peat_brick(rng, nz, l=.32, w=.13, h=.10, n=(6, 4, 4)):
     """A dried peat: shrunken, bent, fibrous."""
     P, F = [], []
     m = 0
@@ -250,7 +250,7 @@ def heap(g, c, R, h, rng, mat="ST_Trodden", col=.8, res=.06, seed=0, stretch=(1,
     W = q @ np.array([[np.cos(yaw), np.sin(yaw)], [-np.sin(yaw), np.cos(yaw)]]) + np.asarray(c)[:2]
     P_ = np.concatenate([W, H[..., None]], -1)
     t = st.tile(mat)
-    st.sheet(g, mat, P_, W / t, col * (.8 + .2 * smooth(H, 0, h))[..., None] * np.ones(3))
+    st.sheet(g, mat, P_, W / t, col * (.8 + .2 * smooth(H, 0, h))[..., None] * np.ones(3), out=(0, 0, 1))
     return P_
 
 

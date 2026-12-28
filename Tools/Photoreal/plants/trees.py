@@ -19,6 +19,7 @@ for m in ("pl_bark_birch", "pl_bark_rowan", "pl_bark_pine", "pl_bark_spruce", "p
 material("pl_driftwood")
 material("pl_needle", trans=.3)
 material("pl_spruce", alpha=True, trans=.25)
+material("pl_pine", alpha=True, trans=.25)
 WV = np.array([np.cos(WIND_AZ), np.sin(WIND_AZ), 0])
 SIDE = np.array([-WV[1], WV[0], 0])
 
@@ -254,7 +255,7 @@ def willow_mat(size=1.0, seed=1):
     return g
 
 
-def juniper_shoot(seed, L=.085, whorls=17):
+def juniper_shoot(seed, L=.080, whorls=16):
     """Prickly shoots: stiff needles in whorls of three, 10-15 mm, standing off the twig, a white band on their upper face."""
     r = np.random.default_rng(seed)
     g = Geo()
@@ -270,7 +271,7 @@ def juniper_shoot(seed, L=.085, whorls=17):
                 cs.append(p); ds.append(perp(r, d, 1.12 - .75 * t ** 4 + r.normal(0, .09), k * 2.094 + (i % 2) * 1.047)); ups.append(d); tt.append(t)
     cs, ds, ups, tt = map(np.array, (cs, ds, ups, tt))
     m = len(cs)
-    diamonds(g, "pl_bloom", cs, ds, ups, r.uniform(.0105, .0155, m) * (1.05 - .35 * tt), .0019, 24, mid=.30, fold=.18, bend0=.3, bends=.1, tint=.36 + .30 * tt + r.normal(0, .09, m), curl=-.06, rnd=.7)
+    diamonds(g, "pl_bloom", cs, ds, ups, r.uniform(.0105, .0155, m) * (1.05 - .35 * tt), .0021, 24, mid=.30, fold=.18, bend0=.3, bends=.1, tint=.36 + .30 * tt + r.normal(0, .09, m), curl=-.06, rnd=.7)
     return g
 
 
@@ -300,7 +301,7 @@ def juniper(seed=1, R=.75, H=.42, nt=1000):
 
 
 # --------------------------------------------------------------------------------------------------------------- foliage
-def leaf_twig(seed, L=.22, leaves=8, name="birch", n=4, sz=.036, pet=.35, sides=2, rows=(0, .22, .55, .82, 1), wide=1.0, droop=.22, hang=.35, wood="pl_bark_birch"):
+def leaf_twig(seed, L=.22, leaves=8, name="birch", n=4, sz=.036, pet=.35, sides=2, rows=(0, .28, .68, 1), wide=1.0, droop=.22, hang=.35, wood="pl_bark_birch", stalks=False):
     """A fine spray: a twig with side twigs, real leaves set alternately on slender stalks; every leaf one of the scans, folded once along its midrib."""
     r = np.random.default_rng(seed)
     g = Geo()
@@ -314,7 +315,7 @@ def leaf_twig(seed, L=.22, leaves=8, name="birch", n=4, sz=.036, pet=.35, sides=
     for w, (q, f) in enumerate(tw):
         m = len(q)
         s = np.linspace(0, 1, m)
-        tube_v(g, wood, q[None], (np.linspace(.0017, .0007, m) * (.8 if w else 1))[None], 3, 1, (.86 + .06 * s)[None], (s * .4)[None], r, None)
+        strands(g, wood, q[None], .0034 * (.8 if w else 1), np.array([[.1, .5]]), up=r.normal(0, 1, 3), bend=(s * .4)[None], v=(.86, .92), width=lambda t: 1 - .6 * t)
         nl = max(3, int(leaves * f))
         for i in range(nl + 1):
             t = min(1, .12 + .88 * (i + .2) / nl)
@@ -322,11 +323,12 @@ def leaf_twig(seed, L=.22, leaves=8, name="birch", n=4, sz=.036, pet=.35, sides=
             a = i * np.pi + r.normal(0, .45)
             e = norm((perp(r, d, r.uniform(.6, 1.0), a) if i < nl else d) + [0, 0, -.30 if hang else .15])
             z = sz * r.uniform(.62, 1.18) * (1.08 - .25 * t)
-            b = p + e * pet * z + [0, 0, -.05 * z]
+            b = p + (e * pet * z + [0, 0, -.05 * z] if stalks else 0)
             P0.append(p); P1.append(b)
             g.stamp(lv[r.integers(6)], basis(norm(e + [0, 0, -.25 * bool(hang)])[None], np.array([0, 0, 1.0]) + r.normal(0, .55, 3)) * z, b[None], bend0=.4 * t, bends=.55, phase=r.random(1), tint=r.normal(.5, .15, 1))
-    P0, P1 = np.array(P0), np.array(P1)
-    strands(g, "pl_bloom", np.stack([P0, P1], 1), .0011, 29, up=r.normal(0, .5, (len(P0), 3)) + [0, 0, 1], bend=.5, width=lambda t: 1 - .2 * t)
+    if stalks:
+        P0, P1 = np.array(P0), np.array(P1)
+        strands(g, "pl_bloom", np.stack([P0, P1], 1), .0011, 29, up=r.normal(0, .5, (len(P0), 3)) + [0, 0, 1], bend=.5, width=lambda t: 1 - .2 * t)
     return g
 
 
@@ -336,7 +338,7 @@ def rowan_leaf(seed, L=.17, pairs=6):
     q = path(r, [0, 0, 0], [0, 1, .15], L, 5, .06, gravity=.7)
     s = np.linspace(0, 1, 5)
     strands(g, "pl_bloom", q[None], .0022, 29, bend=(s * .5)[None], width=lambda t: 1 - .5 * t)
-    T_ = [leafm(f"rowan{[0, 2][i % 2]}", (0, .28, .68, 1), wide=1.0 + .1 * i, cup=.25 + .1 * i, droop=.12 + .06 * i, twist=.15 * (-1) ** i, seed=seed * 5 + i) for i in range(4)]
+    T_ = [leafm(f"rowan{[0, 2][i % 2]}", (0, .35, .72, 1), wide=1.12 + .1 * i, cup=.25 + .1 * i, droop=.12 + .06 * i, twist=.15 * (-1) ** i, seed=seed * 5 + i) for i in range(4)]
     for i in range(pairs * 2 + 1):
         end = i == pairs * 2
         t = 1.0 if end else .24 + .72 * (i // 2) / (pairs - .4)
@@ -360,8 +362,8 @@ def rowan_twig(seed, L=.15, leaves=4, berries=False):
         e = norm(perp(r, d, r.uniform(.6, 1.2), i * 2.4) + [0, 0, .10])
         g.stamp(T_[i % 2], basis(e[None], np.array([0, 0, 1.0]) + r.normal(0, .22, 3)) * r.uniform(.8, 1.15), p[None], bend0=.2 * t, bends=.8, phase=r.random(1), tint=r.normal(.5, .1, 1))
     if berries:
-        b = A.blob("pl_needle", 8, .0048, 1, nu=6, nv=4, rough=.02)
-        n = 34
+        b = A.blob("pl_needle", 8, .0050, 1, nu=5, nv=3, rough=.02)
+        n = 20
         a, rr = np.arange(n) * 2.4, .038 * np.sqrt((np.arange(n) + .5) / n)
         c = q[-1] + np.column_stack([np.cos(a) * rr, np.sin(a) * rr + .02, -.016 - 5 * rr ** 2 + r.normal(0, .004, n)])
         g.stamp(b, np.eye(3)[None].repeat(n, 0) * r.uniform(.85, 1.15, n)[:, None, None], c, bend0=.7, bends=0, phase=.5, tint=r.normal(.5, .15, n))
@@ -389,6 +391,19 @@ def pine_shoot(seed, L=.12, pairs=44):
     b = q[-1:]
     needles(g, "pl_needle", b, norm(q[-1] - q[-2])[None], np.array([[0, 0, 1.0]]), .017, .0062, 5, bend0=.3, bends=0)
     return g
+
+
+def pine_card(k, L, seed):
+    """One drawn spray (cell k of pl_pine) on a bent 4 x 2 sheet, its stem on the Y axis."""
+    r = np.random.default_rng(seed)
+    S, X = np.meshgrid(np.linspace(0, 1, 5), np.linspace(-1, 1, 3), indexing="ij")
+    z = (.10 * np.sin(S * 2.6) * r.choice([-1, 1]) + .10 * (np.abs(X) ** 1.5) * r.choice([-1, 1])) * L
+    p = np.stack([X * L / 2, S * L - .03 * L, z], -1).reshape(-1, 3)
+    i = np.arange(15).reshape(5, 3)
+    a, b, e, f = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    t = np.concatenate([np.stack([a, b, e], 1), np.stack([a, e, f], 1)])
+    uv = np.stack([(k % 2) * .5 + .25 + .249 * X, .5 - (k // 2) * .5 + .002 + .496 * S], -1).reshape(-1, 2)
+    return Geo().add("pl_pine", p, norm(P.vnormals(p, t) + np.stack([X * .7, 0 * X + .3, 0 * X], -1).reshape(-1, 3)), uv, np.stack([.2 + .8 * S, 0 * S + .5, 0 * S + .5, .55 + .45 * S], -1).reshape(-1, 4), t)
 
 
 BOX = [(.306, .128, .689, .955), (.808, .150, .632, .960), (.483, .172, .2245, .600), (.789, .162, .171, .548)]      # the scanned twigs: stem u, half width, v0, v1
@@ -438,7 +453,7 @@ def crown_on(rng, st, H, R, n, lee=.9, thick=.5, h0=.18, per=5):
             c = s[0] + (s[-1] - s[0]) * t if t > 1 else interp(s, t)[0]
             o = norm(c * [1, 1, 0] - np.mean([q[0] for q in st], 0) * [1, 1, 0] + rng.normal(0, .4, 3) * [1, 1, 0])
             bl.append((c + o * R * rng.uniform(.05, .40) + WV * R * lee * (.10 + .35 * t) * rng.uniform(.4, 1.2) + [0, 0, H * rng.uniform(-.03, .10)], np.array([1, 1, .72]) * R * thick * rng.uniform(.62, 1.05), 1.0))
-    for _ in range(4):           # low boughs, mostly on the lee side
+    for _ in range(5):           # low boughs, mostly on the lee side
         a = WIND_AZ + rng.normal(0, .8)
         bl.append((np.array([np.cos(a), np.sin(a), 0]) * R * rng.uniform(.55, .95) + [0, 0, H * rng.uniform(h0 + .06, h0 + .24)], np.array([1, 1, .55]) * R * thick * rng.uniform(.6, .9), .8))
     att = crown_points(rng, n, bl)
@@ -457,8 +472,8 @@ def forked(rng, H, n, lean, fork=(.10, .32), reach=(.42, .66), spread=.55, r0=.1
             q = st[rng.integers(0, 2)]
             b = interp(q, rng.uniform(*fork))[0]
         S = 12
-        d = norm(o * spread * rng.uniform(.5, 1.2) + WV * lean * .6 + [0, 0, 1.0])
-        q = path(rng, b, d, h * 1.05, S, wander, up=.10, wind=WV * lean * .16)
+        d = norm(o * spread * rng.uniform(.5, 1.2) + WV * lean * .5 + [0, 0, 1.0])
+        q = path(rng, b, d, h * 1.05, S, wander, up=.10, wind=WV * lean * .13)
         if b[2] <= .01:
             q = np.vstack([q[0] - [0, 0, .12] - (q[1] - q[0]) * [.3, .3, 0], q])
         st.append(q)
@@ -470,7 +485,7 @@ def grow(rng, st, att, **k):
     return X, par
 
 
-def birch(seed=1, H=5.2, stems=6, lean=.42, sprays=1500, name="birch", n=4, R=1.9, reach=(.40, .64)):
+def birch(seed=1, H=5.2, stems=6, lean=.34, sprays=1900, name="birch", n=4, R=1.9, reach=(.40, .64)):
     """Downy birch of an exposed northern hillside: several crooked stems from one stool, forking low, boughs almost to the ground on the lee side,
     a dense crown of fine hanging twigs that the wind has cut to a wedge."""
     rng = np.random.default_rng(seed)
@@ -478,17 +493,17 @@ def birch(seed=1, H=5.2, stems=6, lean=.42, sprays=1500, name="birch", n=4, R=1.
     st = forked(rng, H, stems, lean, reach=reach)
     att = crown_on(rng, st, H, R, 7000, per=5)
     X, par = grow(rng, st, att, step=.075, di=1.0, dk=.145, wind=.16, up=.03, wander=.24, iters=200)
-    X, r, runs, ch, dep = branches(X, par, tip=.0021, power=2.15, taper=.0050)
+    X, r, runs, ch, dep = branches(X, par, tip=.0016, power=2.15, taper=.0050)
     pp = lambda x: x / .55 * .25        # .55 m of bark to a quarter of the picture: square texels at .55 m round  # noqa: E731
 
     def vm(r0, s, d):
-        if r0 > .016:
+        if r0 > .022:
             return np.where(d < .30, .01 + d / .30 * .14, fold(pp(d - .30), .15, .58))
         return fold(pp(s) + rng.random(), .66, .97)
     draw_wood(g, "pl_bark_birch", X, r, runs, dep, rng, vm, H, rep=.50, flare=.65, bump=.05)
     i, Q, D, end = tips(X, r, par, ch, .0060, 1)
     Q, D = many(rng, X, par, i, end, sprays)
-    T_ = [leaf_twig(seed * 10 + j, .20 + .022 * j, 8, name, n, .036, hang=.45) for j in range(7)]
+    T_ = [leaf_twig(seed * 10 + j, .20 + .022 * j, 9, name, n, .057, hang=.45) for j in range(7)]
     stamp_tips(g, T_, Q, D, rng, .7, (.85, 1.25), .30, cz=depth_ao(Q, Q), up=-.28)
     return g
 
@@ -523,12 +538,12 @@ def pine(seed=1, H=9.0, lean=.34, nt=1650, R=2.6, plates=13, bare=.34, rad=1.0):
         t = (i + .5) / plates
         p, _ = interp(st[0], bare + (1 - bare) * t)
         away = WV * R * rng.uniform(.10, 1.0) * (1.15 - .55 * t) + SIDE * R * rng.normal(0, .52) * (1.05 - .45 * t)
-        bl.append((p + away + [0, 0, H * .05 + rng.normal(0, .1)], np.array([.40, .40, .17]) * R * rng.uniform(.75, 1.15), 1.0))
+        bl.append((p + away + [0, 0, H * .05 + rng.normal(0, .1)], np.array([.36, .36, .15]) * R * rng.uniform(.75, 1.15), 1.0))
     bl.append((st[0][-1] + WV * .35 + [0, 0, H * .05], np.array([.62, .55, .24]) * R, 2.0))
     bl.append((interp(st[0], .80)[0] - WV * R * .35 + [0, 0, .3], np.array([.30, .30, .12]) * R, .6))
-    att = crown_points(rng, 3600, bl)
-    X, par = colonise(rng, st, att[att[:, 2] > H * bare * .75], step=.115, di=1.9, dk=.21, wind=.08, up=.12, wander=.20)
-    X, r, runs, ch, dep = branches(X, par, tip=.0042, power=2.15, taper=.0075 * rad, relax=5)
+    att = crown_points(rng, 4200, bl)
+    X, par = colonise(rng, st, att[att[:, 2] > H * bare * .75], step=.115, di=1.9, dk=.19, wind=.08, up=.12, wander=.20)
+    X, r, runs, ch, dep = branches(X, par, tip=.0034, power=2.2, taper=.0070 * rad, relax=5)
     pp = lambda x: x / .75 * .25  # noqa: E731
 
     def vm(r0, s, d):
@@ -547,8 +562,21 @@ def pine(seed=1, H=9.0, lean=.34, nt=1650, R=2.6, plates=13, bare=.34, rad=1.0):
             p2, d2 = interp(q, rng.uniform(.35, .95))
             tubes(g, "pl_deadwood", path(rng, p2, perp(rng, d2, .8), L * rng.uniform(.15, .4), 6, .3)[None], np.linspace(.0065, .0016, 6)[None], sides=5, urep=1, vscale=1.5, bend=.08)
     i, Q, D, end = tips(X, r, par, ch, .0105, 1)
+    # clouds of needles: drawn sprays, three crossed about every shoot, and among them shoots of real needles that make the outline
     Q, D = many(rng, X, par, i, end, nt)
-    stamp_tips(g, [pine_shoot(seed * 10 + j, .10 + .012 * j) for j in range(5)], Q, D, rng, 1.0, (.95, 1.4), .10, cz=depth_ao(Q, Q, .4), up=.50, bend0=.35, bends=.45)
+    ao = depth_ao(Q, Q, .4)
+    n = len(Q)
+    D = norm(D + norm(Q - (Q.mean(0) * .3 + interp(st[0], .6)[0] * .7)) * .25 + rng.normal(0, .22, (n, 3)) + [0, 0, .42])
+    ph, tn, sc = rng.random(n), rng.normal(.5, .11, n), rng.uniform(.25, .34, n)
+    T_ = [pine_card(k, 1.0, seed * 3 + k + 4 * v) for v in range(2) for k in range(4)]
+    for c in range(3):
+        k = rng.integers(0, 8, n)
+        B = basis(norm(D + rng.normal(0, .16, (n, 3))), roll=rng.random(n) * .5 + c * 1.047 + ph * 6.28)
+        for v in range(8):
+            m = k == v
+            g.stamp(T_[v], B[m] * sc[m][:, None, None], Q[m], bend0=.35, bends=.45, phase=ph[m], tint=tn[m], ao=ao[m])
+    o = np.argsort(-ao + rng.normal(0, .15, n))[:int(n * .20)]
+    stamp_tips(g, [pine_shoot(seed * 10 + j, .11 + .012 * j, 40) for j in range(5)], Q[o], D[o], rng, .5, (1.0, 1.4), .0, cz=ao[o], up=.15, bend0=.35, bends=.45)
     return g
 
 
@@ -576,7 +604,7 @@ def spruce(seed=1, H=8.0, lean=.10, flag=.62, R=1.9, gap=.30):
     Q2, D2, U2, L2, A2 = [], [], [], [], []
     tw = []
     for j, (z, f) in enumerate(hs):
-        h = z / H
+        h = min(z / H, .999)
         a = j * 2.39996 + rng.normal(0, .3)
         o = np.array([np.cos(a), np.sin(a), 0])
         lee = o @ WV
@@ -618,18 +646,18 @@ def spruce(seed=1, H=8.0, lean=.10, flag=.62, R=1.9, gap=.30):
     ph = rng.random(n)
     for i in range(4):
         m = k == i
-        g.stamp(Cd[i], B[m] * L2[m][:, None, None] * 1.12, Q2[m], bend0=.35, bends=.45, phase=ph[m], tint=rng.normal(.5, .11, m.sum()), ao=A2[m])
+        g.stamp(Cd[i], B[m] * L2[m][:, None, None] * 1.12, Q2[m], bend0=.35, bends=.45, phase=ph[m], tint=rng.normal(.62, .13, m.sum()), ao=A2[m])
         c, s = np.cos(1.25), np.sin(1.25)       # and once more, rolled about the same stem: no twig is a flat card from any side
         Ry = np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]])
         mm = m & (rng.random(n) < .8)
-        g.stamp(Cd[(i + 1) % 4], B[mm] @ Ry * L2[mm][:, None, None] * .92, Q2[mm], bend0=.35, bends=.45, phase=ph[mm], tint=rng.normal(.47, .11, mm.sum()), ao=A2[mm] * .9)
+        g.stamp(Cd[(i + 1) % 4], B[mm] @ Ry * L2[mm][:, None, None] * .92, Q2[mm], bend0=.35, bends=.45, phase=ph[mm], tint=rng.normal(.56, .13, mm.sum()), ao=A2[mm] * .9)
     a, b, w = [np.array(q) for q in zip(*tw)]
     strands(g, "pl_bark_spruce", np.stack([a, (a + b) / 2, b], 1), w * 1.6, np.array([[0, .2]]).repeat(len(a), 0), up=rng.normal(0, 1, (len(a), 3)), bend=.4, v=(0, .2), width=lambda x: 1 - .6 * x)
     return g
 
 
 # ------------------------------------------------------------------------------------------------------------ dead timber
-def timber(g, C, R, K, rng, mat="pl_deadwood", twist=.6, lobes=.07, checks=14, depth=.16, knots=4, ends=("worn", "worn"), grain=.012, rep=.75, bend=0.0, cap=9, flare=None):
+def timber(g, C, R, K, rng, mat="pl_deadwood", twist=.6, lobes=.07, checks=14, depth=.16, knots=4, ends=("worn", "worn"), grain=.012, rep=.75, bend=0.0, cap=9, flare=None, damp=False):
     """Barkless wood with its grain modelled: spiral drying checks that open and close, raised knots with the grain parting round them, fine ridges, and ends worn round or snapped to splinters.
     C (S,3) centre line, R (S,) radii, K points round."""
     S = len(C)
@@ -711,7 +739,8 @@ def timber(g, C, R, K, rng, mat="pl_deadwood", twist=.6, lobes=.07, checks=14, d
     m = norm(nn[:, 0] + nn[:, -1]); nn[:, 0] = nn[:, -1] = m
     ao = np.ones((n, K + 1)); ao[len(e0):len(e0) + S] = np.clip(1 + (f - gaussian_filter1d(f, 4, axis=1, mode="wrap")) * 5, .35, 1)
     bd = np.zeros(n); bd[len(e0):len(e0) + S] = t * bend; bd[len(e0) + S:] = bend
-    col = np.stack(np.broadcast_arrays(bd[:, None], .5, .5 + .10 * np.sin(V * 2)[:, None], ao), -1)
+    dn = np.clip(-nn[..., 2], 0, 1) if damp else 0
+    col = np.stack(np.broadcast_arrays(bd[:, None], .5, np.clip(.5 + .10 * np.sin(V * 2)[:, None] - .5 * dn, 0, 1), ao * (1 - .35 * dn)), -1)
     g.add(mat, Pp, nn, uv, col.reshape(-1, 4), tr)
     return kn
 
@@ -741,13 +770,13 @@ def snag(seed=1, H=4.6, lean=.22, limbs=11):
         o = np.array([np.cos(a), np.sin(a), 0]) + WV * .45
         L = rng.uniform(.25, 1.15) * (1.15 - .4 * h) * (.30 if j % 3 == 0 else 1) * (H / 4.6)
         r1 = np.interp(h, t, R)
-        q = smooth_line(path(rng, q0, norm(o + [0, 0, .25]), L + r1, 7, .34, up=.12, wind=WV * .12), 34)
+        q = smooth_line(path(rng, q0, norm(o + [0, 0, .25]), L + r1, 7, .17, up=.12, wind=WV * .10), 34)
         r0 = np.minimum(.017 + .026 * L, r1 * .5)
         x = np.linspace(0, 1, 34)
         timber(g, q, r0 * (np.interp(x, [0, .12, 1], [1.0, .92, .30]) + 1.1 * np.exp(-x * (L + r1) / (r1 * .55))), 16, rng, twist=1.5, checks=4, depth=.14, knots=1, ends=(None, "broken"), bend=.08, cap=5, rep=.5)
-        for _k in range(int(L * 6)):
+        for _k in range(int(L * 4)):
             p2, d2 = interp(q, rng.uniform(.35, .97))
-            tubes(g, "pl_deadwood", smooth_line(path(rng, p2, perp(rng, d2, .85), L * rng.uniform(.12, .45), 5, .35, wind=WV * .1), 9)[None], (np.interp(np.linspace(0, 1, 9), [0, .15, 1], [.013, .0085, .0018]) * L ** .5)[None], sides=6, urep=1, vscale=1.5, bend=.12)
+            tubes(g, "pl_deadwood", smooth_line(path(rng, p2, perp(rng, d2, .75), L * rng.uniform(.10, .32), 5, .22, up=.1, wind=WV * .1), 9)[None], (np.interp(np.linspace(0, 1, 9), [0, .15, 1], [.013, .0085, .0018]) * L ** .5)[None], sides=6, urep=1, vscale=1.5, bend=.12)
     return g
 
 
@@ -764,7 +793,7 @@ def driftwood(seed=1, L=3.2, R=.14, root=False, arms=3, S=230, K=110):
     if root:
         r = r * (1 + .85 * np.exp(-t * L / (R * 1.9)))
         c[:, 2] += R * .55 * np.exp(-t * L / (R * 3))
-    kn = timber(g, c, r, K, rng, M, twist=rng.uniform(.5, 1.6) * rng.choice([-1, 1]), lobes=.075, checks=26, depth=.20, knots=6, ends=("worn", "broken" if seed % 2 else "worn"), cap=14, grain=.016)
+    kn = timber(g, c, r, K, rng, M, twist=rng.uniform(.5, 1.6) * rng.choice([-1, 1]), lobes=.075, checks=26, depth=.20, knots=6, ends=("worn", "broken" if seed % 2 else "worn"), cap=14, grain=.016, damp=True)
     if root:
         p = g.merged(M)[0]
         a = np.arctan2(p[:, 2] - c[0, 2], p[:, 1] - c[0, 1])
@@ -780,10 +809,10 @@ def driftwood(seed=1, L=3.2, R=.14, root=False, arms=3, S=230, K=110):
         o = a[i] * np.cos(a0) + b[i] * np.sin(a0)
         if o[2] < -.4:
             o = -o
-        l = rng.uniform(.9, 2.6) * R * (1 if j else 1.6)
+        l = rng.uniform(.25, 1.1) * R * (1 if j else 1.7)
         q = smooth_line(path(rng, q0 + o * rr * .35, norm(o + d * .45), l + rr * .65, 5, .15), 40)
         x = np.linspace(0, 1, 40)
-        timber(g, q, R * rng.uniform(.16, .26) * (1 - .35 * x) * (1 + .9 * np.exp(-x * (l + rr) / (rr * .45))), 30, rng, M, twist=.8, checks=7, depth=.18, knots=1, ends=(None, "broken" if j % 2 else "worn"), cap=7, rep=.5)
+        timber(g, q, R * rng.uniform(.16, .26) * (1 - .35 * x) * (1 + .9 * np.exp(-x * (l + rr) / (rr * .45))), 30, rng, M, twist=.8, checks=7, depth=.18, knots=1, ends=(None, "broken" if j % 2 else "worn"), cap=7, rep=.5, damp=True)
     if root:
         n = 17
         for j in range(n):
@@ -797,28 +826,28 @@ def driftwood(seed=1, L=3.2, R=.14, root=False, arms=3, S=230, K=110):
             x = np.linspace(0, 1, 54)
             rr = R * rng.uniform(.17, .34) * np.interp(x, [0, .25, 1], [1.45, .95, .32]) * (1 + .10 * np.sin(x * 11 + j))
             q[:, 2] = np.maximum(q[:, 2], rr * .6)
-            timber(g, q, rr, 26, rng, M, twist=1.2, lobes=.12, checks=6, depth=.16, knots=1, ends=(None, "worn" if j % 3 else "broken"), cap=6, rep=.5)
+            timber(g, q, rr, 26, rng, M, twist=1.2, lobes=.12, checks=6, depth=.16, knots=1, ends=(None, "worn" if j % 3 else "broken"), cap=6, rep=.5, damp=True)
             if j % 2 == 0:       # forks
                 p2, d2 = interp(q, rng.uniform(.35, .7))
                 q2 = smooth_line(path(rng, p2, perp(rng, d2, .75), l * rng.uniform(.3, .55), 6, .5), 30)
                 r2 = np.interp(.5, x, rr) * .62 * np.linspace(1.2, .35, 30)
                 q2[:, 2] = np.maximum(q2[:, 2], r2 * .6)
-                timber(g, q2, r2, 18, rng, M, twist=1, lobes=.12, checks=4, knots=0, ends=(None, "worn"), cap=5, rep=.5)
+                timber(g, q2, r2, 18, rng, M, twist=1, lobes=.12, checks=4, knots=0, ends=(None, "worn"), cap=5, rep=.5, damp=True)
     return g
 
 
 BUILD = {}
 for i, c in enumerate("abc"):
-    BUILD[f"PL_birch_{c}"] = lambda i=i: birch(501 + i, [5.4, 3.8, 6.8][i], [6, 7, 5][i], [.42, .70, .28][i], [1550, 1150, 1600][i], R=[2.0, 1.7, 2.2][i])
-    BUILD[f"PL_rowan_{c}"] = lambda i=i: rowan(511 + i, [4.8, 3.5, 5.6][i], [3, 4, 2][i], [.30, .55, .20][i], [640, 460, 680][i], [.30, .0, .38][i], [1.7, 1.4, 1.9][i])
+    BUILD[f"PL_birch_{c}"] = lambda i=i: birch(501 + i, [5.4, 3.8, 6.8][i], [6, 7, 5][i], [.32, .55, .24][i], [1750, 1250, 1600][i], R=[1.75, 1.45, 1.95][i])
+    BUILD[f"PL_rowan_{c}"] = lambda i=i: rowan(511 + i, [4.8, 3.5, 5.6][i], [3, 4, 2][i], [.30, .55, .20][i], [665, 520, 620][i], [.16, .0, .20][i], [1.55, 1.3, 1.75][i])
     BUILD[f"PL_willow_dwarf_{c}"] = lambda i=i: willow(521 + i, [.75, .50, 1.05][i], [.70, .55, .95][i], [820, 520, 1100][i])
-    BUILD[f"PL_juniper_{c}"] = lambda i=i: juniper(531 + i, [.75, .50, 1.05][i], [.42, .30, .60][i], [1450, 850, 1750][i])
-    BUILD[f"PL_pine_wind_{c}"] = lambda i=i: pine(541 + i, [9.5, 6.2, 13.0][i], [.32, .52, .20][i], [1700, 1150, 1850][i], [2.7, 2.1, 3.3][i], [13, 10, 15][i], bare=[.36, .28, .48][i], rad=[1, 1, 1.25][i])
+    BUILD[f"PL_juniper_{c}"] = lambda i=i: juniper(531 + i, [.66, .46, .92][i], [.40, .30, .56][i], [1150, 700, 1300][i])
+    BUILD[f"PL_pine_wind_{c}"] = lambda i=i: pine(541 + i, [9.5, 6.2, 13.0][i], [.32, .52, .20][i], [2600, 1700, 3000][i], [2.7, 2.1, 3.3][i], [13, 10, 15][i], bare=[.36, .28, .48][i], rad=[1, 1, 1.25][i])
     BUILD[f"PL_spruce_wind_{c}"] = lambda i=i: spruce(551 + i, [8.5, 5.2, 12.0][i], [.10, .20, .06][i], [.60, .75, .48][i], [1.9, 1.5, 2.4][i], [.30, .26, .36][i])
     BUILD[f"PL_driftwood_{c}"] = lambda i=i: driftwood(601 + i, [3.2, 1.7, 4.6][i], [.14, .075, .19][i], i == 2, [3, 2, 4][i], [230, 200, 230][i], [110, 90, 96][i])
 for i, c in enumerate("ab"):
     BUILD[f"PL_snag_{c}"] = lambda i=i: snag(561 + i, [4.8, 3.1][i], [.20, .42][i])
-BUILD["PL_birch_autumn_a"] = lambda: birch(504, 5.4, 6, .42, 1300, "birchy", 2, R=2.0)
+BUILD["PL_birch_autumn_a"] = lambda: birch(504, 5.4, 6, .32, 1450, "birchy", 2, R=1.75)
 BUILD["PL_willow_mat_1m_a"] = lambda: willow_mat(1.0, 526)
 
 if __name__ == "__main__":

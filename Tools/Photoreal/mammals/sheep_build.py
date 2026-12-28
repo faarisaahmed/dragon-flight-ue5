@@ -61,7 +61,7 @@ def pose(kind,r,name):
                     if w<best[0]: best=(w,a,b,c,q[1])
         print('DATA graze',kind,best,flush=True); g.pitch('neck_01',best[1]); g.pitch('neck_02',best[2]); g.pitch('head',best[3]); g.yaw('neck_01',8); g.yaw('head',6); g.leg(0,'l',.095*s,0); g.leg(0,'r',-.045*s,0); g.leg(1,'l',-.05*s,0); g.leg(1,'r',.04*s,0)
     elif name=='lie':
-        g.move('pelvis',(0,0,-jt['pelvis'][2]+.235*s+(.03*s if kind=='lamb' else 0))); g.pitch('pelvis',-2)
+        g.move('pelvis',(0,0,-jt['pelvis'][2]+.235*s+(.012*s if kind=='lamb' else 0))); g.pitch('pelvis',-2)
         for sd,y in (('l',1),('r',-1)):
             U=g.head('upperarm_'+sd); g.aim('upperarm_'+sd,'forearm_'+sd,(U.x-.075*s,U.y+.02*y*s,.060*s)); E=g.head('forearm_'+sd); L=(jt['hand']-jt['forearm']); L=float(np.linalg.norm(L)); g.aim('forearm_'+sd,'hand_'+sd,(E.x+L,E.y-.01*y*s,.044*s+(.01*s if sd=='l' else 0))); Hn=g.head('hand_'+sd); g.aim('hand_'+sd,'toe_f_'+sd,(Hn.x-.11*s,Hn.y-.018*y*s,.036*s)); To=g.head('toe_f_'+sd); g.aim('toe_f_'+sd,g.mw@r.pose.bones['toe_f_'+sd].tail,(To.x-.06*s,To.y-.005*y*s,.030*s))
             Hp=g.head('thigh_'+sd); g.aim('thigh_'+sd,'shin_'+sd,(Hp.x+.115*s,Hp.y+.065*y*s,.105*s)); K=g.head('shin_'+sd); g.aim('shin_'+sd,'foot_'+sd,(K.x-.17*s,K.y+.012*y*s,.034*s)); F=g.head('foot_'+sd); g.aim('foot_'+sd,'toe_h_'+sd,(F.x+.14*s,F.y+.012*y*s,.034*s)); To=g.head('toe_h_'+sd); g.aim('toe_h_'+sd,g.mw@r.pose.bones['toe_h_'+sd].tail,(To.x+.07*s,To.y,.028*s))
@@ -70,7 +70,8 @@ def half(p):
     q=p.replace('.png','_2k.png'); im=bpy.data.images.load(p); im.colorspace_settings.name='Non-Color'; im.scale(2048,2048); im.filepath_raw=q; im.file_format='PNG'; im.save(); bpy.data.images.remove(im); return q
 def main(kinds,skel,static,poses):
     for kind in kinds:
-        S.reset(); M=sheep_coat.make(kind); K=kind.capitalize(); r,names,SEG=rig(kind); zz=np.load(os.path.join(C,kind+'_low.npz')); z={k:zz[k] for k in ('v','f','uv')}; v1,f1,_=lodskin(z,14000); W0=heat(M,v1,f1,r,names,SEG); BV=(BVHTree.FromPolygons(v1.tolist(),f1.tolist()),f1,v1); a=os.path.join(C,kind); t=os.path.join(C,'sheep_fur')
+        S.reset(); M=sheep_coat.make(kind); K=kind.capitalize(); r,names,SEG=rig(kind); zz=np.load(os.path.join(C,kind+'_low.npz')); f_,u_=FA.dedupe(zz['f'],zz['uv']); z=dict(v=zz['v'],f=f_,uv=u_);  # doubled faces would shift the UVs
+        v1,f1,_=lodskin(z,14000); W0=heat(M,v1,f1,r,names,SEG); BV=(BVHTree.FromPolygons(v1.tolist(),f1.tolist()),f1,v1); a=os.path.join(C,kind); t=os.path.join(C,'sheep_fur')
         if skel:
             for s_,d in (('_BC.jpg','_BaseColor.png'),('_NRM.png','_Normal.png'),('_ORM.jpg','_ORM.png')):
                 im=bpy.data.images.load(a+s_); im.scale(2048,2048); im.filepath_raw=os.path.join(OUT,f'T_Sheep_{K}{d}'); im.file_format='PNG'; im.save(); bpy.data.images.remove(im)
