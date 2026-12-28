@@ -101,6 +101,8 @@
     "wild": 0.16
    }
   },
+  "hl": -0.008,
+  "temple": 0.006,
   "recede": 0.35,
   "nape": 1.573,
   "hand": "thick",
@@ -221,7 +223,8 @@
    "lip": 0.05,
    "neck": 0.25
   },
-  "hl": 0.001,
+  "hl": -0.011,
+  "temple": 0.009,
   "recede": 0.0,
   "peak": 0.003,
   "hand": "thick",
@@ -335,6 +338,7 @@
     "asym": 0.001
    }
   },
+  "hl": -0.006,
   "recede": 0.45,
   "hlasym": 0.003,
   "hand": "thick",
@@ -401,7 +405,7 @@
   ],
   "grey": 0.5,
   "scalphair": 0.8,
-  "recede": 0.95,
+  "recede": 0.8,
   "pores": 1.45,
   "chapped": 0.7,
   "grime": 0.4,
@@ -445,6 +449,8 @@
     "wild": 0.3
    }
   },
+  "hl": -0.006,
+  "temple": 0.006,
   "nape": 1.565,
   "hand": "thick",
   "work": 0.7
@@ -540,7 +546,8 @@
     ]
    }
   },
-  "hl": -0.004,
+  "hl": -0.008,
+  "temple": 0.006,
   "hand": "man",
   "work": 0.8
  },
@@ -642,8 +649,9 @@
    "lip": 0,
    "neck": 0.05
   },
-  "hl": -0.003,
+  "hl": -0.007,
   "burn": 0.002,
+  "temple": 0.005,
   "recede": 0,
   "nape": 1.576,
   "lipcolor": [

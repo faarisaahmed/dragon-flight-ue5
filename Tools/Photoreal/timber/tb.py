@@ -468,7 +468,7 @@ COARSE = 1.0                                                        # big halls:
 INSIDE = None                                                       # set by tparts.Roof.shelter: says what stands indoors
 
 
-def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.150, .112, .080), runs=1.0, age=1.0, silver=(.90, .92, .92), green=.6, warm=(.62, .43, .275), low=.55):
+def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.150, .112, .080), runs=1.0, age=1.0, silver=(.97, .94, .885), green=.6, warm=(.74, .535, .355), low=.55):
     """-> paint function over the light base wood (mean .33 linear). shelter(P): 0 open .. 1 dry under the eaves.
     Rain bleaches wood to silver; where it does not reach, the wood stays sunburnt brown with rests of black tar that has run down.
     The two meet in a ragged line of runs; water off the eaves keeps the lowest boards pale; a green film on the north side, damp at the foot."""
@@ -488,10 +488,10 @@ def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.150, .112, .08
         t1 = (1 + .13 * st2 + .12 * NZ(P + 21, 1.1, 2) + .07 * st1)[:, None]
         yel = np.clip(NZ(P + 63, .8, 2) + .25, 0, 1)[:, None]            # straw-coloured where the grey is thin
         s_ = silver * (1 - .55 * yel * np.array([.02, .16, .36])) * t1
-        w_ = warm * (1 + .22 * st2 + .24 * NZ(P + 11, 1.3, 2))[:, None] * (1 - .25 * smooth(sh, .6, 1.0))[:, None]
+        w_ = warm * (1 + .22 * st2 + .24 * NZ(P + 11, 1.3, 2))[:, None] * (1 - .15 * smooth(sh, .6, 1.0))[:, None]
         k = w_ * (1 - e) + s_ * e
         # tar: rests of it in the shelter, in runs
-        tr = smooth(st1 * .8 + .7 * NZ(P + 87, .9, 2) + .35 * sh - .55 * e[:, 0], .30, .78) * np.clip(sh * 1.5, 0, 1) * runs * .85
+        tr = smooth(st1 * .8 + .7 * NZ(P + 87, .9, 2) + .35 * sh - .55 * e[:, 0], .30, .78) * np.clip(sh * 1.5, 0, 1) * runs * .72
         k = k * (1 - tr[:, None]) + tar * tr[:, None]
         # green film where the sun does not come
         nn = np.clip(N @ no, 0, 1) * green * smooth(NZ(P + 40, .9, 3) + low * (1 - np.clip((P[:, 2] - base) / 2.2, 0, 1)), -.05, .75) * (1 - .6 * sh)
@@ -502,7 +502,7 @@ def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.150, .112, .08
         if ins is not None:                                               # indoors: dry pale-brown wood, sooted towards the roof
             i, z = ins(P)
             so = smooth(z + .10 * NZ(P, 1.5, 2), .30, .85)[:, None]
-            k = np.where(i[:, None], (np.array([.86, .66, .47]) * (1 - so) + np.array([.40, .30, .22]) * so) * (1 + .12 * st2)[:, None], k)
+            k = np.where(i[:, None], (np.array([1.0, .84, .64]) * (1 - so) + np.array([.46, .36, .27]) * so) * (1 + .12 * st2)[:, None], k)
         return np.clip(k, .09, 1)
     ins = INSIDE
     return f

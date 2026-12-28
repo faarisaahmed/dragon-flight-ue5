@@ -253,7 +253,7 @@ def scarf_tail(D, K, width=0.25, length=0.17, h=0.0075):
     return g, c
 
 
-def mantle(D, W=0.76, H=0.98, pu=0.30, pin=-0.045, h=0.0115, log=0, Wh=1.34):
+def mantle(D, W=0.76, H=0.98, pu=0.30, pin=-0.045, h=0.0115, log=0, Wh=1.34, skin=False):
     """The brat: heavy wool cut a little wider towards the hem (two gores), lying on the shoulders, its upper edge drawn together on the breast by the ring-pin;
     the arms come out in front of it, the rest falls down the back in long folds."""
     from drape import drape, sheet
@@ -263,6 +263,15 @@ def mantle(D, W=0.76, H=0.98, pu=0.30, pin=-0.045, h=0.0115, log=0, Wh=1.34):
     a = np.linspace(0, np.pi / 2, 9)
     cr = np.column_stack([W / 2 - rd + rd * np.sin(a), -rd + rd * np.cos(a)])               # the upper corners are worn round
     out = [("top", np.vstack([[W / 2 - rd, 0], [-W / 2 + rd, 0]])), ("cl", (cr * [-1, 1])), ("left", [(-W / 2, -rd), (-Wh / 2, -H + 0.05)]), ("hem", arc((-Wh / 2, -H + 0.05), (Wh / 2, -H + 0.05), 0.06)), ("right", [(Wh / 2, -H + 0.05), (W / 2, -rd)]), ("cr", cr[::-1])]
+    if skin:                                              # one whole sheepskin: legs and flanks still show in its outline
+        ring = np.vstack([np.asarray(q)[:-1] for _, q in out]); from pattern import resample
+        ring = resample(np.vstack([ring, ring[:1]]), 300)[:-1]
+        c0 = np.array([0, -H * 0.45]); a_ = np.arctan2(ring[:, 0], ring[:, 1] - c0[1])
+        w_ = 0.030 * np.sin(5 * a_ + 0.6) + 0.018 * np.sin(11 * a_ + 2) + 0.008 * np.sin(23 * a_)
+        ring = ring + (ring - c0) / np.linalg.norm(ring - c0, axis=1, keepdims=True) * (w_ * (ring[:, 1] < -0.16))[:, None]
+        k_ = int(np.argmin(np.abs(ring[:, 1]) + (ring[:, 0] < 0) * 0 + np.abs(ring[:, 0] - W / 2 + rd)))
+        ring = np.roll(ring, -k_, 0); n_ = int(np.argmin(np.abs(ring[:, 1]) + np.abs(ring[:, 0] + W / 2 - rd)))
+        out = [("top", ring[:n_ + 1]), ("edge", np.vstack([ring[n_:], ring[:1]]))]
     P = D.outer_cloud()
     zt = L["shoulder_z"] + 0.135
     n0 = B.H("neck_01")
@@ -296,5 +305,6 @@ def mantle(D, W=0.76, H=0.98, pu=0.30, pin=-0.045, h=0.0115, log=0, Wh=1.34):
     def path(f, n=55):
         t = min(1, f / n); t = t * t * (3 - 2 * t)
         return (1 - t) ** 2 * s0 + 2 * t * (1 - t) * mid + t * t * tg
-    c = drape(D, g, "cloak", thick=0.006, start=D.k, pins=(ids, path, 65), bend=9e-5, density=0.55, settle=150, mu=0.5, log=log, self_t=0.010)
+    kw = dict(thick=0.013, bend=2.6e-4, density=2.0, self_t=0.010) if skin else dict(thick=0.006, bend=9e-5, density=0.55, self_t=0.010)
+    c = drape(D, g, "cloak", start=D.k, pins=(ids, path, 65), settle=150, mu=0.5, log=log, **kw)
     return g, c

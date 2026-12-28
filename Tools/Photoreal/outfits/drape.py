@@ -1002,8 +1002,12 @@ def dress(cid, only=None):
             g = tunic(D, hem_z=L["ankle_z"] + 0.035, ease=0.16, gore=0.62, gore_top=L["waist_z"] + 0.0, neck=0.075, neck_front=0.075, sleeve_wrist=0.215, sleeve_extra=0.05, h=0.0098, slit=0.07)
             c = drape(D, g, "kirtle", belts=[belt_env(D, wz, room=0.008, hw=0.016)], bend=1.3e-5)
         elif tiund:
-            g = tunic(D, hem_z=L["knee_z"] + V["hem"], ease=V["ease"], gore=V["gore"], neck=0.075, neck_front=V["neck_front"], sleeve_wrist=V["wrist"], sleeve_extra=0.03 + V.get("sleeve", 0), h=0.0092, slit=V["slit"], split=V.get("split", (0, 0)))
-            c = drape(D, g, "coat", thick=0.007, belts=[belt_env(D, wz, room=0.016, hw=0.022)], bend=7e-5, density=0.9)
+            g = tunic(D, hem_z=L["knee_z"] + V["hem"], ease=V["ease"], gore=V["gore"], neck=0.075, neck_front=V["neck_front"], sleeve_wrist=V["wrist"], sleeve_extra=0.03 + V.get("sleeve", 0), h=0.0092, slit=V["slit"], split=V.get("split", (0, 0)), out=0.025)
+            ly, kp = D.layers, D.keep.copy()
+            if cid == "tiund_hornman":                     # his coat only settles over the bare legs; the breeches inside are drawn close to them later
+                D.layers = []; D.keep[:] = True
+            c = drape(D, g, "coat", thick=0.007, belts=[belt_env(D, wz, room=0.020, hw=0.022)], bend=7e-5, density=0.9)
+            D.layers = ly; D.keep[:] = kp
         else:
             g = tunic(D, hem_z=L["knee_z"] - 0.015, ease=0.22, gore=0.5, slit=0.07)
             c = drape(D, g, "tunic", belts=[belt_env(D, wz, room=0.010)])
@@ -1018,11 +1022,11 @@ def dress(cid, only=None):
         g_main, c_main = NS(**q), NS(**r)
     # ---- over it
     if "jerkin" in items and todo("jerkin"):
-        g, c = worn_over(D, "jerkin", g_main, c_main, L["hip_z"] + V.get("jhem", -0.075), None, neck=0.018, off=0.015, grow=(1.035, 1.0), arm=0.012, gores=False, lace=True, smooth=45,
-                         thick=0.010, belt=belt_env(D, wz, room=0.014, hw=0.024, frames=30), bend=6e-4, density=3.0, mu=0.5, k=4000, settle=70)
+        g, c = worn_over(D, "jerkin", g_main, c_main, L["hip_z"] + V.get("jhem", -0.075), None, neck=0.018, off=0.015, grow=(1.0, 1.0), arm=0.012, gores=False, lace=True, smooth=45,
+                         thick=0.010, belt=belt_env(D, wz, room=0.020, hw=0.024, frames=30), bend=6e-4, density=3.0, mu=0.5, k=4000, settle=70)
         O.add("jerkin", g, c, "torso", thick=0.0045)
     if "mail_shirt" in items and todo("mail"):
-        g, c = worn_over(D, "mail", g_main, c_main, L["crotch_z"] + 0.03, 0.17, thick=0.0085, belt=belt_env(D, wz, room=0.012, hw=0.022, frames=30), bend=4e-5, density=6.0, mu=0.4, k=9000)
+        g, c = worn_over(D, "mail", g_main, c_main, L["crotch_z"] + 0.03, 0.17, grow=(1.015, 1.01), smooth=12, thick=0.0085, belt=belt_env(D, wz, room=0.021, hw=0.022, frames=30), bend=4e-5, density=6.0, mu=0.4, k=9000)
         O.add("mail", g, c, TK, thick=0.004)
     if "apron" in items and todo("apron"):
         g = apron(D, wz, w=0.56)
@@ -1048,15 +1052,7 @@ def dress(cid, only=None):
             O.add("hood", g, c, "head", 45)
     if "cape" in items and todo("cloak"):
         if items["cape"]["kind"] == "sheepskin":
-            g = cloak(D, W=0.92, H=0.78, pin_u=0.19, skin=True, pin=(0.0, None), h=0.0105)
-            tg = g.pin_to[g.pin_k]
-            s0 = g.X[g.pin_ids]
-            mid = np.array([[0.16, -0.26, L["shoulder_z"] + 0.13], [-0.16, -0.26, L["shoulder_z"] + 0.13]])[g.pin_k]
-
-            def path(f, n=50):
-                t = min(1, f / n)
-                return (1 - t) ** 2 * s0 + 2 * t * (1 - t) * mid + t * t * tg
-            c = drape(D, g, "cloak", thick=0.013, start=D.k, pins=(g.pin_ids, path, 60), bend=3.5e-4, density=2.0, settle=110)
+            g, c = HW.mantle(D, W=0.60, H=0.80, pu=0.235, pin=0.0, Wh=0.98, skin=True)
         else:
             g, c = HW.mantle(D)
         O.add("cloak", g, c, "any", 90, thick=0.006 if items["cape"]["kind"] == "sheepskin" else 0.004)

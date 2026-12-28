@@ -228,8 +228,9 @@ def fly(sp, out, size=None):
         graft.skin(fl, BO, dn, g["line"], g["xs"], g.get("share"), g.get("phimap"), fade=g.get("fade"))
     sh = A.Shelf(0, 2112, 4096, 1984)
     pt = fl.pt
-    eyes(pt, sh, sp, (ex, ez), yE, r, bone="head")
-    sp["bill"](pt, sh, "head")
+    if not g:                                                   # (a grafted head brings its own)
+        eyes(pt, sh, sp, (ex, ez), yE, r, bone="head")
+        sp["bill"](pt, sh, "head")
     if sp.get("fly_feet"):
         sp["fly_feet"](pt, sh)
     fln = [n for n in K.idx if n[0] in "psr" and n[1:].isdigit()]
@@ -270,7 +271,7 @@ def fly(sp, out, size=None):
     fl.mb.save_lods(out, [sp["id"] + "_plumage"], [out], dict(rig=sp["rig"]))
     fl.mb.lod(3, 4, 2, 0.0, 0.004).save(out + "_flock.npz", [sp["id"] + "_plumage"], [out])
     if g:
-        graft.head(fl, BO, dn, f["X"], out, plum=sp["id"], **g["head"])
+        graft.later(g["donor"], BO, fl.C, f["X"], out, dict(g["head"], plum=sp["id"]))
     print("contour", n, "tris", fl.mb.tris(), flush=True)
     return fl
 
@@ -528,8 +529,6 @@ def stand(sp, mode, out, size=None):
     shut_tail(mb, K, sp, st, M, ps, rng, mk)
     C.save(out, size=size)
     mb.save_lods(out, [sp["id"] + "_plumage"], [out])
-    if g:
-        graft.head(fl, BO, dn, f["X"], out, plum=sp["id"], **g["head"])
     print("contour", n0, "tris", mb.tris(), flush=True)
     return mb
 

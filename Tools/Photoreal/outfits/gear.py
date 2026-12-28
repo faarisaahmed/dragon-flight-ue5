@@ -426,7 +426,7 @@ class Kit:
         c, R, u = polar(P[:, :2], n)
         return c, R + off, u
 
-    def legwraps(self, z1, z0, mat="wrap", width=0.085, pitch=0.052):
+    def legwraps(self, z1, z0, mat="wrap", width=0.085, pitch=0.052, garter="band", bow=1.25):
         """A wool band wound up the leg, each turn lapping the one below, tied off under the knee."""
         rng = self.rng
         for sd in "lr":
@@ -470,19 +470,22 @@ class Kit:
             self.add(f"wrap_{sd}", (x, F, uv), mat, follow="body")
             # garter: a narrow woven band tied under the knee, two ends hanging outside
             a = np.linspace(0, TAU, 40, endpoint=False)
-            for k, dz in enumerate((0.0, 0.011)):
+            for k, dz in enumerate((0.0, 0.011) if garter == "band" else (-0.004, 0.002, 0.008, 0.013)):
                 P = at(a, np.full(40, z1 - 0.004 + dz) + 0.002 * np.sin(a + k), 0.0075)
                 N = unit(np.column_stack([np.sin(a), -np.cos(a), 0 * a]))
-                self.add(f"garter_{sd}{k}", strap(P, N, 0.012, 0.0018, closed=True), "garter", follow="body")
-            th0 = np.array([1.25 * s_])
+                if garter == "band":
+                    self.add(f"garter_{sd}{k}", strap(P, N, 0.012, 0.0018, closed=True), "garter", follow="body")
+                else:
+                    self.add(f"garter_{sd}{k}", tube(P + N * 0.0015, 0.0027, 6, closed=True), "thong", follow="body")
+            th0 = np.array([bow * s_])
             p0 = at(th0, np.array([z1]), 0.0085)[0]
             o = np.array([np.sin(th0[0]), -np.cos(th0[0]), 0])
             for k, (dx, ln) in enumerate(((0.010, 0.085), (-0.008, 0.065))):
                 t = np.cross([0, 0, 1.0], o)
                 q = spline([p0, p0 + o * 0.007 + t * dx - [0, 0, 0.012], p0 + o * 0.005 + t * dx * 1.6 - [0, 0, ln * 0.55], p0 + o * 0.004 + t * dx * 2 - [0, 0, ln]], 10)
-                self.add(f"garter_end_{sd}{k}", strap(q, np.tile(o, (10, 1)), 0.0115, 0.0016), "garter", follow="body")
+                self.add(f"garter_end_{sd}{k}", strap(q, np.tile(o, (10, 1)), 0.0115, 0.0016) if garter == "band" else tube(q, 0.0025, 6, caps=True), "garter" if garter == "band" else "thong", follow="body")
             kn = tube(np.array([p0 + o * 0.002 + np.cross([0, 0, 1.0], o) * e for e in np.linspace(-0.008, 0.008, 5)]), [0.003, 0.0062, 0.007, 0.0062, 0.003], 8, caps=True)
-            self.add(f"garter_knot_{sd}", kn, "garter", follow="body")
+            self.add(f"garter_knot_{sd}", kn, "garter" if garter == "band" else "thong", follow="body")
 
     def foot_grid(self, sd, top, off=0.0045, n=40, toe=0.012, boot=False, nplane=None):
         """Rings that start at the toe, swing round the ankle's front crease and climb the leg."""
@@ -767,7 +770,7 @@ class Kit:
         nn = vnormals(*grid(X, cu=True)[:2]).reshape(X.shape)
         nn *= np.sign((nn[:, 5, :2] * u).sum())
         v = np.linspace(0, 1, m)[None]
-        slump = (0.004 * np.sin(2 * a + 1)[:, None] + 0.0035 * np.sin(5 * a[:, None] + 2 + 5 * v)) * np.sin(v * np.pi)
+        slump = (0.006 * np.sin(2 * a + 1)[:, None] + 0.0042 * np.sin(5 * a[:, None] + 2 + 5 * v) - 0.010 * np.exp(-((v - 0.62) / 0.10) ** 2) * (0.6 + 0.4 * np.sin(a[:, None] * 2 + 0.4))) * np.sin(v * np.pi) ** 0.7
         X = X + nn * slump[..., None]
         # the brim: rolled up, 3 cm deep
         br = []
@@ -775,7 +778,7 @@ class Kit:
             i = min(m - 1, max(0, t * (m - 1)))
             i0 = int(i); f_ = i - i0
             b_ = X[:, i0] * (1 - f_) + X[:, min(i0 + 1, m - 1)] * f_ + (0 if t >= 0 else np.array([0, 0, t * 0.35]))
-            br.append(b_ + nn[:, i0] * (o + 0.0012 * np.sin(4 * a + 1))[:, None])
+            br.append(b_ + nn[:, i0] * (o + 0.0020 * np.sin(4 * a + 1) + 0.0012 * np.sin(9 * a + 3))[:, None] + [0, 0, 1.0] * ((0.0045 * np.sin(3 * a + 0.5) + 0.002 * np.sin(7 * a)) * (0.6 + t * 4))[:, None])
         Wb = lambda k: self.bone("head", k)
         for nm, G in (("nal", X), ("nal_brim", np.stack(br, 1)[:, ::-1])):
             x, F, uv = grid(G, cu=True)
@@ -795,7 +798,7 @@ class Kit:
         ax = unit(np.array([0, -1.0, -0.22]))
         Wb = lambda n: np.tile(g["W"][k], (n, 1))
         for nm, geo, mat, c in (("spout_washer", lathe(p + ax * 0.0005, ax, [(0.013, -0.004), (0.0275, -0.0035), (0.0285, 0.0), (0.027, 0.0028), (0.014, 0.0036)], 24, up=[0, 0, 1]), "leather", (0.15, 0.10, 0.07)),
-                                ("spout", lathe(p, ax, [(0.0165, -0.004), (0.0162, 0.004), (0.0150, 0.016), (0.0132, 0.030), (0.0122, 0.041), (0.0126, 0.045), (0.0112, 0.0462), (0.0095, 0.045), (0.0092, 0.030), (0.0105, 0.010)], 22, up=[0, 0, 1], bend=-3.0), "horn", None)):
+                                ("spout", lathe(p, ax, [(0.0165, -0.004), (0.0162, 0.004), (0.0150, 0.016), (0.0132, 0.030), (0.0122, 0.041), (0.0126, 0.045), (0.0112, 0.0462), (0.0095, 0.045), (0.0092, 0.030), (0.0105, 0.010)], 22, up=[0, 0, 1], bend=-3.0), "horn", (0.46, 0.37, 0.25))):
             self.add(nm, geo, mat, W=Wb(len(geo[0])), col=c)
         st = []
         for i in range(12):
@@ -966,7 +969,7 @@ class Kit:
             dn = unit(np.array([0, 0, -1.0]) - nn * -nn[2])
             c = p + nn * 0.016 + dn * 0.020
             ax = unit(nn + dn * 0.12 + np.cross(nn, dn) * rng.normal(0, 0.12))
-            a = np.linspace(0, TAU, 20, endpoint=False)
+            a = np.linspace(0, TAU, 32, endpoint=False)
             irr = 1 + 0.05 * np.sin(2 * a + rng.uniform(0, 6)) + 0.03 * np.sin(3 * a + rng.uniform(0, 6))
             b1 = dn - ax * (dn @ ax); b1 = unit(b1); b2 = np.cross(ax, b1)
             prof = [(0.27, -0.42), (0.55, -0.50), (0.86, -0.42), (1.0, -0.12), (1.0, 0.14), (0.88, 0.42), (0.56, 0.50), (0.27, 0.42), (0.22, 0.0)]
@@ -1014,7 +1017,7 @@ class Kit:
                 n1 = unit(np.array([0, -1.0, 0]) - ax * (-ax[1])); n2 = np.cross(ax, n1)
                 R = c + ax * h * ln + (n1 * np.cos(a)[:, None] + n2 * np.sin(a)[:, None]) * rr
                 R[:, 1] = np.where(R[:, 1] < back + 0.02, back + 0.02 + (R[:, 1] - back - 0.02) * 0.35, R[:, 1])
-                R = R + unit(R - (c + ax * h * ln)) * 0.0025
+                _, j_ = cKDTree(x).query(R); R = x[j_] * 0.5 + 0.5 * R; R = smooth_path(R, 30, 1, closed=True)[:30]; R = R + unit(R - (c + ax * h * ln)) * 0.0022
                 self.add(f"float_lash{k}{j}", tube(R, 0.0042, 7, closed=True), "cord", W=np.tile(W, (30 * 7, 1)))
             a = np.linspace(0, 3 * TAU, 40)
             q = c + ax * (ln + 0.008 + a / TAU * 0.0025)[:, None] + (n1 * np.cos(a)[:, None] + n2 * np.sin(a)[:, None]) * 0.0125
@@ -1087,3 +1090,86 @@ class Kit:
         ua = np.where(np.ptp(ua, axis=1)[:, None] > np.pi, np.where(ua < 0, ua + TAU, ua), ua)
         uv = np.stack([ua * r, x[:, 2][F2]], 2)
         self.add(name, (x, F2, uv), mat, W=W, col=col)
+
+    def girdle(self, z, over):
+        """Draw every layer in at belt height, as the belt will: the body's outline plus the cloth that lies under the strap."""
+        P = self.co[~self.arm]; P = P[np.abs(P[:, 2] - z) < 0.012]
+        n = 120
+        c, R, u = polar(P[:, :2], n)
+        f = np.fft.fft(R); f[np.abs(np.fft.fftfreq(n, 1 / n)) > 10] = 0
+        R = np.maximum(np.real(np.fft.ifft(f)), R - 0.001)
+        for nm, off in over:
+            if nm not in self.g:
+                continue
+            x = self.g[nm]["bind"]
+            d = x[:, :2] - c; r = np.linalg.norm(d, axis=1)
+            th = np.mod(np.arctan2(d[:, 0], -d[:, 1]), TAU) / TAU * n
+            i = np.floor(th).astype(int) % n; t = th - np.floor(th)
+            lim = R[i] * (1 - t) + R[(i + 1) % n] * t + off
+            dz = np.maximum(np.abs(x[:, 2] - z) - 0.014, 0)
+            w = np.exp(-(dz / 0.022) ** 2) * (self.D.is_arm[self.g[nm]["W"].argmax(1)] == 0)
+            ex = np.maximum(r - lim, 0)
+            x[:, :2] -= d / np.maximum(r, 1e-6)[:, None] * ((ex - 0.10 * np.minimum(ex, 0.015)) * w)[:, None]   # a trace of the gathers stays
+
+    def shift(self, drop=0.035, slit=0.05, over=None, off=0.0042):
+        """The neck of the linen shift: gathered on a narrow band round the base of the neck, going down inside the garment above it."""
+        B, L = self.B, self.L
+        P = self.co[~self.arm]; Wp = self.cw[~self.arm]
+        n0 = B.H("neck_01")
+        C = np.array([0.0, n0[1] + 0.012, L["neck_z"] - 0.165])
+        d = P - C; r = np.linalg.norm(d, axis=1); ud = d / r[:, None]
+        m = (d[:, 2] > -0.10) & (r < 0.30) & (P[:, 2] < L["neck_z"] + 0.05)
+        t = cKDTree(ud[m]); rm = r[m]; Wm = Wp[m]
+        n = 132
+        a = np.linspace(0, TAU, n, endpoint=False)
+        dirs = lambda ph: np.stack([np.sin(a) * np.cos(ph), -np.cos(a) * np.cos(ph), np.sin(ph)], 1)
+
+        def surf(ph):
+            dd, i = t.query(dirs(ph), k=9)
+            w = np.exp(-(dd / 0.035) ** 2) + 1e-9
+            return (rm[i] * w).sum(1) / w.sum(1), i, w / w.sum(1, keepdims=True)
+        front = np.exp(-(((a + np.pi) % TAU - np.pi) / 0.85) ** 2)
+        zr = L["neck_z"] - 0.012 - drop * front - slit * np.exp(-(((a + np.pi) % TAU - np.pi) / 0.085) ** 2)
+        phs = np.linspace(np.radians(78), np.radians(-12), 140)
+        Z = np.stack([C[2] + surf(np.full(n, p))[0] * np.sin(p) for p in phs], 1)
+        top = np.array([phs[int(np.argmax(Z[k] < zr[k]))] for k in range(n)])
+        for _ in range(3):
+            top = 0.5 * top + 0.25 * (np.roll(top, 1) + np.roll(top, -1)) if slit == 0 else top
+        rows, Ws = [], []
+        ts = np.r_[0, 0.03, 0.07, np.linspace(0.12, 1, 11)]
+        X = []
+        for s in ts:
+            ph = top + (np.radians(4) - top) * s
+            r_, i, w = surf(ph)
+            g = np.exp(-((s - 0.12) / 0.16) ** 2) * (s > 0.05)
+            r_ = r_ + off + 0.0016 * g * np.sin(46 * a + 3 * np.sin(3 * a)) + 0.0012 * np.sin(5 * a + 9 * s)
+            X.append(C + dirs(ph) * r_[:, None]); Ws.append(np.einsum("nk,nkb->nb", w, Wm[i]))
+        nn = unit(X[1] - C)
+        X = [X[0] - nn * 0.0022 - (X[0] - X[1]) * 0.8, X[0] - nn * 0.0014 + (X[0] - X[1]) * 0.1] + X
+        Ws = [Ws[0], Ws[0]] + Ws
+        X, W = np.stack(X, 1), np.stack(Ws, 1)
+        x, F, uv = grid(X, cu=True)
+        if (np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]) * (x[F].mean(1) - C)).sum() < 0:
+            F, uv = F[:, ::-1], uv[:, ::-1]
+        self.add("shift", (x, F, uv), "linen", W=W.reshape(-1, W.shape[-1]))
+
+    def edge_roll(self, name, g, sel, r=0.0038, mat="furroll"):
+        """The hide's edge turned over and whipped down: a soft furry roll along a rim. sel(points) picks the loops."""
+        from headwear import soft_rim
+        x, F, WW = g["bind"], g["F"], g["W"]
+        e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+        _, inv, c = np.unique(np.sort(e, 1), axis=0, return_inverse=True, return_counts=True)
+        nxt = {int(a): int(b) for a, b in e[c[inv.ravel()] == 1]}
+        k = 0
+        while nxt:
+            a = next(iter(nxt)); loop = [a]
+            while loop[-1] in nxt:
+                loop.append(nxt.pop(loop[-1]))
+            P = x[np.array(loop[:-1] if loop[0] == loop[-1] else loop)]
+            if len(P) < 20 or not sel(P):
+                continue
+            closed = loop[0] == loop[-1]
+            ln = np.linalg.norm(np.diff(P, axis=0), axis=1).sum()
+            Q = smooth_path(P, int(ln / 0.0085), 3, closed=closed)
+            self.add(f"{name}{k}", tube(Q, r * (1 + 0.10 * np.sin(np.arange(len(Q)) * 0.9)), 7, closed=closed, caps=not closed), mat, follow=[n for n, q in self.g.items() if q is g])
+            k += 1

@@ -904,7 +904,7 @@ def raven_paint(name="raven_standing"):
     c = c * (1 + 0.16 * h * (1 - bill))[:, None]
     bc = np.array([0.050, 0.052, 0.058]) * (np.clip(v, 0.5, 2.2) ** 0.6 * (0.8 + 0.4 * n1))[:, None]
     c = mix(c, bc, bill)
-    rough = np.clip(0.47 - 0.08 * sheen + 0.05 * h + 0.12 * (n1 - 0.5) + 0.12 * smooth(1.0, 0.6, v), 0.47, 0.68)
+    rough = np.clip(0.56 - 0.08 * sheen + 0.05 * h + 0.12 * (n1 - 0.5) + 0.12 * smooth(1.0, 0.6, v), 0.54, 0.74)
     rough = rough * (1 - bill) + bill * (0.34 + 0.22 * n2)
     height = 0.055 * h * (1 - bill) + 0.03 * bill * n2
     rgb = srgb(c)
@@ -994,7 +994,7 @@ def gull_masks(P, n1):
     x, y, z = P.T
     low = np.interp(x, [-20, -17, -9, -3.9, -1.8, 1.2, 4.6, 6.4], [3.0, 4.2, 7.2, 9.0, 11.0, 13.8, 16.4, 19.5])
     low = low + 1.2 * smooth(3.5, 1.5, np.abs(y)) * 0
-    top = smooth(-0.25, 0.25, z - low + 0.5 * (n1 - 0.5)) * smooth(6.9, 6.3, x + 0.25 * np.maximum(z - 20, 0) + 0.5 * (n1 - 0.5))
+    top = smooth(-0.25, 0.25, z - low + 0.5 * (n1 - 0.5)) * smooth(8.25, 7.95, x + 0.25 * np.maximum(z - 20.5, 0) + 0.35 * (n1 - 0.5))
     nape = np.interp(x, [2.0, 4.6, 6.8], [25.5, 23.2, 20.6])
     return top * smooth(0.3, -0.3, z - nape - 0.5 * (n1 - 0.5))
 

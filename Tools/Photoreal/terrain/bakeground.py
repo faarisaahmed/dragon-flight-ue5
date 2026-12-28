@@ -22,17 +22,17 @@ V.MACRO = 0
 CACHE = os.path.join(S.ROOT, "Data/Photoreal/_cache/terrain")
 KIT = os.path.join(S.ROOT, "Data/Photoreal/Cliffs")
 # key: tile in m, [(patch, share)], [(loose piece, number, scale from, to)]
-PL = {
-    "Grass": (6, [("turf_short_1m_a", 9), ("turf_short_1m_b", 9), ("fescue_mid_1m_a", 7), ("fescue_mid_1m_b", 7), ("turf_flower_1m_a", 1)],
-              [("fescue_mid_drift_a", 9, .7, 1.1), ("fescue_mid_drift_b", 9, .7, 1.1), ("fescue_drift_a", 4, .6, .9), ("moss_cushion_a", 9, .5, 1.1), ("moss_cushion_c", 9, .5, 1.1), ("tussock_dry_b", 3, .4, .7)]),
-    "Heath": (6, [("heather_green_1m_a", 9), ("heather_green_1m_b", 9), ("crowberry_1m_a", 5), ("crowberry_1m_b", 5), ("fescue_long_1m_a", 3), ("fescue_mid_1m_a", 4), ("heather_flower_1m_a", 1), ("woolly_moss_1m_a", 1)],
-              [("heather_green_drift_a", 12, .6, 1.1), ("heather_green_drift_b", 12, .6, 1.1), ("crowberry_drift_a", 8, .6, 1.1), ("fescue_drift_a", 6, .6, 1.0), ("tussock_dry_a", 9, .5, .9), ("woolly_cushion_a", 9, .5, 1.1), ("heather_flower_drift_a", 2, .5, .8)]),
-    "Mud": (6, [("bog_1m_a", 6), ("bog_1m_b", 6), ("bog_1m_c", 6), ("bog_1m_d", 6), ("sedge_wet_1m_a", 6), ("sedge_wet_1m_b", 6)],
-            [("sedge_drift_a", 16, .5, 1.0), ("moss_cushion_a", 22, .7, 1.8), ("moss_cushion_b", 22, .7, 1.8), ("moss_cushion_c", 14, .7, 1.8), ("tussock_dry_a", 10, .5, 1.0), ("rush_clump_b", 2, .5, .7), ("heather_green_drift_b", 4, .4, .7)]),
+PL = {   # one family lies underneath from edge to edge, the others stand in it as drifts, so no square metre shows
+    "Grass": (6, [("turf_short_1m_a", 1), ("turf_short_1m_b", 1)],
+              [("fescue_mid_drift_a", 40, .7, 1.3), ("fescue_mid_drift_b", 40, .7, 1.3), ("fescue_drift_a", 9, .6, .9), ("fescue_drift_b", 9, .6, .9)]),
+    "Heath": (6, [("heather_green_1m_a", 1), ("heather_green_1m_b", 1)],
+              [("crowberry_drift_a", 26, .7, 1.3), ("fescue_drift_a", 16, .6, 1.0), ("fescue_drift_b", 16, .6, 1.0), ("fescue_mid_drift_a", 22, .7, 1.1), ("heather_green_drift_a", 14, .6, 1.1), ("heather_green_drift_b", 14, .6, 1.1), ("heather_flower_drift_a", 3, .5, .8)]),
+    "Mud": (6, [("bog_1m_a", 1), ("bog_1m_b", 1), ("bog_1m_c", 1), ("bog_1m_d", 1)],
+            [("sedge_drift_a", 34, .5, 1.1), ("fescue_mid_drift_b", 10, .6, 1.0), ("heather_green_drift_b", 7, .4, .8), ("crowberry_drift_a", 6, .4, .8)]),
 }
 ST = {   # tile, stones: (piece, size of the piece as made), sizes in m (from, to, power), how many
-    "Shingle": (3.0, ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c", "boulder_split_a"], (0.022, 0.17, 2.1), 15000),
-    "Boulder": (8.0, ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c", "boulder_angular_a", "boulder_angular_b", "boulder_split_a", "boulder_split_b", "boulder_angular_d"], (0.13, 1.45, 1.75), 5200),
+    "Shingle": (3.0, ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c"], (0.020, 0.19, 2.2), 17000),
+    "Boulder": (8.0, ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c", "boulder_sea_b", "boulder_sea_a", "boulder_angular_a", "boulder_angular_b", "boulder_angular_d"], (0.13, 1.35, 1.8), 6000),
 }
 
 
@@ -68,18 +68,24 @@ def heap(key, rng):
             nt = mt.node_tree; b = next(q for q in nt.nodes if q.type == "BSDF_PRINCIPLED"); src = b.inputs["Base Color"].links[0].from_socket
             oi = nt.nodes.new("ShaderNodeObjectInfo"); r = nt.nodes.new("ShaderNodeValToRGB"); L = nt.links.new
             r.color_ramp.elements[0].color, r.color_ramp.elements[1].color = (.50, .50, .52, 1), (1.0, .97, .92, 1)
-            q = r.color_ramp.elements.new(.80); q.color = (1.0, .96, .90, 1); q = r.color_ramp.elements.new(.86); q.color = (1.0, .74, .58, 1); q = r.color_ramp.elements.new(.93); q.color = (1.9, 1.85, 1.75, 1)
+            q = r.color_ramp.elements.new(.80); q.color = (1.0, .96, .90, 1); q = r.color_ramp.elements.new(.86); q.color = (1.0, .74, .58, 1); q = r.color_ramp.elements.new(.93); q.color = (1.45, 1.42, 1.36, 1)
             L(oi.outputs["Random"], r.inputs[0]); mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs[0].default_value = 1; mx.clamp_result = False
-            L(src, mx.inputs["A"]); L(r.outputs[0], mx.inputs["B"]); L(mx.outputs["Result"], b.inputs["Base Color"])
+            hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .22; hs.inputs["Value"].default_value = 1.6 if "sea" in n else .95; L(src, hs.inputs["Color"])
+            L(hs.outputs[0], mx.inputs["A"]); L(r.outputs[0], mx.inputs["B"]); L(mx.outputs["Result"], b.inputs["Base Color"])
     n = 768
     H = np.zeros((n, n), np.float32); cell = T / n
     u = rng.random(count)
     size = (lo ** (1 - pw) + u * (hi ** (1 - pw) - lo ** (1 - pw))) ** (1 / (1 - pw))       # length of the longest side, power law
-    size = np.concatenate([np.sort(size[: count // 2])[::-1], size[count // 2:]])            # big ones first, then all kinds in the gaps
+    # random order: a beach is laid down by every storm
     made = 0
-    for s in size:
+    full = False
+    for t, s in enumerate(np.concatenate([size, lo * rng.uniform(.55, 1.5, 0 if key == "Shingle" else 2600)])):
+        full = full or (H.mean() > 0.75 * hi and made > 400)
+        if full and t < count:                                                 # deep enough: only the small stuff between them is still missing
+            continue
         k = names[rng.integers(len(names))]; me, m0, e = lib[k]
-        sc = s / (2 * e.max()); a = e * sc
+        sc = s / (2 * e.max()); q = np.array([1.0, rng.uniform(.72, 1.15), rng.uniform(.55, .95)]); a = e * sc * q
+        f_ = q
         yaw, tx, ty = rng.uniform(0, 6.283), rng.normal(0, .22), rng.normal(0, .22)
         up = Matrix.Rotation(ty, 4, "Y") @ Matrix.Rotation(tx, 4, "X")
         if rng.random() < .3:
@@ -95,10 +101,10 @@ def heap(key, rng):
             ins[r, r] = True; q[r, r] = 0
         cap = np.sqrt(np.maximum(1 - q, .02)) * a[2]
         best = None
-        for _ in range(9):
+        for _ in range(14):
             j, i = rng.integers(n), rng.integers(n)
             J, I = (yy + j) % n, (xx + i) % n
-            z = float((H[J, I] + cap)[ins].max()) if made < count // 2 else float(np.percentile((H[J, I] + cap)[ins], 88))
+            z = float((H[J, I] + cap)[ins].max()) if s > lo * 3 else float(np.percentile((H[J, I] + cap)[ins], 88))
             if best is None or z < best[0]:
                 best = (z, j, i, J, I)
         z, j, i, J, I = best
@@ -109,7 +115,7 @@ def heap(key, rng):
         for dx in (-T, 0, T):
             for dy in (-T, 0, T):
                 if -a.max() < x + dx < T + a.max() and -a.max() < y + dy < T + a.max():
-                    o = bpy.data.objects.new("s", me); o.matrix_world = Matrix.Translation((x + dx, y + dy, z)) @ R @ Matrix.Scale(sc, 4) @ m0
+                    o = bpy.data.objects.new("s", me); o.matrix_world = Matrix.Translation((x + dx, y + dy, z)) @ R @ Matrix.Diagonal((sc, sc * f_[1], sc * f_[2], 1)) @ m0
                     bpy.context.scene.collection.objects.link(o)
     bpy.ops.mesh.primitive_plane_add(size=T * 3, location=(T / 2, T / 2, 0))
     m = bpy.data.materials.new("floor"); m.use_nodes = True
@@ -146,7 +152,7 @@ def main():
         rng = np.random.default_rng(sum(map(ord, key)))
         T = (meadow if key in PL else heap)(key, rng)
         cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.objects.link(cam); sc.camera = cam
-        cam.data.type = "ORTHO"; cam.data.ortho_scale = T; cam.location = (T / 2, T / 2, 8); cam.data.clip_end = 30
+        cam.data.type = "ORTHO"; cam.data.ortho_scale = T; cam.location = (T / 2, T / 2, 14); cam.data.clip_end = 40
         w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True
         bg = w.node_tree.nodes["Background"]; bg.inputs[0].default_value = (1, 1, 1, 1); bg.inputs[1].default_value = 0
         em = []

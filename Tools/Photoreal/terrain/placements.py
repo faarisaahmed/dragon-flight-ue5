@@ -22,9 +22,16 @@ G, sm = ndimage.gaussian_filter, C.smooth
 KIT = os.path.join(C.ROOT, "Data", "Photoreal", "Cliffs")
 
 
+KNOWN = dict(talus_fan_a=dict(top=10, w=56, front=19, back=2), talus_fan_b=dict(top=7.5, w=32, front=14, back=2), talus_fan_c=dict(top=9, w=57, front=17, back=2))
+
+
 def size(k):
     """from the exported file: top above its own zero, width, reach in front of the face, depth behind it"""
-    b = open(os.path.join(KIT, k + ".glb"), "rb").read(1 << 22)
+    f = os.path.join(KIT, k + ".glb")
+    if not os.path.exists(f):                                                       # being exported again just now
+        print("not in the kit at the moment, last known size used:", k)
+        return KNOWN[k]
+    b = open(f, "rb").read(1 << 22)
     n = struct.unpack("<I", b[12:16])[0]
     a = [q for q in json.loads(b[20:20 + n])["accessors"] if q.get("type") == "VEC3" and "min" in q]
     a = [q for q in a if q["max"][1] > 1.2 and max(abs(np.array(q["min"] + q["max"]))) > 1.01]
@@ -142,7 +149,8 @@ class Tile:
                 full = base + ht > brow - 4
                 if ht < 9:
                     break
-                pool = WALLS + CRAGS[:3]
+                sea_ = why == "sea_wall"
+                pool = WALLS + CRAGS[:3] if sea_ else (CRAGS[:3] if ht < 27 else WALLS + CRAGS[:2])       # up on the hill: ragged outcrops; whole walls only where the face is tall
                 if t == 0 and convex[x] > 1.75:
                     pool = ["cliff_nose_a"] + WALLS[2:4]
                 elif t == 0 and convex[x] > 1.0:
@@ -152,13 +160,15 @@ class Tile:
                 best = None
                 for p in pool:
                     sc = (ht + (2.5 if full else 1.0)) / D[p]["top"]
-                    c = abs(np.log(np.clip(sc, .01, 99) / np.clip(sc, .66, 1.36))) * 9 + 0.5 * abs(np.log(sc)) + (3.0 if p in recent[-4:] else 0) + 0.5 * rng.random() + (0.35 if p.startswith("col") else 0) + (0.8 if p in CRAGS and ht > 17 else 0) - (1.2 if p in TURN + BAY else 0)
+                    c = abs(np.log(np.clip(sc, .01, 99) / np.clip(sc, .66, 1.36))) * 9 + 0.5 * abs(np.log(sc)) + (3.0 if p in recent[-4:] else 0) + 0.5 * rng.random() + (0.35 if p.startswith("col") else 0) + (0.8 if p in CRAGS and ht > 17 and sea_ else 0) - (1.2 if p in TURN + BAY else 0)
                     if best is None or c < best[0]:
                         best = (c, p, float(np.clip(sc, .66, 1.36)))
                 _, p, sc = best
                 sc *= rng.uniform(0.97, 1.05)
                 w, top = D[p]["w"] * sc, D[p]["top"] * sc
                 aim = base + ht + (rng.uniform(-0.6, 0.9) if full else rng.uniform(-1, 3))                 # its top meets the brow, or a ledge
+                if not sea_:
+                    aim -= rng.uniform(0.5, 2.5)                                                           # turf hangs over the lip, no square cap stands proud
                 sink = max(top + base - aim, 1.0)
                 ok, down_ = s.clear(J[x] - oz[x] * m0 / CELL, I[x] - ox[x] * m0 / CELL, o, w * .8, aim)
                 if not ok:
@@ -168,8 +178,8 @@ class Tile:
                     if not ok:
                         break
                 sink += min(down_, 3)
-                push = rng.uniform(1.0, 5.0) - (1.5 if t else 0)                                             # some stand forward, some back
-                yo = rng.normal(0, 0.07)
+                push = rng.uniform(1.0, 5.0) - (1.5 if t else 0) if sea_ else rng.uniform(-3.0, 1.6)                                             # some stand forward, some back
+                yo = rng.normal(0, 0.07 if sea_ else 0.16)
                 oo = (o[0] * np.cos(yo) - o[1] * np.sin(yo), o[1] * np.cos(yo) + o[0] * np.sin(yo))
                 jj, ii = J[x] - oz[x] * (m0 - push) / CELL, I[x] - ox[x] * (m0 - push) / CELL
                 s.put(p, jj, ii, base, oo, sc, sink, why if t == 0 else why + "_tier", mirror=p not in TURN and rng.random() < 0.5)
@@ -241,7 +251,7 @@ class Tile:
                 y, last = 0, None
                 run = []
                 while y < n:
-                    if drop[y] < 3.6 or cov[y] > top[y] - 3 or top[y] < 4:
+                    if drop[y] < 4.2 or cov[y] > top[y] - 3 or top[y] < 4:
                         if run and (len(run) > 1 or run[0][-1] > 8):
                             for r in run: s.crag(*r[:-1]); made += 1
                         run = []; y += 3; continue
@@ -266,7 +276,7 @@ class Tile:
         ok, dn = s.clear(j, i, o, D[p]["w"] * sc, top)
         if not ok:
             return
-        push = rng.uniform(1.2, 3.4)
+        push = rng.uniform(0.4, 2.4)
         yo = rng.normal(0, 0.10); oo = (o[0] * np.cos(yo) - o[1] * np.sin(yo), o[1] * np.cos(yo) + o[0] * np.sin(yo))
         jj, ii = j + oo[1] * push / CELL, i + oo[0] * push / CELL
         s.put(p, jj, ii, top + rng.uniform(-.5, .5) - h, oo, sc, min(dn, 2) + 0.1, "band", mirror=rng.random() < .5)

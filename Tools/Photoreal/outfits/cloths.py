@@ -337,17 +337,25 @@ def m_wadmal(p):
 
 
 def m_quilt(p):
-    a, r, h = wool(p, p.col, p.opt.get("weave", "herring"), contrast=0.7)
-    q = 0.040
-    u = p.uv[..., 0] + 0.0012 * np.sin(p.uv[..., 1] * 37 + 9 * np.floor(p.uv[..., 0] / q + 0.5))
+    a, r, h = wool(p, p.col, p.opt.get("weave", "herring"), contrast=0.85)
+    q = p.opt.get("pitch", 0.040)
+    kind = p.opt.get("quilt", "up")
+    U_, V_ = p.uv[..., 0], p.uv[..., 1]
+    if kind == "across":
+        U_, V_ = V_, U_
+    if kind == "diamond":                                          # two sets of slanting rows: the nearer line counts
+        s1, s2 = (U_ + V_) * 0.7071, (U_ - V_) * 0.7071
+        f1, f2 = (np.abs(np.mod(s / q + 0.5, 1) - 0.5) * 2 for s in (s1, s2))
+        U_, V_ = np.where(f1 > f2, s1, s2), np.where(f1 > f2, s2, s1)
+    u = U_ + 0.0012 * np.sin(V_ * 37 + 9 * np.floor(U_ / q + 0.5))
     k = (u / q + 0.5)
     i = np.floor(k); f = np.abs(k - i - 0.5) * 2                    # 0 on the ridge, 1 on the stitch line
     puff = np.cos(np.clip(f, 0, 1) * np.pi / 2) ** 0.75
-    v = p.uv[..., 1]
+    v = V_
     var = 1 + 0.28 * fbm(np.stack([i * 0.31, v], -1), 0.10, 3, 7 + p.seed)
     dl = (1 - f) * q / 2                                            # metres to the stitch line
     puck = np.sin(v * TAU / 0.0135 + 2.1 * np.sin(v * 31 + i * 1.7)) * np.exp(-dl / 0.0055)
-    h = h + 0.0072 * puff * var + 0.00110 * puck + 0.0008 * fbm(p.uv, 0.05, 2, 78 + p.seed)
+    h = h + 0.0072 * (q / 0.040) ** 0.5 * puff * var + 0.00110 * puck + 0.0008 * fbm(p.uv, 0.05, 2, 78 + p.seed)
     th = tuple(0.42 * np.array((0.60, 0.53, 0.42)) + 0.58 * np.asarray(p.col))
     m = stitches(v, dl, 0.0, 0.0078, 0.0050, 0.0010)
     a = a * (1 - 0.38 * np.exp(-(dl / 0.0022) ** 2))[..., None]
@@ -530,6 +538,15 @@ def affine(uv):
     return uv[0, 0].copy(), np.stack([(uv[0, -1] - uv[0, 0]) / max(w - 1, 1), (uv[-1, 0] - uv[0, 0]) / max(h - 1, 1)], 1)
 
 
+def seal_mark(U, seed):
+    """Where the pelt is dark (0..1), by pattern position (n, 2)."""
+    q = (U * [1.0, 0.8])[None]
+    big = fbm(U[None], 0.22, 2, 20 + seed)[0]
+    f = 0.75 * fbm(q, 0.055, 2, 18 + seed)[0] + 0.42 * fbm(q + 7, 0.021, 2, 19 + seed)[0] + 0.20 * big
+    fine = fbm(q + 3, 0.012, 1, 21 + seed)[0] * (big > -0.1)
+    return np.maximum(st(0.24, 0.29, f), 0.75 * st(0.40, 0.44, fine))
+
+
 def pelt(p, col, dark, length=0.013, width=0.00042, spots=1.0, dens=1.0):
     """A hair coat drawn hair by hair. Markings are chosen per hair at its root, so their edges are hairy, not blurred."""
     uv = p.uv
@@ -553,12 +570,7 @@ def pelt(p, col, dark, length=0.013, width=0.00042, spots=1.0, dens=1.0):
     U, d, P = U[k], d[k], P[k]
     ln = length * rng.uniform(0.65, 1.2, n)
     # markings
-    q = (U * [1.0, 0.8])[None]
-    f = 0.75 * fbm(q, 0.055, 2, 18 + p.seed)[0] + 0.42 * fbm(q + 7, 0.021, 2, 19 + p.seed)[0]
-    big = fbm(U[None], 0.22, 2, 20 + p.seed)[0]
-    m = st(0.24, 0.29, f + 0.20 * big + rng.normal(0, 0.018, n)) * spots
-    fine = st(0.40, 0.44, fbm(q + 3, 0.012, 1, 21 + p.seed)[0]) * 0.75 * spots * (big > -0.1)
-    m = np.maximum(m, fine)
+    m = seal_mark(U + rng.normal(0, 0.0013, (n, 2)), p.seed) * spots
     warm = fbm(U[None], 0.14, 3, 22 + p.seed)[0]
     c = lin(col) * (1 + 0.10 * warm)[:, None] * (1 + np.array([0.05, 0.0, -0.10]) * (0.5 + warm)[:, None])
     c = c * (1 - m[:, None]) + lin(dark) * m[:, None]
@@ -774,7 +786,10 @@ def m_horn(p):
     h = 0.00022 * n
     g = np.clip(1 - p.ao, 0, 1) * 0.6
     a = a * (1 - g[..., None])
-    return a, 0.36 + 0.14 * n + 0.2 * g, 0, h, None
+    s = p.opt.get("soot", 0) * st(-0.35, 0.45, fbm(p.P, 0.018, 3, 47))
+    ln = fbm(p.uv * [0.10, 1.0], 0.0016, 2, 48)                                # scraping marks along the grain
+    a = a * (1 + 0.12 * ln)[..., None] * (1 - 0.72 * s[..., None])
+    return a, 0.40 + 0.14 * n + 0.2 * g + 0.10 * ln + 0.22 * s, 0, h + 0.00012 * ln, None
 
 
 def m_bone(p):
@@ -910,6 +925,29 @@ def m_tuft(p):
     return T.astype(np.float32), 0.92 + 0 * T[..., 0].astype(np.float32), 0, (Z * p.px).astype(np.float32), Al.astype(np.float32)
 
 
+def m_furcard(p):
+    """Four tufts of short lying hair, two pale and two dark."""
+    L, W, nk = 0.026, 0.030, 4
+    h, w = p.uv.shape[:2]
+    o, A = affine(p.uv); Ai = np.linalg.inv(A)
+    T = np.ones((h, w, 3)) * lin(p.col) * 0.6; Z = np.zeros((h, w)); Al = np.zeros((h, w))
+    rng = np.random.default_rng(3)
+    B = np.array([0, 0.33, 0.66, 1.0])
+    for q in range(nk):
+        n = 230
+        y0 = rng.uniform(0.10, 0.90, n); s0 = rng.uniform(0, 0.55, n) * rng.uniform(0, 1, n); ln = rng.uniform(0.26, 0.52, n)
+        ln = np.minimum(ln, 0.985 - s0) * (1 - 0.35 * np.abs(y0 - 0.5) * 2)
+        an = rng.normal(0, 0.16, n)
+        t = s0[:, None] + ln[:, None] * B
+        y = y0[:, None] + (an[:, None] * ln[:, None] * B + rng.normal(0, 0.05, n)[:, None] * B ** 2) * L / W
+        X = (np.stack([t * L, (np.clip(y, 0.02, 0.98) + q) * W], -1) - o) @ Ai.T
+        k = np.argsort(-s0); X = X[k]
+        R = np.maximum(0.00021 / p.px, 0.5) * np.array([1, 1, 0.7, 0.2]) * rng.uniform(0.7, 1.2, n)[:, None]
+        c = (lin((0.205, 0.180, 0.155)) if q >= 2 else lin(p.col)) * np.exp(rng.normal(0, 0.16, n))[:, None]
+        _strokes(X, R, c * 0.6, c * 1.2, np.zeros(n), np.full(n, 0.0008 / p.px), T, Z, Al, 0.5)
+    return T.astype(np.float32), 0.52 + 0 * T[..., 0].astype(np.float32), 0, (Z * p.px).astype(np.float32), Al.astype(np.float32)
+
+
 def m_hairs(p):
     """Hair standing past a cut edge: u along the edge, v outwards (0..len)."""
     ln, w = p.opt["len"], p.opt.get("w", 0.00032)
@@ -942,4 +980,4 @@ def m_fray(p):
 
 
 MATS = dict(wadmal=m_wadmal, quilt=m_quilt, linen=m_linen, apron=m_apron, hide=m_hide, leather=m_leather, shoe=m_shoe, sealfur=m_sealfur, fleece=m_fleece,
-            iron=m_iron, bronze=m_bronze, mail=m_mail, felt=m_felt, cord=m_cord, thong=m_thong, horn=m_horn, bone=m_bone, wood=m_wood, stone=m_stone, nal=m_nal, yarn=m_yarn, band=m_band, float=m_float, tuft=m_tuft, hairs=m_hairs, fray=m_fray)
+            iron=m_iron, bronze=m_bronze, mail=m_mail, felt=m_felt, cord=m_cord, thong=m_thong, horn=m_horn, bone=m_bone, wood=m_wood, stone=m_stone, nal=m_nal, yarn=m_yarn, band=m_band, float=m_float, tuft=m_tuft, furcard=m_furcard, hairs=m_hairs, fray=m_fray)

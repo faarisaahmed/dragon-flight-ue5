@@ -101,7 +101,7 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
         return None
     # the rim of the sheet turns down: over the edge of the rock as a thick torn lip, elsewhere into the ground
     ed = ndi.distance_transform_edt(np.pad(kk, 1))[1:-1, 1:-1] * step
-    out = np.exp(-((ed - step) / .22) ** 2) * (.30 + .35 * np.clip(1 - bs.view(sh).cpu().numpy() / .8, 0, 1))
+    out = np.exp(-((ed - step) / .22) ** 2) * (.22 + .30 * np.clip(1 - bs.view(sh).cpu().numpy() / .8, 0, 1))
     z = z - torch.tensor(out.astype("f4"), device=DEV).reshape(-1)
     id_ = np.full(kk.shape, -1, "i4")
     id_[kk] = np.arange(kk.sum())
@@ -110,22 +110,47 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
     Q = np.stack([i0[ok], i1[ok], i2[ok], i3[ok]], 1)
     sel = torch.tensor(np.flatnonzero(kk.ravel()), device=DEV)
     # no saw teeth: the rim follows a smooth line, not the grid
-    xy = torch.stack([x[sel], y[sel]], 1).cpu().numpy()
+    xy = torch.stack([x[sel], y[sel], z[sel]], 1).cpu().numpy()
     E = np.sort(np.concatenate([Q[:, [0, 1]], Q[:, [1, 2]], Q[:, [2, 3]], Q[:, [3, 0]]]), 1)
     ue, ce = np.unique(E, axis=0, return_counts=True)
     be = ue[ce == 1]
-    for _ in range(6):
+    for _ in range(8):
         a_ = np.zeros_like(xy); n_ = np.zeros(len(xy))
         for i_, j_ in ((0, 1), (1, 0)):
-            for c_ in range(2):
+            for c_ in range(3):
                 a_[:, c_] += np.bincount(be[:, i_], xy[be[:, j_], c_], len(xy))
             n_ += np.bincount(be[:, i_], minlength=len(xy))
         k_ = n_ > 0
         xy[k_] = xy[k_] * .5 + a_[k_] / n_[k_, None] * .5
-    P = torch.stack([T(xy[:, 0]), T(xy[:, 1]), z[sel]], 1)
+    # the vertices behind the rim follow half way, so that no fold is left
+    P = T(xy)
     lush = (.5 + .45 * fb(.16, 4, 310)[sel] - .1 * ss(2., 9., bs[sel])).clamp(0, 1)
     F = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]).astype("i4")
-    return dict(P=P, F=T(F, torch.int32).contiguous(), rim=bs[sel], m=m[sel], lush=lush, back=as_[sel], cap=last, over=(y[sel] - ys_back) if last and skirt else torch.full_like(P[:, 0], -9.))
+    # the torn lip is a hand thick: a strip turns in under the rim, towards the rock
+    De = np.concatenate([Q[:, [0, 1]], Q[:, [1, 2]], Q[:, [2, 3]], Q[:, [3, 0]]]).astype("i8")
+    kd = np.minimum(De[:, 0], De[:, 1]) * len(xy) + np.maximum(De[:, 0], De[:, 1])
+    kb = be[:, 0].astype("i8") * len(xy) + be[:, 1]
+    De = De[np.isin(kd, kb)]
+    bv = np.unique(De)
+    t_ = xy[De[:, 1]] - xy[De[:, 0]]
+    nn = np.zeros((len(xy), 2))
+    for e_ in (0, 1):               # left of a directed edge of an upward facing sheet is inside
+        nn[:, 0] += np.bincount(De[:, e_], -t_[:, 1], len(xy)); nn[:, 1] += np.bincount(De[:, e_], t_[:, 0], len(xy))
+    nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-6)
+    new = xy[bv].copy()
+    new[:, :2] += nn[bv] * .30
+    new[:, 2] -= .10
+    id2 = np.full(len(xy), -1)
+    id2[bv] = np.arange(len(bv)) + len(xy)
+    a_, b_ = De[:, 0], De[:, 1]
+    F = np.concatenate([F, np.stack([b_, a_, id2[a_]], 1), np.stack([b_, id2[a_], id2[b_]], 1)]).astype("i4")
+    P = torch.cat([P, T(new)])
+    more = T(bv, torch.long)
+    ext = lambda q: torch.cat([q, q[more]])
+    q0 = dict(rim=bs[sel], m=m[sel], lush=lush, back=as_[sel], over=(y[sel] - ys_back) if last and skirt else torch.full_like(bs[sel], -9.))
+    lip_ = torch.zeros(len(P), device=DEV)
+    lip_[len(xy):] = 1
+    return dict(P=P, F=T(F, torch.int32).contiguous(), cap=last, lip=lip_, **{k_: ext(v_) for k_, v_ in q0.items()})
 
 
 def _grid(K, g, x, y):
@@ -189,7 +214,7 @@ def plants(K, S, rng, kind="ledge", dens=1.):
     """Real plants from Data/Photoreal/Plants for one sheet: list of (name, x, y, z, yaw deg, scale, nx, ny, nz)."""
     P, N = S["P"].cpu().numpy(), fast.vnormals(S["P"], S["F"]).cpu().numpy()
     rim, m, over = S["rim"].cpu().numpy(), S["m"].cpu().numpy(), S["over"].cpu().numpy()
-    ok = np.flatnonzero((m > .6) & (N[:, 2] > .55) & (over < 0))
+    ok = np.flatnonzero((S["lip"].cpu().numpy() < 1 if "lip" in S else True) & (m > .5) & (N[:, 2] > .25) & (over < 0))
     out = []
     if not len(ok):
         return out
@@ -224,7 +249,7 @@ def plants(K, S, rng, kind="ledge", dens=1.):
             out.append((names[rng.integers(len(names))], *np.round(P[j] - n * sink, 3).tolist(), round(float(yaw(j)), 1), round(float(rng.uniform(*sc)), 3), *np.round(n, 3).tolist()))
     wind = lambda j: rng.normal() * 22
     free = lambda j: rng.uniform(0, 360)
-    add(pick((rim > .05) & (rim < .45), 9 * dens, .50), ["PL_fescue_edge_1m_a", "PL_fescue_edge_1m_b", "PL_fescue_edge_1m_c"], lambda j: yo[j] + rng.normal() * 12, (.75, 1.1), .3)
+    add(pick((rim > -.05) & (rim < .45), 20 * dens, .33), ["PL_fescue_edge_1m_a", "PL_fescue_edge_1m_b", "PL_fescue_edge_1m_c"], lambda j: yo[j] + rng.normal() * 12, (.75, 1.1), .3)
     if kind == "cap":
         add(pick((rim > .8), 1.4 * dens, .95), ["PL_fescue_drift_b", "PL_fescue_mid_drift_b", "PL_fescue_drift_b"], wind, (.9, 1.2), .2)
         add(pick((rim > .3), 1.5 * dens, .7), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.9, 1.35), .4)

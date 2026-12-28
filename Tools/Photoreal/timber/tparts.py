@@ -603,6 +603,34 @@ def hearth(g, rng, c, a=.75, b=.5, z=0.0):
         st.pole(g, TP, o - d, o + d, .045, rng, sides=8, col=(.5, .45, .42))
 
 
+def fleece(g, rng, at, l=.95, w=.62, drop=.30, tone=1.0):
+    """A sheepskin thrown over a bench: at = middle of the seat, y towards the room."""
+    n, m = 40, 34
+    U, V = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, m), indexing="ij")
+    e = 1 + .14 * NZ(np.stack([np.arctan2(V, U) * 1.3, 0 * U, 0 * U + rng.random() * 40], -1), 1.0, 2)
+    r = np.maximum(np.abs(U), np.abs(V))
+    k = np.where(r > 0, (r / np.maximum((np.abs(U) ** 4 + np.abs(V) ** 4) ** .25, 1e-6)), 1) * e
+    x, s = U * k * l / 2, V * k * (w / 2 + drop / 2) + drop / 2
+    y = np.minimum(s, w * .36); z = -np.maximum(s - w * .36, 0)
+    y = y + .03 * smooth(-z, 0, .05)
+    b = .018 + .016 * NZ(np.stack([x * 9, s * 9, 0 * x], -1), 1.0, 3) - .02 * smooth(r, .8, 1)
+    P = np.stack([x, y + b * smooth(-z, 0, .04), z + b * (1 - smooth(-z, 0, .04))], -1)
+    Q = at.o + P @ at.M.T
+    st.sheet(g, "HB_Fleece", Q, np.stack([x, s], -1) / st.tile("HB_Fleece"), tone * np.array([1, .96, .88]), out=at.v(0, .6, 1))
+
+
+def homely(g, rng, at, z=-.05, d=1.15, w=1.7, fish=True, side=1, h=1.95):
+    """What the light from the door falls on: a bench with a sheepskin, a cask, cod under the roof. at: the door (x across, y out), z: floor."""
+    b = R.At(at(-side * .15, -d - .55, z + .44), at.v(0, 1, 0))
+    B.plank(g, b(-w / 2, 0, -.03), b(w / 2, 0, -.03), .40, .05, (0, 0, 1), rng, SP, (1, .97, .9), splits=1)
+    for x in (-w / 2 + .2, w / 2 - .2):
+        B.plank(g, b(x, 0, -.44), b(x, 0, -.055), .34, .05, at.v(1, 0, 0), rng, SP, (.95, .92, .86), splits=0)
+    fleece(g, rng, R.At(b(-side * .1, 0, -.005), at.v(0, 1, 0)))
+    R.tub(g, R.At(at(side * (.62), -d + .10, z), at.v(0, 1, 0)), rng, r=.23, h=.55, col=(.9, 1.0))
+    if fish:
+        hung_fish(g, rng, R.At(at(0, -d - .15, 0), at.v(0, 1, 0)), 1.3, h, step=(.13, .2))
+
+
 def split_wood(g, rng, a, d, r, col=None, shape=None):
     """A split billet: wedge of a log, bark left on the round side."""
     a, d = np.asarray(a, float), np.asarray(d, float)

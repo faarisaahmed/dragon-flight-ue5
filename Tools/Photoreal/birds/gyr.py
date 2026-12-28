@@ -683,10 +683,6 @@ def flying(out):
                share=lambda x, a: np.maximum(smooth(112, 86, a) * smooth(-13, -8, x), smooth(9, 13, x)))
     sh = A.Shelf(0, 2112, 4096, 1984)
     pt = fl.pt
-    pt.shift = SHIFT
-    head_parts(pt, sh, Head.EYE_XZ if hasattr(Head, "EYE_XZ") else (Head.EYE[0] * CM, Head.EYE[1] * CM), yE, r, bone="head")
-    falcon_bill(pt, sh, bone="head")
-    pt.shift = None
     tucked_feet(pt, sh)
     fln = [n for n in K.idx if n[0] in "psr" and n[1:].isdigit()]
     size = dict(mantle=250, covert=280, tcov=230, ugc=270, under=170, ucov=200, lesser=170, nape=150, breast=150, spot=150, flank=160, crown=120, face=90, lore=80)
@@ -716,7 +712,7 @@ def flying(out):
     fl.tail([f"r{i}" for i in range(1, 7)], 15, -0.098, 0.0065, 0.026, nv=8)
     fl.C.save(out, trans=True)
     fl.mb.save_lods(out, ["gyrfalcon_outfit"], [out], dict(rig=RIG))
-    graft.head(fl, B, dn, FLY["X"], out, near=(6.1, -1.95, 31.3), at=(ex / CM, ez / CM - 0.6), a=3.3, tilt=50, pitch=2, tris=8000, reach=3.6, plum="gyrfalcon")
+    graft.later("gyr_perched", B, fl.C, FLY["X"], out, dict(near=(6.1, -1.95, 31.3), at=(ex / CM, ez / CM - 0.6), a=3.3, tilt=50, pitch=2, tris=8000, reach=3.6, plum="gyrfalcon"))
     print("tris", fl.mb.tris(), flush=True)
 
 

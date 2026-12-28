@@ -33,7 +33,7 @@ def gannet_base():
 def gannet_prep(pose):
     s = pose_scan(gannet_base(), pose)
     c = pose(np.array([[8.0, 1.0, 22.45]]) * CM)[0]
-    s.soft = np.array([*c, 0.125, 1.0, 1.0, 0.75])                              # the new neck is melted into head and breast
+    s.soft = np.array([*c, 0.150, 1.0, 1.0, 0.75])                              # the new neck is melted into head and breast
     return s
 
 
@@ -102,6 +102,9 @@ def gannet_paint(name):
     u, s, v = q @ fwd, q @ side, q @ up
     headz = np.linalg.norm(q + 2.5 * fwd, axis=1)
     # plumage: white; black primaries; yellow-buff head
+    ghost = np.maximum(ball(b.Q, (10.1, 4.4, 25.5), 0.9, 1.9), ball(b.Q, (12.65, 0.5, 26.3), 0.9, 1.9))[:, None]      # the gull's own eyes
+    b.H = unit(b.H * (1 - ghost) + b.N * ghost)
+    L = L * (1 - ghost[:, 0]) + b.blur(L, 12) * ghost[:, 0]
     prim = smooth(-8.2, -10.0, x + 0.8 * (z - 6) + 0.4 * (n1 - 0.5)) 
     over = smooth(-0.12, 0.12, z - np.interp(x, *GULL_TIP) + 0.25 * (n1 - 0.5))
     wing = gull_masks(P, n1)
@@ -116,7 +119,7 @@ def gannet_paint(name):
     hx = smooth(24.0, 16.0, headz + 2.0 * (n3 - 0.5)) * smooth(2.0, 5.0, np.linalg.norm((q + 1.0 * fwd) * 1.0, axis=1) + 0.6 * (n1 - 0.5))
     crown = smooth(-3.0, 1.5, v) * smooth(-1.0, -5.0, u)
     yel = np.clip(hx * smooth(0.0, 0.6, (z - 20.5) / 4) * (0.55 + 0.6 * crown), 0, 1)
-    c = c * mix(np.ones((len(x), 3), np.float32), np.array([0.985, 0.80, 0.46]), yel * 0.85)
+    c = c * mix(np.ones((len(x), 3), np.float32), np.array([0.97, 0.715, 0.34]), yel * 0.92)
     ink = np.array([0.036, 0.032, 0.030]) * (0.75 + 0.5 * n1)[:, None]
     c = mix(c, ink, prim)
     h, step, shaft, under = vane(b, T, length=0.009)
@@ -325,6 +328,8 @@ def nest_paint(name="kittiwake_nest"):
     run = smooth(0.60, 0.72, noise(b.P * [1, 1, 0.22], 0.012, 23, 3)) * smooth(0.11, 0.08, b.P[:, 2])  # whitewash down the outside
     c = mix(c, np.array([0.60, 0.585, 0.53]) * np.clip(v, 0.45, 1.2)[:, None], run * 0.38)
     c = c * mix(np.ones((len(L), 3), np.float32), np.array([0.92, 1.02, 0.78]), smooth(0.5, 0.65, n2) * (1 - dung) * 0.7)   # some of the weed is still green
+    mud = smooth(0.17, 0.05, lum(c))                                       # what the scan shows black is mud, peat and dead weed
+    c = mix(c, mix(np.array([0.155, 0.108, 0.066]), np.array([0.205, 0.165, 0.092]), n2) * (0.55 + 0.75 * np.clip(L / np.maximum(g, 1e-4), 0.3, 1.6))[:, None], mud * 0.85)
     c = np.clip(c, 0.03, 0.72)
     ship(b, name, "kittiwake_nest", srgb(c), 0.86 - 0.08 * dung + 0.06 * (n1 - 0.5), 0.35 * np.clip(v, 0, 2) + 0.2 * n1, ao=np.clip(L / np.maximum(g, 1e-4), 0.35, 1) ** 0.5)
 

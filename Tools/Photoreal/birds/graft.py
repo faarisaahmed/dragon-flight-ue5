@@ -4,7 +4,9 @@ skin(): the flying body is painted from the standing bird: both are unrolled as 
 head(): the scanned head is cut off obliquely behind the cheeks, turned to look ahead, its cut edge pulled on to the flying neck, with its own small texture and the painted eyes."""
 import json
 import os
-import subprocess
+import pickle
+import sys
+import types
 
 import cv2
 import numpy as np
@@ -188,6 +190,36 @@ def head_frame(d, near, tip=None):
     return f, mid, np.stack([X, [-X[1], X[0], 0], [0, 0, 1.0]]), t
 
 
+def later(donor, B, C, sp_X, out, kw):
+    """The flying body is done: leave what the head needs on disk. The head follows as its own short jobs (graft.py head <name>), so that no job holds a slot while Blender waits for one."""
+    x, y, w, h = B.rect
+    with open(out + "_head_ctx.pkl", "wb") as f:
+        pickle.dump(dict(donor=donor, P=B.P, rect=B.rect, rgb=C.rgb[y:y + h, x:x + w].astype(np.float16), X=sp_X, out=out, kw=kw), f)
+    for s in ("_t0.npz", "_t36.npz", "_t11.npz") + (() if REUSE else ("_lo.npz",)):
+        if os.path.exists(out + "_head" + s):
+            os.remove(out + "_head" + s)
+    print("body done; now: graft.py head", os.path.basename(out), flush=True)
+
+
+def need(path, *cmd):
+    """A file that Blender makes: if it is not there, say which job makes it and stop with code 10."""
+    if not os.path.exists(path):
+        with open(os.path.join(CACHE, "blender_next.txt" if len(sys.argv) < 3 else sys.argv[2] + "_next.txt"), "w") as f:
+            f.write("\n".join(map(str, cmd)))
+        raise SystemExit(10)
+
+
+def head_job(name):
+    with open(os.path.join(CACHE, name + "_head_ctx.pkl"), "rb") as f:
+        c = pickle.load(f)
+    x, y, w, h = c["rect"]
+    B = A.Skin(c["P"], c["rect"])
+    C = types.SimpleNamespace(rgb=np.zeros((y + h, x + w, 3), np.float32))
+    C.rgb[y:, x:] = c["rgb"]
+    head(types.SimpleNamespace(C=C), B, Donor(c["donor"]), c["X"], c["out"], **c["kw"])
+    os.remove(c["out"] + "_head_ctx.pkl")
+
+
 def head(fl, B, d, sp_X, out, near, at, a, tilt, pitch=0.0, scale=1.0, tris=8000, size=2048, plum="bird", reach=3.2, tip=None, blend=1.6, roll=0.0):
     """near: where the donor's eyes are (cm). at: (x, z) cm of the eyes' middle on the flying bird. a: the cut, cm behind the eyes; tilt: degrees it leans (0 = square to the body)."""
     f_eye, mid, M, t = head_frame(d, near, tip)
@@ -213,9 +245,8 @@ def head(fl, B, d, sp_X, out, near, at, a, tilt, pitch=0.0, scale=1.0, tris=8000
     tag = os.path.basename(out) + "_head"
     hi, lo = (os.path.join(CACHE, tag + s) for s in ("_hi.npz", "_lo.npz"))
     np.savez(hi, V=V[ix].astype(np.float32), F=m[G].astype(np.int32))
-    bl = ["python3", os.path.join(ROOT, "Tools", "Photoreal", "bl.py"), "--cpu"]
     here = os.path.join(ROOT, "Tools", "Photoreal", "birds")
-    if not (os.path.exists(lo) and REUSE): subprocess.run(bl + [os.path.join(here, "retopo.py"), "--", hi, lo, str(tris), "--dirs", "7", "--blur", "30"], check=True)
+    need(lo, os.path.join(here, "retopo.py"), "--", hi, lo, tris, "--dirs", "7", "--blur", "30")
     z = dict(np.load(lo))
     z["uv"] = z["uv"] * [1, 0.86]                                         # room above for the eyes
     b = Bake(z, size)
@@ -291,21 +322,23 @@ def head(fl, B, d, sp_X, out, near, at, a, tilt, pitch=0.0, scale=1.0, tris=8000
     ws = {k: v * (1 - hw) for k, v in bw.items()}
     ws["head"] = ws["head"] + hw
     he["w"] = ws
-    lods = [he] + [thin(he, len(vv), len(ff), r, base, here, bl) for r in (0.36, 0.11)]
+    t0, t1, t2 = (base + s for s in ("_t0.npz", "_t36.npz", "_t11.npz"))
+    if not os.path.exists(t2):
+        np.savez(t0, v=he["v"], uv=he["uv"], f=he["f"])
+    need(t2, os.path.join(here, "thin.py"), "--", t0, t1, 0.36, t2, 0.11)
+    lods = [he] + [thinned(he, t) for t in (t1, t2)]
+    for t in (t0, t1, t2):
+        os.remove(t)
     gone = lambda P: dist(P) > 0.75  # noqa: E731
     for suf, h_ in ((".npz", lods[0]), ("_lod1.npz", lods[1]), ("_lod2.npz", lods[2]), ("_flock.npz", lods[2])):
         if os.path.exists(out + suf):
             join_head(out + suf, h_, gone, plum + "_head", base)
 
 
-def thin(he, nv, nf, r, base, here, bl):
-    """The head with a share r of its faces, seams kept."""
-    a, b = base + "_t0.npz", base + "_t1.npz"
-    np.savez(a, v=he["v"], uv=he["uv"], f=he["f"], n=he["n"], nv=nv, nf=nf)
-    subprocess.run(bl + [os.path.join(here, "thin.py"), "--", a, b, str(r)], check=True)
-    z = np.load(b)
+def thinned(he, path):
+    """The head with fewer faces (thin.py), seams kept; weights from the full one."""
+    z = np.load(path)
     _, i = cKDTree(he["v"]).query(z["v"])
-    os.remove(a), os.remove(b)
     return dict(v=z["v"], n=z["n"], uv=z["uv"], f=z["f"], w={k: x[i] for k, x in he["w"].items()})
 
 
@@ -336,3 +369,7 @@ def join_head(path, h, gone, mat, tex):
     np.savez(path, v=np.concatenate([d["v"][ix], h["v"]]).astype(np.float32), n=np.concatenate([d["n"][ix], h["n"]]).astype(np.float32), uv=np.concatenate([d["uv"][ix], h["uv"]]).astype(np.float32),
              f=np.concatenate([f, h["f"] + len(ix)]).astype(np.int32), m=np.concatenate([m, np.full(len(h["f"]), len(me["mats"]) - 1)]), W=Wt, tag=np.concatenate([d["tag"][ix], np.zeros(len(h["v"]), np.int8)]), meta=json.dumps(me))
     print("[head]", os.path.basename(path), len(f) + len(h["f"]), "tris", flush=True)
+
+
+if __name__ == "__main__":
+    head_job(sys.argv[2])                                      # graft.py head raven_flying

@@ -226,6 +226,9 @@ if __name__ == "__main__":
         if not dry:
             b.write()
         if look:
-            b.look(getattr(b, "cams", None))
+            try:
+                b.look(getattr(b, "cams", None))
+            except Exception as e:      # a picture must not stop the build (the GPU can run out of memory when others use it)
+                print("  no picture:", str(e)[:120], flush=True)
         print(f"{n} done in {time.time() - t:.0f} s", flush=True)
         torch.mps.empty_cache()

@@ -80,6 +80,7 @@ def shape(cid, S):
     P = V.copy(); full = np.zeros((N, 3)); full[HV] = (A - V[HV]) * w[:, None]
     body = np.unique(F[(ISL == 0) | (ISL > 4)]); fix = np.union1d(HV, body); full[np.setdiff1d(body, HV)] = 0
     P += harmonic(fix, full)
+    P0 = P.copy()
     # eyes to human measure: a 12.2 mm ball, a fissure of about 28 mm, lids lying on the ball, the upper lid over the top of the iris
     eyes = []; es = S.get("eye", {}); wid = es.get("width", 28.) / 1000
     for side in (1, -1):
@@ -100,14 +101,25 @@ def shape(cid, S):
         d = np.linalg.norm(q - c, axis=1); q = c + (q - c) / d[:, None] * d[:, None]
         # a lid has thickness: a flat wet edge of 1.5-2 mm standing on the ball, then the lashes, then skin lying over the curve of the ball
         ri = RINGS[i - 3]; o_ = {int(v): k for k, v in enumerate(rim)}; j = np.array([o_[int(v)] for v in ri[0]]); q0, u0, up0 = q[j], u[j], up[j]; nr = q0 - c; dn = np.linalg.norm(nr, axis=1, keepdims=True); nr = nr / dn; ce = np.clip(np.abs(u0) / wid * 2, 0, 1); taper = 1 - .72 * ce ** 5
-        tv = np.stack([.55 * u0 / (wid / 2), 0 * u0, np.where(up0, 1., -1.) * (1 - .55 * ce ** 4)], 1); tv = tv - nr * (tv * nr).sum(1, keepdims=True); tv /= np.linalg.norm(tv, axis=1, keepdims=True); thk = es.get("thick", 1.0) * taper
+        tv = np.stack([.55 * u0 / (wid / 2), 0 * u0, np.where(up0, 1., -1.) * (1 - .55 * ce ** 4)], 1); tv = tv - nr * (tv * nr).sum(1, keepdims=True); tv /= np.linalg.norm(tv, axis=1, keepdims=True); thk = es.get("thick", .62) * taper
         Q1 = q0 + nr * (np.where(up0, .0015, .0014) * thk)[:, None] + tv * (np.where(up0, .00025, .00055) * taper)[:, None]; Q2 = q0 + nr * (np.where(up0, .0019, .0019) * thk)[:, None] + tv * (np.where(up0, .0013, .0017) * taper)[:, None]; Q3 = q0 + nr * (.0021 * thk)[:, None] + tv * (np.where(up0, .0031, .0036) * taper)[:, None]
         # rings follow the ball: drop back with distance along it
         for Q_, tt in ((Q2, np.where(up0, .0013, .0017)), (Q3, np.where(up0, .0031, .0036))): Q_ -= nr * (tt * taper)[:, None] ** 2 / (2 * (r + .0015))
         D3 = np.zeros((N, 3)); D3[rim] = q - P[rim]; D3[ri[1]] = Q1 - P[ri[1]]; D3[ri[2]] = Q2 - P[ri[2]]; D3[ri[3]] = (Q3 - P[ri[3]]) * .8; far = np.linalg.norm((P - c)[:, [0, 2]] / [1.0, .8], axis=1) > .0235; far |= P[:, 1] > c[1] + .012; far[sock] = False; far[rim] = False; far[ri[1:4].ravel()] = False
         fx = np.unique(np.concatenate([np.nonzero(far)[0], rim, ri[1], ri[2], ri[3]])); P = P + harmonic(fx, D3)
+        for _ in range(3):                                                # no corners along the lids
+            nb = {k_: P[ri[k_]].copy() for k_ in (2, 3)}; ord_ = np.argsort(np.arctan2(P[ri[0]][:, 2] - c[2], P[ri[0]][:, 0] - c[0]))
+            for k_, w_ in ((2, .25), (3, .4)): a_ = nb[k_][ord_]; P[ri[k_][ord_]] = a_ * (1 - w_) + w_ * (np.roll(a_, 1, 0) + np.roll(a_, -1, 0)) / 2
         eyes.append(dict(ring1=ri[1], ring0=ri[0], upr=up0, side=nm, c=c, r=r, rim=rim, sock=sock, up=up, w0=abs(xo - xi), h0=top + bot))
     # nothing of the lids may dip into the ball
     for e in eyes:
         a_ = P - e["c"]; ne = np.nonzero(np.linalg.norm(a_, axis=1) < .017)[0]; rq = e["r"] + .0011 + bulge(a_[ne], e["r"]); k = ne[np.linalg.norm(a_[ne], axis=1) < rq]; k = np.setdiff1d(k, np.r_[e["sock"], e["ring1"]]); v = P[k] - e["c"]; P[k] = e["c"] + v / np.linalg.norm(v, axis=1)[:, None] * (e["r"] + .0011 + bulge(v, e["r"]))[:, None]
+    # skin round the lids: positions relaxed in the front view so that no ring overlaps the next; depth from the face as it was, eased into the new lids
+    from scipy.interpolate import LinearNDInterpolator; from scipy.sparse.csgraph import dijkstra
+    hvm = np.zeros(N, bool); hvm[HV] = True; ek = E[hvm[E].all(1)]; Gr = sp.coo_matrix((np.ones(len(ek)), (ek[:, 0], ek[:, 1])), shape=(N, N)).tocsr()
+    for e in eyes:
+        ri = next(q for q in RINGS if q[1][0] in e["ring1"]); c, r = e["c"], e["r"]; dist = dijkstra(Gr, directed=False, indices=ri[0], unweighted=True, min_only=True, limit=12); free = np.nonzero((dist >= 4) & (dist <= 7))[0]; fix = np.nonzero((dist == 3) | (dist == 8))[0]; near = np.nonzero(dist <= 11)[0]; bd = LAP[free][:, free].tocsc(); rh = -(LAP[free][:, fix]); lu = splu(bd); f0 = LinearNDInterpolator(P0[near][:, [0, 2]], P0[near][:, 1])
+        def rel(w): return np.stack([lu.solve(rh @ w[:, k]) for k in range(w.shape[1])], 1)
+        xz = rel(P[fix][:, [0, 2]]); dy = P[fix][:, 1] - f0(P[fix][:, [0, 2]]); dy = np.where(np.isfinite(dy), dy, 0) * (dist[fix] == 3); y = f0(xz) + rel(dy[:, None])[:, 0]; old = P[free].copy(); ok = np.isfinite(y); w = np.interp(dist[free], [4, 5, 6, 7], [1., 1., .75, .4])[:, None]; P[free[ok]] = ((1 - w) * old + w * np.c_[xz[:, 0], y, xz[:, 1]])[ok]
+        free = np.r_[free, ri[2], ri[3]]; a_ = P[free] - c; l = np.linalg.norm(a_, axis=1); rq = r + .00125 + bulge(a_, r); k = l < rq; P[free[k]] = c + (a_ / l[:, None] * rq[:, None])[k]
     return P, eyes, D

@@ -32,7 +32,10 @@ nob = "--no-blend" in a
 a = [q for q in a if not q.startswith("--")]
 
 
-def material(name, tex, masked):
+CLOTH = ("wadmal", "quilt", "linen", "apron", "felt", "nal", "yarn", "band")
+
+
+def material(name, tex, masked, fuzz=0.0):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -61,33 +64,43 @@ def material(name, tex, masked):
     gn = nt.nodes.new("ShaderNodeGroup"); gn.node_tree = grp
     nt.links.new(s.outputs[0], gn.inputs[0])
     b.inputs["Specular IOR Level"].default_value = 0.4
+    if fuzz:                                                            # the haze of loose fibres on wool
+        b.inputs["Sheen Weight"].default_value = fuzz; b.inputs["Sheen Roughness"].default_value = 0.45; b.inputs["Sheen Tint"].default_value = (0.75, 0.70, 0.62, 1)
     m.use_backface_culling = False
     return m
 
 
-def outfit(cid, rig, lod=0, mats=None):
+def outfit(cid, rig, lod=0, mats=None, tex=None, keys=True, clip=None):
+    """tex: folder of the maps (default the shipped 4096 ones); keys: add the pose shapes; clip: bake that pose's shape in."""
     pre, nm = ('', cid + '_outfit') if lod == 0 else (f'l{lod}_', f'{cid}_outfit_LOD{lod}')
     q = np.load(os.path.join(CACHE, "geo", cid + "_low.npz"))
     z = np.load(os.path.join(CACHE, "geo", cid + ".npz"))
     meta = json.loads(str(z["meta"]))
     pj = json.load(open(os.path.join(CACHE, "geo", cid + "_paint.json")))
-    x, F, uv, W, part = (q[pre + k] for k in ("x", "F", "uv", "W", "part"))
+    x, F, uv, W, part, uv2 = (q[pre + k] for k in ("x", "F", "uv", "W", "part", "uv2"))
+    sh = {k: q[f"{pre}sh_{k}"] for k in ("sit", "cower", "kneel_tend")}
+    if clip in sh:
+        x = x + sh[clip]
     nl, live = q[pre + "n"], ~q[pre + "drop"]                    # the cards' reference quads were only for painting
-    F, uv, part, nl = F[live], uv[live], part[live], nl[live]
+    F, uv, part, nl, uv2 = F[live], uv[live], part[live], nl[live], uv2[live]
     used, inv = np.unique(F, return_inverse=True)
     x, W, F = x[used], W[used], inv.reshape(-1, 3)
+    sh = {k: v[used] for k, v in sh.items()}
     me = bpy.data.meshes.new(nm)
     me.vertices.add(len(x)); me.vertices.foreach_set("co", x.astype("f4").ravel())
     me.loops.add(len(F) * 3); me.loops.foreach_set("vertex_index", F.astype("i4").ravel())
     me.polygons.add(len(F)); me.polygons.foreach_set("loop_start", np.arange(0, len(F) * 3, 3, dtype="i4"))
     me.uv_layers.new(name="atlas").data.foreach_set("uv", uv.astype("f4").ravel())
-    tex = os.path.join(OUT, "textures", cid + "_outfit")
-    mats = mats or [material(cid + "_outfit", tex, False)] + ([material(cid + "_outfit_masked", tex, True)] if pj["masked"] else [])
-    me.materials.append(mats[0])
+    me.uv_layers.new(name="metric").data.foreach_set("uv", uv2.astype("f4").ravel())       # metres on the cloth: for tiling detail maps
+    tex = os.path.join(tex or os.path.join(OUT, "textures"), cid + "_outfit")
+    mats = mats or [material(cid + "_outfit", tex, False), material(cid + "_outfit_cloth", tex, False, 0.22)] + ([material(cid + "_outfit_masked", tex, True)] if pj["masked"] else [])
+    me.materials.append(mats[0]); me.materials.append(mats[1])
+    slot = np.isin(part, [i for i, m in enumerate(meta) if m["mat"] in CLOTH]).astype("i4")
     mk = [i for i, m in enumerate(meta) if m["name"] in pj["masked"]]
     if mk:
-        me.materials.append(mats[1])
-        me.polygons.foreach_set("material_index", np.isin(part, mk).astype("i4"))
+        me.materials.append(mats[2])
+        slot[np.isin(part, mk)] = 2
+    me.polygons.foreach_set("material_index", slot)
     me.update(calc_edges=True)
     me.shade_smooth()
     me.normals_split_custom_set((nl.reshape(-1, 3) / np.linalg.norm(nl.reshape(-1, 3), axis=1, keepdims=True)).tolist())
@@ -108,6 +121,16 @@ def outfit(cid, rig, lod=0, mats=None):
     # face attribute naming the garment, for whoever joins the parts
     at = me.attributes.new("part", "INT", "FACE"); at.data.foreach_set("value", part.astype("i4"))
     o["parts"] = json.dumps([m["name"] for m in meta])
+    # which tiling detail belongs on a face: R wool twill, G linen, B hide and leather, A mail
+    kind = np.zeros((len(meta), 4), "f4")
+    for i, m in enumerate(meta):
+        kind[i] = [m["mat"] in ("wadmal", "quilt", "felt"), m["mat"] in ("linen", "apron"), m["mat"] in ("hide", "leather", "shoe"), m["mat"] == "mail"]
+    ca = me.color_attributes.new("detail", "BYTE_COLOR", "CORNER"); ca.data.foreach_set("color_srgb", np.repeat(kind[part], 3, 0).ravel())
+    if keys:
+        o.shape_key_add(name="Basis")
+        for k, v in sh.items():
+            if np.abs(v).max() > 1e-4:
+                s_ = o.shape_key_add(name="pose_" + k, from_mix=False); s_.data.foreach_set("co", (x + v).astype("f4").ravel()); s_.value = 0
     return o, x, F, mats
 
 
@@ -206,17 +229,17 @@ def through(cid, o):
     z = np.load(os.path.join(CACHE, "geo", cid + ".npz"))
     B = Body(cid)
     hc = np.array([0.0, B.H("head")[1] - 0.01, B.H("head")[2] + 0.06])
-    X, N, R = [], [], []
+    X, N, R, T_ = [], [], [], []
     for i, m in enumerate(json.loads(str(z["meta"]))):
         if m["name"] == "cloak" and o.name.endswith("_beard"):               # a long beard lies over an open cloak
             continue
-        if m["name"] in ("hood", "kerchief", "cape", "cap", "nal", "nal_brim", "cloak", "mask"):
+        if m["name"] in ("hood", "kerchief", "cape", "cap", "nal", "nal_brim", "cloak", "mask", "aventail"):
             x, F = z[f"{i}.x"].astype(float), z[f"{i}.F"]
             n = vnormals(x, F)
             c = hc if m["name"] not in ("cape", "cloak") else B.H("neck_01") - np.array([0, 0, 0.12])
             if ((x - c) * n).sum(1).mean() < 0:
                 n = -n
-            X.append(x); N.append(n)
+            X.append(x); N.append(n); T_.append(np.full(len(x), m["name"] not in ("hood", "aventail", "cape")))
             e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1)
             u, k = np.unique(e, axis=0, return_counts=True)
             r = np.zeros(len(x), bool); r[np.unique(u[k == 1])] = True
@@ -226,15 +249,28 @@ def through(cid, o):
     X, N, R = np.vstack(X), np.vstack(N), np.concatenate(R)
     v = np.array([p.co for p in o.data.vertices])
     d, i = near(X, v)
+    tuck = np.concatenate(T_)[i]
     s = ((v - X[i]) * N[i]).sum(1)
     out = (d < 0.035) & (s > -0.0015) & (R[i] > 0.007)
-    edge = out & (R[i] < 0.045)
+    edge = out & (R[i] < 0.045) & tuck
     t = v - N[i] * (np.maximum(s, -0.0015) + 0.0025)[:, None]
     for k in np.nonzero(edge)[0]:
         o.data.vertices[int(k)].co = t[k]
     out &= ~edge
     bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
-    f_ = [f for f in bm.faces if any(out[p.index] for p in f.verts)]
+    seen_, f_ = set(), []
+    hood_ = set(np.nonzero(out & ~tuck)[0].tolist())
+    for v_ in bm.verts:                                                  # a card that crosses a hood or the mail goes whole
+        if v_.index in seen_ or v_.index not in hood_:
+            continue
+        st_ = [v_]; seen_.add(v_.index)
+        while st_:
+            w_ = st_.pop()
+            for e_ in w_.link_edges:
+                u_ = e_.other_vert(w_)
+                if u_.index not in seen_:
+                    seen_.add(u_.index); st_.append(u_)
+    f_ = [f for f in bm.faces if any(out[p.index] or p.index in seen_ for p in f.verts)]
     n = len(f_)
     bmesh.ops.delete(bm, geom=f_, context="FACES")
     bm.to_mesh(o.data); bm.free()
@@ -358,11 +394,11 @@ for cid in (a if __name__ == "__main__" else []):          # importable: the joi
                 print("   ", k_[1:], "cards through the cloth:", through(cid, bpy.data.objects[cid + k_]), "faces removed", flush=True)
         plain_materials(cid)
         print("[finish]", cid, "dressed on the finished body; skin groups removed:", HIDE_GROUPS(names), "under_cap" if hats else "", flush=True)
-        o, x, F, mats = outfit(cid, rig)
+        o, x, F, mats = outfit(cid, rig, keys=False)
     else:                                                              # looking into the stage-0 file closed ours: open it again
         bpy.ops.wm.open_mainfile(filepath=os.path.join(CACHE, "bodies", cid + ".blend"))
         rig = bpy.data.objects[cid]; body = bpy.data.objects[cid + "_body"]
-        o, x, F, mats = outfit(cid, rig)
+        o, x, F, mats = outfit(cid, rig, keys=False)
         print("[finish]", cid, "dressed on the STAND-IN body (no stage-1 body yet)", flush=True)
         import bmesh
         bm = bmesh.new(); bm.from_mesh(body.data)
@@ -374,11 +410,16 @@ for cid in (a if __name__ == "__main__" else []):          # importable: the joi
     os.makedirs(os.path.dirname(dp), exist_ok=True)
     pose(rig, B, "bind", 0); bpy.context.view_layer.update()
     bpy.ops.export_scene.gltf(filepath=dp, export_format="GLB", export_animations=False, export_rest_position_armature=True, export_image_format="WEBP", export_image_quality=92)
+    t8 = os.path.join(CACHE, "tex8")
+    t8 = t8 if os.path.exists(os.path.join(t8, cid + "_outfit_Normal.png")) else None
+    m8 = None
     for ps in poses:
         clip, _, f = ps.partition(":")
+        bpy.data.objects.remove(o)
+        o, x, F, m8 = outfit(cid, rig, mats=m8, tex=t8, keys=False, clip=clip)
         pose(rig, B, clip, int(f or 0))
         bpy.context.view_layer.update()
         p = os.path.join(CACHE, "preview", f"{cid}{tag}_{clip}{f}.glb")
         os.makedirs(os.path.dirname(p), exist_ok=True)
-        bpy.ops.export_scene.gltf(filepath=p, export_format="GLB", export_animations=False, export_current_frame=False, export_rest_position_armature=False, export_image_format="AUTO", export_tangents=False)
+        bpy.ops.export_scene.gltf(filepath=p, export_format="GLB", export_animations=False, export_current_frame=False, export_rest_position_armature=False, export_image_format="WEBP", export_image_quality=96, export_tangents=False)
         print("[finish]", p, os.path.getsize(p) >> 20, "MB", len(F), "tris", flush=True)

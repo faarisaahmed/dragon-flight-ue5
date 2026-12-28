@@ -46,6 +46,8 @@ for cid in a:
             py(os.path.join(HERE, "build.py"), "geo", cid)
         if "l" in steps:
             bl("low.py", cid, *(["--budget", budget] if budget else []))
+        if "l" in steps or "r" in steps:
+            py(os.path.join(HERE, "build.py"), "relayer", cid)
         if "p" in steps:
             py(os.path.join(HERE, "build.py"), "paint", cid)
         if "f" in steps:

@@ -67,7 +67,7 @@ def blocks(b, W, n, rng, look, y=(-7., -.5), z=(-1.6, .2), size=(1.0, 3.6)):
         s = size[0] + (size[1] - size[0]) * rng.random() ** 2.4
         k = rng.choice(list("KABCF"), p=[.55, .16, .13, .08, .08])
         yy = rng.uniform(*y)
-        it.append((k, int(rng.integers(6)), 12000 if s > 1.6 else 3000, (rng.uniform(-W / 2 + 2, W / 2 - 2), yy, rng.uniform(*z)), s, rotm(rng, .4), np.array([1, rng.uniform(.75, 1.1), rng.uniform(.7, 1.1)]), .12))
+        it.append((k, int(rng.integers(6)), 12000 if s > 2.6 else 5000 if s > 1.6 and k == "K" else 3000, (rng.uniform(-W / 2 + 2, W / 2 - 2), yy, rng.uniform(*z)), s, rotm(rng, .4), np.array([1, rng.uniform(.75, 1.1), rng.uniform(.7, 1.1)]), .12))
     b.stones(it, dict(look or {}, tide=True))
 
 
@@ -691,7 +691,7 @@ def boulder(b, seed, size, h, tris, cuts=(), round_=0., rough=.7, look=None, tex
     F = X.tris(P, Q)
     P, F, _ = X.biggest(P, F, 2 if cuts else 1)
     if len(F) > tris:
-        for agg in ((2,) if tris > 5000 else (3, 7, 9)):
+        for agg in ((2, 4, 7) if tris > 5000 else (3, 7, 9)):
             if len(F) > tris * 1.1:
                 P, F = make.fs.simplify(np.asarray(P, "f4"), np.asarray(F, "i4"), target_reduction=1 - tris / len(F), agg=agg)
         P, F, _ = X.biggest(np.asarray(P, "f4"), np.asarray(F, "i4"), 2 if cuts else 1)

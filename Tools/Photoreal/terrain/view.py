@@ -210,7 +210,7 @@ def land_material(name, d, meta, ground, detail=True):
         ml = 0.21 * mean[0] + 0.72 * mean[1] + 0.07 * mean[2]
         if ln in ("Grass", "Heath", "Bog"):
             f = t.math("ADD", W["green"], t.math("MULTIPLY", fine, 0.55), clamp=True)
-            c = t.mix(1.0, c, t.mix(f, (0.80, 0.77, 0.44, 1), (0.42, 0.72, 0.27, 1)), blend="MULTIPLY")
+            c = t.mix(1.0, c, t.mix(f, (0.86, 0.70, 0.52, 1), (0.40, 0.55, 0.36, 1)), blend="MULTIPLY")
             mac = t.mix(n1.outputs[0], (0.66, 0.66, 0.66, 1), (1.30, 1.30, 1.24, 1))
             c = t.mix(1.0, c, mac, blend="MULTIPLY")
             # tussock and rush: light and dark at a few metres, still there from the air
@@ -286,7 +286,7 @@ def sea(H4, foam=True):
     t = NT(m)
     b = m.node_tree.nodes["Principled BSDF"]
     pos = t.new("ShaderNodeNewGeometry").outputs["Position"]
-    b.inputs["Base Color"].default_value = (0.012, 0.030, 0.036, 1)
+    b.inputs["Base Color"].default_value = (0.010, 0.021, 0.025, 1)
     b.inputs["Roughness"].default_value = 0.12
     b.inputs["IOR"].default_value = 1.33
     h = None
@@ -316,7 +316,7 @@ def sea(H4, foam=True):
     ti = t.new("ShaderNodeTexImage"); ti.image = im; ti.interpolation = "Cubic"; ti.extension = "EXTEND"; t.link(uv.outputs[0], ti.inputs[0])
     nz = t.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1 / 16.0; nz.inputs["Detail"].default_value = 9; nz.inputs["Roughness"].default_value = 0.68; t.link(pos, nz.inputs["Vector"])
     fo = t.ramp(t.math("ADD", t.math("MULTIPLY", ti.outputs[0], 0.62), t.math("MULTIPLY", nz.outputs[0], 0.95)), 0.86, 1.12)
-    t.link(t.mix(fo, (0.012, 0.030, 0.036, 1), (0.62, 0.66, 0.67, 1)), b.inputs["Base Color"])
+    t.link(t.mix(fo, (0.010, 0.021, 0.025, 1), (0.62, 0.66, 0.67, 1)), b.inputs["Base Color"])
     t.link(t.math("ADD", 0.12, t.math("MULTIPLY", fo, 0.6)), b.inputs["Roughness"])
     hazed(t, m, b)
     o.data.materials.append(m)

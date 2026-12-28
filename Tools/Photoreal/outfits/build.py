@@ -21,6 +21,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cloths as M  # noqa: E402
 from body import CACHE, ROOT, lbs, unlbs, vnormals  # noqa: E402
 import fitw  # noqa: E402
+import headwear as HW  # noqa: E402
+import seat  # noqa: E402
+import seen  # noqa: E402
 from drape import Dresser, cap_rim, clip, edge_lines  # noqa: E402
 from gear import Kit, unit  # noqa: E402
 from rast import interp, look, raster  # noqa: E402
@@ -316,7 +319,10 @@ def dress_kit(cid, D, g):
     belt_items = items.get("belt", {}).get("items", [])
     if tiund and "rope_sleeves" in items:
         K.rope_sleeves()
-    K.belt(wz, w=0.040 if tiund else 0.030, t=0.0042 if tiund else 0.0032, buckle="iron" if tiund else "bronze", tail=0.18 if tiund else 0.14, buckle_at=0.03,
+    V = FIT.get(cid, {})
+    base = 0.0115 if tiund else 0.0075
+    K.girdle(wz, [("coat", base), ("tunic", base), ("kirtle", base), ("jerkin", base + 0.0060), ("mail", base + 0.0065), ("apron", base + 0.0035)])
+    K.belt(wz, w=V.get("bw", 0.036), t=0.0042 if tiund else 0.0032, buckle=V.get("buckle", "iron"), tail=V.get("tail", 0.16), buckle_at=V.get("at", 0.03),
            names=[n for n in g if n in ("coat", "tunic", "kirtle", "jerkin", "mail", "apron")])
     if "knife" in belt_items:
         K.knife(-38 if cid == "tiund_thrownetter" else -58 if tiund else -28 if "cloak" in g else -64)
@@ -329,15 +335,15 @@ def dress_kit(cid, D, g):
     if "line_coil" in belt_items:
         K.cord_coil(68, r=0.066, n=8, cord=0.0044, tail=0.0, name="line", depth=0.030, col=(0.33, 0.26, 0.19), mat="line")
     if "horn" in belt_items:
-        K.horn(70)
+        K.horn(112)
     if cid in ("tiund_smokeman", "tiund_watch", "islander_oldman", "tiund_thrownetter"):
         K.pouch(118 if tiund else 112)
     shoes = items["shoes"]
     if "legwraps" in items:
         boot = shoes["kind"] == "boot"
-        K.legwraps(L["knee_z"] - 0.075, L["ankle_z"] + (0.13 if boot else -0.012))
-    K.shoe(shoes["kind"], col=None)
-    top = L["ankle_z"] + (0.045 if shoes["kind"] == "turnshoe" else 0.19)
+        K.legwraps(L["knee_z"] - 0.075, L["ankle_z"] + (V.get("boot", 0.19) - 0.06 if boot else -0.012), width=V.get("ww", 0.085), pitch=V.get("wp", 0.052), garter=V.get("garter", "band"), bow=V.get("bow", 1.25))
+    top = L["ankle_z"] + (0.045 if shoes["kind"] == "turnshoe" else V.get("boot", 0.19))
+    K.shoe(shoes["kind"], col=None, height=top)
     for sd in "lr":                                   # the wraps go down inside the boot
         w = next((p for p in K.parts if p["name"] == f"wrap_{sd}"), None)
         if w is not None:
@@ -355,6 +361,10 @@ def dress_kit(cid, D, g):
         p, n = g["sash"]["bind"][k].mean(0), unit(vnormals(g["sash"]["bind"], g["sash"]["F"])[k].mean(0))
         n = unit(n * [1, 1, 0])
         K.knot("sash", p + n * 0.012, n, "sash", 0.062, g["sash"]["W"][k].mean(0), tail=0.30, thick=0.0022, size=0.62)
+    if "hood" in g:                                   # hide edges turned over, hair outside
+        n0 = B.H("neck_01")
+        K.edge_roll("roll_hood", g["hood"], lambda P: P[:, 2].max() > L["nose_z"] + 0.03)
+        K.edge_roll("roll_cape", g["cape"], lambda P: P[:, 2].mean() < L["neck_z"] - 0.03, r=0.0034)
     if "drogues" in items:
         K.drogues()
     if "hood_patch" in items:
@@ -370,17 +380,14 @@ def dress_kit(cid, D, g):
     if "cloak" in g:
         (K.ring_pin if items["cape"]["kind"] == "brat" else K.cloak_toggle)()
     if "kerchief" in g:
-        x = g["kerchief"]["bind"]
-        nz = L["neck_z"] + 0.055
-        m = np.abs(x[:, 2] - nz) < 0.03
-        p = np.array([0.0, np.percentile(x[m & (np.abs(x[:, 0]) < 0.03)][:, 1], 98) + 0.003, nz])
-        W = np.zeros(len(B.bones)); W[B.bi["head"]] = 0.55; W[B.bi["neck_01"]] = 0.45
-        K.knot("kerchief", p, np.array([0, 1.0, 0.0]), "kerchief", 0.030, W, tail=0.13, thick=0.0016, size=0.9)
+        p = np.load(os.path.join(CACHE, "drape", cid + "_knot.npy")) + [0, 0.006, 0]
+        W = np.zeros(len(B.bones)); W[B.bi["head"]] = 1.0
+        K.knot("kerchief", p, np.array([0, 1.0, 0.0]), "kerchief", 0.030, W, tail=0.085, thick=0.0016, size=0.78)
     # what shows of the under-layer at neck and shins
     neck = B.H("neck_01")
     near = np.linalg.norm(D.B.co[:, :2] - neck[:2], axis=1) < (0.20 if "kirtle" in g else 0.16)
     if "hood" not in g:
-        K.under(L["neck_z"] - (0.17 if "coat" not in g else 0.15), L["neck_z"] - 0.006, 0.0034, "shift", "linen", sel=np.linalg.norm(D.B.co[:, :2] - neck[:2], axis=1) < 0.235 if "kirtle" in g else near & ~K.arm[:len(near)])
+        K.shift(drop=0.030 if "kirtle" in g else 0.022, slit=0.035 if tiund else 0.05)
         tuck(K.parts[-1], g, L)
     if spec["phenotype"]["gender"] < 0.5:
         K.under(L["ankle_z"] - 0.01, L["knee_z"] + 0.03, 0.004, "hose", "hose")
@@ -393,6 +400,17 @@ def dress_kit(cid, D, g):
             sh = 0.30 * np.clip((t - 0.22) / 0.25, 0, 1)[:, None]
             h["x"][m, :2] += (ax[:, :2] - h["x"][m, :2]) * sh
     return K
+
+
+FIT = {   # what else tells one man from the next: belt, boots, wraps, how the garters are tied, the quilting of the coat
+    "tiund_lagleader": dict(bw=0.044, at=0.03, tail=0.22, boot=0.235, ww=0.095, wp=0.060, bow=1.35, quilt="up", pitch=0.040),
+    "tiund_netthrower": dict(bw=0.034, at=-0.09, tail=0.12, boot=0.17, ww=0.070, wp=0.044, garter="cord", bow=0.7, quilt="diamond", pitch=0.055),
+    "tiund_thrownetter": dict(bw=0.038, at=0.06, tail=0.17, boot=0.19, ww=0.082, wp=0.050, bow=1.7, quilt="up", pitch=0.030),
+    "tiund_hornman": dict(bw=0.030, at=0.0, tail=0.25, boot=0.21, ww=0.100, wp=0.066, garter="cord", bow=1.1, quilt="up", pitch=0.055, buckle="bronze"),
+    "tiund_smokeman": dict(bw=0.040, at=-0.05, tail=0.15, boot=0.15, ww=0.075, wp=0.047, bow=0.9, quilt="across", pitch=0.048),
+    "tiund_watch": dict(bw=0.032, at=0.09, tail=0.19, boot=0.20, ww=0.088, wp=0.055, garter="cord", bow=1.5, quilt=None, buckle="bronze"),
+    "islander_oldman": dict(bw=0.030, tail=0.14, buckle="bronze", ww=0.085, wp=0.054), "islander_woman": dict(bw=0.026, tail=0.13, buckle="bronze"), "islander_gaelwoman": dict(bw=0.022, tail=0.16, buckle="bronze", at=0.02),
+}
 
 
 COVER = {"coat": ("jerkin", "mail", "cape", "sash"), "tunic": ("cloak",), "kirtle": ("cloak", "apron"), "jerkin": ("cape", "sash"), "mail": ("sash", "aventail"), "breeks": (), "sash": ("cape",), "bandolier": ("cape",), "cape": ("hood",)}
@@ -513,6 +531,19 @@ def cull(g, D):
             g[n][a] = g[n][a][k]
 
 
+def hidden(g, K, D):
+    """Go through the clips and drop every triangle of cloth that no camera ever sees (seen.py)."""
+    ps = [dict(name=n, x=q["bind"], F=q["F"], W=q["W"], shape=q["shape"]) for n, q in g.items()]
+    m = len(ps)
+    ps += [dict(name=p["name"], x=p["x"], F=p["F"], W=p["W"], shape=p["shape"]) for p in K.parts] + [dict(name="skin", x=D.B.co, F=D.B.tri, W=D.B.W)]
+    keep = seen.unseen(D.B, ps)
+    for (n, q), k in zip(g.items(), keep[:m]):
+        if not k.all():
+            print(f"   {n}: {len(k) - k.sum()} of {len(k)} tris are never seen in any clip: dropped")
+        for a in ("F", "uv", "pid"):
+            q[a] = q[a][k]
+
+
 def curvature(x, F):
     N = vnormals(x, F)
     e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); e = np.concatenate([e, e[:, ::-1]])
@@ -567,44 +598,95 @@ def ref_quads(w, h, n=1):
     return np.concatenate(x), np.array(F), np.array(uv)
 
 
-def tufts(g, n, seed=4, L=0.036, W=0.022):
-    """Curled locks over a sheepskin, thickest along its edges."""
+def tufts(g, n, seed=4):
+    """Staples of a sheepskin in overlapping layers, like shingles: each lies down the skin over the roots of the ones below it."""
+    L, W, nk = M.TUFT
     rng = np.random.default_rng(seed)
     x, F = g["bind"], g["F"]
     N = vnormals(x, F)
+    A = fitw.adj(F, len(x))
+    for _ in range(6):
+        N = A(N)
+    N = unit(N)
     e = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1)
     u, c = np.unique(e, axis=0, return_counts=True)
     bd = np.unique(u[c == 1])
     ar = np.linalg.norm(np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]), axis=1)
     db = cKDTree(x[bd]).query(x[F].mean(1))[0]
-    pr = ar * (1 + 5 * np.exp(-(db / 0.018) ** 2)); pr /= pr.sum()
-    f = rng.choice(len(F), n, p=pr)
+    pr = ar * (1 + 2.2 * np.exp(-(db / 0.022) ** 2)); pr /= pr.sum()
+    m = n * 6                                             # evenly spread: thin out a crowd by distance
+    f = rng.choice(len(F), m, p=pr); b = rng.dirichlet([1, 1, 1], m)
+    P = np.einsum("nk,nkd->nd", b, x[F[f]])
+    dl = np.full(m, np.inf); pick = np.zeros(n, int); wt = 1 + 0.9 * np.exp(-(db[f] / 0.022) ** 2)
+    k = 0
+    for i in range(n):
+        pick[i] = k; dl = np.minimum(dl, np.linalg.norm(P - P[k], axis=1) * wt); k = int(np.argmax(dl))
+    f, b = f[pick], b[pick]
+    mix = lambda q: np.einsum("nk,nkd->nd", b, q[F[f]])
+    P, Nn, Wt = mix(x), unit(mix(N)), mix(g["W"])
+    dd, ii = cKDTree(x[bd]).query(P)
+    cen = x[bd][ii] - P
+    near = np.exp(-(dd / 0.03) ** 2)[:, None]
+    d = np.array([0, 0, -1.0]) * (1 - 0.75 * near) + unit(cen) * near + rng.normal(0, 0.20, (n, 3))
+    d = unit(d - Nn * (d * Nn).sum(1, keepdims=True))
+    s = np.cross(Nn, d)
+    sc = rng.uniform(0.78, 1.22, n)[:, None]
+    lay = rng.integers(0, 3, n)[:, None] * 0.0028
+    bend = rng.normal(0, 0.10, n)[:, None]
+    X, V = [], []
+    ts = (0.0, 0.34, 0.70, 1.0)
+    for t, h, wd in zip(ts, (-0.002, 0.0085, 0.0100, 0.0050), (0.9, 1.1, 1.0, 0.8)):
+        c = P + (d * (t - 0.12) + s * bend * t * t) * L * sc + Nn * (h * sc + lay * min(1, t * 3)) + np.array([0, 0, -1.0]) * 0.006 * t * t
+        for sg in (-0.5, 0.5):
+            X.append(c + s * sg * W * sc * wd - Nn * 0.0028 * (t > 0.1)); V.append(unit(Nn + d * (t - 0.45) * 0.55 + s * sg * 0.9))
+    X, V = np.stack(X, 1), np.stack(V, 1)
+    k = rng.integers(0, nk, n)
+    q = np.concatenate([np.array([[0, 2, 3], [0, 3, 1]]) + 2 * i for i in range(3)])
+    uc = np.array([[t * L, (sg + 0.5) * W] for t in ts for sg in (-0.5, 0.5)])
+    xr, Fr, ur = ref_quads(L, W, nk)
+    F2 = np.concatenate([Fr, (q[None] + 8 * np.arange(n)[:, None, None]).reshape(-1, 3) + len(xr)])
+    uv = np.concatenate([ur, (uc[q][None] + np.stack([0 * k, k * W], 1)[:, None, None]).reshape(-1, 3, 2)])
+    Wr = np.zeros((len(xr), Wt.shape[1])); Wr[:, 0] = 1
+    sh = {}
+    for ps, v in g.get("shape", {}).items():               # the lock goes where its root goes
+        sh[ps] = np.vstack([np.zeros((len(xr), 3)), np.repeat(mix(v), 8, 0)])
+    return agree(dict(x=np.vstack([xr, X.reshape(-1, 3)]), F=F2, uv=uv, W=np.vstack([Wr, np.repeat(Wt, 8, 0)]), vn=np.vstack([np.tile([0, -1.0, 0], (len(xr), 1)), V.reshape(-1, 3)]), ref=2 * nk, shape=sh))
+
+
+SEAL = 31
+
+
+def fur(g, n, seed=9, L=0.026, W=0.030):
+    """Short cards of lying hair that break the smooth outline of a pelt; pale or dark as the marking under them."""
+    rng = np.random.default_rng(seed)
+    x, F = g["bind"], g["F"]
+    N = vnormals(x, F)
+    ar = np.linalg.norm(np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]), axis=1)
+    f = rng.choice(len(F), n, p=ar / ar.sum())
     b = rng.dirichlet([1, 1, 1], n)
     mix = lambda q: np.einsum("nk,nkd->nd", b, q[F[f]])
     P, Nn, Wt = mix(x), unit(mix(N)), mix(g["W"])
-    # locks lie down the pattern (away from the neck), outwards near the edge
-    cen = x[bd][cKDTree(x[bd]).query(P)[1]] - P
-    dv = np.einsum("nk,nkd->nd", np.tile([1 / 3] * 3, (n, 1)), x[F[f]])
-    down = np.array([0, 0, -1.0]) + 0.0 * dv
-    near = np.exp(-(np.linalg.norm(cen, axis=1) / 0.02) ** 2)[:, None]
-    d = down * (1 - near) + unit(cen) * near * 1.3 + rng.normal(0, 0.38, (n, 3))
-    d = unit(d - Nn * (d * Nn).sum(1, keepdims=True))
-    s = np.cross(Nn, d)
-    sc = rng.uniform(0.7, 1.25, n)[:, None]
+    uv0 = np.einsum("nk,nkd->nd", b, g["uv"][f])
+    dark = M.seal_mark(uv0, SEAL) > 0.5
+    # hair lies towards pattern-down
+    e1, e2 = x[F[f, 1]] - x[F[f, 0]], x[F[f, 2]] - x[F[f, 0]]; d1, d2 = g["uv"][f, 1] - g["uv"][f, 0], g["uv"][f, 2] - g["uv"][f, 0]
+    det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]
+    d = -unit((e2 * d1[:, 0:1] - e1 * d2[:, 0:1]) / det[:, None]) + rng.normal(0, 0.16, (n, 3))
+    d = unit(d - Nn * (d * Nn).sum(1, keepdims=True)); s = np.cross(Nn, d)
+    sc = rng.uniform(0.75, 1.2, n)[:, None]
     X, V = [], []
-    for t, h in ((0.0, 0.0002), (0.5, 0.0062), (1.0, 0.0040)):
-        c = P + d * (t - 0.18) * L * sc + Nn * (h * sc + rng.uniform(0, 0.0025, (n, 1)))
+    for t, h in ((0.0, -0.0004), (1.0, 0.0034)):
         for sg in (-0.5, 0.5):
-            X.append(c + s * sg * W * sc); V.append(unit(Nn + d * (t - 0.4) * 0.30 + s * sg * 0.35))
-    X, V = np.stack(X, 1), np.stack(V, 1)                # n, 6, 3
-    k = rng.integers(0, 4, n)
-    q = np.array([[0, 2, 3], [0, 3, 1], [2, 4, 5], [2, 5, 3]])
-    uc = np.array([[t * L, (sg + 0.5) * W] for t in (0, 0.5, 1) for sg in (-0.5, 0.5)])
+            X.append(P + d * (t - 0.35) * L * sc + s * sg * W * sc + Nn * h * sc); V.append(unit(Nn + d * (t - 0.5) * 0.25))
+    X, V = np.stack(X, 1), np.stack(V, 1)
     xr, Fr, ur = ref_quads(L, W, 4)
-    F2 = np.concatenate([Fr, (q[None] + 6 * np.arange(n)[:, None, None]).reshape(-1, 3) + len(xr)])
+    k = np.where(dark, 2, 0) + rng.integers(0, 2, n)
+    q = np.array([[0, 2, 3], [0, 3, 1]])
+    uc = np.array([[t * L, (sg + 0.5) * W] for t in (0, 1) for sg in (-0.5, 0.5)])
+    F2 = np.concatenate([Fr, (q[None] + 4 * np.arange(n)[:, None, None]).reshape(-1, 3) + len(xr)])
     uv = np.concatenate([ur, (uc[q][None] + np.stack([0 * k, k * W], 1)[:, None, None]).reshape(-1, 3, 2)])
     Wr = np.zeros((len(xr), Wt.shape[1])); Wr[:, 0] = 1
-    return agree(dict(x=np.vstack([xr, X.reshape(-1, 3)]), F=F2, uv=uv, W=np.vstack([Wr, np.repeat(Wt, 6, 0)]), vn=np.vstack([np.tile([0, -1.0, 0], (len(xr), 1)), V.reshape(-1, 3)]), ref=8))
+    return agree(dict(x=np.vstack([xr, X.reshape(-1, 3)]), F=F2, uv=uv, W=np.vstack([Wr, np.repeat(Wt, 4, 0)]), vn=np.vstack([np.tile([0, -1.0, 0], (len(xr), 1)), V.reshape(-1, 3)]), ref=8, shape={ps: np.vstack([np.zeros((len(xr), 3)), np.repeat(mix(v), 4, 0)]) for ps, v in g.get("shape", {}).items()}))
 
 
 def fringe(g, length, step=2, strip=0.08, out=1.0, only=None, sag=0.0):
@@ -618,7 +700,7 @@ def fringe(g, length, step=2, strip=0.08, out=1.0, only=None, sag=0.0):
         ok = np.zeros(len(x), bool); ok[g["rim"]] = True
         e = e[ok[e].all(1)]
     nxt = dict(zip(e[:, 0].tolist(), e[:, 1].tolist()))
-    X, Fo, U, V, Wt = [], [], [], [], []
+    X, Fo, U, V, Wt = [], [], [], [], []; SH = {k: [] for k in g.get("shape", {})}
     xr, Fr, ur = ref_quads(strip, length)
     left = set(nxt)
     o = len(xr)
@@ -641,7 +723,7 @@ def fringe(g, length, step=2, strip=0.08, out=1.0, only=None, sag=0.0):
         ds = np.linalg.norm(np.diff(P, axis=0), axis=1)
         s0 = np.r_[0, np.cumsum(ds)][:-1]
         u0 = np.mod(s0, strip); u0 = np.minimum(u0, np.maximum(strip - ds, 0)); u1 = np.minimum(u0 + ds, strip)
-        X += [rt, tip]; V += [N[L], N[L]]; Wt += [WW[L], WW[L]]
+        X += [rt, tip]; V += [N[L], N[L]]; Wt += [WW[L], WW[L]]; [v.extend([g["shape"][k][L]] * 2) for k, v in SH.items()]
         i = np.arange(n - 1)
         Fo.append(np.stack([o + i, o + i + 1, o + n + i + 1], 1)); U.append(np.stack([np.column_stack([u0, 0 * u0]), np.column_stack([u1, 0 * u0]), np.column_stack([u1, 0 * u0 + length])], 1))
         Fo.append(np.stack([o + i, o + n + i + 1, o + n + i], 1)); U.append(np.stack([np.column_stack([u0, 0 * u0]), np.column_stack([u1, 0 * u0 + length]), np.column_stack([u0, 0 * u0 + length])], 1))
@@ -649,7 +731,7 @@ def fringe(g, length, step=2, strip=0.08, out=1.0, only=None, sag=0.0):
     if not X:
         return None
     Wr = np.zeros((4, WW.shape[1])); Wr[:, 0] = 1
-    return agree(dict(x=np.vstack([xr] + X), F=np.vstack([Fr] + Fo), uv=np.concatenate([ur] + U), W=np.vstack([Wr] + Wt), vn=np.vstack([np.tile([0, -1.0, 0], (4, 1))] + V), ref=2))
+    return agree(dict(x=np.vstack([xr] + X), F=np.vstack([Fr] + Fo), uv=np.concatenate([ur] + U), W=np.vstack([Wr] + Wt), vn=np.vstack([np.tile([0, -1.0, 0], (4, 1))] + V), ref=2, shape={k: np.vstack([np.zeros((4, 3))] + v) for k, v in SH.items()}))
 
 
 def agree(q):
@@ -776,7 +858,11 @@ def geo(cid):
         trim(m, D.B.L["nose_z"] + 0.0225 - m["bind"][:, 2], pan, 0.008)
     if "hood" in g:
         snug(g["hood"], D)
+    for n, q in g.items():                            # cut edges run smoothly, whatever the triangles did
+        q["bind"] = HW.soft_rim(q["bind"], q["F"], 16 if n not in ("mail", "aventail") else 8)
     refit(cid, D, g)
+    for q in g.values():
+        keep_look(D.B, q, D.top4(q["W"]))
     for q in g.values():                              # the real edges, before hidden cloth is cut away
         q["rim"] = np.unique(rim_edges(q["F"]))
         q["rimx"] = q["bind"][q["rim"]].copy()
@@ -797,14 +883,17 @@ def geo(cid):
     cinch(K, g, D)
     off_skull(K, D)
     over_all(K, g, D)
+    seat.seated(cid, D, g, K)
     cull(g, D)
+    hidden(g, K, D)
     lk = LOOK[cid]
     spec = CAST[cid]
     parts = []
     for n, q in g.items():
         mat, col, opt, dens = "wadmal", lk["tunic"], dict(weave=lk["weave"]), 1.0
         if n == "coat":
-            mat = "quilt"
+            mat = "quilt" if FIT.get(cid, {}).get("quilt") else "wadmal"
+            opt.update({k: FIT[cid][k] for k in ("quilt", "pitch") if FIT[cid].get(k)})
         elif n == "breeks":
             col, dens = lk["breeks"], 0.8
             opt = dict(weave="twill")
@@ -823,7 +912,7 @@ def geo(cid):
             opt = dict(mud=0)
         elif n in ("hood", "cape"):
             mat, col = "sealfur", (0.70, 0.635, 0.53)
-            dens = 1.1
+            dens = 1.1; opt = dict(seed=SEAL)
         elif n == "cloak":
             if spec["faction"] == "islander" and cid == "islander_oldman":
                 mat, col, opt = "fleece", (0.73, 0.66, 0.54), {}
@@ -835,7 +924,7 @@ def geo(cid):
             mat, col, opt = "apron", lk["apron"], dict(weave="hessian")
         elif n == "mask":
             mat, col, dens = "felt", (0.36, 0.35, 0.325), 1.4
-        parts.append(dict(name=n, x=q["bind"], F=q["F"], uv=q["uv"], isl=q["pid"], W=q["W"], mat=mat, col=col, opt=opt, dens=dens, edges=q["edges"], panels=[str(p) for p in q["panels"]], thick=q["thick"], gear=False, cloth=True, rimx=q["rimx"]))
+        parts.append(dict(name=n, x=q["bind"], F=q["F"], uv=q["uv"], isl=q["pid"], W=q["W"], mat=mat, col=col, opt=opt, dens=dens, edges=q["edges"], panels=[str(p) for p in q["panels"]], thick=q["thick"], gear=False, cloth=True, rimx=q["rimx"], shape=q["shape"]))
     for q in K.parts:
         m = q["mat"]
         col = q["col"] or GEARCOL.get(m) or (0.5, 0.5, 0.5)
@@ -876,18 +965,23 @@ def geo(cid):
             mat, opt = "wadmal", dict(weave="twill", mud=0, salt=0)
         elif m == "sealfloat":
             mat = "float"
+        elif m == "furroll":
+            mat, col, opt = "sealfur", (0.62, 0.56, 0.47), dict(shoe=1, spots=0.5, seed=SEAL)
+        if q["name"] == "spout":
+            opt = dict(soot=0.9)
         if q["name"].startswith("cap"):
             dens = 1.15
         e = q["x"][q["F"]]
-        parts.append(dict(name=q["name"], x=q["x"], F=q["F"], uv=q["uv"], isl=np.zeros(len(q["F"]), int), W=q["W"], mat=mat, col=col, opt=opt, dens=dens, edges=None, gear=True, cloth=False, thick=0))
+        parts.append(dict(name=q["name"], x=q["x"], F=q["F"], uv=q["uv"], isl=np.zeros(len(q["F"]), int), W=q["W"], mat=mat, col=col, opt=opt, dens=dens, edges=None, gear=True, cloth=False, thick=0, shape=q["shape"]))
     def cards(q, name, mat, col, opt, dens):
         if q is not None:
-            parts.append(dict(name=name, x=q["x"], F=q["F"], uv=q["uv"], isl=np.zeros(len(q["F"]), int), W=q["W"], mat=mat, col=col, opt=opt, dens=dens, edges=None, gear=True, cloth=False, thick=0, ref=q["ref"], vn=q["vn"]))
+            parts.append(dict(name=name, x=q["x"], F=q["F"], uv=q["uv"], isl=np.zeros(len(q["F"]), int), W=q["W"], mat=mat, col=col, opt=opt, dens=dens, edges=None, gear=True, cloth=False, thick=0, ref=q["ref"], vn=q["vn"], shape=q.get("shape", {})))
     for n, q in g.items():
         if n == "cloak" and cid == "islander_oldman":
-            cards(tufts(q, 2600), "tuft_cloak", "tuft", (0.75, 0.68, 0.56), {}, 2.2)
+            cards(tufts(q, 1750), "tuft_cloak", "tuft", (0.75, 0.68, 0.56), {}, 2.4)
         elif n in ("hood", "cape"):
-            cards(fringe(q, 0.011, 1), "fringe_" + n, "hairs", (0.60, 0.54, 0.45), dict(len=0.011), 4.0)
+            cards(fur(q, 620 if n == "cape" else 420), "fur_" + n, "furcard", (0.70, 0.635, 0.53), {}, 3.2)
+            cards(fringe(q, 0.010, 1), "fringe_" + n, "hairs", (0.60, 0.54, 0.45), dict(len=0.010), 4.0)
         elif n in ("coat", "tunic", "kirtle", "cloak", "sash", "apron", "kerchief"):
             c = next(p["col"] for p in parts if p["name"] == n)
             ln = 0.007 if n in ("sash", "cloak") else 0.0045
@@ -910,6 +1004,9 @@ def geo(cid):
             d[f"{i}.vn"] = p["vn"]
         if p.get("rimx") is not None:
             d[f"{i}.rim"] = p["rimx"]
+        for k, v in p.get("shape", {}).items():
+            if np.abs(v).max() > 2e-4:
+                d[f"{i}.sh_{k}"] = v.astype("f4")
     np.savez_compressed(os.path.join(GEO, cid + ".npz"), **d)
     tot = {}
     for p in parts:
@@ -919,16 +1016,75 @@ def geo(cid):
     look([(D.B.co, D.B.tri)] + [(p["x"], p["F"], np.tile(np.clip(M.srgb(M.lin(p["col"])), 0, 1), (len(p["x"]), 1)) * (0.35 + 0.65 * p["ao"][:, None])) for p in parts], os.path.join(GEO, cid + ".png"), views=(-25, 30, 180), size=(640, 1000))
 
 
+# ---------------------------------------------------------------- order of the layers on the thinned meshes
+def relayer(cid):
+    """Thinning cuts corners: push every outer layer clear of the one below again, in all three levels, then count what still pokes through."""
+    f = os.path.join(GEO, cid + "_low.npz")
+    q = dict(np.load(f)); z = np.load(os.path.join(GEO, cid + ".npz")); meta = json.loads(str(z["meta"]))
+    D = Dresser(cid); B = D.B
+    ix = {m["name"]: i for i, m in enumerate(meta) if m["cloth"] or m["name"] in ("shift", "hose")}
+    S = B.skinmats(B.clip_loc("idle", 0))
+    bc = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3] * 3])
+    rep = {}
+    for pre, gap in (("", 0.0030), ("l1_", 0.0050), ("l2_", 0.0080)):
+        x, F, part, W = q[pre + "x"].astype(float), q[pre + "F"], q[pre + "part"], q[pre + "W"].astype(float)
+        X = lbs(S, W / W.sum(1, keepdims=True), x); X0 = X.copy()
+        def pts(n):
+            i = ix.get(n)
+            k = part == i if i is not None else np.zeros(len(part), bool)
+            return np.einsum("bk,nkd->nbd", bc, X[F[k]]).reshape(-1, 3) if k.any() else np.zeros((0, 3))
+        for o, us in (("jerkin", ("coat",)), ("mail", ("coat",)), ("apron", ("kirtle",)), ("sash", ("coat", "jerkin", "mail")), ("bandolier", ("coat", "jerkin", "sash")), ("cloak", ("tunic", "kirtle")), ("cape", ("coat", "jerkin", "sash", "bandolier")), ("hood", ("cape",))):
+            if o not in ix or not (part == ix[o]).any():
+                continue
+            P = np.vstack([pts(u) for u in us])
+            k = part == ix[o]
+            v = np.unique(F[k]); m = np.full(len(x), -1); m[v] = np.arange(len(v)); Fo = m[F[k]]
+            A = fitw.adj(Fo, len(v))
+            top = 0
+            for _ in range(2):
+                N = vnormals(X[v], Fo); N = unit(N + A(N))
+                need = fitw.poke(X[v], N, P, gap, 0.016 if pre == "" else 0.026, 0.028)[:, None]
+                s = need
+                for _k in range(10):
+                    s = np.maximum(A(s), need)
+                s = 0.5 * s + 0.5 * A(s)
+                X[v] += N * s; top = max(top, float(s.max()))
+            rep[pre + o] = round(1000 * top, 1)
+        q[pre + "x"] = unlbs(S, W / W.sum(1, keepdims=True), X)
+    np.savez_compressed(f, **q)
+    print(f"[relayer] {cid} pushed out by at most (mm) {rep}", flush=True)
+    pokes(cid)
+
+
+def pokes(cid):
+    q = np.load(os.path.join(GEO, cid + "_low.npz")); meta = json.loads(str(np.load(os.path.join(GEO, cid + ".npz"))["meta"]))
+    B = Dresser(cid).B
+    out = {}
+    for pre in ("", "l1_"):
+        live = ~q[pre + "drop"]
+        ps = []
+        for i, m in enumerate(meta):
+            k = (q[pre + "part"] == i) & live
+            if m["ref"] or not k.any():
+                continue
+            v, inv = np.unique(q[pre + "F"][k], return_inverse=True)
+            ps.append(dict(name=m["name"], x=q[pre + "x"][v].astype(float), F=inv.reshape(-1, 3), W=q[pre + "W"][v].astype(float), shape={s: q[f"{pre}sh_{s}"][v] for s in seat.POSES}))
+        out["LOD1" if pre else "LOD0"] = seen.scan(B, ps, log=f"[pokes] {cid} {'LOD1' if pre else 'LOD0'}:")[2]
+    json.dump(out, open(os.path.join(GEO, cid + "_pokes.json"), "w"))
+
+
 # ---------------------------------------------------------------- painting
-def paint(cid, size=int(os.environ.get("OUTFIT_RES", 4096))):
+def paint(cid, size=int(os.environ.get("OUTFIT_RES", 8192))):
+    """Painted at 8192 so that single threads are drawn; the shipped atlas is that picture halved twice in area (4096). The full one stays in
+    the cache for the studio: it shows what the game gets from atlas + tiling detail maps."""
     t0 = time.time()
     clock = {}
     z = np.load(os.path.join(GEO, cid + ".npz"))
     meta, info = json.loads(str(z["meta"])), json.loads(str(z["info"]))
     info["neck"], info["mouth"] = np.array(info["neck"]), np.array(info["mouth"])
     s = info["scale"]
-    ALB = np.zeros((size, size, 3), np.float32); ORM = np.zeros((size, size, 3), np.float32); NO = np.zeros((size, size, 3), np.float32)
-    AL = np.ones((size, size), np.float32); COV = np.zeros((size, size), bool)
+    ALB, ORM, NO = (np.zeros((size, size, 3), np.float16) for _ in range(3))
+    AL = np.ones((size, size), np.float16); COV = np.zeros((size, size), bool)
     masked = []
     for i, m in enumerate(meta):
         x, F, uv, at, ao, cv, chart = (z[f"{i}.{k}"] for k in ("x", "F", "uv", "at", "ao", "cv", "chart"))
@@ -992,7 +1148,7 @@ def paint(cid, size=int(os.environ.get("OUTFIT_RES", 4096))):
                 v0, v1 = Um[:, 1].min(), Um[:, 1].max()
                 if v1 - v0 < 0.30:
                     ds["d_open"] = np.minimum(U[..., 1] - v0, v1 - U[..., 1]).clip(0).astype(np.float32); ds["s_open"] = U[..., 0].astype(np.float32)
-            seed = (sum(map(ord, cid)) + i * 7) % 97
+            seed = m["opt"].get("seed", (sum(map(ord, cid)) + i * 7) % 97)
             p = M.Px(uv=U, P=I[..., 2:5].astype(np.float64), N=unit(I[..., 5:8]), ao=np.clip(I[..., 14], 0, 1), curv=I[..., 15], px=px, col=m["col"], opt=m["opt"], seed=seed, info=info, **ds)
             tc = time.time()
             a, r, me, hh, al = M.MATS[m["mat"]](p)
@@ -1030,43 +1186,64 @@ def paint(cid, size=int(os.environ.get("OUTFIT_RES", 4096))):
     near = dist < 14
     ii = (np.where(near, ii[0], 0), np.where(near, ii[1], 0))
     fill = lambda q, v: np.where(near[..., None] if q.ndim == 3 else near, q[ii], v)
-    mean = ALB[COV].mean(0)
-    ALB, ORM, NO, AL = fill(ALB, mean), fill(ORM, [1, 0.8, 0]), fill(NO, [0, 0, 1.0]), fill(AL, 1.0)
-    # into the tangent space of the low mesh
+    mean = ALB[COV].astype(np.float64).mean(0)
+    for q_, v in ((ALB, mean), (ORM, [1, 0.8, 0]), (NO, [0, 0, 1.0])):
+        for c in range(3):
+            q_[..., c] = np.where(near, q_[..., c][ii], np.float16(v[c]))
+    AL = np.where(near, AL[ii], np.float16(1))
+    del ii, near, dist
+    # into the tangent space of the low mesh, in bands
     q = np.load(os.path.join(GEO, cid + "_low.npz"))
     A = q["uv"].reshape(-1, 2) * size
     nl, tl, sg = q["n"].reshape(-1, 3), q["t"].reshape(-1, 3), q["s"].reshape(-1, 1)
     use = q["bake"]                                     # hem linings share the outside's texels
     FF = np.arange(len(A)).reshape(-1, 3)[use]
-    tid, ba, _ = raster(np.column_stack([A, np.zeros(len(A))]), FF, size, size)
-    I, mk = interp(tid, ba, FF, np.concatenate([nl, tl, sg], 1))
-    d2, i2 = distance_transform_edt(~mk, return_indices=True)
-    k = d2 < 14
-    I = I[np.where(k, i2[0], 0), np.where(k, i2[1], 0)]
-    n, t = unit(I[..., :3]), I[..., 3:6]
-    t = unit(t - n * (t * n).sum(-1, keepdims=True))
-    b = np.cross(n, t) * np.sign(I[..., 6:7])
-    T = np.stack([(NO * t).sum(-1), (NO * b).sum(-1), (NO * n).sum(-1)], -1)
-    T[..., 2] = np.maximum(T[..., 2], 0.05)
-    T = np.where(k[..., None], unit(T), [0, 0, 1.0])
-    os.makedirs(os.path.join(OUT, "textures"), exist_ok=True)
-    f = lambda k_: os.path.join(OUT, "textures", f"{cid}_outfit_{k_}.png")
-    u8 = lambda a_: (np.clip(a_, 0, 1) * 255 + 0.5).astype(np.uint8)
-    flip = lambda a_: a_[::-1]                          # v runs up
-    base = u8(M.srgb(ALB))
+    att = np.concatenate([nl, tl, sg], 1)
+    T8 = np.zeros((size, size, 3), np.uint8)
+    H = size // 8
+    for y0 in range(0, size, H):
+        o_ = 16
+        a0, a1 = max(0, y0 - o_), min(size, y0 + H + o_)
+        P = np.column_stack([A[:, 0], A[:, 1] - a0, np.zeros(len(A))])
+        yy = P[FF, 1]
+        fb = FF[(yy.max(1) > -1) & (yy.min(1) < a1 - a0 + 1)]
+        tid, ba, _ = raster(P, fb, a1 - a0, size)
+        I, mk = interp(tid, ba, fb, att)
+        d2, i2 = distance_transform_edt(~mk, return_indices=True)
+        k = d2 < 14
+        I = I[np.where(k, i2[0], 0), np.where(k, i2[1], 0)]
+        n, t = unit(I[..., :3]), I[..., 3:6]
+        t = unit(t - n * (t * n).sum(-1, keepdims=True))
+        b_ = np.cross(n, t) * np.sign(I[..., 6:7])
+        no = NO[a0:a1].astype(np.float32)
+        T = np.stack([(no * t).sum(-1), (no * b_).sum(-1), (no * n).sum(-1)], -1)
+        T[..., 2] = np.maximum(T[..., 2], 0.05)
+        T = np.where(k[..., None], unit(T), [0, 0, 1.0])
+        s0 = y0 - a0
+        T8[y0:y0 + H] = (T[s0:s0 + H] * 127.5 + 128).clip(0, 255).astype(np.uint8)
+    del NO
+    os.makedirs(os.path.join(OUT, "textures"), exist_ok=True); os.makedirs(os.path.join(CACHE, "tex8"), exist_ok=True)
+    g = lambda a_: np.concatenate([(np.clip(a_[k:k + 512].astype(np.float32), 0, 1) * 255 + 0.5).astype(np.uint8) for k in range(0, size, 512)])
+    base = np.concatenate([(np.clip(M.srgb(ALB[k:k + 512].astype(np.float32)), 0, 1) * 255 + 0.5).astype(np.uint8) for k in range(0, size, 512)])
     if masked:
-        base = np.dstack([base, u8(AL)])
-    Image.fromarray(flip(base)).save(f("BaseColor"), compress_level=4)
-    Image.fromarray(flip(u8(ORM))).save(f("ORM"), compress_level=4)
-    Image.fromarray(flip(u8(T * 0.5 + 0.5))).save(f("Normal"), compress_level=4)
-    json.dump(dict(masked=[meta[i]["name"] for i in masked], px_cm=round(s * size / 100, 1), albedo_mean=ALB[COV].mean(0).round(3).tolist()), open(os.path.join(GEO, cid + "_paint.json"), "w"))
-    print(f"[paint] {cid} {time.time() - t0:.0f} s, covered {COV.mean():.2f}, mean albedo {ALB[COV].mean(0).round(3)}, { {k: round(v) for k, v in clock.items()} }", flush=True)
+        base = np.dstack([base, g(AL)])
+    for k_, im in (("BaseColor", base), ("ORM", g(ORM)), ("Normal", T8)):
+        im = Image.fromarray(im[::-1])                  # v runs up
+        im.save(os.path.join(CACHE, "tex8", f"{cid}_outfit_{k_}.png"), compress_level=1)
+        s4 = im.resize((4096, 4096), Image.BOX) if size > 4096 else im
+        if k_ == "Normal" and size > 4096:              # halved normals are made unit length again
+            v = np.asarray(s4).astype(np.float32) / 127.5 - 1.0039
+            v /= np.linalg.norm(v, axis=-1, keepdims=True)
+            s4 = Image.fromarray((v * 127.5 + 128).clip(0, 255).astype(np.uint8))
+        s4.save(os.path.join(OUT, "textures", f"{cid}_outfit_{k_}.png"), compress_level=4)
+    json.dump(dict(masked=[meta[i]["name"] for i in masked], px_cm=round(s * 4096 / 100, 1), albedo_mean=mean.round(3).tolist()), open(os.path.join(GEO, cid + "_paint.json"), "w"))
+    print(f"[paint] {cid} {time.time() - t0:.0f} s, covered {COV.mean():.2f}, mean albedo {mean.round(3)}, { {k: round(v) for k, v in clock.items()} }", flush=True)
 
 
 if __name__ == "__main__":
     for c in sys.argv[2:]:
         try:
-            dict(geo=geo, paint=paint)[sys.argv[1]](c)
+            dict(geo=geo, paint=paint, relayer=relayer, pokes=pokes)[sys.argv[1]](c)
         except Exception:
             import traceback
             traceback.print_exc()
