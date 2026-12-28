@@ -24,6 +24,7 @@ def smooth(a, b, x):
 
 def mix(a, b, t):
     t = np.asarray(t, np.float32)
+    assert t.ndim < 2, t.shape                                      # (n, 1) would blow up to n x n
     return a * (1 - t[..., None]) + np.asarray(b, np.float32) * t[..., None]
 
 

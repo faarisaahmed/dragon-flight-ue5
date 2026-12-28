@@ -298,6 +298,9 @@ def rib(g, hu, x, rng, sided=.05, deep=(.055, .038), top=.96, mat=HW, col=(.62, 
         return np.stack([x + dx + xw, o[:, 0], o[:, 1]], 1)
     mid = [(I[0] * .86 + O[0] * .14), (I[1] * .86 + O[1] * .14)]
     ring = np.stack([P(O[0], -wd), P(mid[0], -wd), P(I[0] * .97 + O[0] * .03, -wd + e), P((I[0] + I[1]) / 2, 0 * wd), P(I[1] * .97 + O[1] * .03, wd - e), P(mid[1], wd), P(O[1], wd)], 1)
+    pk = hu.path[0 if x > 0 else 1]                                                        # never through the keel or the stem
+    kz = np.interp(np.abs(ring[..., 0]), pk[:, 0], pk[:, 1]) + .012
+    ring[..., 2] = np.maximum(ring[..., 2], kz)
     L_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(sm[0], axis=0), axis=1))])
     w_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(ring[len(t) // 2], axis=0), axis=1))])
     o = rng.random(2)

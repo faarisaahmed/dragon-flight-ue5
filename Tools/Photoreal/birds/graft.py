@@ -19,6 +19,22 @@ CACHE, ROOT = A.CACHE, A.CACHE.split("/Data/")[0]
 rd = lambda p: cv2.imread(p)[..., 2::-1].astype(np.float32) / 255  # noqa: E731
 
 
+def guard(gb=14):
+    """Stop this program, not the whole Mac, if an array goes wrong: a watcher thread that quits when memory passes gb."""
+    import resource
+    import threading
+    import time
+
+    def look():
+        while True:
+            if resource.getrusage(resource.RUSAGE_SELF).ru_maxrss > gb * 1e9:
+                print("[guard] over", gb, "GB: stopped", flush=True)
+                os._exit(3)
+            time.sleep(0.5)
+    threading.Thread(target=look, daemon=True).start()
+
+
+guard()
 REUSE = bool(os.environ.get("HEAD_REUSE"))
 
 
@@ -196,7 +212,7 @@ def head(fl, B, d, sp_X, out, near, at, a, tilt, pitch=0.0, scale=1.0, tris=8000
     m_ = e < blend + 0.4
     _, j = bt.query(b.P[m_].astype(float), k=3, eps=0.6, workers=-1)          # far from the surface an exact search never ends
     n1 = noise(b.P[m_], 0.0035, 5, 3)
-    kk = smooth(blend, 0.35, e[m_] + 0.9 * (n1 - 0.5))[:, None]
+    kk = smooth(blend, 0.35, e[m_] + 0.9 * (n1 - 0.5))
     col[m_] = mix(col[m_], BC[j].mean(1), kk)
     n = unit(b.N + D - b.N * (D * b.N).sum(1, keepdims=True))
     base = os.path.join(CACHE, tag)

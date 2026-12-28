@@ -812,7 +812,7 @@ def murre_paint(name="guillemot_standing"):
     dark = 1 - white
     Lw, rw = evenlight(b, L, white, 25, 0.5)
     Ld, rd = evenlight(b, L, dark, 25, 0.5)
-    c = np.array([0.76, 0.755, 0.735]) * (np.clip(Lw / rw, 0.03, 1.1) ** 0.85)[:, None] * np.array([1, 1, 1.0])
+    c = np.array([0.70, 0.695, 0.675]) * (np.clip(Lw / rw, 0.03, 1.12) ** 1.05)[:, None] * np.array([1, 1, 1.0])
     c = mix(c, c * np.array([0.92, 0.80, 0.62]), smooth(0.9, 0.55, Lw / rw) * 0.55)
     # flank streaks: brown-tipped feathers under the folded wing
     fl = b.blur(dark, 14) * smooth(0.02, 0.25, b.blur(dark, 14)) * 1.6 * smooth(4, 0, x) * smooth(4.0, 6.0, np.abs(y - 0.3)) * white
@@ -850,7 +850,7 @@ def murre_paint(name="guillemot_standing"):
         n0 = len(pt.mesh.v)
         SP.guille_bill(pt, sh, "head")
         OPT[name]["pose"] = None
-        f = on_head(name, MB - MD * 0.55, -25, -4, 1.08, (16.9, 0, 0.80))
+        f = on_head(name, MB - MD * 1.05, -25, -4, 1.0, (16.9, 0, 0.80))
         OPT[name]["pose"] = raw
         for i in range(n0, len(pt.mesh.v)):
             v, n = np.asarray(pt.mesh.v[i], float), np.asarray(pt.mesh.n[i], float)
@@ -858,7 +858,7 @@ def murre_paint(name="guillemot_standing"):
             pt.mesh.n[i] = unit((mv(f(v + n * 1e-4)) - q) / 1e-4).astype(np.float32)
             pt.mesh.v[i] = q.astype(np.float32)
         webbed_feet(pt, sh, [g0[0] + [0, 0, 0.7], g0[1] + [0, 0, 0.7]], 0.050, (0.19, 0.17, 0.15), webcol=(0.12, 0.11, 0.105), r=0.0034, hind=0, leg_to=[(g0[0][0] + 0.9, g0[0][1], 0), (g0[1][0] + 0.2, g0[1][1], 0)], clawlen=0.008)
-        eye_pair(pt, sh, (cl, cr), (nl, nr), 0.40, (0.085, 0.055, 0.04), 0.55, (0.09, 0.075, 0.07), (0.10, 0.08, 0.07), opens=(54, 46, 48), reach=1.06, sink=0.3)
+        eye_pair(pt, sh, (cl + 0.10 * nl, cr + 0.10 * nr), (nl, nr), 0.42, (0.085, 0.055, 0.04), 0.55, (0.07, 0.06, 0.055), (0.10, 0.08, 0.07), opens=(56, 48, 50), reach=1.10, sink=0.3)
     ship(b, name, "guillemot", rgb, rough, height, fe, hard(parts))
 
 
@@ -900,7 +900,7 @@ def raven_paint(name="raven_standing"):
     c = c * (1 + 0.16 * h * (1 - bill))[:, None]
     bc = np.array([0.050, 0.052, 0.058]) * (np.clip(v, 0.5, 2.2) ** 0.6 * (0.8 + 0.4 * n1))[:, None]
     c = mix(c, bc, bill)
-    rough = np.clip(0.47 - 0.08 * sheen + 0.05 * h + 0.16 * (n1 - 0.5) + 0.12 * smooth(1.0, 0.6, v), 0.41, 0.66)
+    rough = np.clip(0.47 - 0.08 * sheen + 0.05 * h + 0.12 * (n1 - 0.5) + 0.12 * smooth(1.0, 0.6, v), 0.47, 0.68)
     rough = rough * (1 - bill) + bill * (0.34 + 0.22 * n2)
     height = 0.055 * h * (1 - bill) + 0.03 * bill * n2
     rgb = srgb(c)
@@ -1000,7 +1000,7 @@ def kitti_paint(name):
     mant = mant * (1 - prim) * (1 - tail)
     Lw, rw = evenlight(b, L, 1 - np.maximum(mant, prim), 18, 0.80, 0.25, 3.0)
     Lm, rm = evenlight(b, L, mant, 14, 0.85, 0.25, 3.0)
-    c = np.array([0.775, 0.775, 0.765]) * (np.clip(Lw / rw, 0.3, 1.08) ** 0.40)[:, None]
+    c = np.array([0.715, 0.715, 0.705]) * (np.clip(Lw / rw, 0.3, 1.12) ** 0.60)[:, None]
     grey = np.array([0.262, 0.290, 0.335]) * (np.clip(Lm / rm, 0.4, 1.6) ** 0.35)[:, None]
     c = mix(c, grey, mant)
     c = mix(c, np.array([0.030, 0.030, 0.032]) * (0.8 + 0.4 * n1)[:, None], prim)
@@ -1017,7 +1017,7 @@ def kitti_paint(name):
     cl_ = clumps(b, 0.003, 0.028) - 0.5
     c = c * (1 + 0.12 * cl_)[:, None]
     rough = 0.66 + 0.04 * rel - 0.14 * prim
-    height = 0.050 * rel + 0.12 * step * on + 0.03 * shaft * on + 0.20 * cl_
+    height = (0.050 + 0.045 * (1 - on)) * rel + 0.12 * step * on + 0.03 * shaft * on + 0.26 * cl_
     rgb = srgb(c)
     w = smooth(25, 22, z) * smooth(10, 8.5, z) * (x > -9) * (1 - prim) * (1 - mant)
     fe = loose(b, rgb, w, 90, lambda q: np.full(len(q), 0.014), asp=0.30, lift=(0.0, 0.05), gap=0.005, fluff=0.95)
@@ -1030,7 +1030,7 @@ def kitti_paint(name):
         import species as SP
         SP.kitti_bill(pt, sh, "head")
         R = euler(0, 9, 34)
-        f = lambda v: KB * CM - KD * 0.0070 + np.array([0, 0, -0.0012]) + ((v - np.array([0.1385, 0, 0.0098])) * 1.10) @ R.T  # noqa: E731
+        f = lambda v: KB * CM - KD * 0.0070 + np.array([0, 0, -0.0012]) + ((v - np.array([0.1385, 0, 0.0098])) * 0.98) @ R.T  # noqa: E731
         for i in range(len(pt.mesh.v)):
             v, n = np.asarray(pt.mesh.v[i], float), np.asarray(pt.mesh.n[i], float)
             q = mv(f(v))
@@ -1038,7 +1038,7 @@ def kitti_paint(name):
             pt.mesh.v[i] = q.astype(np.float32)
         if standing:
             webbed_feet(pt, sh, [k0[0] + [0, 0, 0.8], k0[1] + [0, 0, 0.8]], 0.040, (0.085, 0.08, 0.078), webcol=(0.075, 0.07, 0.07), r=0.0025, hind=0, leg_to=[(k0[0][0] + 0.5, k0[0][1], 0), (k0[1][0] + 0.2, k0[1][1], 0)], clawlen=0.007)
-        eye_pair(pt, sh, (cl, cr), (nl, nr), 0.40, (0.075, 0.05, 0.038), 0.55, (0.50, 0.12, 0.06), (0.30, 0.28, 0.27), opens=(54, 46, 50), reach=1.06, sink=0.3, rim_share=0.35)
+        eye_pair(pt, sh, (cl - 0.09 * nl, cr - 0.09 * nr), (nl, nr), 0.40, (0.075, 0.05, 0.038), 0.55, (0.30, 0.065, 0.035), (0.50, 0.48, 0.47), opens=(52, 42, 46), reach=1.05, sink=0.35, rim_share=0.16)
     ship(b, name, "kittiwake", rgb, rough, height, fe, hard(parts))
 
 

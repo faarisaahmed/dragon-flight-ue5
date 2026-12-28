@@ -120,7 +120,7 @@ class Sheep:
         elif name == 'trot':
             for h, sd, x, z in ((0, 'l', .09, 0), (0, 'r', -.06, .05), (1, 'l', -.09, .03), (1, 'r', .07, 0)): g.leg(h, sd, x * k, z * k)
         elif name == 'graze':
-            g.move('pelvis', (0, 0, -.022 * k)); g.pitch('spine_02', 9); g.pitch('chest', 13); g.move('neck_01', (.030 * k, 0, -.050 * k)); lip = Q.world(s.p, [s.p[10][-1, 0], 0, s.p[10][-1, 1]]); nz = g.pt('head', lip); p = [np.array([q[0], q[2]]) for q in (g.head('neck_01'), g.head('neck_02'), g.head('head'), nz)]; rt = lambda v, a: np.array([v[0] * np.cos(a) + v[1] * np.sin(a), -v[0] * np.sin(a) + v[1] * np.cos(a)]); best = (1e9,)
+            g.move('pelvis', (0, 0, -.022 * k)); g.pitch('spine_02', 9); dr = dict(ewe=.090, ram=.090, lamb=.130)[kind]; g.pitch('chest', 13); g.move('neck_01', (.030 * k, 0, -dr * k)); lip = Q.world(s.p, [s.p[10][-1, 0], 0, s.p[10][-1, 1]]); nz = g.pt('head', lip); p = [np.array([q[0], q[2]]) for q in (g.head('neck_01'), g.head('neck_02'), g.head('head'), nz)]; rt = lambda v, a: np.array([v[0] * np.cos(a) + v[1] * np.sin(a), -v[0] * np.sin(a) + v[1] * np.cos(a)]); best = (1e9,)
             for a in range(10, 118, 3):
                 for b in range(-30, 50, 4):
                     for c in range(-64, 40, 4):

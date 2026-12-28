@@ -8,6 +8,16 @@ TG = os.path.join(K.ROOT, "Data/Downloads/BlenderUser/extensions/user_default/mp
 U = np.load(K.CACHE + "/uv.npz"); F, UV, MAT, ISL = U["F"], U["uv"], U["mat"], U["isl"]
 TOPO = np.load(K.BASE + "/topo.npz"); MHUV = TOPO["uv"][(TOPO["F"] < 13380).all(1)]
 HV = np.unique(F[ISL == 1]); N = 13380
+def _rings():
+    """for both eyes (ISL 3 and 4): chains of 28 vertices from the lid edge outwards over the skin: [k][ring 0..5] vertex ids, matched one to one"""
+    E_ = np.unique(np.sort(np.vstack([F[:, [i, (i + 1) % 4]] for i in range(4)]), 1), axis=0); adj = [set() for _ in range(N)]; [(adj[a].add(int(b)), adj[b].add(int(a))) for a, b in E_]; hv = set(HV.tolist()); out = []
+    for i in (3, 4):
+        r0 = [int(v) for v in np.intersect1d(F[ISL == i], HV)]; R = [r0]; seen = set(r0)
+        for _ in range(5):
+            nx = [[w for w in adj[v] if w in hv and w not in seen] for v in R[-1]]; assert all(len(x) == 1 for x in nx), [len(x) for x in nx]; R.append([x[0] for x in nx]); seen |= set(R[-1])
+        out.append(np.array(R))
+    return out
+RINGS = _rings()
 _v = lambda i: np.load(K.BASE + f"/{i}.npz")["V"]
 VM, VW = _v("tiund_smokeman"), _v("islander_woman")
 MIR = cKDTree(VM[:N]).query(VM[:N] * [-1, 1, 1])[1]                      # left-right partner of every vertex
@@ -74,14 +84,20 @@ def shape(cid, S):
         hu = es.get("up", 4.2) / 1000 + es.get("up_" + nm, 0) / 1000; hl = es.get("low", 5.2) / 1000
         zc = (ci[2] + co[2]) / 2 + .0006; z = line2 + np.where(up, dz / top * (hu + .0002), dz / bot * hl)
         # ball centre: so that the lid margins keep their mean depth
-        d2 = np.clip((r + .0004) ** 2 - u ** 2 * .82 - z ** 2, 1e-7, None); dep = np.sqrt(d2); cy = np.median(p[:, 1] + dep) + es.get("deep", .6) / 1000; c = np.array([cx, cy, zc])
+        d2 = np.clip((r + .00012) ** 2 - u ** 2 * (1 - .20 * K.smooth(.0075, .0135, np.abs(u))) - z ** 2, 1e-7, None); dep = np.sqrt(d2); cy = np.median(p[:, 1] + dep) + es.get("deep", .6) / 1000; c = np.array([cx, cy, zc])
         q = np.c_[cx + u, cy - dep, zc + z]; q[:, 1] = np.maximum(q[:, 1], cy - dep)
         # corners beyond the ball: keep them just in front of its side
-        d = np.linalg.norm(q - c, axis=1); near = d < r + .0004; q[near] = c + (q[near] - c) / d[near][:, None] * (r + .0004)
-        D3 = np.zeros((N, 3)); D3[rim] = q - P[rim]; far = np.linalg.norm((P - c)[:, [0, 2]] / [1.0, .8], axis=1) > .0235; far |= P[:, 1] > c[1] + .012; far[sock] = False; far[rim] = False
-        P = P + harmonic(np.union1d(np.nonzero(far)[0], rim), D3)
-        eyes.append(dict(side=nm, c=c, r=r, rim=rim, sock=sock, up=up, w0=abs(xo - xi), h0=top + bot))
+        d = np.linalg.norm(q - c, axis=1); q = c + (q - c) / d[:, None] * np.maximum(d, r + .00012)[:, None]
+        # a lid has thickness: a flat wet edge of 1.5-2 mm standing on the ball, then the lashes, then skin lying over the curve of the ball
+        ri = RINGS[i - 3]; o_ = {int(v): k for k, v in enumerate(rim)}; j = np.array([o_[int(v)] for v in ri[0]]); q0, u0, up0 = q[j], u[j], up[j]; nr = q0 - c; dn = np.linalg.norm(nr, axis=1, keepdims=True); nr = nr / dn; ce = np.clip(np.abs(u0) / wid * 2, 0, 1); taper = 1 - .72 * ce ** 5
+        tv = np.stack([.55 * u0 / (wid / 2), 0 * u0, np.where(up0, 1., -1.) * (1 - .55 * ce ** 4)], 1); tv = tv - nr * (tv * nr).sum(1, keepdims=True); tv /= np.linalg.norm(tv, axis=1, keepdims=True); thk = es.get("thick", 1.0) * taper
+        Q1 = q0 + nr * (np.where(up0, .0015, .0014) * thk)[:, None] + tv * (np.where(up0, .00025, .00055) * taper)[:, None]; Q2 = q0 + nr * (np.where(up0, .0019, .0019) * thk)[:, None] + tv * (np.where(up0, .0013, .0017) * taper)[:, None]; Q3 = q0 + nr * (.0021 * thk)[:, None] + tv * (np.where(up0, .0031, .0036) * taper)[:, None]
+        # rings follow the ball: drop back with distance along it
+        for Q_, tt in ((Q2, np.where(up0, .0013, .0017)), (Q3, np.where(up0, .0031, .0036))): Q_ -= nr * (tt * taper)[:, None] ** 2 / (2 * (r + .0015))
+        D3 = np.zeros((N, 3)); D3[rim] = q - P[rim]; D3[ri[1]] = Q1 - P[ri[1]]; D3[ri[2]] = Q2 - P[ri[2]]; D3[ri[3]] = (Q3 - P[ri[3]]) * .8; far = np.linalg.norm((P - c)[:, [0, 2]] / [1.0, .8], axis=1) > .0235; far |= P[:, 1] > c[1] + .012; far[sock] = False; far[rim] = False; far[ri[1:4].ravel()] = False
+        fx = np.unique(np.concatenate([np.nonzero(far)[0], rim, ri[1], ri[2], ri[3]])); P = P + harmonic(fx, D3)
+        eyes.append(dict(ring1=ri[1], ring0=ri[0], upr=up0, side=nm, c=c, r=r, rim=rim, sock=sock, up=up, w0=abs(xo - xi), h0=top + bot))
     # nothing of the lids may dip into the ball
     for e in eyes:
-        k = np.setdiff1d(np.nonzero(np.linalg.norm(P - e["c"], axis=1) < e["r"] + .0005)[0], e["sock"]); v = P[k] - e["c"]; P[k] = e["c"] + v / np.linalg.norm(v, axis=1)[:, None] * (e["r"] + .0005)
+        k = np.setdiff1d(np.nonzero(np.linalg.norm(P - e["c"], axis=1) < e["r"] + .0009)[0], np.r_[e["sock"], e["ring1"]]); v = P[k] - e["c"]; P[k] = e["c"] + v / np.linalg.norm(v, axis=1)[:, None] * (e["r"] + .0009)
     return P, eyes, D

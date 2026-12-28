@@ -260,7 +260,7 @@ def crag(b, top, a, bb, seed, h, tris, n, sets, tilt=(.2, .1), turn=0., foots=0,
 @piece
 def crag_a(b, h, t):
     """12 m, a broken buttress with a grass shelf."""
-    crag(b, 12., 7., 5.5, 201, h or .04, t or 900_000, 3, ["Block", "Jointed"], foots=26, tilt=(.12, .22))
+    crag(b, 12., 7., 5.5, 201, h or .04, t or 900_000, 3, ["Jointed", "Ledge"], foots=26, tilt=(.12, .22))
 
 
 @piece
@@ -272,7 +272,7 @@ def crag_b(b, h, t):
 @piece
 def crag_d(b, h, t):
     """7 m, a long low scarp."""
-    crag(b, 6.5, 11., 4.2, 234, h or .036, t or 900_000, 2, ["Ledge", "Block"], foots=34, tilt=(.04, .16))
+    crag(b, 6.5, 11., 4.2, 234, h or .036, t or 900_000, 2, ["Ledge", "Jointed"], foots=34, tilt=(.04, .16))
 
 
 # ------------------------------------------------------------------------------------------------ columns

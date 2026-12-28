@@ -29,6 +29,9 @@ Iceland; about 900-1000 AD) with models that hold up as **photographs**. The dra
   workers). `bl.py script.py -- args` for renders and GPU bakes, `bl.py --cpu ...` for modelling/export/checks,
   `bl.py --people ...` for MakeHuman/MPFB, `bl.py --cmd python3 x.py` for heavy numpy. Never call Blender directly.
   Never stop a process you did not start.
+- `guard.py` runs in the background and stops any job of this pass that uses more than 24 GB, or the biggest one when the disk is
+  under 20 GB free (a runaway script once swapped 120 GB and filled the disk). Test numpy code small first, work in chunks, never
+  build all-pairs arrays of big point sets, and run at most two heavy jobs per worker, all through `bl.py`.
 - `studio.py`: the only studio for judging. Renders the exported file in neutral light with a 1.7 m person for scale.
   A 1280x720 / 64-sample picture takes about 20 s. Iterate small and cheap (960x540, 48 samples), go large only for the final look.
 - `check.py`: facts about a file and whether it can replace an old one (`--old`).
@@ -46,6 +49,8 @@ Iceland; about 900-1000 AD) with models that hold up as **photographs**. The dra
   tiny ones. Texel density: about 5-10 px/cm for things the player lands beside, 2-4 px/cm for the rest.
 - Reuse shared material sets (`Data/Photoreal/Materials/`) across buildings and props rather than unique 4K maps per prop, and
   break them up with vertex colour, a second UV or geometry. Masked foliage alpha is fine; no blended transparency.
+- Only the maker of a material set may change or rename its files, and never a set that another domain's files point to: make a new
+  one under your own prefix instead. Before finishing, check that every image path in your files exists.
 - Disk: the Mac is short of space. Each domain keeps its shipped files under 2.5 GB and its cache under 2.5 GB. Delete your own
   intermediate files (.blend, EXR, unused downloads) as you go. If `df -h /System/Volumes/Data` shows under 45 GB free, stop
   downloading and say so.

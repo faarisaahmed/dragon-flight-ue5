@@ -8,12 +8,13 @@
 Flags may be combined (--people --cpu).
 
 At most 2 rendering jobs and 3 cpu jobs run at once (flock files, released by the kernel if a job dies). It also waits while the
-machine is short of memory, runs at low priority, and keeps the Mac awake only while the job runs.
+machine is short of memory or disk, runs at low priority, and keeps the Mac awake only while the job runs.
 PR_TIMEOUT (seconds, default 2700) kills a hung job.
 """
 import fcntl
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -23,6 +24,7 @@ BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 LOCKS = os.path.join(ROOT, "Data", "Photoreal", "_cache", "slots")
 SLOTS = {"gpu": 2, "cpu": 3}
 MIN_FREE = 22   # percent, from memory_pressure
+MIN_DISK = 30   # GB on the data volume: swap grows into it, so new jobs wait below this
 
 
 def free_pct():
@@ -33,11 +35,15 @@ def free_pct():
         return 100
 
 
+def free_disk():
+    return shutil.disk_usage(ROOT).free / 2**30
+
+
 def acquire(kind):
     os.makedirs(LOCKS, exist_ok=True)
     t0, said = time.time(), 0
     while True:
-        if free_pct() >= MIN_FREE:
+        if free_pct() >= MIN_FREE and free_disk() >= MIN_DISK:
             for i in range(SLOTS[kind]):
                 f = open(os.path.join(LOCKS, f"{kind}{i}"), "a+")
                 try:

@@ -1,5 +1,6 @@
 """A small glTF-binary writer (numpy only). z-up metres in, y-up glTF out (x, z, -y), as Blender's exporter writes it."""
 import json
+import os
 import struct
 
 import numpy as np
@@ -55,8 +56,9 @@ def write(path, prims, materials, images, samplers=None, name="piece"):
     g["buffers"][0]["byteLength"] = len(blob)
     j = json.dumps(g, separators=(",", ":")).encode()
     j += b" " * (-len(j) % 4)
-    with open(path, "wb") as f:
+    with open(path + ".tmp", "wb") as f:
         f.write(struct.pack("<III", 0x46546C67, 2, 12 + 8 + len(j) + 8 + len(blob)))
         f.write(struct.pack("<II", len(j), 0x4E4F534A) + j)
         f.write(struct.pack("<II", len(blob), 0x004E4942))
         f.write(blob)
+    os.replace(path + ".tmp", path)
