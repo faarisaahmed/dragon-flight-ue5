@@ -299,7 +299,7 @@ def turf_cap(g, rng, path, hw, H, closed=False, skip=None, dens=1000, thick=.13,
         S, _ = T.sod_sheet(g, rng, P_, seed=seed, amp=.02)
         for e, sg in ((0, -1), (-1, 1)):
             T.sod_edge(g, rng, S[:, e] if sg > 0 else S[::-1, e], (N * sg) if sg > 0 else (N * sg)[::-1], h=thick * 1.1, seed=e + seed, under=.08)
-            T.fringe(g, rng, S[:, e], N * sg, max(1, int(dens / 90)), L * .8, dead=.55)
+            T.fringe(g, rng, S[:, e], N * sg, max(1, int(dens / 70)), L * .95, .0052, dead=.5)
         for e in (0, -1):
             if not closed or not ok.all():
                 q = S[e] if e else S[e][::-1]
@@ -309,7 +309,7 @@ def turf_cap(g, rng, path, hw, H, closed=False, skip=None, dens=1000, thick=.13,
 
 
 def _midden(g, rng, c, R_=1.0):
-    P_ = R.heap(g, c, R_, .32, rng, mat="MudStraw", col=.8, seed=5, amp=.06)
+    P_ = R.heap(g, c, R_, .32, rng, mat="ST_Trodden", col=.78, seed=5, amp=.06)
     k = P_[..., 2] > .05
     q = P_[k]
     for i in rng.choice(len(q), 26):
@@ -382,7 +382,7 @@ def passage(g, rng, path, s0, hw, h, deep, mix=X.ROCK, dw=.80, off=0.0, leaf=Tru
     c, t, n = path.at(np.array([s0]))
     c, t, n = c[0] + n[0] * off, t[0], n[0]
     for sg in (-1, 1):                                            # reveals
-        a = c + t * sg * hw + n * .04
+        a = c + t * sg * hw - n * .03
         b = a - n * deep
         pts = [b, a] if sg < 0 else [a, b]
         p = Path(pts)
@@ -403,6 +403,8 @@ def passage(g, rng, path, s0, hw, h, deep, mix=X.ROCK, dw=.80, off=0.0, leaf=Tru
             ys = .40 / np.ptp(L[f"p{i}_0"][:, 1])
             X.put(g, i, 0, np.array([hw * 2 + .62, ys, d / L["H"][i]]), M, np.array([q[0], q[1], h + d * .5 - .01 + rng.normal(0, .006)]), rng, mix, mirror=rng.choice([-1, 1]))
             k += 1
+    for k in range(2):                                            # worn sill stones in the passage
+        R.slab(g, c - n * (.12 + .42 * k), hw * 2 + .10, .46, .16, rng, .018, np.arctan2(n[0], -n[1]) + rng.normal(0, .05), tilt=.01)
     if leaf:
         at = R.At((*(c - n * (deep - .22)), .02), (*n, 0))
         R.door(g, at, dw, h - .24, rng, jamb=.10, col=(.50, .78))
@@ -443,7 +445,7 @@ def thatch(g, rng, S, N, dens=2600, seed=0, L=.34, col=.62, eave=True, brack=.12
         T.fringe(g, rng, e[i] + [0, 0, .02], norm(s[:, :2]), max(3, int(np.linalg.norm(np.diff(e, axis=0), axis=1).mean() * 240)), .15, .0040, dead=1.0, paint=col * 1.05, droop=.7)
 
 
-def over_ropes(g, rng, S, spacing=.52, d=.021, tail=.35, weights=True, low=.02, rows=(.30, .62), stones=(.17, .30), drop=.0):
+def over_ropes(g, rng, S, spacing=.46, d=.032, tail=.35, weights=True, low=.02, rows=(.16, .40, .68), stones=(.24, .40), drop=.0):
     """Heather ropes over the roof from eave to eave, a stone in each end; two or three long ropes round the roof hold them."""
     ns, nt = S.shape[:2]
     E = S[:, 0]
@@ -463,7 +465,7 @@ def over_ropes(g, rng, S, spacing=.52, d=.021, tail=.35, weights=True, low=.02, 
         i2 = i + .9 * np.sin(j / nt * 5 + rng.random() * 6) + rng.normal(0, .6) * (j / nt)
         pt = T.bilerp(S, np.clip(i2, 0, ns - 1.001), j)
         nn = T.bilerp(Nn, np.clip(i2, 0, ns - 1.001), j)
-        pt = pt + nn * (.012 + .008 * np.sin(j * 1.1 + k)[:, None])
+        pt = pt + nn * (.030 + .008 * np.sin(j * 1.1 + k)[:, None])
         col = np.array([.50, .43, .34]) * rng.uniform(.6, 1.1)
         st.rope(g, pt, d, "HempRope", 6, np.clip(col, 0, 1))
         ends.append((pt[0], nn[0], pt[1]))
@@ -471,7 +473,7 @@ def over_ropes(g, rng, S, spacing=.52, d=.021, tail=.35, weights=True, low=.02, 
         j = f * nt
         i = np.linspace(0, ns - 1.001, ns // 2)
         jj = j + .8 * st.NZ(np.stack([i * .05, 0 * i, 0 * i + f * 9], 1), 1, 2)
-        pt = T.bilerp(S, i, jj) + T.bilerp(Nn, i, jj) * .022
+        pt = T.bilerp(S, i, jj) + T.bilerp(Nn, i, jj) * .034
         st.rope(g, pt, d * .9, "HempRope", 6, (.42, .36, .29))
     if weights:
         L = X.lib()
@@ -482,7 +484,7 @@ def over_ropes(g, rng, S, spacing=.52, d=.021, tail=.35, weights=True, low=.02, 
                 dn = norm(q - q1)
                 x = norm(np.cross(n, dn)) if rng.random() < .55 else dn
                 M = st.frame(x=x + rng.normal(0, .15, 3), z=n)
-                th = min(L["H"][i] * w * .85, .13)
+                th = min(L["H"][i] * w * .6, .10)
                 C = q + n * th * .42 + dn * rng.uniform(-.02, .05) - dn * r * .30
                 X.put(g, i, 1, np.array([w, w * .75, th / L["H"][i]]), M, C, rng, X.ROCK, mirror=rng.choice([-1, 1]))
                 a = np.linspace(0, 2 * np.pi, 15)
@@ -510,7 +512,7 @@ def blackhouse_cell(g, rng, a, b, x0, H, Tw, zr, n, door=None, cut=None, seed=0,
     ops = []
     if door:
         sd = path.near((door[0], b))
-        ops = [(sd, door[1] / 2, door[2] + .15)]
+        ops = [(sd, door[1] / 2 - .05, door[2] + .15)]
     stone_ring(g, rng, path, Hs, batter=.09, ops=ops, size=lambda z: (.40, .27) if z < .3 else (.27, .18), big=.14, jut=.035)
     if door:
         passage(g, rng, path, sd, door[1] / 2, door[2], .85, dw=door[1] - .20)
@@ -612,23 +614,23 @@ def gable_roof(g, rng, x0, x1, hy, ze, zr, seed=0, thick=.20, dens=900, L=.20, n
         T.sod_edge(g, rng, E if sg < 0 else E[::-1], o, h=thick, seed=seed + e, under=.10)
         if bark:
             _bark(g, rng, (E if sg < 0 else E[::-1]) - [0, 0, thick * .92], o)
-        T.fringe(g, rng, E - [0, 0, .01], o, 8, .15, dead=.6)
-        T.fringe(g, rng, E - [0, 0, .11], o, 3, .10, dead=.95, paint=.8)
+        T.fringe(g, rng, E - [0, 0, .005], o, 15, .21, .0054, dead=.55)
+        T.fringe(g, rng, E - [0, 0, .11], o, 7, .14, .0046, dead=.95, paint=.9)
         if poles:                                                     # the eaves pole that holds the sods, on wooden hooks
             q = E + o @ np.array([[1, 0, 0], [0, 1, 0]]) * .035 - [0, 0, thick * .72]
-            i = np.linspace(0, len(q) - 1, 14).astype(int)
-            st.tube(g, "Driftwood", q[i] + rng.normal(0, .006, (14, 3)), np.linspace(.045, .034, 14), 10, st.wood_tint(rng, .55, .8), wob=.12)
+            i = np.linspace(0, len(q) - 1, 26).astype(int)
+            st.tube(g, "Driftwood", q[i] + rng.normal(0, .004, (26, 3)), np.linspace(.045, .034, 26), 10, st.wood_tint(rng, .36, .56), wob=.12)
     for e, sg, on in ((0, -1, ends[0]), (-1, 1, ends[1])):
         if on:
             E = S[e]
             o = np.repeat([[float(sg), 0]], len(E), 0)
             T.sod_edge(g, rng, E if sg > 0 else E[::-1], o, h=thick, seed=seed + 5 + e, under=.06)
-            T.fringe(g, rng, E - [0, 0, .01], o, 5, .13, dead=.6)
+            T.fringe(g, rng, E - [0, 0, .005], o, 13, .19, .0054, dead=.6); T.fringe(g, rng, E - [0, 0, .10], o, 5, .13, .0046, dead=.9)
     if under:
         q = S - [0, 0, thick * .8]
         t_ = st.tile("BirchBark")
         st.sheet(g, "BirchBark", q, np.stack([V / t_, U / t_], -1), .42)
-    _grass_roof(g, rng, S, dens, None, L=L, seed=seed, heads=heads)
+    _grass_roof(g, rng, S, dens, None, L=L, seed=seed, heads=heads, dead=.32)
     return S, N
 
 
@@ -648,7 +650,7 @@ def bothy(name, hx, hy, He, zr, door_y=0.0, leanto=False):
     H = outline(path, f, 4, .03)
     sd = path.near((hx, door_y))
     dh, dw = 1.16, .74
-    stone_ring(g, rng, path, H, batter=.08, ops=[(sd, dw / 2 + .02, dh + .14)], size=lambda z: (.44, .3) if z < .35 else (.29, .19), big=.2, jut=.045, depth=(.32, .5))
+    stone_ring(g, rng, path, H, batter=.08, ops=[(sd, dw / 2 - .03, dh + .14)], size=lambda z: (.44, .3) if z < .35 else (.29, .19), big=.2, jut=.045, depth=(.32, .5))
     c, t, n = passage(g, rng, path, sd, dw / 2 + .02, dh, .52, dw=dw - .16)
     S, N = gable_roof(g, rng, -hx - .02, hx + .10, hy + .10, ze, zr, seed=len(name) + int(hx * 10), dens=1300, L=.22, sag=.05)
     # sods weighted with stones along the eaves
@@ -693,11 +695,11 @@ def _leanto(g, rng, hx, hy, He):
     S, N = T.sod_sheet(g, rng, np.stack([V, Y, Z], -1), seed=33, amp=.025)
     e = S[:, 0]
     o = np.repeat([[0, -1.0]], len(e), 0)
-    T.sod_edge(g, rng, e, o, .15, 3, .08); _bark(g, rng, e - [0, 0, .14], o); T.fringe(g, rng, e, o, 8, .14, dead=.6)
+    T.sod_edge(g, rng, e, o, .15, 3, .08); _bark(g, rng, e - [0, 0, .14], o); T.fringe(g, rng, e, o, 15, .20, .0054, dead=.55)
     for k, sg in ((0, -1), (-1, 1)):
         E = S[k]
         oo = np.repeat([[float(sg), 0]], len(E), 0)
-        T.sod_edge(g, rng, E if sg > 0 else E[::-1], oo, .15, 7 + k, .05); T.fringe(g, rng, E, oo, 5, .12, dead=.6)
+        T.sod_edge(g, rng, E if sg > 0 else E[::-1], oo, .15, 7 + k, .05); T.fringe(g, rng, E, oo, 13, .18, .0054, dead=.6)
     _grass_roof(g, rng, S, 950, None, L=.17, seed=9, heads=3)
     # under it: poles and bark
     q = S - [0, 0, .15]
@@ -852,9 +854,12 @@ def naust(name, hl, hw, He, zr, boat=False):
         st.pole(g, "Driftwood", (x + rng.normal(0, .05), -w, .015 + rng.normal(0, .01)), (x + rng.normal(0, .05), w, .02), .062, rng, sides=10, wob=.16, col=st.wood_tint(rng, .5, .85))
     for x0_, x1_ in ((-hl + .1, hl + .4),):
         q, w_ = np.meshgrid(np.linspace(x0_, x1_, int((x1_ - x0_) / .06)), np.linspace(-hw - .1, hw + .1, int(2 * hw / .06)), indexing="ij")
-        z = -.02 + .02 * st.NZ(np.stack([q, w_], -1), 1.6, 3) + .012 * st.NZ(np.stack([q, w_], -1), 8, 2) + .05 * smooth(np.abs(w_), hw - .5, hw)
+        z = .022 + .014 * st.NZ(np.stack([q, w_], -1), 1.6, 3) + .012 * st.NZ(np.stack([q, w_], -1), 8, 2) + .05 * smooth(np.abs(w_), hw - .5, hw)
         st.sheet(g, "ShingleShell", np.stack([q, w_, z], -1), np.stack([q, w_], -1) / st.tile("ShingleShell"), .72)
     T.mud(g, rng, (hl + 1.9, 0), 2.1, .035, 4, mat="ShingleShell", stretch=(1.05, .95), col=.95)
+    for _ in range(330):                                                       # beach pebbles
+        x, y = hl + rng.uniform(-3.0, 4.0), rng.normal(0, 1.0)
+        X.loose(g, (x, y), rng.uniform(.035, .11), rng, z=.022, mix=SHORE, sink=.2, kinds=(0, 2, 3), lod=3)
     for _ in range(46):
         x, y = hl + rng.uniform(.2, 3.8), rng.normal(0, 1.1)
         X.loose(g, (x, y), rng.uniform(.06, .24), rng, z=.0, mix=SHORE, sink=.25, kinds=(0, 2, 3))
@@ -1255,15 +1260,13 @@ def pav(g, rng, c, r, z, size=.6, yaw=.3, hole=None, grass=1.0, mix=None, lod=1,
             q = np.column_stack([n[:, 0], n[:, 2]]) @ M[:2, :2].T
             return np.column_stack([q, n[:, 1]])
     pl = Flat()
-    # the plane (s, z, y) is right-handed where the wall's was left-handed: mirror by swapping the winding afterwards
     k = Geo()
     F.build(k, pl, rng, mix or X.Mix({"ST_GreyFieldstone": .5, "BasaltFieldstoneA": .3, "BasaltFieldstoneB": .2}, .62, .95), depth=thick, jut=.022, flat=.30, boost=lod)
-    for q in k.p:
-        k.p[q] = [tuple(v if i != 4 else v[:, ::-1] for i, v in enumerate(e)) for e in k.p[q]]
     g.join(k)
     if earth:
         T.mud(g, rng, (c[0], c[1]), r * 1.12, .012, 11, res=.10 if r > 4 else .06, col=.62)
-        g.p["MudStraw"][-1] = (g.p["MudStraw"][-1][0] + np.array([0, 0, z - .045], "f4"),) + tuple(g.p["MudStraw"][-1][1:])
+        q_ = g.p["ST_Trodden"]
+        q_[-1] = (q_[-1][0] + np.array([0, 0, z - .038], "f4"),) + tuple(q_[-1][1:])
     ij = np.argwhere(~F.occ)
     s_, z_ = (ij[:, 0] + .5) * F.c, F.z0 + (ij[:, 1] + .5) * F.c
     ok = np.hypot(s_ - m, z_ - m) < r * 1.03
@@ -1379,7 +1382,7 @@ def gabled(g, rng, x_f, y0, L_in, W_in, Hw, pitch, front, shared=(None, None), s
     hy = cy + .30
     slope = (zr - ze) / hy
     path = Path(st.rounded([(x_f, y0 + gy), (x_f, y0 + ow[1]), (x_b, y0 + ow[1]), (x_b, y0 - ow[0]), (x_f, y0 - ow[0]), (x_f, y0 - gy)], [0, .38 if shared[1] is None else .06, 1.3, 1.3, .38 if shared[0] is None else .06, 0], False, 14))
-    under = lambda p: np.maximum(Hw, np.where(p[:, 0] < x_b + 1.5, zr - .16 - np.abs(p[:, 1] - y0) * slope, Hw) - .0)  # noqa: E731
+    under = lambda p: np.maximum(Hw + .10, np.where(p[:, 0] < x_b + 1.5, zr - .16 - np.abs(p[:, 1] - y0) * slope, Hw) - .0)  # noqa: E731
     Hs = outline(path, under, 20 + seed, .03)
 
     def hid(s, z=0):
@@ -1531,13 +1534,31 @@ def fish_rack(g, rng, at, L, h=2.05):
             st.pole(g, "LogBarkless", at(-L / 2 - .25, y, z), at(L / 2 + .25, y, z + rng.normal(0, .03)), .030, rng, sides=8, col=st.wood_tint(rng, .6, .85))
             x = -L / 2 + .12
             while x < L / 2 - .1:
-                if rng.random() < .88:
-                    l = rng.uniform(.42, .62)
-                    t = np.linspace(0, 1, 8)
-                    r = np.interp(t, [0, .06, .14, .35, .6, .85, 1], [.012, .030, .014, .050, .066, .052, .012])
-                    q = np.array([at(x + .012 * np.sin(k * 3), y + s * (.035 + .02 * k), z - .02 - l * k) for k in t])
-                    a = rng.uniform(-.7, .7)
-                    st.tube(g, "WhaleBone", q, r, 8, np.array([.62, .47, .30]) * rng.uniform(.75, 1.1), wob=.22, seed=int(rng.integers(9999)), flat=.34, tmat="WhaleBone")
+                if rng.random() < .88:                                    # split and headless, hung by the tail: a stiff curled sheet
+                    l = rng.uniform(.46, .68)
+                    t = np.linspace(0, 1, 13)
+                    wd = np.interp(t, [0, .05, .13, .22, .45, .72, .93, 1], [.052, .040, .013, .028, .062, .080, .070, .045]) * rng.uniform(.85, 1.15)
+                    u = np.linspace(-1, 1, 7)
+                    ya = rng.normal(0, .8)
+                    cv = rng.uniform(.25, .75) * rng.choice([-1, 1])
+                    lo = np.stack([u[None] * wd[:, None], cv * (np.abs(u[None]) ** 1.6) * wd[:, None] + (.05 * np.sin(t * 2.6 + ya))[:, None] * .5, np.repeat(-(t * l)[:, None], 7, 1)], -1)
+                    lo += .006 * st.NZ(lo * 14 + rng.random(3) * 50, 1.0, 3)[..., None]
+                    lo = lo @ st.rotz(ya).T
+                    c0 = at(x, y + s * .035, z - .005)
+                    P_ = c0 + lo @ at.M.T
+                    n_ = norm(np.cross(P_[1:-1, 2:] - P_[1:-1, :-2], P_[2:, 1:-1] - P_[:-2, 1:-1]))
+                    n_ = np.pad(n_, ((1, 1), (1, 1), (0, 0)), mode="edge")
+                    th = (.011 * (1 - .75 * np.abs(u) ** 3))[None, :, None] + .003
+                    tl = st.tile("RawHide")
+                    uv = np.stack([lo[..., 0] / tl + rng.random(), lo[..., 2] / tl + rng.random()], -1)
+                    cc = np.array([.74, .60, .40]) * rng.uniform(.55, 1.0)
+                    cc = cc * (1 - .35 * (1 - np.abs(u)) ** 3)[None, :, None] * (.8 + .3 * st.NZ(lo * 20 + 5, 1.0, 2))[..., None]
+                    st.sheet(g, "RawHide", P_ + n_ * th, uv, np.clip(cc, 0, 1)); st.sheet(g, "RawHide", P_ - n_ * th, uv, np.clip(cc * [.62, .60, .60], 0, 1), flip=True)
+                    for k_ in (0, -1):
+                        st.sheet(g, "RawHide", np.stack([(P_ + n_ * th)[:, k_], (P_ - n_ * th)[:, k_]], 1), np.stack([uv[:, k_], uv[:, k_] + .01], 1), .5, flip=k_ == 0)
+                    st.sheet(g, "RawHide", np.stack([(P_ + n_ * th)[-1], (P_ - n_ * th)[-1]], 1), np.stack([uv[-1], uv[-1] + .01], 1), .5, flip=True)
+                    a_ = np.linspace(0, 6.283, 9)
+                    st.rope(g, np.array([at(x + np.sin(k) * .008, y + np.cos(k) * .036, z + .012 + np.sin(k) * .036) for k in a_]), .007, "HempRope", 4, (.6, .55, .45))
                 x += rng.uniform(.13, .21)
 
 
@@ -1570,7 +1591,7 @@ def _bands(g, a, H, r, rng, rings=7):
 def square_a(name="square_a"):
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     g = Geo()
-    pav(g, rng, (0, 0), 7.2, .0, size=.52, yaw=.35, hole=1.05)
+    pav(g, rng, (0, 0), 7.2, .045, size=.52, yaw=.35, hole=1.05)
     # the well
     cone_wall(g, rng, lambda z: 1.10 - .05 * np.asarray(z, float), 0, .74, band=.4, size=lambda z: (.36, .2), maxh=.26, depth=(.28, .36), jut=.02, core=.18)
     pin = Path(np.stack([np.cos(np.linspace(0, 6.283, 80)[:-1]) * .70, np.sin(np.linspace(0, 6.283, 80)[:-1]) * .70], 1), True)
@@ -1661,7 +1682,7 @@ def _trough(g, rng, a, b, r=.26):
 def square_b(name="square_b"):
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     g = Geo()
-    pav(g, rng, (.5, .5), 4.7, .0, size=.55, yaw=-.25)
+    pav(g, rng, (.5, .5), 4.7, .045, size=.55, yaw=-.25)
     R.heap(g, (0, 0), .80, .10, rng, mat="AshCharcoal", col=.75, res=.04, seed=3, amp=.02)
     for k in range(13):
         a = 2 * np.pi * k / 13

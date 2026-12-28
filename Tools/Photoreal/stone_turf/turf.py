@@ -226,7 +226,7 @@ def _block(g, place, rng, nz, s, w, z, h, lean, L, Hf, mossy, res, skip, tint):
     if z > top - .03 or (skip and skip(np.array([sc]), np.array([zc]))[0]):
         return
     Z = np.minimum(Z, Hf(S))
-    m = "ST_TurfMossy" if rng.random() < mossy(sc, zc) else "TurfBlock"
+    m = "ST_TurfMossy" if rng.random() < mossy(sc, zc) else "ST_TurfCrumb"
     val = rng.uniform(*tint)
     k = rng.normal(0, .05)
     col = val * np.array([1 + k, 1, 1 - k])
@@ -243,8 +243,8 @@ def _strip(g, place, rng, nz, a, b, z, h, L, Hf, mossy, skip, tint):
     f = np.clip(np.abs(2 * v - 1) * 1.5 - .5, 0, 1)
     q = np.stack([s * 6, v * h * 6, 0 * s + z * 5], -1)
     en = np.minimum(np.clip((s - a) / .03, 0, 1), np.clip((b - s) / .03, 0, 1))
-    Y = .006 + .014 * nz(q, 1.0, 3) + .006 * nz(q, 5, 2) - f ** 2 * .07 - (1 - en) * .03
-    Z = z + h * np.clip((v - .5) * 1.12 + .5, -.06, 1.06) + .010 * nz(q * [1, 0, 1] + 3, .7, 2)
+    Y = .004 + .020 * nz(q, 1.3, 3) + .013 * nz(q, 4, 2) - f ** 2 * .07 - (1 - en) * .03
+    Z = z + h * np.clip((v - .5) * 1.12 + .5, -.06, 1.06) + .016 * nz(q * [1, 0, 1] + 3, 1.0, 3)
     H = Hf(s)
     if (z > H.min() - .01) and z > H.mean():
         return
@@ -262,7 +262,7 @@ def _strip(g, place, rng, nz, a, b, z, h, L, Hf, mossy, skip, tint):
                 return
             s, Y, Z, f, H = s[i], Y[i], Z[i], f[i], H[i]
     Z = np.minimum(Z, H)
-    m = "ST_TurfMossy" if rng.random() < mossy((a + b) / 2, z) * .8 else "TurfBlock"
+    m = "ST_TurfMossy" if rng.random() < mossy((a + b) / 2, z) * .8 else "ST_TurfCrumb"
     val = rng.uniform(tint[0] * 1.05, 1.0)
     C = np.clip(val * (1 - .6 * f)[..., None] * np.ones(3), 0, 1)
     _surf(g, m, place, s, Y, Z, s, Z, C, 0, rng)
@@ -289,7 +289,7 @@ def sod_sheet(g, rng, Pg, seed=0, col=.86, mat="LivingTurf", amp=.03):
     return P2, N
 
 
-def sod_edge(g, rng, E, out, h=.2, seed=0, under=.12, mat="TurfBlock", col=.75):
+def sod_edge(g, rng, E, out, h=.2, seed=0, under=.12, mat="ST_TurfCrumb", col=.88):
     """The cut edge of the roof's sods along a line E (N,3), out (N,2): two or three layers, ragged, tucking under."""
     n = len(E)
     nz = st.Noise(700 + seed)
@@ -366,7 +366,7 @@ def cushions(g, rng, p, N, s=(.35, .8), k=("PL_moss_cushion_b",), tint=.95):
         plant(g, k[int(rng.integers(len(k)))], q - n * .012, rng, s=rng.uniform(*s), up=n, tint=tint)
 
 
-def mud(g, rng, c, R, h=.035, seed=0, mat="MudStraw", rim=.5, res=.035, stretch=(1, 1), yaw=0, col=.85):
+def mud(g, rng, c, R, h=.035, seed=0, mat="ST_Trodden", rim=.5, res=.035, stretch=(1, 1), yaw=0, col=1.0):
     """Trodden ground: a low uneven patch whose ragged border dips under the turf."""
     n = max(24, int(2 * R * 1.25 / res))
     x = np.linspace(-1.25, 1.25, n)

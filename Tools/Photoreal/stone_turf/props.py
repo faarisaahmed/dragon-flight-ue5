@@ -237,7 +237,7 @@ def tub(g, at, rng, r=.27, h=.62, belly=.07, staves=15, open_top=True, mat=SP, h
     g.add(mat if water is None else "ST_Water", at.o + q @ at.M.T, f, q[:, :2] / st.tile(SP), .5 if water is None else 1.0)
 
 
-def heap(g, c, R, h, rng, mat="MudStraw", col=.8, res=.06, seed=0, stretch=(1, 1), yaw=0, sharp=1.5, amp=.05):
+def heap(g, c, R, h, rng, mat="ST_Trodden", col=.8, res=.06, seed=0, stretch=(1, 1), yaw=0, sharp=1.5, amp=.05):
     """A mound (midden, ash) whose foot dips into the ground."""
     n = int(2 * R * 1.2 / res)
     x = np.linspace(-1.2, 1.2, n)

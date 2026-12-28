@@ -245,6 +245,8 @@ class Face:
         self.size = size or (lambda z: (.42, .28) if z < .35 else (.29, .2))
         self.big, self.tries, self.slabby, self.maxh, self.top_soft = big, tries, slabby, maxh, top_soft
         self.st, self.pins, self.joints = [], [], []
+        if base is not None:                          # what is already standing below is not a hole
+            self._mark(np.arange(n), None, self.sky)
         for a, b, z in blocked:
             self._mark(np.arange(int(max(a, 0) / cell), int(min(b, L) / cell)), None, z)
         self._pack()
