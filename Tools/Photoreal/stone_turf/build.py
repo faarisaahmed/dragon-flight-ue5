@@ -725,7 +725,7 @@ def _leanto(g, rng, hx, hy, He):
     yb = -hy - .42
     st.pole(g, "Driftwood", (x0 + .45, yb, .43), (x1 - .5, yb - .02, .42), .125, rng, sides=16, wob=.10, col=(.85, .82, .78), flat=.8)
     for x in (x0 + .75, x1 - .85):
-        X.loose(g, (x, yb), .42, rng, z=-.05, flat=1.0, sink=.05, lod=1)
+        X.loose(g, (x, yb), .40, rng, z=0, top=.345, sink=.05, lod=1, kinds=(0, 1))
     T.mud(g, rng, ((x0 + x1) / 2, yl + .75), 1.15, .03, 8, stretch=(1.35, .8))
     # the horn
     hp = np.array([ps[-1] - .02, yl + .16, 1.12])
@@ -985,7 +985,7 @@ class Cone:
         return norm(T_ * n[:, :1] + N_ * n[:, 1:2] + U_ * n[:, 2:])
 
 
-def cone_wall(g, rng, r, z0, z1, band=.9, mix=X.ROCK, size=None, maxh=.34, tries=150, depth=(.3, .45), jut=.04, boost=0, core=.2, pins=True, big=.12, c=(0, 0), shade=None, base=None, lodf=None, cell=.01):
+def cone_wall(g, rng, r, z0, z1, band=.9, mix=X.ROCK, size=None, maxh=.34, tries=150, depth=(.3, .45), jut=.04, boost=0, core=.2, pins=True, big=.12, c=(0, 0), shade=None, base=None, lodf=None, cell=.01, pin_boost=0, cres=.12):
     """Laid stone round a cone, in bands that hand their ragged top on to the next, so that no line shows."""
     z = z0
     sky = base
@@ -1000,11 +1000,14 @@ def cone_wall(g, rng, r, z0, z1, band=.9, mix=X.ROCK, size=None, maxh=.34, tries
             t0 = (np.arange(len(sky)) + .5) / len(sky)
             b = (lambda s, L=L, sky=sky, t0=t0: np.interp(np.asarray(s) / L, t0, sky, period=1))
         F = X.Face(L, zt, rng, closed=True, base=b if b else z0 - .1, size=size, maxh=maxh, tries=tries, big=big, cell=cell)
+        F.pin_boost = pin_boost
+        if pin_boost:
+            F.cull = .15
         if zt >= z1:
             F.open_top = zt - .30
         F.build(g, pl, rng, mix, depth=depth, jut=jut, boost=boost if lodf is None else lodf(z), pins=pins, shade=shade)
         if core:
-            X.core(g, pl, L, zt + .02, rng, back=core, closed=True, col=.34, z0=max(z - .3, z0 - .1), res=.12 if L < 40 else .4)
+            X.core(g, pl, L, zt + .02, rng, back=core, closed=True, col=.34, z0=max(z - .3, z0 - .1), res=cres)
         sky = np.minimum(F.sky, zt + .3)
         z = zt
     return sky
@@ -1099,6 +1102,7 @@ def austrvarda_a(name="austrvarda_a"):
     walkway winding one and a half turns to the top, an iron basket on a mast. Cold: no soot, no fire. Stones are laid at 1/K scale, then enlarged."""
     rng = np.random.default_rng(zlib.crc32(name.encode()))
     g = Geo()
+    X.coarse()
     H, R0, R1, STEP, LEDGE, K, Ht = 37.0, 24.0, 5.0, 6.2, .32, 2.6, 1.15
     smo = lambda z: R1 + (R0 - R1) * np.clip(1 - np.asarray(z, float) / H, 0, 1) ** 1.15  # noqa: E731
     tier = lambda k: (lambda z: smo(z) + LEDGE * (1 - (np.asarray(z, float) - k * STEP) / STEP))  # noqa: E731
@@ -1116,8 +1120,8 @@ def austrvarda_a(name="austrvarda_a"):
         if k == 0:
             z0 = .55
         f = tier(k)
-        cone_wall(w, rng, lambda z, f=f: f(np.asarray(z) * K) / K, z0 / K, z1 / K, band=.80, mix=dark, size=lambda z: (.40, .3) if z < .6 else (.31, .22), maxh=.27, tries=110, depth=(.24, .34), jut=.05, boost=1 if k < 1 else 2,
-                  pins=k < 2, core=.12, big=.15, shade=weather)
+        cone_wall(w, rng, lambda z, f=f: f(np.asarray(z) * K) / K, z0 / K, z1 / K, band=.80, mix=dark, size=lambda z: (.40, .3) if z < .6 else (.31, .22), maxh=.27, tries=110, depth=(.24, .34), jut=.05, boost=1 if k < 1 else 2, pin_boost=1, cres=.4,
+                  pins=k < 1, core=.12, big=.15, shade=weather)
     for m in w.p:                                                         # back to full size, the texture with it
         w.p[m] = [(q[0] * K, q[1], q[2] * K) + tuple(q[3:]) for q in w.p[m]]
     g.join(w)
@@ -1139,18 +1143,19 @@ def austrvarda_a(name="austrvarda_a"):
     h = lambda s: Ht - .10 + .05 * nz(np.column_stack([np.cos(s / pt.L * 6.283), np.sin(s / pt.L * 6.283)]) * 26, 1, 2)  # noqa: E731
     F = X.Face(pt.L, h, rng, closed=True, size=lambda z: (.52, .3), maxh=.36, tries=90, big=.2)
     pl = X.OnPath(pt, 0, .12)
-    F.build(g, pl, rng, dark, jut=.05, boost=1)
+    F.pin_boost, F.cull = 1, .20
+    F.build(g, pl, rng, dark, jut=.05, boost=2)
     X.core(g, pl, pt.L, lambda s: h(s) - .02, rng, back=.2, closed=True, col=.35, res=.25)
     rr = np.linspace(R0 - 1.0, Ra + 1.17, 26)
     A, Rr = np.meshgrid(np.linspace(0, 2 * np.pi, 900), rr, indexing="ij")
     q = np.stack([np.cos(A) * Rr, np.sin(A) * Rr], -1)
-    Pt = np.concatenate([q, (Ht + .10 + .10 * nz(q, .5, 3) - .10 * smooth(Rr, Ra + .7, Ra + 1.2) + .25 * smooth(-Rr, -R0 - .7, -R0 + .1))[..., None]], -1)
+    Pt = np.concatenate([q, (Ht + .10 + .10 * nz(q, .5, 3) - .10 * smooth(Rr, Ra + .7, Ra + 1.2) + .12 * smooth(-Rr, -R0 - .7, -R0 + .1))[..., None]], -1)
     S, N = T.sod_sheet(g, rng, Pt, seed=3, amp=.05)
     E = S[:, -1]
     T.sod_edge(g, rng, E, norm(E[:, :2]), h=.17, seed=4, under=.1)
     T.fringe(g, rng, E - [0, 0, .02], norm(E[:, :2]), 5, .22, .006, dead=.55)
     # the worn way up to the walkway stays open
-    _grass_roof(g, rng, S, 260, lambda p: np.abs(np.arctan2(p[:, 1], p[:, 0]) - phis) * Ra > .8, L=.27, seed=5, heads=3, up=.7, W=.0075)
+    _grass_roof(g, rng, S, 190, lambda p: np.abs(np.arctan2(p[:, 1], p[:, 0]) - phis) * Ra > .8, L=.27, seed=5, heads=3, up=.7, W=.0075)
     # steps up the terrace
     o = np.array([np.cos(phis), np.sin(phis)])
     for k in range(5):
@@ -1264,7 +1269,7 @@ def pav(g, rng, c, r, z, size=.6, yaw=.3, hole=None, grass=1.0, mix=None, lod=1,
             return np.column_stack([q, n[:, 1]])
     pl = Flat()
     k = Geo()
-    F.build(k, pl, rng, mix or X.Mix({"ST_GreyFieldstone": .5, "BasaltFieldstoneA": .3, "BasaltFieldstoneB": .2}, .62, .95), depth=thick, jut=.022, flat=.30, boost=lod)
+    F.build(k, pl, rng, mix or X.Mix({"ST_GreyFieldstone": .66, "BasaltFieldstoneA": .20, "GneissLichen": .14}, .85, 1.0), depth=thick, jut=.022, flat=.30, boost=lod)
     g.join(k)
     if earth:
         T.mud(g, rng, (c[0], c[1]), r * .95, .012, 11, res=.10 if r > 4 else .06, col=.62)
@@ -1730,7 +1735,7 @@ def square_b(name="square_b"):
     c = np.linspace(0, 6.283 * 3, 50)
     st.rope(g, np.stack([3.4 + c * .006, -4.42 + np.cos(c) * .075, 1.0 + np.sin(c) * .075], 1), .02, "HempRope", 6); st.rope(g, _curve([(3.5, -4.345, 1.0), (3.51, -4.335, .75), (3.52, -4.31, .40), (3.52, -4.27, .11), (3.58, -4.16, .025), (3.74, -4.03, .02), (3.95, -4.08, .02), (3.97, -4.28, .02), (3.80, -4.40, .02), (3.62, -4.33, .035), (3.68, -4.15, .04), (3.86, -4.13, .035), (4.12, -4.28, .02), (4.34, -4.22, .02)], 90), .02, "HempRope", 6)
     L = X.lib()                                                               # the standing stone
-    i = X.upright(rng)
+    i = X.upright(rng, .36, .22)
     M = st.frame(x=(.10, .03, 1), z=(.35, .95, 0))
     X.put(g, i, 0, np.array([2.45, .85 / np.ptp(L[f"p{i}_0"][:, 1]), .52 / L["H"][i]]), M, np.array([-3.8, 3.5, .90]), rng, X.Mix({"GneissLichen": 1}, .9, 1))
     for k in range(9):

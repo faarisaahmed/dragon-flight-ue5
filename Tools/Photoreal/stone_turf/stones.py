@@ -241,23 +241,64 @@ def lod_for(w, boost=0):
     return int(np.clip(k + boost, 0, 3))
 
 
-def upright(rng):
-    """a stone with two blunt ends, fit to stand as a post"""
+def coarse():
+    """a fifth level (44 triangles) for the pins of the great beacon"""
+    import fast_simplification as fs
     L = lib()
-    h = L["TOP"] - L["BOT"]
-    e = np.minimum(h[:, 4], h[:, -5]) / h.max(1)
-    e = np.where(L["K"] >= 2, e, 0)                      # the bedded kinds would show their ledges as teeth at the top
-    return int(rng.choice(np.argsort(-e)[:8]))
+    if "p0_4" not in L:
+        for i in range(L["n"]):
+            p, t = fs.simplify(L[f"p{i}_3"], L[f"t{i}_3"], target_count=44, agg=4)
+            n = L[f"n{i}_3"][cKDTree(L[f"p{i}_3"]).query(p)[1]]
+            p = unfold(p, t, n.astype(float))
+            L[f"p{i}_4"], L[f"t{i}_4"], L[f"n{i}_4"] = p, t.astype("i4"), norm(.3 * n + .7 * vnormals(p.astype(float), t)).astype("f4")
 
 
-def loose(g, xy, w, rng, z=0.0, mix=ROCK, sink=.18, flat=None, yaw=None, lod=None, mat=None, kinds=None):
-    """A stone lying on the ground, on its broad side."""
+def upright(rng, w=.18, d=.15):
+    """A long stone set on end, made for it: x is its height (1), y its width, z its thickness; split faces, a slanting broken top. -> library index"""
+    import fast_simplification as fs
+    L = lib()
+    seed = int(rng.integers(1e6))
+    N = Noise(seed)
+    D, T = icosphere(5)
+    sz = np.array([1.0, w, d]) / 2
+    pn, pd = [], []
+    for ax in (1, 2):
+        for s in (-1, 1):
+            n = rng.normal(0, .07, 3); n[ax] = s
+            pn.append(norm(n)); pd.append(rng.uniform(.86, 1.0))
+    a = rng.choice([-1, 1]) * rng.uniform(.16, .34)
+    pn += [norm(np.array([-1, 0, 0.])), norm(np.array([1, a, rng.normal(0, .12)])), norm(np.array([1, -a * 1.9, rng.normal(0, .3)]))]
+    pd += [1.0, .90, .99]
+    for _ in range(5):                                                                    # chipped arrises
+        n = rng.normal(size=3) * [.35, 1, 1]
+        n = norm(n); pn.append(n); pd.append(np.abs(n).sum() * rng.uniform(.80, .92))
+    q = np.maximum(D @ np.array(pn).T, 0) / np.array(pd)
+    P = D / np.maximum((q ** 26).sum(1), 1e-12)[:, None] ** (1 / 26) * sz
+    nr = vnormals(P, T)
+    P = P + nr * (.016 * N(P * [1, 1.6, 1.6], 3.0, 3) + .007 * N(P + 5, 11.0, 3) - .010 * smooth(N(P * [.6, 1, 1] + 9, 7.0, 2), .15, .6) + .0016 * N(P + 60, 40.0, 2))[:, None]
+    lo, hi = P.min(0), P.max(0)
+    P = (P - (lo + hi) / 2) / (hi[0] - lo[0])
+    nr = vnormals(P, T); tr = cKDTree(P)
+    i = len(L["H"])
+    for l, k in enumerate((5000, 2000, 820, 380)):
+        p, t = fs.simplify(P.astype("f4"), T.astype("i4"), target_count=k, agg=4)
+        n = nr[tr.query(p)[1]]
+        p = unfold(p, t, n)
+        L[f"p{i}_{l}"], L[f"t{i}_{l}"], L[f"n{i}_{l}"] = p, t.astype("i4"), norm(.6 * n + .4 * vnormals(p.astype(float), t)).astype("f4")
+    L["H"], L["K"] = np.append(L["H"], np.ptp(P[:, 2])), np.append(L["K"], 9)
+    return i
+
+
+def loose(g, xy, w, rng, z=0.0, mix=ROCK, sink=.18, flat=None, yaw=None, lod=None, mat=None, kinds=None, top=None):
+    """A stone lying on the ground, on its broad side. top: height its upper side must reach (it carries something)."""
     L = lib()
     c = np.arange(L["n"]) if kinds is None else np.where(np.isin(L["K"], kinds))[0]
     i = rng.choice(c)
     s = np.array([1, 1, 1.0]) * w
     if flat:
         s[2] *= flat
+    if top is not None:
+        s[2] = (top - z) / (1 - sink) / L["H"][i]
     h = L["H"][i] * s[2]
     M = st.rotz(rng.random() * 6.283 if yaw is None else yaw) @ st.frame(x=(1, 0, rng.normal(0, .06)), z=(rng.normal(0, .06), rng.normal(0, .08), 1))
     return put(g, i, lod_for(w) if lod is None else lod, s, M, np.array([xy[0], xy[1], z + h * (.5 - sink)]), rng, mix, mat, mirror=rng.choice([-1, 1]))
@@ -282,6 +323,7 @@ class Face:
         self.size = size or (lambda z: (.42, .28) if z < .35 else (.29, .2))
         self.big, self.tries, self.slabby, self.maxh, self.top_soft = big, tries, slabby, maxh, top_soft
         self.st, self.pins, self.joints = [], [], []
+        self.pin_boost, self.cull = 0, .23
         self.open_top = 1e9                           # stones reaching above this can be looked at from above: not hollowed out
         self.free = ([] if closed else [0, L]) + [e for a, b, z in blocked for e in (a, b)]      # ends where a stone's flank can be seen
         if base is not None:                          # what is already standing below is not a hole
@@ -449,7 +491,7 @@ class Face:
                 p[:, 1] += p[:, 2] * tl + yf - p[:, 1].max()
                 return p
             self._put(g, i, lod_for(max(w, q["h"] * L["H"][i] * 1.4), boost), S, q["s"], zc, rng, mix, deform, place, q["mir"], shade,
-                      cull=None if any(abs(q["s"] - e) < w / 2 + .12 for e in self.free) or q["z"] + q["h"] * .5 > self.open_top else .23)
+                      cull=None if any(abs(q["s"] - e) < w / 2 + .12 for e in self.free) or q["z"] + q["h"] * .5 > self.open_top else self.cull)
         if not pins:
             return
         for q in self.pins:
@@ -463,7 +505,7 @@ class Face:
                 p[:, 2] += p[:, 0] * tl
                 p[:, 1] += yf - p[:, 1].max()
                 return p
-            self._put(g, i, 3 if q["w"] < .16 else 2, S, q["s"], q["z"], rng, mix, deform, place, rng.choice([-1, 1]), shade, .80)
+            self._put(g, i, (3 if q["w"] < .16 else 2) + self.pin_boost, S, q["s"], q["z"], rng, mix, deform, place, rng.choice([-1, 1]), shade, .80)
 
     @staticmethod
     def _put(g, i, lod, S, s, z, rng, mix, deform, place, mir, shade, dim=1.0, cull=.23):

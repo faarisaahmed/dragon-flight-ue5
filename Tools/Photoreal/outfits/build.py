@@ -282,7 +282,7 @@ def dress_kit(cid, D, g):
     if "horn" in belt_items:
         K.horn(70)
     if cid in ("tiund_smokeman", "tiund_watch", "islander_oldman", "tiund_thrownetter"):
-        K.pouch(118 if tiund else 78)
+        K.pouch(118 if tiund else 112)
     shoes = items["shoes"]
     if "legwraps" in items:
         boot = shoes["kind"] == "boot"
@@ -331,7 +331,7 @@ def dress_kit(cid, D, g):
     neck = B.H("neck_01")
     near = np.linalg.norm(D.B.co[:, :2] - neck[:2], axis=1) < (0.20 if "kirtle" in g else 0.16)
     if "hood" not in g:
-        K.under(L["neck_z"] - (0.17 if "coat" not in g else 0.15), L["neck_z"] - 0.006, 0.0026, "shift", "linen", sel=np.linalg.norm(D.B.co[:, :2] - neck[:2], axis=1) < 0.235 if "kirtle" in g else near & ~K.arm[:len(near)])
+        K.under(L["neck_z"] - (0.17 if "coat" not in g else 0.15), L["neck_z"] - 0.006, 0.0034, "shift", "linen", sel=np.linalg.norm(D.B.co[:, :2] - neck[:2], axis=1) < 0.235 if "kirtle" in g else near & ~K.arm[:len(near)])
         tuck(K.parts[-1], g, L)
     if spec["phenotype"]["gender"] < 0.5:
         K.under(L["ankle_z"] - 0.01, L["knee_z"] + 0.03, 0.004, "hose", "hose")
@@ -365,11 +365,11 @@ def tuck(s, g, L):
     A = fitw.adj(s["F"], len(x))
     for _ in range(3):
         inn = 0.5 * inn + 0.5 * A(inn[:, None])[:, 0]
-    s["x"] = x - N * (0.008 * inn)[:, None]
+    s["x"] = x - N * (0.008 * inn * np.clip((0.095 - np.abs(x[:, 0])) / 0.03, 0, 1))[:, None]      # over the shoulders the skin is still there
     w = 1 / (d + 0.004); w /= w.sum(1, keepdims=True)
     k = np.clip(1.4 * inn, 0, 1)[:, None]
     s["W"] = s["W"] * (1 - k) + np.einsum("nk,nkb->nb", w, o["W"][i]) * k
-    keep = ~((inn > 0.6) & (dr > 0.045))[s["F"]].all(1)
+    keep = ~((inn > 0.6) & (dr > np.where(np.abs(x[:, 0]) > 0.085, 0.024, 0.045)))[s["F"]].all(1)
     n = len(s["F"])
     for q in ("F", "uv"):
         if len(s[q]) == n:

@@ -252,6 +252,8 @@ def turf12(rng):
     for x in np.arange(-29, 29, .95):
         for y in np.arange(-11, 45, .95):
             a, b = x + rng.normal(0, .28), y + rng.normal(0, .28)
+            if -.16 + rng.normal(0, .05) < f(a, b) < .10:
+                land.stand("PL_fescue_mid_drift_" + "ab"[rng.integers(2)], a, b, rng, s=(.85, 1.15), up=.1, dz=-.008)
             if f(a, b) > rng.normal(0, .07):
                 land.stand("PL_fescue_drift_" + "aab"[rng.integers(3)], a, b, rng, s=(.85, 1.15), up=.1, dz=-.008)
     border(land, rng, f, ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c", "PL_fescue_drift_b"], 420, -28, 28, -11, 44, lo=-.35, w=.1, s=(.45, 1.0), yaw=1)
@@ -303,6 +305,7 @@ def wood(rng):
     pick = lambda x, y, c: None if edge(x, y) < 1.5 else ([("PL_fescue_long_1m_a", 1), ("PL_fescue_long_1m_b", 1)] if c else [("PL_fescue_long_2m_a", 1)])  # noqa: E731
     field(land, rng, SHORT, SHORT2, -28, 28, -12, 44, pick=pick)
     border(land, rng, lambda x, y: edge(x, y) - 1, ["PL_fescue_drift_a", "PL_fescue_drift_b", "PL_fescue_clump_a", "PL_fescue_clump_c"], 330, -26, 26, -6, 14, lo=-1.8, w=1.4, up=.1, dz=-.008)
+    drifts(land, rng, lambda x, y: .5 - abs(edge(x, y) + 1.4 + .8 * noise2(x, y, .7, 2)), ["PL_fescue_mid_drift_a", "PL_fescue_mid_drift_b"], .85, -26, 26, -6, 14, soft=.2)
     pts = []
     for kinds, n, lo, hi, gap in ((["PL_birch_a", "PL_birch_b", "PL_birch_c", "PL_rowan_a", "PL_rowan_b"], 16, .5, 7, 2.6), (["PL_pine_wind_a", "PL_pine_wind_b", "PL_pine_wind_c", "PL_birch_c", "PL_spruce_wind_a", "PL_spruce_wind_c"], 34, 6, 34, 3.4)):
         for _ in range(4000):
@@ -316,7 +319,7 @@ def wood(rng):
     scatter(land, rng, ["PL_bracken_green_a", "PL_bracken_green_b", "PL_bracken_green_c", "PL_bracken_green_a", "PL_bracken_green_c", "PL_bracken_green_a", "PL_bracken_autumn_b"], 2600, -24, 24, -2, 26, lambda x, y: float(np.clip(noise2(x, y, .3, 4) * 3 + .1, 0, 1)) * float(-1.6 < edge(x, y)), yaw=1, s=(.7, 1.15))
     scatter(land, rng, ["PL_willow_dwarf_a", "PL_willow_dwarf_b", "PL_juniper_a"], 16, -18, 18, -1, 8, lambda x, y: float(-2.4 < edge(x, y) < 1), yaw=1)
     scatter(land, rng, ["PL_tussock_dry_a", "PL_fescue_clump_a", "PL_fescue_clump_b", "PL_heather_green_a", "PL_heather_flower_b"], 330, -24, 24, -5, 24, lambda x, y: float(edge(x, y) > -3), yaw=1, s=(.6, 1))
-    scatter(land, rng, ["PL_angelica_flower_a", "PL_angelica_flower_b", "PL_angelica_leaves_a"], 7, -5, 4, -1, 3, yaw=1)
+    scatter(land, rng, ["PL_angelica_flower_a", "PL_angelica_flower_b", "PL_angelica_leaves_a"], 26, -9, 9, -1, 6, lambda x, y: float(-.7 < edge(x, y) < .8), yaw=1, s=(.8, 1.1))
     return views(land, stand=((-1.0, -9.5, 1.65), (.2, 0, 2.0), 28), low=((1.2, -3.6, .5), (.2, 2, 1.0), 28), up40=((0, -40, 40), (0, 6, 0), 40))
 
 
@@ -325,14 +328,15 @@ def cliff(rng):
     land = Land(14, .5, (-.10, .02))
     land.sheet(0, "pl_far_turf", uv=8, dz=-.02, box=(-60, -.35, -40, 70))
     rock = []
-    for i in range(-4, 8):
+    for i in [q / 2 for q in range(-8, 16)]:         # a second row stands half a scan along and a little back: no gaps under the lip
+        back = i % 1 > 0
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=os.path.join(S.ROOT, "Data/Downloads/Models/cliffs/mountainside/mountainside_2k.gltf"))
         new = [o for o in bpy.data.objects if o not in before]
         for o in new:
             if o.parent is None:
                 y = i * 6.4
-                o.matrix_world = Matrix.Translation((.45 + .35 * np.sin(i * 2.1), y, land.h(0, y) - 9.75 + .15 * np.sin(i * 1.7))) @ Matrix.Rotation(math.pi / 2, 4, "Z") @ Matrix.Diagonal((-1 if i % 2 else 1, 1, 1, 1)) @ o.matrix_world
+                o.matrix_world = Matrix.Translation((.45 + .35 * np.sin(i * 2.1) - .55 * back, y, land.h(0, y) - 9.75 + .15 * np.sin(i * 1.7) + .3 * back)) @ Matrix.Rotation(math.pi / 2, 4, "Z") @ Matrix.Diagonal((-1 if int(i // 1) % 2 else 1, 1, 1, 1)) @ o.matrix_world
         rock += [o for o in new if o.type == "MESH"]
         # the scan has no back: whatever of it stands above the turf is pressed under the sward
         bpy.context.view_layer.update()
@@ -364,7 +368,7 @@ def cliff(rng):
     v = np.linspace(-26, 44, 900); w = np.linspace(0, 1, 14); W, Y = np.meshgrid(w, v, indexing="ij")
     X = lip(Y) - .12 - .30 * np.sin(W * 3.1) + .5 * W ** 2 - .35 * W + .10 * noise2(Y, W * 3, 2.6, 5) + .04 * noise2(Y, W * 9, 9, 2)
     me = bpy.data.meshes.new("bank"); i = np.arange(W.size).reshape(W.shape)
-    me.from_pydata(np.column_stack([X.ravel(), Y.ravel(), (land.h(X, Y) - .03 - 1.9 * W).ravel()]).tolist(), [], np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4).tolist())
+    me.from_pydata(np.column_stack([X.ravel(), Y.ravel(), (land.h(X, Y) - .03 - (.55 + .25 * noise2(Y, Y * 0, 1.7, 3)) * W).ravel()]).tolist(), [], np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4).tolist())
     me.shade_smooth()
     m = bpy.data.materials.new("bank"); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = .95; b.inputs["Specular IOR Level"].default_value = .2
     t = nt.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(os.path.join(V.PLANTS, "textures", "pl_peat_diff_2k.jpg")); t.projection = "BOX"; t.projection_blend = .3

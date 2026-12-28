@@ -74,7 +74,7 @@ def adjacency(F):
     return f[o][:-1][s], f[o][1:][s]
 
 
-def charts(P, F, log=print):
+def charts(P, F, log=print, facing=.34):
     fn, ar = face_n(P, F)
     a, b = adjacency(F)
     nf = len(F)
@@ -85,7 +85,7 @@ def charts(P, F, log=print):
         s /= np.abs(s).max() + 1e-20
     s /= np.linalg.norm(s, axis=1, keepdims=True) + 1e-20
     fd = fn @ DIRS.T
-    ok = fd > .34
+    ok = fd > facing
     ok[np.arange(nf), fd.argmax(1)] = True
     cost = np.where(ok, (s @ DIRS.T) * .8 + fd * .2 + .08 * (np.arange(len(DIRS)) < 4), -9)
     lab = cost.argmax(1)
@@ -106,7 +106,7 @@ def charts(P, F, log=print):
         g = g.toarray()
         has = g.max(1) > 0
         new = g.argmax(1)[comp]
-        take = crumb & has[comp] & (fd[np.arange(nf), new] > (.30 if it < 5 else -.1))
+        take = crumb & has[comp] & (fd[np.arange(nf), new] > (facing - .04 if it < 5 else -.1))
         lab[take] = new[take]
     same = lab[a] == lab[b]
     n, comp = connected_components(sp.coo_matrix((np.ones(same.sum()), (a[same], b[same])), (nf, nf)), directed=False)

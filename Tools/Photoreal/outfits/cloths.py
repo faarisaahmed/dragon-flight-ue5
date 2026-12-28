@@ -720,24 +720,38 @@ def m_stone(p):
     return a, 0.62 + 0.12 * n - 0.1 * sc, 0, 0.00045 * n + 0.00012 * f - 0.00025 * sc, None
 
 
-def m_nal(p):
-    """Nalbinding: rows of slanting loops, thick single-ply yarn, half felted."""
-    rw, lp = 0.0098, 0.0068
-    v, u = p.uv[..., 1], p.uv[..., 0]
-    j = np.floor(v / rw)
-    fv = v / rw - j
-    wob = 0.30 * fbm(p.uv, 0.016, 3, 55)
-    v = v + 0.0011 * wob * 2
+def nalbind(uv, col):
+    """Nalbinding (Oslo stitch): every loop leans over the next one, rows a little uneven, thick single yarn, half felted."""
+    rw, lp = 0.0086, 0.0062
+    slow, mid = fbm(uv, 0.045, 3, 55), fbm(uv, 0.012, 3, 56)
+    u, v = uv[..., 0] + 0.0011 * mid, uv[..., 1] + 0.0016 * slow + 0.0006 * mid + 0.0006 * np.sin(2 * np.pi * uv[..., 0] / lp + 4 * slow)
     j = np.floor(v / rw); fv = v / rw - j
-    uu = u / lp + np.mod(j * 0.618, 1) + 0.75 * np.sin((fv - 0.5) * 1.9) + wob
-    i = np.floor(uu); fu = uu - i
-    y1 = np.sqrt(np.clip(1 - ((fu - 0.5) / 0.52) ** 2, 0, 1)) * np.sqrt(np.clip(1 - ((fv - 0.5) / 0.62) ** 4, 0, 1))
-    rnd = np.mod(np.sin(i * 12.9 + j * 78.2) * 43758.5, 1)
-    y1 = y1 * (0.72 + 0.38 * rnd)
-    fib = fbm(np.stack([u * 1.0 + v * 0.9, v * 0.25], -1), 0.0022, 3, 52)
-    h = 0.0022 * y1 * (0.85 + 0.3 * rnd) + 0.0003 * fib + 0.0006 * np.exp(-((fv - 0.02) / 0.10) ** 2)
-    a = lin(p.col) * (0.42 + 0.62 * y1)[..., None] * (0.85 + 0.30 * rnd + 0.20 * fib)[..., None]
-    a, r, h = wear(p, a, 0.94 + 0 * h, h, mud=0, damp=0, sun=0.8, grime=0.8)
+    h, a_, w_ = np.zeros(u.shape), np.zeros(u.shape), np.full(u.shape, 1e-6)
+    ph = np.mod(j * 0.618, 1)
+    for k in (0, 1, 2):                                                    # three neighbouring loops, the later one on top
+        t = u / lp + ph + 0.85 * (fv - 0.5)
+        n = np.floor(t) - 1 + k
+        rnd = np.mod(np.abs(np.sin(n * 12.9898 + j * 78.233)) * 43758.5, 1)
+        wd = 0.60 + 0.10 * rnd
+        x = (t - n - 0.5) - 0.22 * np.sin(np.pi * np.clip(fv, 0, 1)) + 0.10 * (rnd - 0.5)
+        ends = np.clip(1 - np.abs((fv - 0.5) / 0.585) ** 3.2, 0, 1)
+        y = np.clip(1 - (x / wd) ** 2, 0, 1) ** 0.8 * ends ** 0.65 * (0.84 + 0.24 * rnd)
+        w = np.exp(9.0 * y)                                               # felted: the yarns run into each other softly
+        h += w * y; a_ += w * rnd; w_ += w
+    h = np.clip(h / w_, 0, 1); a_ = a_ / w_
+    fib = fbm(np.stack([u + 0.8 * v, 0.22 * v], -1), 0.0011, 3, 52)       # the fibres run along the yarn
+    fz = fbm(uv, 0.0016, 3, 57)
+    c = lin(col)
+    g = c.mean() * np.ones(3)
+    c = 0.88 * c + 0.12 * g
+    a = c * ((0.50 + 0.56 * h) * (0.90 + 0.20 * a_ + 0.16 * fib + 0.10 * fz + 0.10 * slow))[..., None]
+    a = a * (1 - 0.10 * np.clip(fz, 0, 1)[..., None]) + 0.10 * np.clip(fz, 0, 1)[..., None] * g * 1.6      # loose pale hairs
+    return a, 0.0021 * h + 0.00020 * fib + 0.00022 * fz
+
+
+def m_nal(p):
+    a, h = nalbind(p.uv, p.col)
+    a, r, h = wear(p, a, 0.95 + 0 * h, h, mud=0, damp=0, sun=1.0, grime=0.8)
     return a, r, 0, h, None
 
 

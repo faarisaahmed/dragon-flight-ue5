@@ -241,7 +241,7 @@ def add_sod(prims, mats, imgs):
     for k, nm in ((1, "Turf"), (2, "Peat")):
         if any(p["mat"] == k for p in prims):
             i, z = len(imgs), 2048 if k == 1 else 1024
-            imgs += [(f"T_Cliff{nm}_{q}", J, small(f"T_Cliff{nm}_{q}.jpg", min(z, 1024 if q == "ORM" else z))) for q in ("D", "N", "ORM")]
+            imgs += [(f"T_Cliff{nm}_{q}", J, small(f"T_Cliff{nm}_{q}.jpg", min(z, 1024 if q != "D" else z))) for q in ("D", "N", "ORM")]
             at[k] = len(mats)
             mats.append({"name": "M_Cliff" + nm, "pbrMetallicRoughness": pbr(i, i + 2), "occlusionTexture": {"index": i + 2}, "normalTexture": {"index": i + 1, "scale": 1.8}})
     if any(p["mat"] == 3 for p in prims):
@@ -308,7 +308,7 @@ def finish(name, sp, sh, res, out=None, grass=1., keep_parts=False):
         v, f, n, *q = M.compact(v, f[r], n, *A.values())
         A, kind = dict(zip(ks, q)), kind[r]
         sh = dict(sh, back=sh["back"][r])
-    lab, comp = M.charts(v, f, log)
+    lab, comp = M.charts(v, f, log, sp.get("facing", .34))
     # charts never mix rock and turf (they are separate shells already)
     for turn in range(3):
         P, F, ch, d, uv, N, *vals = M.split_verts(v, f, comp, lab, n, *A.values())
@@ -363,7 +363,7 @@ def finish(name, sp, sh, res, out=None, grass=1., keep_parts=False):
         up = np.clip((fn[:, 2] + .30) / .5, 0, 1)
         keep = up * sp.get("grass_where", lambda c: 1.)(c)
         dens = sp.get("dens", 32.) * grass
-        G = TF.tufts(c, fn, ar, rng, dens=dens, keep=keep, most=sp.get("grass_tris", 430_000), length=sp.get("grass_len", (.16, .55)), colour=np.clip(.40 + 1.0 * tone(rk, c), 0, 1.3))
+        G = TF.tufts(c, fn, ar, rng, dens=dens, keep=keep, most=sp.get("grass_tris", 340_000), fat=sp.get("fat", 1.), length=sp.get("grass_len", (.16, .55)), colour=np.clip(.40 + 1.0 * tone(rk, c), 0, 1.3))
         if G:
             prims.append(dict(P=G[0], N=G[1], F=G[2], UV0=G[3], mat=3))
             nt["grass"] = len(G[2])

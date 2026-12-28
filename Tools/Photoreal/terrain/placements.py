@@ -17,6 +17,19 @@ WALL = {"cliff_wall_e": (80, 44), "cliff_wall_b": (72, 48), "cliff_wall_a": (60,
 STACK = {"sea_stack_e": 104, "sea_stack_d": 82, "sea_stack_c": 64, "sea_stack_b": 46, "sea_stack_a": 26}
 
 
+def glb_size(k):
+    """(height above its own zero, width along the face) of an exported piece"""
+    import struct
+    p = os.path.join(C.ROOT, "Data", "Photoreal", "Cliffs", k + ".glb")
+    if not os.path.exists(p):
+        return None
+    b = open(p, "rb").read(1 << 22)
+    n = struct.unpack("<I", b[12:16])[0]
+    a = [q for q in json.loads(b[20:20 + n])["accessors"] if q.get("type") == "VEC3" and "min" in q]
+    lo, hi = np.min([q["min"] for q in a if q["max"][1] > 2], 0), np.max([q["max"] for q in a if q["max"][1] > 2], 0)
+    return float(hi[1]), float(hi[0] - lo[0])
+
+
 def main():
     H = C.read_r16(os.path.join(C.OUT, "Heightmap_8129.r16"))
     keep = np.load(os.path.join(C.CACHE, "keep.npy"))
@@ -104,27 +117,57 @@ def main():
     c = H - G(H, 3)
     face = (sl > 1.15) & (H > 25) & (keep < 0.05) & (ndimage.distance_transform_edt(land) * CELL > 90)
     lip = face & (c > 1.2)
-    J, I = np.nonzero(lip)
+    gH = np.gradient(G(H, 2.5), CELL)
+    KH = {"crag_a": (18, 30), "crag_b": (13, 24), "crag_c": (9, 18), "crag_d": (6, 13)}
+    for k_, v in KH.items():                                              # real sizes when the piece is exported
+        KH[k_] = glb_size(k_) or v
+    drop = G(H, 0.7) - ndimage.minimum_filter(H, 7)                       # what falls away within about 17 m
+    # single crags peppered over a slope look sown: they stand in rows, shoulder to shoulder, along the lip of a band
+    sharp = lip & (drop > 15)
+    J, I = np.nonzero(sharp)
     o = rng.permutation(len(J))
-    taken = {}
-    ncr = 0
-    gH = np.gradient(G(H, 2), CELL)
+    taken = np.zeros((H.shape[0] // 2 + 2, H.shape[1] // 2 + 2), bool)
+    ncr = nrow = 0
+    samp = lambda A, j, i: float(ndimage.map_coordinates(A, [[j], [i]], order=1)[0])  # noqa: E731
     for k in o:
-        j, i = J[k], I[k]
-        r = 13
-        key = (j // r, i // r)
-        if any((key[0] + a, key[1] + b) in taken for a in (-1, 0, 1) for b in (-1, 0, 1)):
+        if taken[J[k] // 2, I[k] // 2]:
             continue
-        taken[key] = 1
-        x, z = web(j, i)
-        if big.query((x, z))[0] < 22:
+        row = []
+        for side in (1, -1):
+            j, i = float(J[k]), float(I[k])
+            for n_ in range(9):
+                if not (12 < j < H.shape[0] - 12 and 12 < i < H.shape[1] - 12):
+                    break
+                g = np.array([-samp(gH[1], j, i), -samp(gH[0], j, i)]); m = np.hypot(*g)
+                if m < 0.5:
+                    break
+                g /= m
+                # climb or drop to the lip: the point of the steepest bend within 12 m along the fall line
+                t_ = np.arange(-2.2, 2.3, 0.55)
+                cv = ndimage.map_coordinates(c, [j + g[1] * t_, i + g[0] * t_], order=1)
+                t0 = t_[int(cv.argmax())]; j += g[1] * t0; i += g[0] * t0
+                a, b = int(round(j)), int(round(i))
+                dr = float(drop[a, b])
+                if dr < 11 or cv.max() < 0.9 or keep[a, b] > 0.05 or not land[a, b] or taken[a // 2, b // 2]:
+                    break
+                x, z = web(j, i)
+                if big.query((x, z))[0] < 24:
+                    break
+                pc = min(KH, key=lambda q: abs(np.log(dr * 0.95 / KH[q][0])) + 0.25 * rng.random())
+                sc = float(np.clip(dr * 0.95 / KH[pc][0], 0.75, 1.45))
+                if not (n_ == 0 and side == -1):
+                    row.append((pc, x, z, samp(H, j, i), g, sc, a, b))
+                st = side * 0.72 * KH[pc][1] * sc / CELL
+                j += g[0] * st; i -= g[1] * st
+        if len(row) < 4:
             continue
-        g = np.array([-gH[1][j, i], -gH[0][j, i]]); g /= max(np.hypot(*g), 1e-6)
-        rise = float(H[max(j - 2, 0):j + 3, max(i - 2, 0):i + 3].max() - H[max(j - 2, 0):j + 3, max(i - 2, 0):i + 3].min())
-        pc, ph = (("crag_a", 18) if rise > 22 else ("crag_b", 13) if rise > 15 else ("crag_c", 9))
-        put(pc, x, z, H[j, i], g, np.clip(rise / ph, 0.7, 1.5) * rng.uniform(0.85, 1.1), 0.62 * ph * np.clip(rise / ph, 0.7, 1.5), "band"); ncr += 1
-        if ncr >= 3600:
+        nrow += 1
+        for pc, x, z, h, g, sc, a, b in row:
+            put(pc, x + g[0] * 2.0, z + g[1] * 2.0, h, g, sc, KH[pc][0] * sc - 1.2, "band"); ncr += 1
+            taken[max(a // 2 - 5, 0):a // 2 + 6, max(b // 2 - 5, 0):b // 2 + 6] = True
+        if ncr >= 5200:
             break
+    print(nrow, "rows of crags")
     # blocks fallen from the bands, lying in the turf below them
     under = ndimage.maximum_filter(face.astype(np.uint8), 45) > 0
     apron = under & (sl > 0.18) & (sl < 0.95) & (H > 5) & (keep < 0.05)
@@ -169,7 +212,9 @@ def main():
                counts={}, placements=out)
     for p in out:
         doc["counts"][p["piece"]] = doc["counts"].get(p["piece"], 0) + 1
-    json.dump(doc, open(os.path.join(C.OUT, "cliff_placements.json"), "w"), separators=(",", ":"))
+    tmp = os.path.join(C.CACHE, "cliff_placements.tmp")                   # a reader never sees half a file
+    json.dump(doc, open(tmp, "w"), separators=(",", ":"))
+    os.replace(tmp, os.path.join(C.OUT, "cliff_placements.json"))
     print(len(out), "pieces:", nwall, "walls,", ncr, "crags", doc["counts"])
 
 

@@ -139,7 +139,7 @@ def hidden_skin(body, x, F, rig):
 
 def HIDE_GROUPS(names):
     """Skin groups of the contract that this outfit covers for good."""
-    g = ["hide_torso", "hide_upperarm", "hide_thigh", "hide_foot"]
+    g = ["hide_torso", "hide_upperarm", "hide_forearm", "hide_thigh", "hide_foot"]
     if any(n.startswith("wrap_") or n == "hose" for n in names):
         g.append("hide_shin")
     if "shift" in names:                                               # the shift closes the neck opening
@@ -167,6 +167,26 @@ def back_hair(cid, names):
     """Under a kerchief or hood all hair behind this y (bind pose) must go; a hood leaves the front hair, a kerchief does not."""
     y = float(Body(cid).H("head")[1])
     return round(y + 0.02, 3) if "kerchief" in names else round(y - 0.045, 3) if "hood" in names else None
+
+
+def brim(cid):
+    """Hair faces wholly above this z (bind pose) are inside the cap or pierce it."""
+    z = np.load(os.path.join(CACHE, "geo", cid + ".npz"))
+    lo = [float(z[f"{i}.x"][:, 2].min()) for i, m in enumerate(json.loads(str(z["meta"]))) if m["name"] == "cap" or m["name"].startswith("nal")]
+    return round(min(lo) + 0.004, 3) if lo else None
+
+
+def beard_low(cid):
+    """A beard goes down inside the cape or mask: faces of it wholly below this z (bind pose) must go."""
+    z = np.load(os.path.join(CACHE, "geo", cid + ".npz"))
+    hy = float(Body(cid).H("head")[1])
+    for i, m in enumerate(json.loads(str(z["meta"]))):
+        if m["name"] in ("cape", "mask") and f"{i}.rim" in z.files:
+            r = z[f"{i}.rim"]
+            r = r[(np.abs(r[:, 0]) < 0.03) & (r[:, 1] < hy)]
+            if len(r):
+                return round(float(r[:, 2].max()) - 0.012, 3)
+    return None
 
 
 def plain_materials(cid):
@@ -250,7 +270,7 @@ for cid in a:
         except Exception as e:
             print("   no finished body yet:", e)
     zcut = torso_limit(cid, Body(cid))
-    json.dump(dict(hide_torso_below_z=zcut, hair_behind_y=back_hair(cid, names)), open(os.path.join(CACHE, "geo", cid + "_join.json"), "w"))
+    json.dump(dict(hide_torso_below_z=zcut, hair_behind_y=back_hair(cid, names), hair_above_z=brim(cid), beard_below_z=beard_low(cid)), open(os.path.join(CACHE, "geo", cid + "_join.json"), "w"))
     if ok:
         rig = bpy.data.objects["Armature"]
         for o_ in list(bpy.data.objects):
@@ -266,6 +286,20 @@ for cid in a:
             me = bpy.data.objects[cid + "_hair"].data
             bm = bmesh.new(); bm.from_mesh(me)
             bmesh.ops.delete(bm, geom=[f for f in bm.faces if max(v.co.y for v in f.verts) > yb], context="FACES")
+            bm.to_mesh(me); bm.free()
+        zc = brim(cid)
+        if zc is not None and cid + "_hair" in bpy.data.objects:
+            import bmesh
+            me = bpy.data.objects[cid + "_hair"].data
+            bm = bmesh.new(); bm.from_mesh(me)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if min(v.co.z for v in f.verts) > zc], context="FACES")
+            bm.to_mesh(me); bm.free()
+        zb = beard_low(cid)
+        if zb is not None and cid + "_beard" in bpy.data.objects:
+            import bmesh
+            me = bpy.data.objects[cid + "_beard"].data
+            bm = bmesh.new(); bm.from_mesh(me)
+            bmesh.ops.delete(bm, geom=[f for f in bm.faces if max(v.co.z for v in f.verts) < zb], context="FACES")
             bm.to_mesh(me); bm.free()
         plain_materials(cid)
         print("[finish]", cid, "dressed on the finished body; skin groups removed:", HIDE_GROUPS(names), "under_cap" if hats else "", flush=True)

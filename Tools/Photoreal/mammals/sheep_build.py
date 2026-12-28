@@ -63,14 +63,19 @@ def pose(kind,r,name):
     elif name=='lie':
         g.move('pelvis',(0,0,-jt['pelvis'][2]+.235*s+(.012*s if kind=='lamb' else 0))); g.pitch('pelvis',-2)
         for sd,y in (('l',1),('r',-1)):
-            U=g.head('upperarm_'+sd); g.aim('upperarm_'+sd,'forearm_'+sd,(U.x-.075*s,U.y+.02*y*s,.060*s)); E=g.head('forearm_'+sd); L=(jt['hand']-jt['forearm']); L=float(np.linalg.norm(L)); g.aim('forearm_'+sd,'hand_'+sd,(E.x+L,E.y-.01*y*s,.044*s+(.01*s if sd=='l' else 0))); Hn=g.head('hand_'+sd); g.aim('hand_'+sd,'toe_f_'+sd,(Hn.x-.11*s,Hn.y-.018*y*s,.036*s)); To=g.head('toe_f_'+sd); g.aim('toe_f_'+sd,g.mw@r.pose.bones['toe_f_'+sd].tail,(To.x-.06*s,To.y-.005*y*s,.030*s))
+            U=g.head('upperarm_'+sd); g.aim('upperarm_'+sd,'forearm_'+sd,(U.x-.075*s,U.y+.02*y*s,.060*s)); E=g.head('forearm_'+sd); L=(jt['hand']-jt['forearm']); L=float(np.linalg.norm(L)); g.aim('forearm_'+sd,'hand_'+sd,(E.x+L,E.y-.01*y*s,.044*s+(.01*s if sd=='l' else 0))); Hn=g.head('hand_'+sd); fw=1 if sd=='r' else -1; g.aim('hand_'+sd,'toe_f_'+sd,(Hn.x+fw*.11*s,Hn.y-.018*y*s,.036*s if fw<0 else .026*s)); To=g.head('toe_f_'+sd); g.aim('toe_f_'+sd,g.mw@r.pose.bones['toe_f_'+sd].tail,(To.x+fw*.06*s,To.y-.005*y*s,.030*s if fw<0 else .016*s))
             Hp=g.head('thigh_'+sd); g.aim('thigh_'+sd,'shin_'+sd,(Hp.x+.115*s,Hp.y+.065*y*s,.105*s)); K=g.head('shin_'+sd); g.aim('shin_'+sd,'foot_'+sd,(K.x-.17*s,K.y+.012*y*s,.034*s)); F=g.head('foot_'+sd); g.aim('foot_'+sd,'toe_h_'+sd,(F.x+.14*s,F.y+.012*y*s,.034*s)); To=g.head('toe_h_'+sd); g.aim('toe_h_'+sd,g.mw@r.pose.bones['toe_h_'+sd].tail,(To.x+.07*s,To.y,.028*s))
         g.pitch('neck_01',-6); g.yaw('neck_01',10); g.yaw('neck_02',12); g.yaw('head',14); g.pitch('head',4); g.yaw('tail_01',12)
+def blend_neck(M,v,f):
+    """the seat of the scanned head on the neck: the ledge behind the jaw is smoothed away"""
+    q=R.Hinv(M.KIND,v*[1,0,1]+np.abs(v)*[0,1,0]); _,_,_,_,e,_=M.parts_of(v); w=fur.S(-.150,-.095,q[:,0])*fur.S(.000,-.032,q[:,0])*fur.S(.040,.0,q[:,2])*(1-e)*(np.linalg.norm(v-R.J(M.KIND)['head'],axis=1)<.36*R.P[M.KIND]['s']); w[M.bare(v,fur.vertex_normals(v,f))>.2]=0; E=np.unique(np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),1),axis=0); d=np.bincount(E.ravel(),minlength=len(v))[:,None]
+    for _ in range(60): s=np.zeros_like(v); np.add.at(s,E[:,0],v[E[:,1]]); np.add.at(s,E[:,1],v[E[:,0]]); v=v+(s/np.maximum(d,1)-v)*(.6*w)[:,None]
+    return v
 def half(p):
     q=p.replace('.png','_2k.png'); im=bpy.data.images.load(p); im.colorspace_settings.name='Non-Color'; im.scale(2048,2048); im.filepath_raw=q; im.file_format='PNG'; im.save(); bpy.data.images.remove(im); return q
 def main(kinds,skel,static,poses):
     for kind in kinds:
-        S.reset(); M=sheep_coat.make(kind); K=kind.capitalize(); r,names,SEG=rig(kind); zz=np.load(os.path.join(C,kind+'_low.npz')); f_,u_=FA.dedupe(zz['f'],zz['uv']); z=dict(v=zz['v'],f=f_,uv=u_);  # doubled faces would shift the UVs
+        S.reset(); M=sheep_coat.make(kind); K=kind.capitalize(); r,names,SEG=rig(kind); zz=np.load(os.path.join(C,kind+'_low.npz')); f_,u_=FA.dedupe(zz['f'],zz['uv']); z=dict(v=blend_neck(M,zz['v'].astype('f8'),f_),f=f_,uv=u_);  # doubled faces would shift the UVs
         v1,f1,_=lodskin(z,14000); W0=heat(M,v1,f1,r,names,SEG); BV=(BVHTree.FromPolygons(v1.tolist(),f1.tolist()),f1,v1); a=os.path.join(C,kind); t=os.path.join(C,'sheep_fur')
         if skel:
             for s_,d in (('_BC.jpg','_BaseColor.png'),('_NRM.png','_Normal.png'),('_ORM.jpg','_ORM.png')):
@@ -84,6 +89,7 @@ def main(kinds,skel,static,poses):
                 bpy.ops.export_scene.fbx(filepath=p,use_selection=True,add_leaf_bones=False,bake_anim=False,mesh_smooth_type='FACE',apply_scale_options='FBX_SCALE_UNITS',armature_nodetype='NULL',path_mode='RELATIVE',embed_textures=False,use_armature_deform_only=False); print('DATA',os.path.basename(p),'tris',n,'cards',nc,flush=True); bpy.data.objects.remove(o)
         if static:
             mats=[FA.material(f'sheep_{kind}_skin',a+'_BC.jpg',half(a+'_NRM.png'),a+'_ORM.jpg'),FA.material(f'sheep_{kind}_wool',t+'_BaseColor.png',t+'_Normal.png',t+'_ORM.png',True)]; o,n,nc=assemble(M,r,names,mats,W0,BV,z,len(z['f']),M.BUDGET,0,f'sheep_{kind}',150 if kind!='lamb' else 24)
+            o.modifiers['Armature'].use_deform_preserve_volume=True
             for ps in poses:
                 for pb in r.pose.bones: pb.matrix_basis.identity()
                 bpy.context.view_layer.update(); pose(kind,r,ps); dg=bpy.context.evaluated_depsgraph_get(); e=o.evaluated_get(dg); me=bpy.data.meshes.new_from_object(e,preserve_all_data_layers=True,depsgraph=dg); x=bpy.data.objects.new(f'sheep_{kind}_{ps}',me); bpy.context.scene.collection.objects.link(x)

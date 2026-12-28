@@ -21,7 +21,7 @@ for i in range(16):
     who = lambda p: np.argmin(np.linalg.norm(p[:, None] - c0[None], axis=-1) / rad[None], 1)  # noqa: E731
     # areoles: evenly spread points (two rounds of relaxation)
     K = [2300, 1700, 1900, 1500][row]
-    pts = r.uniform(-1.05, 1.05, (K, 2)); smp = r.uniform(-1.05, 1.05, (90000, 2))
+    pts = r.uniform(-1.05, 1.05, (K, 2)); smp = r.uniform(-1.05, 1.05, (45000, 2))
     for _ in range(2):
         j = cKDTree(pts).query(smp)[1]
         cn = np.maximum(np.bincount(j, minlength=K), 1)[:, None]
@@ -37,8 +37,9 @@ for i in range(16):
     if row == 3:         # lobed rim: long radial lobes instead of areoles towards the edge
         kk = who(flat); v = flat - c0[kk]; rr, a = np.linalg.norm(v, axis=1) / rad[kk], np.arctan2(v[:, 1], v[:, 0])
         nl = 34
-        ph = (a / (2 * np.pi) * nl + kk * .37 + 1.0 * N(120, 7).ravel() * .35) % 1
-        tip = 1 + .16 * np.sqrt(np.clip(1 - (2 * ph - 1) ** 2, 0, 1)) - .10 + .06 * r.normal(size=nl * m)[(np.floor((a / (2 * np.pi) * nl + kk * .37 + .35 * N(120, 7).ravel())) % nl).astype(int) + nl * kk]
+        ln = a / (2 * np.pi) * nl + kk * .37 + .35 * N(120, 7).ravel()
+        ph = ln % 1
+        tip = 1 + .16 * np.sqrt(np.clip(1 - (2 * ph - 1) ** 2, 0, 1)) - .10 + .06 * r.normal(size=nl * m)[(np.floor(ln) % nl).astype(int) + nl * kk]
         F2 = (rr + .16 * n0.ravel()).reshape(Q, Q)
         inside = F2 < tip.reshape(Q, Q)
         lobe = (np.minimum(ph, 1 - ph) * 2).reshape(Q, Q)

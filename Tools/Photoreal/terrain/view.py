@@ -329,7 +329,7 @@ def sea(H4, foam=True):
 
 def blocks(path, cam, ground, reach=2600.0):
     """the fallen blocks of cliff_placements.json near the camera: the kit's own boulders when they are there, else plain ones"""
-    P = [p for p in json.load(open(path))["placements"] if math.hypot(p["x"] - cam[0], p["z"] - cam[1]) < (reach if p["piece"].startswith("boulder") else 5200)]
+    P = [p for p in json.load(open(path))["placements"] if math.hypot(p["x"] - cam[0], p["z"] - cam[1]) < (reach if p["piece"].startswith("boulder") else 4600)]
     kit = os.path.join(ROOT, "Data", "Photoreal", "Cliffs")
     # pieces of the kit that are not exported yet are stood in for by the one of their family that is, stretched to the missing piece's size
     dims = {"cliff_wall_e": (80, 44), "cliff_wall_b": (72, 48), "cliff_wall_a": (60, 50), "cliff_wall_c": (42, 56), "columnar_wall_b": (38, 46), "columnar_wall_a": (34, 44), "cliff_wall_d": (30, 54),
@@ -367,7 +367,7 @@ def blocks(path, cam, ground, reach=2600.0):
                     b_ = m_ and next((q for q in m_.node_tree.nodes if q.type == "BSDF_PRINCIPLED"), None)
                     if b_ and m_.name not in done:
                         done.add(m_.name); hazed(NT(m_), m_, b_)
-                lim = 1024 if k.startswith("boulder") else 2048
+                lim = 512 if k.startswith("boulder") else 1024
                 for im in bpy.data.images:
                     if im.size[0] > lim and im.name not in seen:
                         im.scale(lim, int(lim * im.size[1] / im.size[0]))
@@ -436,7 +436,7 @@ def main():
     ap.add_argument("--light", default="sun"); ap.add_argument("--sun", type=float, default=7.5); ap.add_argument("--turn", type=float, default=0)
     ap.add_argument("--res", default="1600x900"); ap.add_argument("--samples", type=int, default=64)
     ap.add_argument("--haze", type=float, default=52000); ap.add_argument("--clouds", type=float, default=0.4)
-    ap.add_argument("--ground", default=GR); ap.add_argument("--exposure", type=float, default=0.75)
+    ap.add_argument("--ground", default=GR); ap.add_argument("--exposure", type=float, default=0.5)
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
     S.reset()
     sky = bpy.data.images.load(os.path.join(S.CACHE, "hdri", S.LIGHTS[a.light][0] + "_4k.hdr"))

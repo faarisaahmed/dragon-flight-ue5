@@ -24,7 +24,7 @@ SIZES = [((2.9, 2.0, 1.7), 34), ((2.5, 1.8, 1.2), 34), ((2.2, 1.7, 1.6), 32), ((
         [((a, a * b, a * c), 9) for a, b, c in ((.42, .75, .6), (.36, .7, .5), (.45, .6, .55), (.3, .8, .75), (.4, .5, .35), (.34, .8, .5), (.38, .6, .6), (.32, .7, .45))]
 
 
-def rubble(res=8192):
+def rubble(res=4096):
     if os.path.exists(CACHE):
         return pickle.load(open(CACHE, "rb"))
     parts = []
@@ -165,7 +165,7 @@ def lay(name):
     fn, ar = M.face_n(hp, hf)
     ce = hp[hf].mean(1)
     pat = np.sin(ce[:, 0] * .5 + 2 * np.sin(ce[:, 1] * .23)) + np.sin(ce[:, 1] * .61 + 1.7 * np.sin(ce[:, 0] * .31))
-    G = TF.tufts(ce, fn, ar, rng, dens=26., keep=np.clip(pat * .5 + c["moss"] - .55, 0, 1) * (ce[:, 2] > 1.2), length=(.12, .4))
+    G = TF.tufts(ce, fn, ar, rng, dens=26., keep=np.clip(pat * .5 + c["moss"] - .55, 0, 1) * (ce[:, 2] > 1.2), length=(.12, .4), fat=.7)
     if G:
         prims.append(dict(P=G[0], N=G[1], F=G[2], UV0=G[3], mat=2))
     sc_, sn, so = scree()
@@ -182,7 +182,7 @@ def lay(name):
     glb.write(out, prims, mats, imgs, name=name)
     al = np.concatenate([P, hp])
     json.dump(dict(tris=int(sum(len(q["F"]) for q in prims)), size=[round(float(q), 2) for q in al.max(0) - al.min(0)], lo=[round(float(q), 2) for q in al.min(0)], hi=[round(float(q), 2) for q in al.max(0)],
-                   px_per_cm=5., res=8192, detail_tile_m=1.2, MB=round(os.path.getsize(out) / 1e6, 1), materials=[m["name"] for m in mats], stones=len(P_)), open(out[:-4] + ".meta.json", "w"))
+                   px_per_cm=2.5, res=4096, detail_tile_m=1.2, MB=round(os.path.getsize(out) / 1e6, 1), materials=[m["name"] for m in mats], stones=len(P_)), open(out[:-4] + ".meta.json", "w"))
     B.log("wrote", out)
 
 

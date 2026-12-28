@@ -6,7 +6,7 @@ from scipy import ndimage as ndi
 import texlib as T
 Q, SS = 1024, 2
 C = lambda *a: np.array(a, np.float32)  # noqa: E731
-COL = [C(.080, .128, .054), C(.098, .148, .050), C(.062, .102, .044), C(.118, .162, .058)]
+COL = [C(.104, .150, .050), C(.128, .172, .048), C(.080, .120, .042), C(.150, .186, .056)]
 im_rgb, im_a, im_h = np.zeros((2 * Q, 2 * Q, 3), np.float32), np.zeros((2 * Q, 2 * Q), np.float32), np.zeros((2 * Q, 2 * Q), np.float32)
 srgb8 = lambda c: tuple(int(x) for x in np.clip(np.where(c <= .0031308, c * 12.92, 1.055 * np.maximum(c, 1e-6) ** (1 / 2.4) - .055) * 255, 0, 255))  # noqa: E731
 for cell in range(4):

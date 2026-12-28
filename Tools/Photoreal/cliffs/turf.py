@@ -59,7 +59,7 @@ def grow(S, lo, h, N, thick=(.08, .24), zmin=9., cover=.62, width=1.25, log=prin
     return .5 - T
 
 
-def tufts(P, N, area, rng, dens=32., length=(.12, .42), keep=None, colour=None, droop=1., most=None):
+def tufts(P, N, area, rng, dens=32., length=(.12, .42), keep=None, colour=None, droop=1., most=None, fat=1.):
     """Blades of grass standing on turf samples. P, N, area per turf face -> verts, normals, faces, uv."""
     w = area.copy()
     rim = np.clip(1 - np.abs(N[:, 2] - .45) / .4, 0, 1)      # the lip of the turf: long, hanging
@@ -89,7 +89,7 @@ def tufts(P, N, area, rng, dens=32., length=(.12, .42), keep=None, colour=None, 
     d0 /= np.linalg.norm(d0, axis=1, keepdims=True)
     side = np.cross(d0, rng.normal(size=(M, 3)))
     side /= np.linalg.norm(side, axis=1, keepdims=True)
-    Wd = rng.uniform(.005, .010, M) * (1 + .8 * big)
+    Wd = fat * rng.uniform(.0042, .0085, M) * (1 + .8 * big)
     g = np.array([0, 0, -1.])
     bend = rng.uniform(.45, 1.5, M) * droop * (1 + .9 * np.repeat(rim[pick], nb))
     pts = [p + d0 * (L * s)[:, None] + (g + wind * .7) * (L * bend * s * s * .6)[:, None] - n * .02 * (s == 0) for s in (0., .55, 1.)]

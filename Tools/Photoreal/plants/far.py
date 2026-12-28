@@ -27,8 +27,8 @@ SETS = dict(turf=["PL_turf_short_1m_a", "PL_turf_short_1m_b", "PL_turf_flower_1m
             heath=["PL_heather_green_1m_a", "PL_heather_green_1m_b"], bog=["PL_bog_1m_a", "PL_bog_1m_b", "PL_bog_1m_c", "PL_bog_1m_d"], sedge=["PL_sedge_wet_1m_a", "PL_sedge_wet_1m_b"])
 
 
-OVER = dict(turf=[("PL_fescue_drift_b", 5, .4, .7), ("PL_moss_cushion_b", 9, .6, 1)], fescue=[("PL_fescue_clump_a", 40, .8, 1.2), ("PL_fescue_drift_a", 22, .8, 1.1)], moor=[("PL_heather_flower_drift_a", 30, .8, 1.1), ("PL_heather_flower_drift_b", 30, .8, 1.1), ("PL_heather_green_drift_a", 5, .5, .8)],
-            heath=[("PL_heather_green_drift_a", 22, .7, 1.1), ("PL_heather_green_drift_b", 22, .7, 1.1)], bog=[("PL_sedge_drift_a", 5, .4, .8), ("PL_moss_cushion_c", 14, .7, 1.2), ("PL_heather_green_b", 8, .6, 1)], sedge=[("PL_sedge_drift_a", 24, .8, 1.1)])
+OVER = dict(turf=[("PL_fescue_mid_drift_b", 5, .4, .7)], fescue=[("PL_fescue_clump_a", 40, .8, 1.2), ("PL_fescue_drift_a", 22, .8, 1.1)], moor=[("PL_heather_flower_drift_a", 46, .7, 1.1), ("PL_heather_flower_drift_b", 46, .7, 1.1)],
+            heath=[("PL_heather_green_drift_a", 22, .7, 1.1), ("PL_heather_green_drift_b", 22, .7, 1.1)], bog=[("PL_sedge_drift_a", 9, .4, .8)], sedge=[("PL_sedge_drift_a", 24, .8, 1.1)])
 
 
 def shot(path):

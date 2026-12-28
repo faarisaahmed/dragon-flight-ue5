@@ -4,7 +4,7 @@ from PIL import Image
 R = json.load(open(K.ROOT + "/Tools/Photoreal/heads/people.json")); mp = None
 for cid in sys.argv[1].split(","):
     p = K.TEX + f"/{cid}_skin_head_BaseColor.jpg"; im = Image.open(p)
-    if im.info.get("comment") == b"nobrow": print("already", cid); continue
+    if b"nobrow" in im.info.get("comment", b""): print("already", cid); continue
     im = np.asarray(im.convert("RGB")).astype("f4") / 255; SZ = im.shape[0]
     if mp is None or mp.SZ != SZ:
         mp = BD.Maps(SZ); X, Y, Z = (mp.Pf[..., i] for i in range(3)); sx = np.abs(X); d = Z - BD.browline(sx); w = K.smooth(.0125, .0085, d) * K.smooth(-.0085, -.0058, d) * K.smooth(.003, .007, sx) * K.smooth(.070, .063, sx) * (Y < -.055); core = np.exp(-(d / .0036) ** 2) * K.smooth(.007, .014, sx) * K.smooth(.060, .050, sx) * (Y < -.07); ys, xs = np.nonzero(w > .003); m = int(.03 * mp.px); sl = np.s_[max(ys.min() - m, 0):ys.max() + m, max(xs.min() - m, 0):xs.max() + m]; w, core = w[sl][..., None], core[sl][..., None]

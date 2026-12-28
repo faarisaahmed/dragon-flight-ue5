@@ -157,7 +157,7 @@ def log_house(g, rng, L, W, z0, He, roof, h=.235, w=.185, proj=.26, ops=(), x0=0
     # moss and wool rammed into the joints
     for a, b, out, wk in moss_:
         Lg = np.linalg.norm(b - a)
-        n = max(3, int(Lg / .15))
+        n = max(3, int(Lg / (.15 * B.COARSE)))
         st.tube(g, "MudStraw", np.stack([a, (a + b) / 2, b]), np.array([.034, .034, .034]), 6, .38, cap=False)       # the wall is tight: clay and moss in the heart of the joint
         t = np.linspace(0, 1, n)[:, None]
         q = a + (b - a) * t
@@ -377,7 +377,20 @@ def roof_wood(g, rng, rf, purlins=3, boards=(.16, .27), t=.030, ridge=.20, rafte
                 B.beam(g, a, b, .10, .11, rng, up=rf.frame(np.array([x]), sg)[1][0], col=tint(rng, .5, .75), checks=1, ds=.16, nc=12)
 
 
-def turf_roof(g, rng, rf, thick=.17, dens=900, L=.20, seed=0, pole=.075, hooks=1.05, heads=6, dead=.42, W=.0046, bark=True, res=.085, moss=.5, hold="pole", ok=None, bare=.35):
+def hall_grass(g, rng, S, dens, ok, L=.27, seed=0, heads=5, dead=.5, W=.0085):
+    """Roof grass for the big halls: fewer, longer and wider blades with fewer triangles each, a flattened mat below, standing tufts above."""
+    ar = np.linalg.norm(np.cross(S[1:, 1:] - S[:-1, :-1], S[:-1, 1:] - S[1:, :-1]), axis=-1).sum() / 2
+    p, N, _ = T.scatter(rng, S, int(ar * dens))
+    if ok is not None:
+        k = ok(p); p, N = p[k], N[k]
+    j = rng.random(len(p)) < .46
+    T.sward(g, rng, p[j], N[j], L=L * .85, W=W * 1.9, dead=min(dead + .15, .8), seed=seed + 1, upright=0, segs=2, paint=.85, tint=.55, sink=.004)
+    T.sward(g, rng, T.clumped(rng, p[~j], share=.55, k=9), N[~j], L=L, W=W * 1.1, dead=dead, seed=seed, upright=.3, segs=2, tint=.72)
+    k = rng.random(len(p)) < heads / dens
+    T.seedheads(g, rng, p[k], N[k], (L * 1.0, L * 1.7))
+
+
+def turf_roof(g, rng, rf, thick=.17, dens=900, L=.20, seed=0, pole=.075, hooks=1.05, heads=6, dead=.52, W=.0046, bark=True, res=.085, moss=.28, hold="pole", ok=None, bare=0.0):
     """Sods on birch bark, held at the eaves by a pole or plank on wooden crooks."""
     nx = int((rf.x2 - rf.x1) / res)
     x = np.linspace(rf.x1 + .035, rf.x2 - .035, nx)
@@ -393,7 +406,7 @@ def turf_roof(g, rng, rf, thick=.17, dens=900, L=.20, seed=0, pole=.075, hooks=1
     y = np.where((u < 0)[None], -1, 1) * d / np.sqrt(1 + rf.slope(x)[:, None] ** 2)
     P[..., 1] = y * 1.0 + (P[..., 1] - y) * smooth(d, .0, .5)
     P[..., 1] += .025 * nz(np.stack([P[..., 0] * 1.4, np.sign(P[..., 1]), 0 * P[..., 0]], -1), 1.0, 2) * smooth(np.abs(u), .8, 1)[None]
-    S, N = T.sod_sheet(g, rng, P, seed=20 + seed, amp=.026, col=.80)
+    S, N = T.sod_sheet(g, rng, P, seed=20 + seed, amp=.026, col=np.array([.62, .74, .58]) if B.COARSE > 1 else .80)
     for e, sg in ((0, -1), (-1, 1)):
         E = S[:, e]
         o = np.repeat([[0, float(sg)]], len(E), 0)
@@ -416,13 +429,13 @@ def turf_roof(g, rng, rf, thick=.17, dens=900, L=.20, seed=0, pole=.075, hooks=1
     if bare:                                                         # places where the sod is thin and mossy
         nb = st.Noise(3100 + seed)
         f = lambda p: (nb(p[:, :3], .75, 3) > -.62 + .3 * bare) & (True if ok is None else ok(p))  # noqa: E731
-    BT._grass_roof(g, rng, S, dens, f, L=L, seed=seed, heads=heads, dead=dead, W=W)
+    (hall_grass if B.COARSE > 1 else BT._grass_roof)(g, rng, S, dens, f, L=L, seed=seed, heads=heads, dead=dead, W=W)
     if moss:
         ar = np.linalg.norm(np.cross(S[1:, 1:] - S[:-1, :-1], S[:-1, 1:] - S[1:, :-1]), axis=-1).sum() / 2
         p, n, _ = T.scatter(rng, S, int(ar * moss * 22))
         k = nz(p + 60, .7, 3) > .12
         moss_lumps(g, rng, p[k], n[k], (.03, .11))
-        p, n, _ = T.scatter(rng, S, int(ar * moss * .25) + 1)
+        p, n, _ = T.scatter(rng, S, min(2 if B.COARSE > 1 else 6, int(ar * moss * .25) + 1))
         T.cushions(g, rng, p, n, (.6, 1.5), tint=.85)
     return S
 
@@ -565,7 +578,7 @@ def shake_roof(g, rng, rf, w=(.085, .145), L=.50, expo=.175, t=.017, tip="round"
             i = i[wet]
             p = O[i] + Ys[i] * (Ls[i] - expo - rng.uniform(-.01, .03, len(i)))[:, None] + Ns[i] * t * 1.3 + np.cross(Ys[i], Ns[i]) * (rng.uniform(-.5, .5, len(i)) * W_[i])[:, None]
             moss_lumps(g, rng, p, norm(Ns[i] + [0, 0, .4]), (.012, .045))
-            j = i[:rng.poisson(moss * .12 * (x2 - x1) * Lmax)]
+            j = i[:min(0 if B.COARSE > 1 else 4, rng.poisson(moss * .12 * (x2 - x1) * Lmax))]
             T.cushions(g, rng, O[j] + Ys[j] * (Ls[j] - .03)[:, None] + Ns[j] * .01, norm(Ns[j] + [0, 0, .4]), (.5, 1.2), tint=.85)
     if ridge == "boards":
         n = max(1, int((x2 - x1) / 4.2))
@@ -973,7 +986,7 @@ def sod_wall(g, rng, path, Hw, foot=.42, seed=0, ops=(), res=1.0, batter=.10, mo
     Hs = BT.outline(path, Hw, 30 + seed, .035)
     mz = st.Noise(12 + seed)
     skip = (lambda s, z: np.any([np.abs(np.asarray(s) - c) < w for c, w in ops], 0)) if ops else None
-    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=lambda s, z: float(np.clip(moss + 1.0 * mz(np.array([[s * .4, z, 0]]), 1.0, 2)[0], .2, .97)), skip=skip, res=res)
+    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=lambda s, z: float(np.clip(moss + 1.0 * mz(np.array([[s * .4, z, 0]]), 1.0, 2)[0], .2, .97)), skip=skip, res=res * (.72 if B.COARSE > 1 else 1), tufts=.45 if path.L > 40 else 1.0)
     X.core(g, X.OnPath(path, -.10, batter), path.L, lambda s: np.where(skip(s, 0), .02, Hs(s)) if skip else Hs(s), rng, back=.06, mat="Peat", closed=path.closed, col=.45)
     return Hs
 

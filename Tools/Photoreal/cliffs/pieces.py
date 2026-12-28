@@ -217,7 +217,7 @@ def big(k):
 @piece
 def sea_stack_a():
     """26 m, squat, a thick turf cap."""
-    return dict(crown=(21.5, 25.5), lo=(-14, -13, -7), hi=(14, 13, 33), macro=stack(26, 8.5, 7., seed=1, cap=(.10, .06), but=1.), panels=big(.65), flows=lava("b16 t1.1 c9 b30", 3, base=-9, step=(-.3, .3)), seed=101, dip=(.08, .05),
+    return dict(tris=800_000, crown=(21.5, 25.5), lo=(-14, -13, -7), hi=(14, 13, 33), macro=stack(26, 8.5, 7., seed=1, cap=(.10, .06), but=1.), panels=big(.65), flows=lava("b16 t1.1 c9 b30", 3, base=-9, step=(-.3, .3)), seed=101, dip=(.08, .05),
                 look=Look(), turf=dict(cover=.85), hidden=lambda v: v[:, 2] < -5, h=.085)
 
 
@@ -250,7 +250,7 @@ def sea_stack_d():
 def sea_stack_e():
     """110 m, the gannets' rock (Stac Lee): a leaning wedge, white with birds."""
     return dict(crown=(100, 107), lo=(-32, -26, -7), hi=(32, 26, 124), macro=stack(104, 20., 13., seed=5, taper=.16, lean=(.05, .03), cap=(.42, .12), but=2.8, turn=-.2, p=3.2), flows=lava("b26 t1.6 e20 t1.2 b20 c18 t1.4 s16 b60", 27, base=-9, step=(-.4, .8)),
-                seed=145, dip=(.14, .05), look=Look(guano=1.9, pale=.7, green=.25, splash=6.5), birds=1.35, turf=dict(cover=.35, steep=.75, zmin=45), hidden=lambda v: v[:, 2] < -5, h=.155, facet=.6)
+                seed=145, dip=(.14, .05), look=Look(guano=1.15, pale=.42, green=.35, dark=.5, splash=8.), loss=.30, birds=1.1, turf=dict(cover=.35, steep=.75, zmin=45), hidden=lambda v: v[:, 2] < -5, h=.155, facet=.6)
 
 
 @piece
@@ -281,28 +281,28 @@ def crag_look(**k):
 @piece
 def crag_a():
     """18 m buttress for the feet of big faces and the fells."""
-    return dict(crown=(11, 16), lo=(-13, -10, -3), hi=(13, 12, 23), macro=crag(18, 8.5, 6.5, 1), flows=lava("b9 t.9 c9 b30", 4, base=-6, step=(-.2, .6)), seed=201, look=crag_look(), turf=dict(cover=.8, zmin=2., thick=(.08, .2)),
+    return dict(tris=620000, grass_tris=200000, turf_tris=110_000, crown=(11, 16), lo=(-13, -10, -3), hi=(13, 12, 23), macro=crag(18, 8.5, 6.5, 1), flows=lava("b9 t.9 c9 b30", 4, base=-6, step=(-.2, .6)), seed=201, look=crag_look(), turf=dict(cover=.8, zmin=2., thick=(.08, .2)),
                 hidden=lambda v: v[:, 2] < -1.5, h=.07, res=8192, tile=2.0, panels=[dict(BIG[0], size=5., cross=7., A=.9), dict(BIG[1], size=2.4, cross=3.2, A=.5)])
 
 
 @piece
 def crag_b():
     """13 m, prow-shaped."""
-    return dict(crown=(9, 13), lo=(-10, -9, -3), hi=(10, 10, 17), macro=crag(13, 5.6, 6., 2, slope=.42, lean=(.05, -.10)), flows=lava("e14 t.7 b30", 6, base=-6, step=(-.2, .4)), seed=212, look=crag_look(pale=.85), turf=dict(cover=.75, zmin=1.5, thick=(.08, .2)),
+    return dict(tris=520000, grass_tris=170000, turf_tris=110_000, crown=(9, 13), lo=(-10, -9, -3), hi=(10, 10, 17), macro=crag(13, 5.6, 6., 2, slope=.42, lean=(.05, -.10)), flows=lava("e14 t.7 b30", 6, base=-6, step=(-.2, .4)), seed=212, look=crag_look(pale=.85), turf=dict(cover=.75, zmin=1.5, thick=(.08, .2)),
                 hidden=lambda v: v[:, 2] < -1.5, h=.055, res=8192, tile=2.0, panels=[dict(BIG[0], size=4., cross=6., A=.8), dict(BIG[1], size=2., cross=2.6, A=.45)])
 
 
 @piece
 def crag_c():
     """9 m, a broken rib of columns."""
-    return dict(crown=(6, 9), lo=(-10, -6, -3), hi=(10, 7, 13), macro=crag(9, 7.4, 3.2, 3, slope=.5, cap=(-.22, -.2)), flows=columns([(40, "col")], 5), seed=223, look=crag_look(pale=.8, ochre=.5), turf=dict(cover=.7, zmin=1., thick=(.08, .2)),
+    return dict(tris=430000, grass_tris=130000, turf_tris=110_000, crown=(6, 9), lo=(-10, -6, -3), hi=(10, 7, 13), macro=crag(9, 7.4, 3.2, 3, slope=.5, cap=(-.22, -.2)), flows=columns([(40, "col")], 5), seed=223, look=crag_look(pale=.8, ochre=.5), turf=dict(cover=.7, zmin=1., thick=(.08, .2)),
                 hidden=lambda v: v[:, 2] < -1.5, h=.05, grid=.25, res=8192, tile=2.0, chips=.25, panels=[dict(BIG[0], size=4., cross=6., A=.7)])
 
 
 @piece
 def crag_d():
     """6 m tor: two or three great blocks, mossy."""
-    return dict(crown=(4, 6), lo=(-7, -6, -2.5), hi=(7, 6, 9), macro=crag(6, 4.2, 3.6, 4, slope=.2), flows=lava("b40", 2, base=-6), seed=234, look=crag_look(green=.75, pale=.8, mscale=.45), turf=dict(cover=.75, zmin=.5, thick=(.06, .16), width=.6),
+    return dict(tris=380000, grass_tris=90000, turf_tris=110_000, crown=(4, 6), lo=(-7, -6, -2.5), hi=(7, 6, 9), macro=crag(6, 4.2, 3.6, 4, slope=.2), flows=lava("b40", 2, base=-6), seed=234, look=crag_look(green=.75, pale=.8, mscale=.45), turf=dict(cover=.75, zmin=.5, thick=(.06, .16), width=.6),
                 hidden=lambda v: v[:, 2] < -1.2, h=.04, res=4096, tile=1.6, chip=.5, panels=[dict(BIG[0], size=3., cross=3.4, A=.7), dict(BIG[1], size=1.6, cross=2., A=.35)])
 
 
@@ -346,20 +346,26 @@ def shore_platform_b():
 @piece
 def rock_shelter():
     """A cave mouth 15 m wide, 7 m high, 14 m deep, floor nearly level at z = 0.3: a 15 m dragon can lie in it."""
-    w = wall(W=36, Hh=19, seed=8, but=1.4, lean=-.03, notch=0., depth=20.)
+    w = wall(W=40, Hh=19, seed=8, but=1.4, lean=-.03, notch=0., depth=20.)
+
+    def firm(p):
+        """The floor, and the opening itself: no block of the brow may reach down into it."""
+        x, y, z = p[:, 0], p[:, 1], p[:, 2]
+        e = ((x.abs() / 9.2) ** 2.6 + (z.clamp(min=0) / 7.8) ** 2.2 + (y / 15.5).clamp(min=0) ** 2.4 + 1e-6) ** (1 / 2.3)
+        return torch.maximum(ss(1.6, .7, z) * ss(10., 8.2, x.abs()) * ss(-9, -6.5, y), ss(1.16, 1.02, e) * (.45 + .55 * ss(5.5, 7., z)))
 
     def macro(p, N):
         x, y, z = p[..., 0], p[..., 1], p[..., 2]
         d = w(p, N)
-        dep = (y / 15.5).clamp(min=0)
-        e = ((x.abs() / (8.6 + .7 * N(p * .15, 41) * 2)) ** 2.6 + ((z - .3).clamp(min=0) / (7.6 + 1.6 * N(V(x * .15, y * .15, 2.), 42))) ** 2.2 + dep ** 2.4 + 1e-6) ** (1 / 2.3)
+        dep = (y / 15.5).clamp(min=0) * (1 + .10 * N(V(x * .5, z * .6, 4.), 45))
+        e = ((x.abs() / (9.4 + .5 * N(p * .15, 41) * 2 + .8 * N(V(y * .45, z * .3, x.sign() * 3), 46))) ** 2.6 + ((z - .3).clamp(min=0) / (7.8 + 1.4 * N(V(x * .15, y * .15, 2.), 42))) ** 2.2 + dep ** 2.4 + 1e-6) ** (1 / 2.3)
         d = torch.maximum(d, -(e - 1) * 6.)
-        fl = z - (.55 + .22 * N(V(x * .22, y * .22, 1.), 43) + .5 * ss(9., 15., y) + .10 * (x.abs() - 6.5).clamp(min=0) ** 2)
-        ap = torch.maximum(fl, torch.maximum(x.abs() - 15 + .4 * (-y).clamp(min=0), -7.5 - y + 1.5 * N(V(x * .15, 0, 1), 44)))
+        fl = z - (.55 + .22 * N(V(x * .22, y * .22, 1.), 43) + .5 * ss(9., 15., y) + .10 * (x.abs() - 7.5).clamp(min=0) ** 2)
+        ap = torch.maximum(fl, torch.maximum(x.abs() - 19 + .4 * (-y).clamp(min=0), -7.5 - y + 1.5 * N(V(x * .15, 0, 1), 44)))
         return torch.minimum(d, torch.maximum(ap, y - 18))
-    return dict(crown=(15.5, 20.), firm=lambda p: ss(1.6, .7, p[:, 2]) * ss(9.5, 7.5, p[:, 0].abs()) * ss(-9, -6.5, p[:, 1]), lo=(-22, -11, -3), hi=(22, 24, 29), macro=macro, flows=lava("b11 t.8 b30", 51, base=-3.5, step=(-.8, .2)), seed=401, dip=(.02, .0), look=Look(sea=-40., splash=3., green=.6, pale=.5, guano=.5, wet=1.3), turf=dict(cover=.75, zmin=6.),
+    return dict(crown=(15.5, 20.), firm=firm, panels=big(.4), lo=(-27, -11, -3), hi=(27, 24, 29), macro=macro, flows=lava("b11 t.8 b30", 51, base=-3.5, step=(-.8, .2)), seed=401, dip=(.02, .0), look=Look(sea=-40., splash=3., green=.6, pale=.5, guano=.5, wet=1.3), turf=dict(cover=.75, zmin=6.), facing=.58,
                 hidden=lambda v: (v[:, 1] > 19) | (v[:, 2] < -1.6), h=.075, loss=.42,
-                debris=lambda rng, rotm: [((sx * rng.uniform(7.2, 13), rng.uniform(-6, 2.), rng.uniform(.2, .8)), rng.uniform(.8, 2.6) * np.array([1, .8, .7]), rotm(rng, .3)) for sx in (-1, 1) for _ in range(11)])
+                debris=lambda rng, rotm: [((sx * rng.uniform(10.5, 16.), rng.uniform(-6, 1.), rng.uniform(.2, .8)), rng.uniform(.8, 2.6) * np.array([1, .8, .7]), rotm(rng, .3)) for sx in (-1, 1) for _ in range(11)])
 
 
 # --- boulders: every one its own form -----------------------------------------------------------
@@ -405,7 +411,7 @@ def boulder(size, seed, kind="angular", **k):
         sp.update(macro=rock_cut(size, seed, cuts=9 if kind == "angular" else 7, round_=.012, split=.022 * m if kind == "split" else 0.))
         if m > 2:
             sp["turf"] = dict(cover=.35, zmin=.3, thick=(.02, .06), width=.5, steep=.85)
-            sp.update(grass_len=(.05, .17), dens=160., tris=40_000, turf_tris=4_000, grass_tris=15_000)
+            sp.update(grass_len=(.05, .20), dens=260., fat=.5, tris=30_000, turf_tris=3_500, grass_tris=26_000)
     sp["look"] = Look(**look)
     sp.update(k)
     return sp

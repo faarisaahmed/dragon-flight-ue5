@@ -86,6 +86,7 @@ def log(g, a, b, w, h=None, rng=None, mat=LB, up=Z3, p=2.0, col=None, checks=3, 
     T = (b - a) / L
     S = norm(np.cross(T, up))
     U = np.cross(S, T)
+    ds = ds * COARSE
     nr = max(4, int(L / ds) + 1)
     u = np.linspace(0, L, nr)
     e = min(.02, L * .1)
@@ -213,6 +214,7 @@ def plank(g, a, b, w, t, up, rng, mat=SP, col=None, splits=1, wane=.006, cup=Non
     if L < .02:
         return
     M = st.frame(x=b - a, y=up)                                           # X along, Y good face, Z across
+    ds = ds * COARSE
     nr = max(3, int(L / ds) + 1)
     xs = np.linspace(0, L, nr)
     sd = rng.random() * 90
@@ -441,6 +443,7 @@ def strap(g, at, x0, x1, y, z, w=.045, t=.006, rng=None, sg=1):
 WOOD = (SP, LB, DW, TP, EG)
 
 
+COARSE = 1.0                                                        # big halls: fewer cross sections along each timber
 INSIDE = None                                                       # set by tparts.Roof.shelter: says what stands indoors
 
 

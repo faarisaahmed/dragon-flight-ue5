@@ -17,7 +17,7 @@ CAST = json.load(open(os.path.join(ROOT, "Tools", "People", "cast.json")))["cast
 SRC = {"wool (herringbone wadmal)": "https://polyhaven.com/a/poly_wool_herringbone", "wool (2/2 twill)": "https://ambientcg.com/view?id=Fabric077", "linen": "https://polyhaven.com/a/rough_linen",
        "apron tabby": "https://polyhaven.com/a/hessian_380", "felt": "https://ambientcg.com/view?id=Fabric034", "fleece": "https://polyhaven.com/a/curly_teddy_natural", "walrus hide": "https://polyhaven.com/a/fabric_leather_02",
        "belt leather": "https://polyhaven.com/a/brown_leather", "worn leather": "https://ambientcg.com/view?id=Leather014", "cracked leather": "https://ambientcg.com/view?id=Leather033A",
-       "rust": "https://ambientcg.com/view?id=Metal021", "nalbinding relief": "https://polyhaven.com/a/knitted_fleece"}
+       "rust": "https://ambientcg.com/view?id=Metal021"}
 people = {}
 for s in CAST:
     c = s["id"]
@@ -35,12 +35,12 @@ for s in CAST:
             v = q["x"][np.unique(q["F"][live])]
             size = np.ptp(v, axis=0).round(3).tolist()
     tex = {os.path.basename(f): list(Image.open(f).size) for f in sorted(glob.glob(os.path.join(OUT, "textures", c + "_outfit_*.png")))}
-    hide = ["hide_torso", "hide_upperarm", "hide_thigh", "hide_foot"] + (["hide_collar"] if "shift" in names else []) + (["hide_shin"] if any(n.startswith("wrap_") or n == "hose" for n in names) else [])
+    hide = ["hide_torso", "hide_upperarm", "hide_forearm", "hide_thigh", "hide_foot"] + (["hide_collar"] if "shift" in names else []) + (["hide_shin"] if any(n.startswith("wrap_") or n == "hose" for n in names) else [])
     hat = any(n == "cap" or n.startswith(("nal", "kerchief")) for n in names)
     people[c] = dict(file=c + "_outfit.blend", replaces=f"the clothes inside Data/People/{c}_LOD0.glb (and its LODs)", objects=[c + "_outfit", c + "_outfit_LOD1", c + "_outfit_LOD2", "armature " + c],
                      tris=tr, size_m_bind_pose=size, material_slots=[c + "_outfit"] + ([c + "_outfit_masked"] if pj["masked"] else []), textures=tex, texels_per_cm=pj["px_cm"], albedo_mean_linear=pj["albedo_mean"],
                      garments=[n for n, m in zip(names, meta) if m["cloth"]], fittings=sorted({n.rstrip("0123456789") for n, m in zip(names, meta) if m["gear"]}),
-                     masked_parts=pj["masked"], delete_skin_groups=hide, delete_hide_torso_and_collar_only_below_z=json.load(open(os.path.join(CACHE, "geo", c + "_join.json")))["hide_torso_below_z"], delete_hair_group_under_cap=hat, delete_hair_behind_y=json.load(open(os.path.join(CACHE, "geo", c + "_join.json")))["hair_behind_y"], dressed_preview=f"preview/{c}_dressed.glb")
+                     masked_parts=pj["masked"], delete_skin_groups=hide, delete_hide_torso_and_collar_only_below_z=json.load(open(os.path.join(CACHE, "geo", c + "_join.json")))["hide_torso_below_z"], delete_hair_group_under_cap=hat, delete_hair_above_z=json.load(open(os.path.join(CACHE, "geo", c + "_join.json")))["hair_above_z"], delete_beard_below_z=json.load(open(os.path.join(CACHE, "geo", c + "_join.json")))["beard_below_z"], delete_hair_behind_y=json.load(open(os.path.join(CACHE, "geo", c + "_join.json")))["hair_behind_y"], dressed_preview=f"preview/{c}_dressed.glb")
 if "file" in people["islander_woman"]:
     people["islander_woman"]["note"] = "cast.json gives her a headscarf, CONTRACT.md calls her bare-headed. Both work: the scarf is the faces whose 'part' attribute names kerchief* / fringe_kerchief; delete them and keep her crown hair."
 if "file" in people["tiund_hornman"]:

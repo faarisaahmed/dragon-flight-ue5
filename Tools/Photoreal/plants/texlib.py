@@ -58,21 +58,23 @@ def normal(h, strength=1.0, wrap=False):
 
 def save(slot, col, nor=None, rough=None, ao=None, trans=None, alpha=None, res="2k", q=93):
     os.makedirs(TEX, exist_ok=True)
+    def put(im, path, **k):        # whole or not at all: a stopped run must not leave half a picture
+        im.save(path + ".tmp", "PNG" if path.endswith("png") else "JPEG", **k); os.replace(path + ".tmp", path)
     p = lambda k, e="jpg": os.path.join(TEX, f"{slot}_{k}_{res}.{e}")  # noqa: E731
     u8 = lambda a: (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)  # noqa: E731
     c = u8(srgb(col))
     if alpha is not None:
-        Image.fromarray(np.dstack([c, u8(alpha)])).save(p("diff", "png"), optimize=True)
-        Image.fromarray(u8(alpha)).save(p("alpha", "png"), optimize=True)
+        put(Image.fromarray(np.dstack([c, u8(alpha)])), p("diff", "png"))
+        put(Image.fromarray(u8(alpha)), p("alpha", "png"))
     else:
-        Image.fromarray(c).save(p("diff"), quality=q, subsampling=0)
+        put(Image.fromarray(c), p("diff"), quality=q, subsampling=0)
     if nor is not None:
-        Image.fromarray(u8(nor)).save(p("nor_gl"), quality=95, subsampling=0)
+        put(Image.fromarray(u8(nor)), p("nor_gl"), quality=95, subsampling=0)
     if rough is not None:
         ao = np.ones_like(rough) if ao is None else ao
-        Image.fromarray(u8(np.dstack([ao, rough, np.zeros_like(rough)]))).save(p("arm"), quality=92, subsampling=0)
+        put(Image.fromarray(u8(np.dstack([ao, rough, np.zeros_like(rough)]))), p("arm"), quality=92, subsampling=0)
     if trans is not None:
-        Image.fromarray(u8(srgb(trans))).save(p("trans"), quality=q, subsampling=0)
+        put(Image.fromarray(u8(srgb(trans))), p("trans"), quality=q, subsampling=0)
     print("[tex]", slot, col.shape, "mean albedo", np.round(col.reshape(-1, 3).mean(0), 3))
 
 
