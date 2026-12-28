@@ -1,0 +1,58 @@
+"""Numbers for the manifest: python3 checks.py -> prints, writes _cache/terrain/checks.json, and runs the game's validators on my copy."""
+import json
+import os
+import subprocess
+import sys
+
+import numpy as np
+from scipy import ndimage
+
+import common as C
+import constraints
+
+old, new = C.read_r16(os.path.join(C.OLD, "Heightmap_8129.r16")), C.read_r16(os.path.join(C.OUT, "Heightmap_8129.r16"))
+P = constraints.pins()
+R = {}
+worst = {}
+bad = []
+for x, z, r, b, kind in P:
+    j, i = C.ij(x, z)
+    q = max(1, int(r / C.CELL))
+    a, c = slice(max(0, int(j) - q), int(j) + q + 2), slice(max(0, int(i) - q), int(i) + q + 2)
+    yy, xx = np.ogrid[a, c]
+    m = np.hypot(yy - j, xx - i) * C.CELL <= r
+    d = np.abs(new[a, c] - old[a, c])[m]
+    v = float(d.max()) if d.size else 0.0
+    k = "site" if kind.startswith("site") else kind
+    w = worst.setdefault(k, [0, 0.0, 0])
+    w[0] += 1; w[1] = max(w[1], v); w[2] += v > 0.5
+R["pins"] = {k: dict(n=v[0], worst_m=round(v[1], 2), over_half_metre=v[2]) for k, v in sorted(worst.items())}
+la, lb = old > 0, new > 0
+da, db = ndimage.distance_transform_edt(~la) * C.CELL, ndimage.distance_transform_edt(la) * C.CELL
+ch = la != lb
+edge = lb & ~ndimage.binary_erosion(lb)
+sd = np.where(la, db, da)[edge]
+R["coast"] = dict(changed_km2=round(float(ch.sum() * C.CELL ** 2 / 1e6), 3), shift_mean_m=round(float(sd.mean()), 1), shift_p99_m=round(float(np.percentile(sd, 99)), 1), shift_max_m=round(float(sd.max()), 1), share_over_30m=round(float((sd > 30).mean()), 5))
+R["land_km2"] = [round(float(q.sum() * C.CELL ** 2 / 1e6), 2) for q in (la, lb)]
+j, i = map(int, C.ij(4230, 6962))
+yy, xx = np.ogrid[:C.N, :C.N]
+m = np.hypot(yy - j, xx - i) * C.CELL < 140
+R["lundr_within_140m_worst"] = round(float(np.abs(new - old)[m].max()), 3)
+s = [np.hypot(*np.gradient(q, C.CELL)) for q in (old, new)]
+R["slope_share_over_45deg"] = [round(float((a[l] > 1).mean()), 4) for a, l in zip(s, (la, lb))]
+R["highest_m"] = [round(float(old.max()), 1), round(float(new.max()), 1)]
+print(json.dumps(R, indent=1))
+V = {}
+D = C.OUT
+cmds = dict(places=[sys.executable, os.path.join(C.ROOT, "Tools/WorldBake/validate_places.py"), "--world", D + "/World.json", "--settlements", D + "/Settlements.json", "--places", D + "/Places.json", "--data", D],
+            places_today=[sys.executable, os.path.join(C.ROOT, "Tools/WorldBake/validate_places.py")],
+            hunt=[sys.executable, "-c", f"import sys; sys.path.insert(0, {os.path.join(C.ROOT, 'Tools/HuntKit')!r}); import validate_hunt as v; v.HMAP={D + '/Heightmap_4033.r16'!r}; v.WORLD={D + '/World.json'!r}; v.HUNT={D + '/Hunt.json'!r}; sys.argv=['validate_hunt.py', v.HUNT]; sys.exit(v.main([]))"],
+            hunt_today=[sys.executable, os.path.join(C.ROOT, "Tools/HuntKit/validate_hunt.py")])
+env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1")
+for k, c in cmds.items():
+    p = subprocess.run(c, capture_output=True, text=True, cwd=C.ROOT, env=env)
+    t = [q for q in (p.stdout + p.stderr).splitlines() if q.strip() and "blake" not in q]
+    V[k] = dict(exit=p.returncode, lines=len(t), tail=t[-14:])
+    print("==", k, p.returncode); print("\n".join(t[-14:])[:3000])
+R["validators"] = V
+json.dump(R, open(os.path.join(C.CACHE, "checks.json"), "w"), indent=1)

@@ -1,0 +1,500 @@
+"""Render the land from where a player flies.  bl.py view.py -- prep_dir out.png --cam x,z,height,heading(deg, 0 = north, 90 = east),pitch
+    [--agl] [--fov 60] [--light sun|low|overcast] [--turn deg] [--res 1600x900] [--samples 64] [--haze 26000] [--ground dir]
+A displaced mesh of the game's own grid; the splat material uses the shipped ground layers at the tile sizes and with the same
+distance-blended two scales, triplanar rock and macro joints as LandscapeShader.inl.  Blender X = east, Y = north."""
+import argparse
+import json
+import math
+import os
+import sys
+
+import bpy
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import studio as S  # noqa: E402
+
+ROOT = S.ROOT
+GR = os.path.join(ROOT, "Data", "Photoreal", "Ground")
+TILE = dict(Rock=("Basalt", 5.0), Scree=("Scree", 5.0), Grass=("Grass", 4.0), Heath=("Heath", 4.0), Bog=("Mud", 4.0), Forest=("Forest", 4.0), Sand=("Sand", 4.0),
+            Shingle=("Shingle", 3.5), Boulder=("Boulder", 8.0), Snow=("Snow", 9.0), Peat=("Peat", 3.0))
+
+
+HAZE = dict(col=(0.5, 0.55, 0.62, 1), d=24000.0)
+
+
+def hazed(t, m, b):
+    """aerial perspective in the shader itself, so skylines stay clean"""
+    out = [q for q in m.node_tree.nodes if q.type == "OUTPUT_MATERIAL"][0]
+    e = t.new("ShaderNodeEmission"); e.inputs[0].default_value = HAZE["col"]
+    mx = t.new("ShaderNodeMixShader")
+    cam = t.new("ShaderNodeLightPath").outputs["Is Camera Ray"]
+    f = t.math("SUBTRACT", 1.0, t.math("EXPONENT", t.math("MULTIPLY", t.new("ShaderNodeCameraData").outputs["View Distance"], -1.0 / HAZE["d"])))
+    t.link(t.math("MULTIPLY", f, cam), mx.inputs[0]); t.link(b.outputs[0], mx.inputs[1]); t.link(e.outputs[0], mx.inputs[2])
+    t.link(mx.outputs[0], out.inputs[0])
+
+
+def grid(name, h, x0, z0, cell, hole=None, drop=0.0):
+    n = h.shape[0]
+    y, x = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+    co = np.stack([x0 + x * cell, -(z0 + y * cell), h - drop], -1).reshape(-1, 3).astype("f4")
+    a = (y[:-1, :-1] * n + x[:-1, :-1]).ravel()
+    q = np.stack([a, a + n, a + n + 1, a + 1], 1)
+    keep = h[:-1, :-1].ravel() > -30
+    keep |= h[1:, 1:].ravel() > -30
+    if hole:
+        cx, cz = (x0 + (x[:-1, :-1] + 0.5) * cell).ravel(), (z0 + (y[:-1, :-1] + 0.5) * cell).ravel()
+        keep &= ~((cx > hole[0] + cell) & (cx < hole[1] - cell) & (cz > hole[2] + cell) & (cz < hole[3] - cell))
+    q = q[keep]
+    me = bpy.data.meshes.new(name)
+    me.vertices.add(len(co)); me.vertices.foreach_set("co", co.ravel())
+    me.loops.add(len(q) * 4); me.loops.foreach_set("vertex_index", q.ravel().astype("i4"))
+    me.polygons.add(len(q)); me.polygons.foreach_set("loop_start", np.arange(len(q), dtype="i4") * 4)
+    me.polygons.foreach_set("use_smooth", np.ones(len(q), bool))
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def small(path, px):
+    im = bpy.data.images.load(path, check_existing=False)
+    im.name = os.path.basename(path) + f"@{px}"
+    im.scale(px, px)
+    im.pack()
+    return im
+
+
+def ndblur(a, k=5):
+    for ax in (0, 1):
+        a = sum(np.roll(a, i, ax) for i in range(-k, k + 1)) / (2 * k + 1)
+    return a
+
+
+class NT:
+    def __init__(s, m):
+        s.t = m.node_tree
+        s.n = 0
+
+    def new(s, kind, **k):
+        o = s.t.nodes.new(kind)
+        for a, b in k.items():
+            setattr(o, a, b)
+        s.n += 1
+        return o
+
+    def link(s, a, b):
+        s.t.links.new(a, b)
+
+    def math(s, op, a, b=None, c=None, clamp=False):
+        o = s.new("ShaderNodeMath", operation=op, use_clamp=clamp)
+        for i, v in enumerate((a, b, c)):
+            if v is None:
+                continue
+            if isinstance(v, (int, float)):
+                o.inputs[i].default_value = v
+            else:
+                s.link(v, o.inputs[i])
+        return o.outputs[0]
+
+    def vec(s, op, a, b=None, scale=None):
+        o = s.new("ShaderNodeVectorMath", operation=op)
+        for i, v in enumerate((a, b)):
+            if v is None:
+                continue
+            if isinstance(v, (tuple, list)):
+                o.inputs[i].default_value = v
+            else:
+                s.link(v, o.inputs[i])
+        if scale is not None:
+            if isinstance(scale, (int, float)):
+                o.inputs["Scale"].default_value = scale
+            else:
+                s.link(scale, o.inputs["Scale"])
+        return o.outputs["Value" if op in ("DOT_PRODUCT", "LENGTH") else 0]
+
+    def img(s, path, vec, data=False, box=False, interp="Linear"):
+        o = s.new("ShaderNodeTexImage")
+        o.image = path if not isinstance(path, str) else bpy.data.images.load(path, check_existing=True)
+        if data:
+            o.image.colorspace_settings.name = "Non-Color"
+        o.interpolation = interp
+        if box:
+            o.projection, o.projection_blend = "BOX", 0.3
+        s.link(vec, o.inputs["Vector"])
+        return o.outputs["Color"]
+
+    def scaled(s, v, tile, rot=0.0, off=(0, 0, 0)):
+        o = s.new("ShaderNodeMapping")
+        o.inputs["Scale"].default_value = (1 / tile,) * 3
+        o.inputs["Rotation"].default_value = (0, 0, rot)
+        o.inputs["Location"].default_value = off
+        s.link(v, o.inputs["Vector"])
+        return o.outputs[0]
+
+    def mix(s, f, a, b, kind="RGBA", blend="MIX"):
+        o = s.new("ShaderNodeMix", data_type=kind)
+        if kind == "RGBA":
+            o.blend_type = blend
+            I = [i for i in o.inputs if i.type == "RGBA"]
+            out = [i for i in o.outputs if i.type == "RGBA"][0]
+        else:
+            I = [i for i in o.inputs if i.type == "VALUE" and i.name in "AB"]
+            out = [i for i in o.outputs if i.type == "VALUE"][0]
+        if isinstance(f, (int, float)):
+            o.inputs[0].default_value = f
+        else:
+            s.link(f, o.inputs[0])
+        for i, v in zip(I, (a, b)):
+            if isinstance(v, (int, float, tuple)):
+                i.default_value = v
+            else:
+                s.link(v, i)
+        return out
+
+    def ramp(s, v, lo, hi):
+        o = s.new("ShaderNodeMapRange", interpolation_type="SMOOTHSTEP")
+        o.inputs["From Min"].default_value, o.inputs["From Max"].default_value = lo, hi
+        s.link(v, o.inputs["Value"])
+        return o.outputs[0]
+
+
+def land_material(name, d, meta, ground, detail=True):
+    draft = ground
+    m = bpy.data.materials.new(name)
+    m.use_nodes = True
+    t = NT(m)
+    b = m.node_tree.nodes["Principled BSDF"]
+    b.inputs["Specular IOR Level"].default_value = 0.35
+    pos = t.new("ShaderNodeNewGeometry").outputs["Position"]
+    span = (meta["n"] - 1) * meta["cell"]
+    uv = t.new("ShaderNodeMapping")
+    uv.inputs["Location"].default_value = (-meta["x0"] / span, 1 + meta["z0"] / span, 0)
+    uv.inputs["Scale"].default_value = (1 / span, 1 / span, 0)
+    t.link(pos, uv.inputs["Vector"])
+    W = {}
+    names = json.load(open(os.path.join(d, "meta.json")))["names"]
+    for q in range(0, len(names), 3):
+        c = t.img(os.path.join(d, f"{name}_w{q // 3}.png"), uv.outputs[0], data=True, interp="Cubic")
+        sp = t.new("ShaderNodeSeparateColor")
+        t.link(c, sp.inputs[0])
+        for k, nm in enumerate(names[q:q + 3]):
+            W[nm] = sp.outputs[k]
+    dist = t.new("ShaderNodeCameraData").outputs["View Distance"]
+    n1 = t.new("ShaderNodeTexNoise"); n1.inputs["Scale"].default_value = 1 / 210.0; n1.inputs["Detail"].default_value = 5
+    t.link(pos, n1.inputs["Vector"])
+    n2 = t.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 1 / 23.0; n2.inputs["Detail"].default_value = 6; n2.inputs["Roughness"].default_value = 0.62
+    t.link(pos, n2.inputs["Vector"])
+    tus = t.new("ShaderNodeTexNoise"); tus.inputs["Scale"].default_value = 1 / 5.0; tus.inputs["Detail"].default_value = 5; tus.inputs["Roughness"].default_value = 0.68
+    t.link(pos, tus.inputs["Vector"])
+    fd = t.math("ADD", t.ramp(dist, 40, 420), t.math("MULTIPLY", t.math("SUBTRACT", n1.outputs[0], 0.5), 1.1), clamp=True)
+    fd = t.math("MAXIMUM", fd, t.ramp(dist, 250, 800))
+    fine = t.math("SUBTRACT", n2.outputs[0], 0.5)
+    col = nor = rough = tot = None
+    for ln, (key, tile) in TILE.items():
+        if os.path.exists(os.path.join(GR, key, f"T_{key}_nor_gl.jpg")):            # the shipped 4K layer; `ground` holds small drafts for the ones still baking
+            ground = GR
+        else:
+            ground = draft
+            print("draft layer in this picture:", key)
+        P = os.path.join(ground, key, f"T_{key}_")
+        rock = ln == "Rock"
+        a = t.scaled(pos, tile)
+        a2 = t.scaled(pos, tile * 4.3, 0.0 if rock else 0.7, (0.31, 0.17, 0.4))
+        a3 = t.scaled(pos, tile * 9.7, 0.0 if rock else 2.2, (0.77, 0.41, 0.13))
+        c = t.mix(fd, t.img(P + "diff.jpg", a, box=rock), t.mix(0.5, t.img(small(P + "diff.jpg", 256), a2, box=rock), t.img(small(P + "diff.jpg", 256), a3, box=rock)))
+        lum = t.vec("DOT_PRODUCT", c, (0.21, 0.72, 0.07))
+        meanc = json.load(open(os.path.join(ground, "layers.json")))[key]["mean_linear"]
+        c = t.mix(t.math("MULTIPLY", t.ramp(dist, 500, 3000), 0.85), c, (*meanc, 1))
+        mean = json.load(open(os.path.join(ground, "layers.json")))[key]["mean_linear"]
+        ml = 0.21 * mean[0] + 0.72 * mean[1] + 0.07 * mean[2]
+        if ln in ("Grass", "Heath", "Bog"):
+            f = t.math("ADD", W["green"], t.math("MULTIPLY", fine, 0.55), clamp=True)
+            c = t.mix(1.0, c, t.mix(f, (1.10, 0.95, 0.68, 1), (0.60, 0.98, 0.42, 1)), blend="MULTIPLY")
+            mac = t.mix(n1.outputs[0], (0.66, 0.66, 0.66, 1), (1.30, 1.30, 1.24, 1))
+            c = t.mix(1.0, c, mac, blend="MULTIPLY")
+            # tussock and rush: light and dark at a few metres, still there from the air
+            c = t.vec("SCALE", c, scale=t.math("ADD", 1.0, t.math("ADD", t.math("MULTIPLY", fine, 1.5), t.math("MULTIPLY", t.math("SUBTRACT", tus.outputs[0], 0.5), 1.5))))
+        if rock:
+            mac = os.path.join(ROOT, "Data", "Downloads", "Textures", "CliffMacro", "T_CliffMacro_diff.jpg")
+            l1 = t.vec("DOT_PRODUCT", t.img(small(mac, 512), t.scaled(pos, 17.0), box=True), (0.3, 0.59, 0.11))
+            l2 = t.vec("DOT_PRODUCT", t.img(small(mac, 512), t.scaled(pos, 61.0, 0, (0.23, 0.23, 0.23)), box=True), (0.3, 0.59, 0.11))
+            lm = t.math("ADD", t.math("MULTIPLY", l1, 1.35), t.math("MULTIPLY", l2, 1.0))
+            lm = t.mix(t.ramp(dist, 600, 3500), t.math("MINIMUM", t.math("MAXIMUM", lm, 0.35), 1.7), 0.95, kind="FLOAT")
+            c = t.vec("SCALE", c, scale=lm)
+            # flows: each its own grey, a rusty top; streaks straight down
+            sep = t.new("ShaderNodeSeparateXYZ"); t.link(pos, sep.inputs[0])
+            z = t.math("ADD", sep.outputs[2], t.math("MULTIPLY", n1.outputs[0], 26.0))
+            fl = t.math("FRACT", t.math("DIVIDE", z, 19.0)); idn = t.math("FLOOR", t.math("DIVIDE", z, 19.0))
+            wn = t.new("ShaderNodeTexWhiteNoise", noise_dimensions="1D"); t.link(idn, wn.inputs["W"])
+            thin = t.new("ShaderNodeTexNoise", noise_dimensions="1D"); thin.inputs["Scale"].default_value = 1 / 5.5; thin.inputs["Detail"].default_value = 3; t.link(z, thin.inputs["W"])
+            c = t.vec("SCALE", c, scale=t.math("ADD", 0.22, t.math("ADD", t.math("MULTIPLY", wn.outputs[0], 0.30), t.math("MULTIPLY", thin.outputs[0], 0.62))))
+            c = t.mix(t.math("MULTIPLY", t.ramp(fl, 0.74, 0.92), 0.55), c, t.mix(1.0, c, (1.25, 0.86, 0.66, 1), blend="MULTIPLY"))
+            c = t.mix(1.0, c, t.mix(t.ramp(n1.outputs[0], 0.35, 0.65), (1.02, 0.92, 0.74, 1), (0.98, 0.98, 0.90, 1)), blend="MULTIPLY")   # rust and lichen in broad drifts
+            mossy = t.math("MULTIPLY", t.ramp(t.math("ADD", tus.outputs[0], t.math("MULTIPLY", fine, 0.8)), 0.56, 0.70), 0.45)
+            c = t.mix(mossy, c, (0.050, 0.055, 0.022, 1))
+            flat = t.new("ShaderNodeCombineXYZ"); t.link(sep.outputs[0], flat.inputs[0]); t.link(sep.outputs[1], flat.inputs[1])
+            st = t.new("ShaderNodeTexNoise"); st.inputs["Scale"].default_value = 1 / 5.0; st.inputs["Detail"].default_value = 4; t.link(flat.outputs[0], st.inputs["Vector"])
+            c = t.mix(t.math("MULTIPLY", t.ramp(st.outputs[0], 0.55, 0.72), 0.5), c, t.mix(1.0, c, (0.52, 0.6, 0.46, 1), blend="MULTIPLY"))
+        # the layer's own light and dark decide who wins where two meet
+        k = t.math("MULTIPLY", W[ln], t.math("POWER", 2.0, t.math("MULTIPLY", t.math("SUBTRACT", t.math("DIVIDE", lum, ml), 1.0), 1.6)))
+        k = t.ramp(t.math("ADD", k, t.math("MULTIPLY", t.math("MULTIPLY", t.math("ADD", fine, t.math("SUBTRACT", tus.outputs[0], 0.5)), 1.3), t.math("MULTIPLY", W[ln], t.math("SUBTRACT", 1.0, W[ln])))), 0.10, 0.85)
+        sc = t.vec("SCALE", c, scale=k)
+        nn = t.vec("SCALE", t.vec("SUBTRACT", t.mix(fd, t.img(P + "nor_gl.jpg", a, True, rock), t.img(small(P + "nor_gl.jpg", 256), a2, True, rock)), (0.5, 0.5, 0.5)), scale=k)
+        ra = t.new("ShaderNodeSeparateColor"); t.link(t.img(P + "arm.jpg", a, True, rock), ra.inputs[0])
+        rg = t.math("MULTIPLY", ra.outputs[1], k)
+        col = sc if col is None else t.vec("ADD", col, sc)
+        nor = nn if nor is None else t.vec("ADD", nor, nn)
+        rough = rg if rough is None else t.math("ADD", rough, rg)
+        tot = k if tot is None else t.math("ADD", tot, k)
+    inv = t.math("DIVIDE", 1.0, t.math("MAXIMUM", tot, 0.02))
+    col, nor, rough = t.vec("SCALE", col, scale=inv), t.vec("SCALE", nor, scale=inv), t.math("MULTIPLY", rough, inv)
+    sep = t.new("ShaderNodeSeparateXYZ"); t.link(pos, sep.inputs[0])
+    splash = t.ramp(t.math("ADD", sep.outputs[2], t.math("MULTIPLY", fine, 5.0)), 0.3, 4.5)   # wet, weed-black foot
+    col = t.vec("SCALE", col, scale=t.math("ADD", 0.38, t.math("MULTIPLY", splash, 0.62)))
+    rough = t.math("SUBTRACT", rough, t.math("MULTIPLY", t.math("SUBTRACT", 1.0, splash), 0.35))
+    t.link(col, b.inputs["Base Color"])
+    t.link(rough, b.inputs["Roughness"])
+    # tangent-space xy laid on the world (as the game does): bend the normal
+    g = t.new("ShaderNodeNewGeometry")
+    nxy = t.vec("SCALE", t.vec("MULTIPLY", nor, (2.0, 2.0, 0.0)), scale=t.math("SUBTRACT", 1.0, t.math("MULTIPLY", t.ramp(dist, 200, 1200), 0.85)))
+    turf = t.math("SUBTRACT", 1.0, t.math("ADD", W["Rock"], t.math("MULTIPLY", W["Scree"], 0.4)), clamp=True)
+    hgt = None
+    for wl, amp, det in ((14.0, 0.95, 3), (3.4, 0.42, 3), (0.9, 0.13, 2)):
+        nn_ = t.new("ShaderNodeTexNoise"); nn_.inputs["Scale"].default_value = 1 / wl; nn_.inputs["Detail"].default_value = det; t.link(pos, nn_.inputs["Vector"])
+        v = t.math("MULTIPLY", nn_.outputs[0], amp)
+        hgt = v if hgt is None else t.math("ADD", hgt, v)
+    sepz = t.new("ShaderNodeSeparateXYZ"); t.link(pos, sepz.inputs[0])
+    nsep = t.new("ShaderNodeSeparateXYZ"); t.link(g.outputs["True Normal"], nsep.inputs[0])
+    tilt = t.math("SUBTRACT", 1.0, t.ramp(nsep.outputs[2], 0.80, 0.95))                        # sheep walks on the steep braes
+    walk = t.math("PINGPONG", t.math("ADD", sepz.outputs[2], t.math("MULTIPLY", n2.outputs[0], 5.0)), 0.55)
+    hgt = t.math("ADD", hgt, t.math("MULTIPLY", t.math("MULTIPLY", walk, tilt), t.math("MULTIPLY", t.math("MULTIPLY", 0.36, t.ramp(n2.outputs[0], 0.42, 0.62)), t.math("SUBTRACT", 1.0, t.ramp(dist, 250, 900)))))
+    lx = t.new("ShaderNodeMapping"); lx.inputs["Scale"].default_value = (0.09, 0.09, 0.19); t.link(pos, lx.inputs["Vector"])
+    ln_ = t.new("ShaderNodeTexNoise"); ln_.inputs["Scale"].default_value = 1.0; ln_.inputs["Detail"].default_value = 4; ln_.inputs["Roughness"].default_value = 0.55; t.link(lx.outputs[0], ln_.inputs["Vector"])
+    vx = t.new("ShaderNodeMapping"); vx.inputs["Scale"].default_value = (0.22, 0.22, 0.03); t.link(pos, vx.inputs["Vector"])
+    vn = t.new("ShaderNodeTexVoronoi"); vn.inputs["Scale"].default_value = 1.0; t.link(vx.outputs[0], vn.inputs["Vector"])
+    crag = t.math("ADD", t.math("MULTIPLY", ln_.outputs[0], 7.0), t.math("MULTIPLY", vn.outputs["Distance"], 1.6))
+    hgt = t.mix(turf, t.math("ADD", crag, t.math("MULTIPLY", hgt, 0.5)), hgt, kind="FLOAT")
+    bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.9; bp.inputs["Distance"].default_value = 1.0
+    t.link(hgt, bp.inputs["Height"])
+    t.link(t.vec("NORMALIZE", t.vec("ADD", bp.outputs["Normal"], nxy)), b.inputs["Normal"])
+    hazed(t, m, b)
+    return m
+
+
+def sea(H4, foam=True):
+    bpy.ops.mesh.primitive_plane_add(size=160000, location=(0, 0, 0))
+    o = bpy.context.object
+    m = bpy.data.materials.new("sea")
+    m.use_nodes = True
+    t = NT(m)
+    b = m.node_tree.nodes["Principled BSDF"]
+    pos = t.new("ShaderNodeNewGeometry").outputs["Position"]
+    b.inputs["Base Color"].default_value = (0.012, 0.030, 0.036, 1)
+    b.inputs["Roughness"].default_value = 0.12
+    b.inputs["IOR"].default_value = 1.33
+    h = None
+    for wl, amp, det, rot in ((55, 1.0, 3, 0.5), (13, 0.30, 4, 0.9), (2.7, 0.07, 3, 0.2)):
+        n = t.new("ShaderNodeTexNoise"); n.inputs["Detail"].default_value = det
+        mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / wl, 0.38 / wl, 1 / wl); mp.inputs["Rotation"].default_value = (0, 0, rot)
+        t.link(pos, mp.inputs[0]); t.link(mp.outputs[0], n.inputs["Vector"])
+        v = t.math("MULTIPLY", n.outputs[0], amp)
+        h = v if h is None else t.math("ADD", h, v)
+    bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.8; bp.inputs["Distance"].default_value = 1.6
+    t.link(h, bp.inputs["Height"]); t.link(bp.outputs[0], b.inputs["Normal"])
+    # surf along the shore: distance to the land, broken by noise
+    from mathutils import kdtree  # noqa: F401
+    n = H4.shape[0]
+    land = H4 > 0
+    d = np.where(land, 0, 1e9).astype("f4")
+    for _ in range(5):                                            # a cheap distance in cells (22 m)
+        p = np.pad(d, 1, constant_values=1e9)
+        d = np.minimum.reduce([d, p[:-2, 1:-1] + 1, p[2:, 1:-1] + 1, p[1:-1, :-2] + 1, p[1:-1, 2:] + 1])
+    f = np.clip(1 - d / 4.0, 0, 1)
+    im = bpy.data.images.new("foam", n, n, float_buffer=True)
+    im.colorspace_settings.name = "Non-Color"
+    px = np.ones((n, n, 4), "f4"); px[..., :3] = f[::-1, :, None]
+    im.pixels.foreach_set(px.ravel())
+    uv = t.new("ShaderNodeMapping"); uv.inputs["Scale"].default_value = (1 / 45000,) * 3; uv.inputs["Location"].default_value = (0.5, 0.5, 0)
+    t.link(pos, uv.inputs[0])
+    ti = t.new("ShaderNodeTexImage"); ti.image = im; ti.interpolation = "Cubic"; ti.extension = "EXTEND"; t.link(uv.outputs[0], ti.inputs[0])
+    nz = t.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1 / 16.0; nz.inputs["Detail"].default_value = 9; nz.inputs["Roughness"].default_value = 0.68; t.link(pos, nz.inputs["Vector"])
+    fo = t.ramp(t.math("ADD", t.math("MULTIPLY", ti.outputs[0], 0.62), t.math("MULTIPLY", nz.outputs[0], 0.95)), 0.86, 1.12)
+    t.link(t.mix(fo, (0.012, 0.030, 0.036, 1), (0.62, 0.66, 0.67, 1)), b.inputs["Base Color"])
+    t.link(t.math("ADD", 0.12, t.math("MULTIPLY", fo, 0.6)), b.inputs["Roughness"])
+    hazed(t, m, b)
+    o.data.materials.append(m)
+
+
+def blocks(path, cam, ground, reach=2600.0):
+    """the fallen blocks of cliff_placements.json near the camera: the kit's own boulders when they are there, else plain ones"""
+    P = [p for p in json.load(open(path))["placements"] if math.hypot(p["x"] - cam[0], p["z"] - cam[1]) < (reach if p["piece"].startswith("boulder") else 5200)]
+    kit = os.path.join(ROOT, "Data", "Photoreal", "Cliffs")
+    # pieces of the kit that are not exported yet are stood in for by the one of their family that is, stretched to the missing piece's size
+    dims = {"cliff_wall_e": (80, 44), "cliff_wall_b": (72, 48), "cliff_wall_a": (60, 50), "cliff_wall_c": (42, 56), "columnar_wall_b": (38, 46), "columnar_wall_a": (34, 44), "cliff_wall_d": (30, 54),
+            "sea_stack_a": (26, 1), "sea_stack_b": (46, 1), "sea_stack_c": (64, 1), "sea_stack_d": (82, 1), "sea_stack_e": (104, 1), "crag_a": (18, 1), "crag_b": (13, 1), "crag_c": (9, 1), "crag_d": (6, 1), "shore_platform_a": (1, 1), "shore_platform_b": (1, 1)}
+    have = lambda k: os.path.exists(os.path.join(kit, k + ".glb"))  # noqa: E731
+    R_ = []
+    for p in P:
+        if not p["piece"].startswith("boulder") and not have(p["piece"]):
+            alt = [k for k in dims if k[:6] == p["piece"][:6] and have(k)] or ([k for k in ("cliff_wall_a",) if have(k)] if "wall" in p["piece"] else [])
+            if not alt:
+                continue
+            k = min(alt, key=lambda q: abs(math.log(dims[q][0] / dims[p["piece"]][0])))
+            f, g = dims[p["piece"]][0] / dims[k][0], dims[p["piece"]][1] / dims[k][1]
+            p = dict(p, piece=k, sxyz=(g if dims[k][1] > 1 else f, f, f))
+        R_.append(p)
+    P = R_
+    q = json.load(open(os.path.join(os.path.dirname(path), "stone_placements.json")))
+    P += [dict(piece=q["pieces"][r[5]], x=r[0], z=r[1], base=r[2], yaw=r[3], scale=r[4], sink=0.3) for r in q["rows"] if math.hypot(r[0] - cam[0], r[1] - cam[1]) < 1900]
+    import random
+    size = dict(a=0.9, b=1.7, c=3.0, d=5.0)
+    base, done = {}, set()
+    seen = {im.name for im in bpy.data.images}
+    for p in P:
+        k = p["piece"]
+        if k not in base:
+            g = next((f for f in (os.path.join(ROOT, "Data", "Photoreal", "Cliffs", q) for q in (k + ".glb", k + "/" + k + ".glb")) if os.path.exists(f)), None)
+            if g:
+                before = set(bpy.data.objects)
+                bpy.ops.import_scene.gltf(filepath=g)
+                new = [o for o in bpy.data.objects if o not in before]
+                me = [o for o in new if o.type == "MESH"]
+                me = sorted(me, key=lambda o: -len(o.data.polygons))[0]
+                base[k] = (me.data, me.matrix_world.copy())
+                for m_ in me.data.materials:
+                    b_ = m_ and next((q for q in m_.node_tree.nodes if q.type == "BSDF_PRINCIPLED"), None)
+                    if b_ and m_.name not in done:
+                        done.add(m_.name); hazed(NT(m_), m_, b_)
+                lim = 1024 if k.startswith("boulder") else 2048
+                for im in bpy.data.images:
+                    if im.size[0] > lim and im.name not in seen:
+                        im.scale(lim, int(lim * im.size[1] / im.size[0]))
+                for o in new:
+                    bpy.data.objects.remove(o)
+            else:
+                r = random.Random(k)
+                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=4, radius=0.5)
+                o = bpy.context.object
+                cut = [(r.gauss(0, 1), r.gauss(0, 1), r.gauss(0, .8), r.uniform(.30, .44)) for _ in range(13)]
+                from mathutils import Vector, noise
+                for v in o.data.vertices:
+                    q = v.co.copy()
+                    for a, b_, c, d in cut:
+                        n = Vector((a, b_, c)).normalized(); e = q.dot(n) - d
+                        if e > 0:
+                            q -= n * e
+                    q += q.normalized() * noise.fractal(q * 5 + Vector((r.random(), 0, 0)), 0.8, 2.1, 5) * 0.03
+                    q.z *= 0.8
+                    v.co = q * size.get(k[-1], 2.0) * 1.1
+                m = bpy.data.materials.get("block") or bpy.data.materials.new("block")
+                m.use_nodes = True
+                if m.node_tree.nodes.get("done") is None:
+                    t = NT(m); b = m.node_tree.nodes["Principled BSDF"]
+                    pos = t.new("ShaderNodeNewGeometry"); pos.name = "done"
+                    c = t.img(os.path.join(ground, "Basalt", "T_Basalt_diff.jpg"), t.scaled(pos.outputs["Position"], 4.0), box=True)
+                    nz = t.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.7; nz.inputs["Detail"].default_value = 6; t.link(pos.outputs["Position"], nz.inputs["Vector"])
+                    c = t.mix(t.ramp(nz.outputs[0], 0.52, 0.66), t.vec("SCALE", c, scale=1.25), (0.20, 0.20, 0.17, 1))            # pale lichen
+                    t.link(c, b.inputs["Base Color"]); b.inputs["Roughness"].default_value = 0.85
+                    hazed(t, m, b)
+                for f in o.data.polygons:
+                    f.use_smooth = False
+                o.data.materials.append(m)
+                from mathutils import Matrix
+                base[k] = (o.data, Matrix.Identity(4))
+                bpy.data.objects.remove(o)
+        me, mw = base[k]
+        from mathutils import Matrix
+        o = bpy.data.objects.new("b", me)
+        o.matrix_world = Matrix.Translation((p["x"], -p["z"], p["base"] - p["sink"] * p["scale"])) @ Matrix.Rotation(math.radians(-p["yaw"]), 4, "Z") @ Matrix.Scale(p["scale"], 4) @ Matrix.Diagonal((*p.get("sxyz", (1, 1, 1)), 1)) @ mw
+        bpy.context.scene.collection.objects.link(o)
+    print(len(P), "blocks")
+
+
+def cloud_shadows(cover, z=2600.0):
+    bpy.ops.mesh.primitive_plane_add(size=120000, location=(0, 0, z))
+    o = bpy.context.object
+    o.visible_camera = o.visible_glossy = o.visible_diffuse = False
+    m = bpy.data.materials.new("cloudshadow")
+    m.use_nodes = True
+    t = NT(m)
+    m.node_tree.nodes.remove(m.node_tree.nodes["Principled BSDF"])
+    pos = t.new("ShaderNodeNewGeometry").outputs["Position"]
+    n = t.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 1 / 2600.0; n.inputs["Detail"].default_value = 6; t.link(pos, n.inputs["Vector"])
+    tr = t.new("ShaderNodeBsdfTransparent")
+    t.link(t.mix(t.ramp(n.outputs[0], 0.62 - cover * 0.3, 0.72 - cover * 0.3), (1, 1, 1, 1), (0.22, 0.24, 0.27, 1)), tr.inputs[0])
+    t.link(tr.outputs[0], [q for q in m.node_tree.nodes if q.type == "OUTPUT_MATERIAL"][0].inputs[0])
+    o.data.materials.append(m)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("prep"); ap.add_argument("out")
+    ap.add_argument("--cam", action="append", required=True)
+    ap.add_argument("--noblocks", action="store_true"); ap.add_argument("--agl", action="store_true"); ap.add_argument("--fov", type=float, default=62)
+    ap.add_argument("--light", default="sun"); ap.add_argument("--sun", type=float, default=7.5); ap.add_argument("--turn", type=float, default=0)
+    ap.add_argument("--res", default="1600x900"); ap.add_argument("--samples", type=int, default=64)
+    ap.add_argument("--haze", type=float, default=52000); ap.add_argument("--clouds", type=float, default=0.4)
+    ap.add_argument("--ground", default=GR); ap.add_argument("--exposure", type=float, default=0.75)
+    a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
+    S.reset()
+    sky = bpy.data.images.load(os.path.join(S.CACHE, "hdri", S.LIGHTS[a.light][0] + "_4k.hdr"))
+    w_, h_ = sky.size
+    px = np.empty(w_ * h_ * 4, "f4"); sky.pixels.foreach_get(px); px = px.reshape(h_, w_, 4)
+    band = np.minimum(px[h_ // 2 + 4:h_ // 2 + h_ // 45, :, :3], 3).mean((0, 1))
+    HAZE["col"], HAZE["d"] = (*[float(v) * k for v, k in zip(band, (0.74, 0.88, 1.06))], 1), a.haze
+    print("horizon", band)
+    # the sun: where the sky has it, as a lamp (the file's own disc is clipped)
+    lum = ndblur(px[..., :3].sum(2))
+    r_, c_ = divmod(int(np.argmax(lum[h_ // 2:])), w_); r_ += h_ // 2
+    el, az = (r_ + 0.5) / h_ * math.pi - math.pi / 2, (c_ + 0.5) / w_ * 2 * math.pi
+    print("sun elevation", math.degrees(el), "azimuth", math.degrees(az))
+    del px
+    sc = S.cycles(tuple(map(int, a.res.split("x"))), a.samples, a.exposure)
+    meta = json.load(open(os.path.join(a.prep, "meta.json")))
+    H4 = np.load(os.path.join(a.prep, "H4.npy"))
+    nr, fr = meta["near"], meta["far"]
+    e = (nr["n"] - 1) * nr["cell"]
+    hn, hf = np.load(os.path.join(a.prep, "near.npy")), np.load(os.path.join(a.prep, "far.npy"))
+    o = grid("near", hn, nr["x0"], nr["z0"], nr["cell"])
+    o.data.materials.append(land_material("near", a.prep, nr, a.ground))
+    o = grid("far", hf, fr["x0"], fr["z0"], fr["cell"], hole=(nr["x0"], nr["x0"] + e, nr["z0"], nr["z0"] + e), drop=1.0)
+    o.data.materials.append(land_material("far", a.prep, fr, a.ground))
+    sea(H4)
+    pl = os.path.join(ROOT, "Data", "Photoreal", "World", "cliff_placements.json")
+    if os.path.exists(pl) and not a.noblocks:
+        c0 = list(map(float, a.cam[0].split(",")))
+        hd = math.radians(c0[3])
+        blocks(pl, (c0[0] + math.sin(hd) * 1300, c0[1] - math.cos(hd) * 1300), a.ground)
+    if a.clouds > 0:
+        cloud_shadows(a.clouds)
+    S.world(a.light, a.turn)
+    if a.sun > 0:
+        # Blender looks a direction up at u = 0.5 - atan2(y, x) / 2 pi, after turning it by `turn`
+        ph = math.pi - az - math.radians(a.turn)
+        d = (math.cos(ph) * math.cos(el), math.sin(ph) * math.cos(el), math.sin(el))
+        print("sun comes from heading", (90 - math.degrees(ph)) % 360)
+        from mathutils import Vector
+        lamp = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN"))
+        lamp.data.energy, lamp.data.angle, lamp.data.color = a.sun, math.radians(0.55), {"low": (1.0, 0.72, 0.46)}.get(a.light, (1.0, 0.93, 0.84))
+        lamp.rotation_euler = Vector(d).to_track_quat("Z", "Y").to_euler()
+        sc.collection.objects.link(lamp)
+    sc.view_settings.exposure = a.exposure
+    sc.view_settings.look = "AgX - Punchy"
+    cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
+    sc.collection.objects.link(cam); sc.camera = cam
+    cam.data.clip_start, cam.data.clip_end = 1.0, 200000
+    cam.data.angle = math.radians(a.fov)
+    n8 = H4.shape[0]
+    for k, c in enumerate(a.cam):
+        x, z, h, head, pitch = map(float, c.split(","))
+        if a.agl:
+            q = (n8 - 1) / 45000
+            h += max(0.0, float(H4[int((z + 22500) * q), int((x + 22500) * q)]))
+        cam.location = (x, -z, h)
+        cam.rotation_euler = (math.radians(90 + pitch), 0, math.radians(-head))
+        S.render(a.out if len(a.cam) == 1 else a.out.replace(".png", f"_{k}.png"))
+
+
+if __name__ == "__main__":
+    main()

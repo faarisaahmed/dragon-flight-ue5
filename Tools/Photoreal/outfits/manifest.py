@@ -1,0 +1,62 @@
+"""Writes People/parts/MANIFEST_outfits.json from the files that are really there.
+
+  .../venv/bin/python Tools/Photoreal/outfits/manifest.py
+"""
+import glob
+import json
+import os
+
+import numpy as np
+from PIL import Image
+
+from body import CACHE, ROOT
+
+Image.MAX_IMAGE_PIXELS = None
+OUT = os.path.join(ROOT, "Data", "Photoreal", "People", "parts")
+CAST = json.load(open(os.path.join(ROOT, "Tools", "People", "cast.json")))["cast"]
+SRC = {"wool (herringbone wadmal)": "https://polyhaven.com/a/poly_wool_herringbone", "wool (2/2 twill)": "https://ambientcg.com/view?id=Fabric077", "linen": "https://polyhaven.com/a/rough_linen",
+       "apron tabby": "https://polyhaven.com/a/hessian_380", "felt": "https://ambientcg.com/view?id=Fabric034", "fleece": "https://polyhaven.com/a/curly_teddy_natural", "walrus hide": "https://polyhaven.com/a/fabric_leather_02",
+       "belt leather": "https://polyhaven.com/a/brown_leather", "worn leather": "https://ambientcg.com/view?id=Leather014", "cracked leather": "https://ambientcg.com/view?id=Leather033A",
+       "rust": "https://ambientcg.com/view?id=Metal021", "nalbinding relief": "https://polyhaven.com/a/knitted_fleece"}
+people = {}
+for s in CAST:
+    c = s["id"]
+    if not os.path.exists(os.path.join(OUT, c + "_outfit.blend")):
+        people[c] = dict(status="NOT DELIVERED")
+        continue
+    q = np.load(os.path.join(CACHE, "geo", c + "_low.npz")); z = np.load(os.path.join(CACHE, "geo", c + ".npz"))
+    meta = json.loads(str(z["meta"])); pj = json.load(open(os.path.join(CACHE, "geo", c + "_paint.json")))
+    names = [m["name"] for m in meta]
+    tr, size = {}, None
+    for l, p in ((0, ""), (1, "l1_"), (2, "l2_")):
+        live = ~q[p + "drop"]
+        tr[f"LOD{l}"] = int(live.sum())
+        if l == 0:
+            v = q["x"][np.unique(q["F"][live])]
+            size = np.ptp(v, axis=0).round(3).tolist()
+    tex = {os.path.basename(f): list(Image.open(f).size) for f in sorted(glob.glob(os.path.join(OUT, "textures", c + "_outfit_*.png")))}
+    hide = ["hide_torso", "hide_upperarm", "hide_thigh", "hide_foot"] + (["hide_collar"] if "shift" in names else []) + (["hide_shin"] if any(n.startswith("wrap_") or n == "hose" for n in names) else [])
+    hat = any(n.startswith(("cap", "nal", "kerchief")) or n == "hood" for n in names)
+    people[c] = dict(file=c + "_outfit.blend", replaces=f"the clothes inside Data/People/{c}_LOD0.glb (and its LODs)", objects=[c + "_outfit", c + "_outfit_LOD1", c + "_outfit_LOD2", "armature " + c],
+                     tris=tr, size_m_bind_pose=size, material_slots=[c + "_outfit"] + ([c + "_outfit_masked"] if pj["masked"] else []), textures=tex, texels_per_cm=pj["px_cm"], albedo_mean_linear=pj["albedo_mean"],
+                     garments=[n for n, m in zip(names, meta) if m["cloth"]], fittings=sorted({n.rstrip("0123456789") for n, m in zip(names, meta) if m["gear"]}),
+                     masked_parts=pj["masked"], delete_skin_groups=hide, delete_hide_torso_and_collar_only_below_z=json.load(open(os.path.join(CACHE, "geo", c + "_join.json")))["hide_torso_below_z"], delete_hair_group_under_cap=hat, delete_hair_behind_y=json.load(open(os.path.join(CACHE, "geo", c + "_join.json")))["hair_behind_y"], dressed_preview=f"preview/{c}_dressed.glb")
+if "file" in people["islander_woman"]:
+    people["islander_woman"]["note"] = "cast.json gives her a headscarf, CONTRACT.md calls her bare-headed. Both work: the scarf is the faces whose 'part' attribute names kerchief* / fringe_kerchief; delete them and keep her crown hair."
+if "file" in people["tiund_hornman"]:
+    people["tiund_hornman"]["note"] = "coat and jerkin are the net-thrower's draped ones, altered to his body; sash, cape and hood were draped on him"
+man = dict(
+    domain="people / clothes and gear", units="metres, Z up, facing -Y, wearer's left +X, A-pose bind; the game's 53 bones, unchanged",
+    made_by="Tools/Photoreal/outfits: patterns cut in 2D and draped with our own position-based cloth solver (cloth.py; not Blender's cloth), fittings modelled, one 4096 atlas per person painted in texture space (cloths.py), skirt weights solved over 27 frames of the game's clips (fitw.py)",
+    people=people,
+    importer_needs=["join <id>_outfit with <id>_body, then export one skinned FBX per LOD (max 4 influences, already so)",
+                    "two materials: <id>_outfit opaque and <id>_outfit_masked (mail curtain, frayed threads, fur edge, wool locks) as Masked, clip 0.5, alpha in BaseColor.a; both Two Sided",
+                    "import custom normals (the fur and thread cards are shaded with the cloth's normals); tangents MikkTSpace; normal maps are OpenGL +Y: flip green for Unreal",
+                    "ORM: R = ambient occlusion, G = roughness, B = metallic; linear",
+                    "each face carries an integer attribute 'part', index into the object's custom property 'parts' (JSON list of names): use it to drop a garment",
+                    "optional: Cloth shading model with fuzz on wool; a tiling twill detail normal below 0.6 m viewing distance"],
+    sources=[dict(what=k, url=u, licence="CC0 1.0", how="weave / grain / colour variation at true scale, recoloured and worn in our own shaders") for k, u in SRC.items()],
+    own_work="everything else (patterns, drapes, fittings, mail rings, sealskin fur, curl locks, stitches, dirt, wear)", reference_photos="Data/Photoreal/_refs/outfits (looking only, see SOURCES.txt)")
+p = os.path.join(OUT, "MANIFEST_outfits.json")
+json.dump(man, open(p, "w"), indent=1)
+print(p); [print(k, v.get("tris"), v.get("material_slots"), v.get("textures"), v.get("status", "")) for k, v in people.items()]

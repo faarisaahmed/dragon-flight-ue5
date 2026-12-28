@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Queue in front of headless Blender (and other heavy jobs), so many workers share one Mac.
+
+    python3 Tools/Photoreal/bl.py script.py [-- script args]        # Blender 4.5 -b, plain config
+    python3 Tools/Photoreal/bl.py --people script.py [-- args]      # with the private MPFB/MakeHuman profile
+    python3 Tools/Photoreal/bl.py --cpu script.py [-- args]         # Blender without rendering or GPU baking (modelling, export, checks)
+    python3 Tools/Photoreal/bl.py --cmd python3 heavy_numpy_job.py  # any other heavy command (> 4 GB or > 1 min); a cpu job
+Flags may be combined (--people --cpu).
+
+At most 2 rendering jobs and 3 cpu jobs run at once (flock files, released by the kernel if a job dies). It also waits while the
+machine is short of memory, runs at low priority, and keeps the Mac awake only while the job runs.
+PR_TIMEOUT (seconds, default 2700) kills a hung job.
+"""
+import fcntl
+import os
+import re
+import subprocess
+import sys
+import time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
+LOCKS = os.path.join(ROOT, "Data", "Photoreal", "_cache", "slots")
+SLOTS = {"gpu": 2, "cpu": 3}
+MIN_FREE = 22   # percent, from memory_pressure
+
+
+def free_pct():
+    try:
+        out = subprocess.run(["memory_pressure", "-Q"], capture_output=True, text=True, timeout=20).stdout
+        return int(re.search(r"free percentage:\s*(\d+)", out).group(1))
+    except Exception:  # noqa: BLE001
+        return 100
+
+
+def acquire(kind):
+    os.makedirs(LOCKS, exist_ok=True)
+    t0, said = time.time(), 0
+    while True:
+        if free_pct() >= MIN_FREE:
+            for i in range(SLOTS[kind]):
+                f = open(os.path.join(LOCKS, f"{kind}{i}"), "a+")
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return f, time.time() - t0
+                except OSError:
+                    f.close()
+        if time.time() - said > 60:
+            said = time.time()
+            print(f"[bl] waiting for a {kind} slot ({int(said - t0)} s)", flush=True)
+        time.sleep(2)
+
+
+def main():
+    a = sys.argv[1:]
+    if not a:
+        print(__doc__)
+        return 2
+    env, kind, people = dict(os.environ), "gpu", False
+    while a and a[0] in ("--cpu", "--people"):
+        kind, people = ("cpu", people) if a[0] == "--cpu" else (kind, True)
+        a = a[1:]
+    if a[0] == "--cmd":
+        cmd, kind = a[1:], "cpu"
+    else:
+        if people:
+            sys.path.insert(0, os.path.join(ROOT, "Tools", "People"))
+            from fetch_people import blender_env
+            env = blender_env()
+        script, rest = os.path.abspath(a[0]), a[1:]
+        if rest and rest[0] != "--":
+            rest = ["--"] + rest
+        env["PYTHONPATH"] = os.path.join(ROOT, "Tools", "Photoreal")
+        cmd = [BLENDER, "-b", "--python-use-system-env", "--python-exit-code", "1", "-P", script] + rest
+    slot, waited = acquire(kind)
+    t = time.time()
+    try:
+        r = subprocess.run(["nice", "-n", "8", "caffeinate", "-i"] + cmd, env=env, cwd=ROOT,
+                           timeout=int(os.environ.get("PR_TIMEOUT", "2700"))).returncode
+    except subprocess.TimeoutExpired:
+        print("[bl] TIMEOUT: job killed", flush=True)
+        r = 124
+    slot.close()
+    print(f"[bl] exit {r}  waited {waited:.0f} s  ran {time.time() - t:.0f} s", flush=True)
+    return r
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -82,3 +82,6 @@ Data/Falcon/
 
 # M5: the composed music's renders copied for the music director (Tools/mini.sh music-assets; the source is Data/Downloads/MusicRenders)
 Data/Audio/Music/
+
+# The photoreal art pass: outputs of Tools/Photoreal/* (large; to ship as a release when the game uses them)
+Data/Photoreal/

@@ -1,0 +1,286 @@
+"""Put the built islands together and make everything that follows from the heights: Data/Photoreal/World/ holds a full set of the
+files the importer reads from Data/World.  python3 world.py [heights] [water] [masks]   (all three by default, in that order)"""
+import importlib
+import json
+import os
+import shutil
+import sys
+
+import numpy as np
+from PIL import Image
+from scipy import ndimage
+
+import common as C
+import land as LD
+import splat
+from isles import tiles
+
+Image.MAX_IMAGE_PIXELS = None
+sm, G, CELL, N, S = C.smooth, ndimage.gaussian_filter, C.CELL, C.N, C.S
+O = lambda f: os.path.join(C.OUT, f)  # noqa: E731
+OLD = lambda f: os.path.join(C.OLD, f)  # noqa: E731
+
+
+def name(t):
+    return t["names"][0] if t["names"] else f"skerry_{t['k']}"
+
+
+def png16(path, H, dem=None):
+    v = np.clip(np.round(H * 32 + 32768), 0, 65535).astype(np.uint16)
+    Image.fromarray(v).save(path)
+
+
+def heights():
+    old = C.read_r16(OLD("Heightmap_8129.r16"))
+    H, keep = old.copy(), np.zeros(old.shape, np.float32)
+    T, big = tiles(old)
+    done = []
+    for t in T:
+        f = os.path.join(C.CACHE, f"tile_{name(t)}.npz")
+        a, b, c, d = t["box"]
+        if os.path.exists(f):
+            z = np.load(f)
+            m = big[a:b, c:d] == t["k"]
+            H[a:b, c:d] = np.where(m, z["h"], H[a:b, c:d])
+            keep[a:b, c:d] = np.where(m, z["keep"], keep[a:b, c:d])
+            done.append(name(t))
+        else:
+            keep[a:b, c:d] = np.where(big[a:b, c:d] == t["k"], 1, keep[a:b, c:d])
+    C.write_r16(O("Heightmap_8129.r16"), H)
+    H = C.read_r16(O("Heightmap_8129.r16"))
+    png16(O("Heightmap_8129.png"), H)
+    np.save(os.path.join(C.CACHE, "keep.npy"), keep)
+    # the 4033 grid the game's own code reads (11.16 m): the mean round each vertex, today's value where the ground is kept
+    n = 4033
+    g = np.arange(n) * (N - 1) / (n - 1)
+    gg = np.meshgrid(g, g, indexing="ij")
+    H4 = ndimage.map_coordinates(ndimage.gaussian_filter(H, 0.55), gg, order=1)
+    k4 = ndimage.map_coordinates(keep, gg, order=1) > 0.97
+    o4 = np.fromfile(OLD("Heightmap_4033.r16"), "<u2").reshape(n, n).astype(np.float32)
+    o4 = (o4 - 32768) / 32
+    H4 = np.where(k4, o4, H4)
+    H4 = np.where((ndimage.map_coordinates(H, gg, order=1) <= 0) & (H4 > 0) & ~k4, -0.1, H4)
+    C.write_r16(O("Heightmap_4033.r16"), H4)
+    png16(O("Heightmap_4033.png"), H4)
+    print(len(done), "islands built; kept as today:", [name(t) for t in T if name(t) not in done and t["names"]], f"max {H.max():.0f} m")
+
+
+def tool(path, *a):
+    """run a tool of the game on my copy: same code, W pointed at Data/Photoreal/World"""
+    sys.path.insert(0, os.path.join(C.ROOT, "Tools", "WorldBake"))
+    m = importlib.import_module(path)
+    m.W = C.OUT
+    return m.main(*a)
+
+
+def water():
+    W = json.load(open(OLD("World.json")))
+    old = C.read_r16(OLD("Heightmap_8129.r16"))
+    H = C.read_r16(O("Heightmap_8129.r16"))
+    T, big = tiles(old)
+    rivers, falls = [], []
+    flow = np.zeros((N, N), np.float32)
+    lakes_m = np.zeros((N, N), bool)
+    for t in T:
+        a, b, c, d = t["box"]
+        h = H[a:b, c:d]
+        mine = big[a:b, c:d] == t["k"]
+        sea = (h <= 0) | ~mine
+        if (~sea).sum() * CELL ** 2 < 4e4:
+            continue
+        fill, rec, acc, topo = LD.drainage(np.where(sea, np.minimum(h, 0), h), sea)
+        ha = acc * CELL ** 2 / 1e4
+        flow[a:b, c:d] = np.where(sea, flow[a:b, c:d], ha)
+        lakes_m[a:b, c:d] |= (fill - h > 0.25) & ~sea
+        sh = h.shape
+        r = rec.ravel()
+        A, F, SEA = ha.ravel(), fill.ravel(), sea.ravel()
+        chan = np.nonzero((A > 26) & ~SEA)[0]
+        # stems: every channel cell with no channel cell flowing into it is a spring; the longest catchment keeps the name
+        isch = np.zeros(A.size, bool); isch[chan] = True
+        into = np.zeros(A.size, bool); into[r[chan][r[chan] >= 0]] = True
+        heads = chan[~into[chan]]
+        best = {}
+        cand = []
+        for q in heads:
+            p, L = [q], q
+            while True:
+                nx = int(r[L])
+                if nx < 0 or nx == L:
+                    break
+                p.append(nx); L = nx
+                if SEA[nx] or len(p) > 6000:
+                    break
+            cand.append(p)
+        cand.sort(key=len, reverse=True)
+        taken = np.zeros(A.size, bool)
+        for p in cand:
+            q = []
+            for v in p:
+                q.append(v)
+                if taken[v]:
+                    break
+            if len(q) < 28:                                            # shorter than about 150 m: a rill, the ground shows it
+                continue
+            taken[np.array(q)] = True
+            q = np.array(q)
+            jj, ii = np.divmod(q, sh[1])
+            y = np.minimum.accumulate(np.maximum(F[q], 0))
+            ww = np.clip(1.5 + 0.62 * np.maximum(A[q], 1) ** 0.31, 2.0, 7.5)
+            x, z = (ii + c) * CELL - S / 2, (jj + a) * CELL - S / 2
+            xs, zs = ndimage.gaussian_filter1d(x, 1.6, mode="nearest"), ndimage.gaussian_filter1d(z, 1.6, mode="nearest")
+            sel = sorted(set(range(0, len(q), 5)) | {len(q) - 1})
+            rivers.append((float(A[q].max()), [[round(float(xs[k]), 1), round(float(zs[k]), 1), round(float(y[k]), 1), round(float(ww[k]), 1)] for k in sel]))
+            # falls: a drop of 7 m or more, steeper than one in one and a bit
+            st = np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(z)))])
+            g = np.gradient(-y, np.maximum(st, np.arange(len(st)) * 1e-3)) if len(q) > 3 else np.zeros(len(q))
+            k = 0
+            while k < len(q):
+                if g[k] > 0.8:
+                    e = k
+                    while e + 1 < len(q) and g[e + 1] > 0.6:
+                        e += 1
+                    if y[k] - y[e] >= 7:
+                        dv = np.array([x[e] - x[k], z[e] - z[k]]); dv = dv / max(np.hypot(*dv), 1e-6)
+                        falls.append(dict(x=round(float(x[k]), 1), z=round(float(z[k]), 1), x1=round(float(x[e]), 1), z1=round(float(z[e]), 1), top=round(float(y[k]), 1), bottom=round(float(y[e]), 1),
+                                          w=round(float(ww[k]), 1), dx=round(float(dv[0]), 2), dz=round(float(dv[1]), 2), run=int(e - k), k=int(k)))
+                    k = e + 1
+                else:
+                    k += 1
+    rivers.sort(key=lambda q: -q[0] * 0 - len(q[1]))
+    ford = W["rivers"][117]["pts"]                                      # Hunt.json's ford: this stream stays, under its number
+    f0 = np.array([p[:2] for p in ford])
+    keepers = []
+    for _, p in rivers:
+        q = np.array([v[:2] for v in p])
+        near = min(np.hypot(f0[:, None, 0] - q[None, :, 0], f0[:, None, 1] - q[None, :, 1]).min(1).mean(), 1e9)
+        if near > 25:
+            keepers.append(dict(pts=p))
+    keepers = keepers[:420]
+    keepers.insert(117, dict(pts=ford))
+    W["rivers"], W["falls"] = keepers, sorted(falls, key=lambda f: f["bottom"] - f["top"])
+    W["riversNote"] = "Tools/Photoreal/terrain/world.py: streams with a catchment over 26 ha on the new land; index 117 is the old Lundr stream (Hunt.json's ford)."
+    W["landNote"] = "Relief from ArcticDEM v4.1 (Polar Geospatial Center, CC BY 4.0), bent to this world. See Data/Photoreal/World/MANIFEST_terrain.json."
+    json.dump(W, open(O("World.json"), "w"), separators=(",", ":"))
+    for f in ("Places.json", "Settlements.json", "Hunt.json", "Masks_4096.png", "Masks2_4096.png", "Masks3_4096.png", "GroundNoise_1024.png"):
+        if os.path.exists(OLD(f)):
+            shutil.copyfile(OLD(f), O(f))
+    np.save(os.path.join(C.CACHE, "flow_ha.npy"), flow)
+    print(len(keepers), "rivers", len(falls), "falls", sum(len(r["pts"]) for r in keepers), "points")
+    ice(H)
+    tool("lakes")
+    # the old "lakes" list is square water bodies for the builder's water-plugin path: rewrite it from the lakes the new land holds
+    p = O("World.json"); W = json.load(open(p)); box = []
+    for L in W["lakes2"]:
+        n = max(L["w"], L["h"])
+        box.append(dict(level=L["level"], x0=round((L["i0"] + (L["w"] - n) / 2) * L["cell"] - S / 2, 1), z0=round((L["j0"] + (L["h"] - n) / 2) * L["cell"] - S / 2, 1), s=L["cell"], n=n, area=L["area"], depth=L["depth"]))
+    W["lakes"] = box
+    json.dump(W, open(p, "w"), separators=(",", ":"))
+
+
+def ice(H):
+    """glacier ice stays where the map has it, off the walls the new land puts there"""
+    m = np.asarray(Image.open(OLD("Masks_4096.png")).convert("RGBA")).copy()
+    n = 4096
+    h = to_mask(H)
+    s = np.hypot(*np.gradient(G(h, 1.5), S / n))
+    b = m[..., 2].astype(np.float32) / 255
+    b = G(b, 3) * (1 - sm(0.55, 0.95, s)) * sm(2, 30, h)
+    m[..., 2] = np.clip(sm(0.25, 0.6, b) * 255, 0, 255)
+    Image.fromarray(m).save(O("Masks_4096.png"))
+
+
+def to_mask(a, order=1, n=4096):
+    g = ((np.arange(n) + 0.5) / n) * (N - 1)
+    out = np.empty((n, n), np.float32)
+    for k in range(0, n, 512):
+        out[k:k + 512] = ndimage.map_coordinates(a, np.meshgrid(g[k:k + 512], g, indexing="ij"), order=order, mode="nearest")
+    return out
+
+
+def masks():
+    n = 4096
+    cell = S / n
+    H = C.read_r16(O("Heightmap_8129.r16"))
+    h = to_mask(H)
+    old = to_mask(C.read_r16(OLD("Heightmap_8129.r16")))
+    m1 = np.asarray(Image.open(O("Masks_4096.png")).convert("RGBA")).copy()
+    o1 = np.asarray(Image.open(OLD("Masks_4096.png")).convert("RGBA"))
+    m2o = np.asarray(Image.open(OLD("Masks2_4096.png")).convert("RGBA"))
+    m3 = np.asarray(Image.open(OLD("Masks3_4096.png")).convert("RGBA")).astype(np.float32) / 255
+    keep = to_mask(np.load(os.path.join(C.CACHE, "keep.npy")))
+    gy, gx = np.gradient(h, cell)
+    s = np.hypot(gx, gy)
+    ha = to_mask(ndimage.maximum_filter(np.load(os.path.join(C.CACHE, "flow_ha.npy")), 3))
+    c = (np.arange(n) + 0.5) / n * S - S / 2
+    X, Z = np.meshgrid(c.astype(np.float32), c.astype(np.float32))
+    land = h > 0
+    sd = (ndimage.distance_transform_edt(land) - ndimage.distance_transform_edt(~land)) * cell
+    W = json.load(open(O("World.json")))
+    # Masks A: lakes and streams
+    lab = np.zeros((4033, 4033), np.uint8)
+    for L in W["lakes2"]:
+        flat, pos, wet = np.zeros(L["w"] * L["h"], np.uint8), 0, False
+        for r in L["rle"]:
+            if wet:
+                flat[pos:pos + r] = 255
+            pos += r; wet = not wet
+        lab[L["j0"]:L["j0"] + L["h"], L["i0"]:L["i0"] + L["w"]] |= flat.reshape(L["h"], L["w"])
+    lake = np.asarray(Image.fromarray(lab).resize((n, n), Image.BILINEAR), np.float32) / 255
+    from PIL import ImageDraw
+    im = Image.new("L", (n, n), 0)
+    dr = ImageDraw.Draw(im)
+    for r in W["rivers"]:
+        P = [((p[0] + S / 2) / cell, (p[1] + S / 2) / cell) for p in r["pts"]]
+        dr.line(P, fill=190, width=1)
+    water_ = np.maximum(lake, np.asarray(im, np.float32) / 255)
+    # forest: today's woods where they still have ground to stand on, creeping up the new sheltered gullies near them
+    f = o1[..., 0].astype(np.float32) / 255
+    curv = h - G(h, 6)
+    shelter = sm(-0.5, 6, -curv)
+    snowl, cold = splat.snowline(X, Z)
+    fits = (1 - sm(0.62, 0.95, s)) * sm(3, 9, h) * (1 - sm(0.45, 0.62, h / snowl)) * (1 - 0.9 * lake)
+    f2 = np.clip(np.maximum(f, 0.75 * sm(0.04, 0.25, G(f, 14)) * shelter) * fits, 0, 1)
+    f = f * keep + f2 * (1 - keep)
+    # fertility: moist, low, gentle, near the shore and the old fields
+    g0 = o1[..., 1].astype(np.float32) / 255
+    wet = np.clip(sm(0.6, 8, ha) * (1 - sm(0.3, 0.7, s)) + sm(0.5, 5, -curv) * 0.4, 0, 1)
+    nz = splat.noise(X, Z, 700, 1)
+    fert = np.clip(0.52 + 0.30 * wet + 0.12 * nz - 0.45 * sm(0.45, 1.1, h / snowl) - 0.30 * sm(0.75, 1.15, s) + 0.10 * (1 - sm(50, 400, sd)), 0, 1) * sm(0.5, 5, h)
+    q = np.quantile(g0[land & (old > 0)], np.linspace(0, 1, 65)); p = np.quantile(fert[land & (old > 0)], np.linspace(0, 1, 65))
+    fert = np.interp(fert, p, q) * land                                    # same spread of values as the shader was tuned for
+    fert = g0 * keep + fert * (1 - keep)
+    ice_ = m1[..., 2].astype(np.float32) / 255
+    out = np.stack([f, fert, ice_, water_], 2)
+    Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)).save(O("Masks_4096.png"))
+    Image.fromarray((np.clip(out, 0, 1) * 255 + 0.5).astype(np.uint8)).save(O("Masks_4096_web.png"))
+    # Masks2: slope, firn, pads, dry
+    nzv = 1 / np.sqrt(1 + s * s)
+    slope = np.where(h > -2, np.minimum(1, (1 - nzv) * 2.6), 0)
+    n2, n3 = splat.noise(X, Z, 210, 2), splat.noise(X, Z, 60, 3, 3)
+    # G is "snow lying on the glacier ice" (WorldBake/bake.mjs), not snow in general: the shader draws that from the height
+    firn = ice_ * sm(-30, 50, h + 35 * n2 * 0.6 - 250)
+    a2 = np.stack([slope, np.clip(firn, 0, 1), m2o[..., 2] / 255.0, np.ones_like(slope)], 2)
+    Image.fromarray((np.clip(a2, 0, 1) * 255 + 0.5).astype(np.uint8)).save(O("Masks2_4096.png"))
+    tool("lake_mask")
+    # flow and coast
+    t = np.log1p(np.minimum(ha, 4000.0) * 40) / np.log1p(4000.0 * 40)
+    Image.fromarray((np.clip(t * land, 0, 1) * 255 + 0.5).astype(np.uint8)).save(O("Flow_4096.png"))
+    n8 = 8192
+    fine = to_mask(H, 1, n8) > 0
+    d = np.where(fine, -ndimage.distance_transform_edt(fine), ndimage.distance_transform_edt(~fine)) * S / n8
+    Image.fromarray(np.clip((d + 24) * 2, 0, 255).astype(np.uint8)).save(O("Coast_8192.png"))
+    # the look of the ground, for the shader or the far landscape: rgb = blend of the layers' own mean colours x the freshness of the turf
+    w, wt, green = splat.cover(h, cell, X, Z, ha, sd, None, np.maximum(f, 0.8 * m3[..., 0]) * (1 - m3[..., 1]) * (1 - 0.95 * m3[..., 2]), m3[..., 1], m3[..., 2], ice_)
+    A = np.stack([w["Heath"], w["Bog"], w["Scree"], w["Rock"]], 2)
+    Image.fromarray((np.clip(A, 0, 1) * 255 + 0.5).astype(np.uint8)).save(O("Cover_A_4096.png"))
+    B = np.stack([w["Boulder"], w["Peat"], green, wt], 2)
+    Image.fromarray((np.clip(B, 0, 1) * 255 + 0.5).astype(np.uint8)).save(O("Cover_B_4096.png"))
+    for f_, a, b in (("forest", o1[..., 0] / 255.0, f), ("fertility", g0, fert), ("ice", o1[..., 2] / 255.0, ice_), ("slope", m2o[..., 0] / 255.0, slope), ("firn", m2o[..., 1] / 255.0, a2[..., 1])):
+        print(f"{f_:10s} mean on land: today {a[old > 0].mean():.3f}  new {b[land].mean():.3f}")
+
+
+if __name__ == "__main__":
+    os.makedirs(C.OUT, exist_ok=True)
+    for k in sys.argv[1:] or ["heights", "water", "masks"]:
+        {"heights": heights, "water": water, "masks": masks}[k]()

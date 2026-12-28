@@ -1,0 +1,50 @@
+"""Workshop results -> Data/Photoreal/Animals. Static birds and fish as glb straight away; for the skinned ones it writes the textures and a job for assemble.py.
+
+    python3 ship.py static [name ...] | skinned [name ...]        then: bl.py --cpu assemble.py -- Data/Photoreal/_cache/birds/fbx_job.json
+"""
+import json
+import os
+import sys
+
+import cv2
+
+import glb
+from ship_names import STATIC, SKINNED
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+C, OUT = os.path.join(ROOT, "Data", "Photoreal", "_cache", "birds"), os.path.join(ROOT, "Data", "Photoreal", "Animals")
+def textures(src, dst, n):
+    for k in ("_BaseColor", "_Normal", "_ORM", "_Trans"):
+        im = cv2.imread(src + k + ".png", cv2.IMREAD_UNCHANGED)
+        m = n if k in ("_BaseColor", "_Normal") else n // 2
+        if im.shape[0] > m:
+            im = cv2.resize(im, (m, m), interpolation=cv2.INTER_AREA)
+        cv2.imwrite(dst + k + ".png", im, [cv2.IMWRITE_PNG_COMPRESSION, 6])
+        print(os.path.basename(dst + k), im.shape, round(os.path.getsize(dst + k + ".png") / 1e6, 1), "MB", flush=True)
+
+
+def main():
+    what, names = sys.argv[1], sys.argv[2:]
+    os.makedirs(OUT, exist_ok=True)
+    if what == "static":
+        for n in names or STATIC:
+            f, size = STATIC[n]
+            if os.path.exists(os.path.join(C, n + ".npz")):
+                glb.write(os.path.join(C, n + ".npz"), os.path.join(OUT, f + ".glb"), size=size)
+            else:
+                print("missing", n)
+        return
+    job = []
+    for n in names or SKINNED:
+        f, size = SKINNED[n]
+        if not os.path.exists(os.path.join(C, n + ".npz")):
+            print("missing", n)
+            continue
+        t = os.path.join(OUT, "T_" + f)
+        textures(os.path.join(C, n), t, size)
+        for i, s in enumerate(("", "_lod1", "_lod2")):
+            job.append(dict(out=os.path.join(OUT, f"SK_{f}_LOD{i}.fbx"), parts=[dict(npz=os.path.join(C, n + s + ".npz"), name="SK_" + f, tex=[t])], rig=True))
+    json.dump(job, open(os.path.join(C, "fbx_job.json"), "w"))
+
+
+main()
