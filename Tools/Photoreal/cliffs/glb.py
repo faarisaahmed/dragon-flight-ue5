@@ -10,7 +10,7 @@ def yup(a):
 
 
 def write(path, prims, materials, images, samplers=None, name="piece"):
-    """prims: dicts(P, N, F, UV0, [UV1], [T], [C], mat). materials: glTF dicts. images: (name, mime, bytes)."""
+    """prims: dicts(P, N, F, UV0, [UV1], [T], [C], mat). materials: glTF dicts. images: (name, uri) - shared files beside the glb, or (name, mime, bytes)."""
     blob, views, acc = bytearray(), [], []
 
     def view(b, target=None):
@@ -43,7 +43,7 @@ def write(path, prims, materials, images, samplers=None, name="piece"):
         if p.get("C") is not None:
             at["COLOR_0"] = accessor((np.clip(p["C"], 0, 1) * 255 + .5).astype("u1"), "VEC4", 5121, 34962, norm=True)
         ps.append({"attributes": at, "indices": accessor(p["F"].astype("<u4").reshape(-1), "SCALAR", 5125, 34963), "material": p["mat"]})
-    im = [{"name": n, "mimeType": m, "bufferView": view(b)} for n, m, b in images]
+    im = [{"name": q[0], "uri": q[1]} if len(q) == 2 else {"name": q[0], "mimeType": q[1], "bufferView": view(q[2])} for q in images]
     g = {"asset": {"version": "2.0", "generator": "cliffs kit"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": name}],
          "meshes": [{"name": name, "primitives": ps}], "materials": materials, "accessors": acc, "bufferViews": views, "buffers": [{"byteLength": len(blob)}],
          "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 10497, "wrapT": 10497}]}

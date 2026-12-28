@@ -461,15 +461,18 @@ def coil(g, c, rng, R0=.20, d=.018, turns=5, layers=2, mat=TROPE, col=(.95, .9, 
     s.flat(c[2])
     n = int(2 * np.pi * R0 * turns * layers / (d * .75))
     a = np.linspace(0, 2 * np.pi * turns * layers, n)
-    r = R0 + (.0 if tight else .16) * R0 * NY(np.column_stack([a * .35, 0 * a, 0 * a + rng.random() * 60]), 1.0, 2) + R0 * .05 * np.sin(a / turns)
+    lay = a / (2 * np.pi * turns); saw = np.abs((lay % 2) - 1)                    # each layer a flat spiral, in and out again
+    r = R0 - min(R0 * .62, turns * d * 1.12) * (1 - saw) + (.015 if tight else .05) * R0 * NY(np.column_stack([a * .35, 0 * a, 0 * a + rng.random() * 60]), 1.0, 2) + R0 * .05 * np.sin(a / turns)
     ph = rng.random() * 6 if yaw is None else yaw
-    ox = .05 * R0 * NY(np.column_stack([a * .16 + 30, 0 * a, 0 * a + rng.random() * 60]), 1.0, 2) if not tight else 0 * a
-    P = np.stack([c[0] + np.cos(a + ph) * r + ox, c[1] + np.sin(a + ph) * r + ox[::-1], c[2] + d * .6 + a / (2 * np.pi) * d * .55], 1)
+    ox = .035 * R0 * NY(np.column_stack([a * .16 + 30, 0 * a, 0 * a + rng.random() * 60]), 1.0, 2) if not tight else 0 * a
+    P = np.stack([c[0] + np.cos(a + ph) * r + ox, c[1] + np.sin(a + ph) * r + ox[::-1], c[2] + d * .6 + np.floor(lay) * d * 1.02 + smooth(lay % 1, .9, 1.0) * d * 1.02], 1)
     if tail is not None:
         e = P[-1]
         tl = H.spline(np.vstack([P[-3:], [np.asarray(q, float) for q in tail]]), d * .75)[2:]
         P = np.vstack([P, tl])
-    s.rope(P, bend=3e-6)
+    L_ = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); q_ = np.linspace(0, L_[-1], int(L_[-1] / (d * 1.0)))
+    P = np.stack([np.interp(q_, L_, P[:, k]) for k in range(3)], 1)
+    s.rope(P, bend=8e-7)
     s.run(130, 14, damp=3.0)
     x = s.x
     H.laid(g, x[::2] if len(x) > 40 else x, d, mat, rng, col, sides=14, fuzz=fuzz)

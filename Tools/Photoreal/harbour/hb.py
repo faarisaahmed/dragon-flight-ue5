@@ -18,6 +18,30 @@ import props as R  # noqa: E402
 import tparts as TP  # noqa: E402
 from st import Geo, norm, smooth, rotz, frame  # noqa: E402,F401
 from sim import Sim, Net  # noqa: E402,F401
+
+_log = B.log
+
+
+def _uplog(g, a, b, *k, **kw):
+    """tb.log and a plumb post: its 'up' may not lie along the log"""
+    d = norm(np.asarray(b, float) - np.asarray(a, float))
+    if len(k) < 5 and abs(d @ norm(np.asarray(kw.get("up", (0, 0, 1.0)), float))) > .995:
+        kw["up"] = (1.0, 0, 0) if abs(d[0]) < .9 else (0, 1.0, 0)
+    w = k[0] if k else kw["w"]
+    kw.setdefault("deep", min(.030, w * .26)); kw.setdefault("wide", min(.006, w * .06))              # thin poles: cracks in proportion
+    return _log(g, a, b, *k, **kw)
+
+
+B.log = _uplog
+
+
+def _rope(g, pts, d, mat="HempRope", sides=7, col=None, rng=None, step=None):
+    """st.rope with its ends closed, so nobody looks into a hollow line"""
+    p = np.asarray(pts, float)
+    st.tube(g, mat, p, d / 2, sides, np.array([.8, .78, .74]) if col is None else col, cap=bool(np.linalg.norm(p[0] - p[-1]) > d * .5))
+
+
+st.rope = _rope
 At = R.At
 VIL, HUNT = os.path.join(st.PR, "Village"), os.path.join(st.PR, "Hunt")
 NZ, NY = st.Noise(5501), st.Noise(6607)
@@ -34,6 +58,10 @@ HT, HW = "HB_HullTar", "HB_HullWorn"
 _h = os.path.join(st.MATDIR, "MANIFEST_harbour.json")
 if os.path.exists(_h):
     st.MAN.update(json.load(open(_h))["sets"])
+OWN = dict(ST_GreyFieldstone="HB_GreyStone", ST_Trodden="HB_Trodden", ST_TurfMossy="HB_TurfMossy", ST_TurfCrumb="HB_TurfCrumb", ST_Water="HB_Water")
+for _o, _n in OWN.items():
+    if _n in st.MAN:
+        st.MAN[_o] = st.MAN[_n]
 TWO = {k for k, v in st.MAN.items() if v.get("two_sided")}
 SMALL = {}                                                          # material -> "_1K" where a piece only shows a little of it
 
@@ -55,7 +83,7 @@ def tint(rng, lo=.78, hi=1.0, w=.04):
 
 
 # ------------------------------------------------------------------------------------------------ twine and rope
-def bars(g, mat, A, C, r, sides=3, sag=None, col=1.0, segs=1, seed=0):
+def bars(g, mat, A, C, r, sides=3, sag=None, col=1.0, segs=1, seed=0, fall=.8):
     """n straight or slack bits of twine from A to C (n, 3) at once. sag (n,): how far the middle hangs."""
     A, C = np.asarray(A, float), np.asarray(C, float)
     n = len(A)
@@ -70,7 +98,7 @@ def bars(g, mat, A, C, r, sides=3, sag=None, col=1.0, segs=1, seed=0):
     P = A[:, None] + d[:, None] * k[None, :, None]
     if sag is not None:
         rng = np.random.default_rng(seed)
-        w = norm(-Z3 * .8 + s * rng.normal(0, .7, (n, 1)))
+        w = norm(-Z3 * fall + s * rng.normal(0, .7, (n, 1)) + u * rng.normal(0, max(.8 - fall, 0) + 1e-6, (n, 1)))
         w = w - t * (w * t).sum(1, keepdims=True)
         P = P + (w * np.asarray(sag)[:, None])[:, None] * (4 * k * (1 - k))[None, :, None]
     th = np.arange(sides + 1) / sides * 2 * np.pi
@@ -109,14 +137,18 @@ def knots(g, mat, P, r, rng, col=1.0):
     g.add(mat, (P[:, None] + q).reshape(-1, 3), ix, (np.tile(OCT[:, :2] * .2, (n, 1)) + np.repeat(rng.random((n, 2)), 6, 0)), cc, norm(q).reshape(-1, 3))
 
 
-def net_mesh(g, net, P, r=.0016, rng=None, mat=TROPE, col=(.95, .9, .85), segs=None, knot=1.9, keep=None):
+def net_mesh(g, net, P, r=.0016, rng=None, mat=TROPE, col=(.95, .9, .85), segs=None, knot=1.9, keep=None, curl=0.0):
     """Draws a simulated net: every bar a bit of twine, slack ones hang; every crossing a knot."""
     E = net.E if keep is None else net.E[keep]
     A, C = P[E[:, 0]], P[E[:, 1]]
     d = np.linalg.norm(A - C, axis=1)
     sl = np.sqrt(np.clip(net.bar ** 2 - d ** 2, 0, None)) * .42
     cn = np.asarray(col) * np.clip(.86 + .22 * NZ(A, 2.2, 3), .5, 1.0)[:, None]
+    if curl:
+        bars(g, mat, A, C, r, 3, sag=np.maximum(sl * .7, net.bar * curl * np.random.default_rng(5).random(len(A))), col=cn, segs=segs or 3, seed=3, fall=.3)
     j = sl > net.bar * .16
+    if curl:
+        A, C, cn, sl, j = A[:0], C[:0], cn[:0], sl[:0], j[:0]
     bars(g, mat, A[~j], C[~j], r, 3, col=cn[~j])
     bars(g, mat, A[j], C[j], r, 3, sag=sl[j], col=cn[j], segs=segs or 2, seed=3)
     u = np.unique(E)
@@ -560,6 +592,9 @@ SOCK = os.path.join(HERE, "..", "..", "..", "Data", "Village", "kit_norse_socket
 
 
 def write(name, g, folder=VIL):
+    for o, n in OWN.items():                                                    # the shared recipes' ground and stone in this domain's own copies
+        if o in g.p:
+            g.p.setdefault(n, []).extend(g.p.pop(o))
     n = st.write(os.path.join(folder, name + ".glb"), name, g)
     lo, hi = g.bounds()
     print(f"[hb] {name}: {n} tris  {os.path.getsize(os.path.join(folder, name + '.glb')) / 1e6:.1f} MB  {np.round(lo, 2)} {np.round(hi, 2)}  {dict(sorted(g.tris(True).items(), key=lambda q: -q[1]))}", flush=True)

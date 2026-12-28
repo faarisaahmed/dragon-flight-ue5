@@ -13,9 +13,12 @@ import studio as S  # noqa: E402
 V = os.path.join(H, "..", "..", "Data", "Photoreal")
 K = json.load(open(os.path.join(V, "Village", "kit_timber_sockets.json")))
 # name, eye, look at, lens, extra exposure (stops), fire watts
-SHOTS = [("longhouse_b", (9.2, .6, 1.8), (-2, 0, 1.3), 20, 2.0, 110), ("stickhall_a", (3.4, 9.0, 2.0), (-1.2, -3, 1.6), 20, 2.0, 160),
+SHOTS = [("longhouse_b", (9.2, .6, 1.8), (-2, 0, 1.3), 20, 2.0, 110), ("stickhall_a", (0.4, 6.0, 2.0), (-1.8, -5, 1.6), 20, 2.0, 160),
          ("hallhouse_a", (1.5, -8.2, 2.2), (-.6, 4, 1.9), 20, 2.0, 160), ("hallhouse_b", (2.6, -6.5, 2.0), (-1, 4, 1.7), 20, 2.0, 130)]
+ONLY = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for n, e, a, lens, ev, w in SHOTS:
+    if ONLY and n not in ONLY:
+        continue
     f = n.replace("_door", "")
     S.reset()
     S.cycles((1280, 800), 128)

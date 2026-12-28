@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 CACHE = os.path.join(ROOT, "Data", "Photoreal", "_cache", "outfits")
 OUT = os.path.join(ROOT, "Data", "Photoreal", "People", "parts")
-a = sys.argv[sys.argv.index("--") + 1:]
+a = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 
 
 def opt(n, d=None):
@@ -294,7 +294,7 @@ def pose(rig, B, clip, f):
 
 from body import Body  # noqa: E402
 
-for cid in a:
+for cid in (a if __name__ == "__main__" else []):          # importable: the join step uses through()
     bpy.ops.wm.open_mainfile(filepath=os.path.join(CACHE, "bodies", cid + ".blend"))
     rig = bpy.data.objects[cid]
     body = bpy.data.objects[cid + "_body"]

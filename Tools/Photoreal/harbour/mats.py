@@ -121,8 +121,8 @@ def hull():
     crackle = np.abs(noise(rng, 75, 48))                                     # tar shrinks into a skin of small plates
     crack = np.exp(-(crackle / .05) ** 2) * smooth(noise(rng, 8, 5), .1, 1.3)
 
-    def make(name, cover, wear, bare, thin, film, rf, note):
-        t = cover + .55 * cloud * .5 + .34 * blot * .5 + .22 * strk * .6 - wear * .42 * (g - .6) * 2 + .12 * fib * .5 - .10 * np.clip(old, -2, 2)
+    def make(name, cover, wear, bare, thin, film, rf, note, mott=1.0):
+        t = cover + mott * (.55 * cloud * .5 + .34 * blot * .5) + .22 * strk * .6 - wear * .42 * (g - .6) * 2 + .12 * fib * .5 - .10 * np.clip(old, -2, 2)
         a = smooth(t, -.05, .85)                                             # thin stain
         b = smooth(t, .55, 1.15)                                            # thick film
         col = np.array(bare, "f4") * (.26 + .96 * g[..., None]) * (1 + .13 * cloud + .07 * strk)[..., None]
@@ -136,7 +136,7 @@ def hull():
         rough = rough * (1 - b) + (rf + .07 * blot + .06 * fine * .5 + .15 * crack) * b
         occ = np.clip(1 - .6 * chk - .10 * late * (1 - b), 0, 1)
         save(name, np.clip(col, .008, .8), normal(h, 1.0 / S, 1.35), occ, np.clip(rough, .25, .97), h, np.ptp(h), 1.0, note, SRC(*["Wood060", "rough_wood"]))
-    make("HB_HullTar", .92, .55, (.205, .150, .100), (.092, .050, .026), (.027, .0195, .014), .44, "Boat planking under pine tar. ONE plank, grain along V. Vertex colour darkens.")
+    make("HB_HullTar", 1.13, .52, (.150, .098, .060), (.070, .040, .023), (.030, .0205, .014), .44, "Boat planking under pine tar. ONE plank, grain along V. Vertex colour darkens.", .55)
     make("HB_HullWorn", .10, .95, (.235, .172, .112), (.120, .072, .040), (.036, .025, .017), .50, "Inside of a boat, thwarts, oars: brown, handled pine with tar left in the pores. ONE plank, grain along V.")
 
 
@@ -224,7 +224,49 @@ def small():
     save("HB_Shell", np.clip(c, .08, .75), normal(h, .06 / S), np.ones((S, S), "f4"), .52 + .10 * noise(rng, 20, 20, 1.0) * .5, h, np.ptp(h), .06, "Limpet and mussel shell: growth rings along V, ribs along U. Vertex colour gives the kind.", [dict(id="grown pattern", licence="own work", page="")], two=True)
 
 
-SETS = dict(hull=hull, fish=fish, scans=scans, small=small)
+def horn():
+    global S
+    S = 1024
+    rng = np.random.default_rng(31)
+    st_ = noise(rng, 60, 2.2) * .7 + noise(rng, 170, 3) * .35
+    v = np.arange(S)[:, None] / S
+    c = np.array([.33, .245, .150], "f4") * (1 + .22 * st_ + .10 * noise(rng, 6, 3))[..., None]
+    dk = smooth(noise(rng, 5, 1.6) + .35 * st_, .2, 1.3)[..., None]
+    c = c * (1 - dk) + np.array([.045, .033, .026]) * dk
+    h = .00006 * st_ + .00010 * noise(rng, 4, 40) + .00003 * noise(rng, 300, 60)
+    save("HB_Horn", np.clip(c, .02, .7), normal(h, .2 / S), np.ones((S, S), "f4"), .34 + .06 * noise(rng, 30, 30, 1.0), h, np.ptp(h), .2, "Cow horn: streaks along V, scraped and handled.", [dict(id="grown pattern", licence="own work", page="")])
+
+
+def skin():
+    """scraped, half-tanned hide: thin, taut, faintly see-through; grain, hair roots, creases, the marks of the scraper"""
+    global S
+    S = 2048
+    rng = np.random.default_rng(37)
+    grain = 1 - np.abs(noise(rng, 330, 260))
+    root = smooth(noise(rng, 520, 300, 1.0), 1.7, 2.8)
+    a, b = noise(rng, 9, 26, 1.6), noise(rng, 24, 10, 1.6)
+    cr = np.exp(-(a / .055) ** 2) * smooth(noise(rng, 5, 5), -.2, 1.2) + .7 * np.exp(-(b / .05) ** 2) * smooth(noise(rng, 6, 6), .2, 1.4)
+    vein = np.exp(-(noise(rng, 5, 4, 1.7) / .022) ** 2) * smooth(noise(rng, 3, 3), .1, 1.4)
+    cloud, mid = noise(rng, 3.5, 3, 1.4), noise(rng, 22, 18, 1.1)
+    scr = noise(rng, 14, 150) * smooth(noise(rng, 7, 7), 0, 1.5)
+    c = np.array([.47, .365, .235], "f4") * (1 + .13 * cloud + .07 * mid + .045 * grain + .05 * scr)[..., None]
+    c = c * (1 - .20 * smooth(cloud + .5 * mid, .6, 2.2)[..., None] * np.array([.6, .9, 1.1]))
+    c = c * (1 - .30 * cr[..., None] * np.array([.8, 1, 1.1])) * (1 - .22 * vein[..., None] * np.array([1.1, 1, .7])) * (1 - .42 * root[..., None])
+    h = .00010 * gaussian_filter(grain, 1, mode="wrap") - .00035 * cr + .00025 * vein + .00006 * scr + .0004 * noise(rng, 7, 6, 1.6) - .00005 * root
+    save("HB_Skin", np.clip(c, .03, .75), normal(h, 1.0 / S, 1.2), np.clip(1 - .35 * cr, 0, 1), np.clip(.60 + .07 * mid + .05 * grain + .08 * cr, .35, .95), h, np.ptp(h), 1.0, "Scraped hide, laced covers and charts. Vertex colour tones each skin.", [dict(id="drawn", licence="own work", page="")], two=True)
+
+
+def ground():
+    """Own copies of five stone-and-turf sets, so that these pieces do not change or break when that artist rebuilds theirs."""
+    m = json.load(open(os.path.join(MD, "MANIFEST_stone_turf.json")))["sets"]
+    for o, n in (("ST_GreyFieldstone", "HB_GreyStone"), ("ST_Trodden", "HB_Trodden"), ("ST_TurfMossy", "HB_TurfMossy"), ("ST_TurfCrumb", "HB_TurfCrumb"), ("ST_Water", "HB_Water")):
+        f = lambda k: next(p for p in (os.path.join(MD, o, f"T_{o}_{k}_2K{e}") for e in (".jpg", ".png")) if os.path.exists(p))  # noqa: E731
+        a = {k: np.asarray(Image.open(f(k)).convert("RGB"), "f4") / 255 for k in ("BaseColor", "Normal", "ORM")}
+        warm = np.array((.98, .82, .64) if n == "HB_Trodden" else (1, 1, 1), "f4")                    # wet northern earth is brown, not blue-grey
+        save(n, np.clip(lin(a["BaseColor"]) * warm, .01, .8), a["Normal"], a["ORM"][..., 0], a["ORM"][..., 1], None, m[o].get("height_m", 0), m[o]["tile_m"], m[o].get("note", ""), m[o].get("sources", []), metal=a["ORM"][..., 2])
+
+
+SETS = dict(ground=ground, skin=skin, horn=horn, hull=hull, fish=fish, scans=scans, small=small)
 if __name__ == "__main__":
     for k in sys.argv[1:] or SETS:
         SETS[k]()

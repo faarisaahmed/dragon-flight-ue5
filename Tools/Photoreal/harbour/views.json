@@ -1,0 +1,182 @@
+{
+"faering_a": [
+"--shots none --eye 4.6,-4.2,1.7,.2,0,.45,38 --eye 1.6,-2.4,1.8,.2,0,.4,32 --eye -4.4,-1.8,.8,-2.4,0,.45,45 --human --ground sand"
+],
+"sexaering_a": [
+"--shots none --eye 5.8,-5,2.4,.2,0,.4,35 --eye 2.4,-2.6,2.2,1.4,0,.5,35 --eye -5,3,1.6,-2.8,.3,.6,35 --ground none"
+],
+"knarr_a": [
+"--shots none --eye 13,-15,3.5,0,0,4.2,30 --eye 4,-7,4.6,.5,0,1.4,32 --eye -11,6,3.2,-4,.5,1.8,32 --ground none"
+],
+"knarr_b": [
+"--shots none --eye 15,12,2.5,0,0,4.6,30 --eye -3,-6,5,0,0,1.3,32 --eye 10,-3.5,2.2,6,0,1.8,40 --ground none"
+],
+"oar_a": [
+"--shots none --eye 2.2,-.6,.9,0,-.9,0,30 --eye .5,.2,.3,0,0,0,50 --ground none"
+],
+"jetty_a": [
+"--shots none --eye 31,-11,4.5,10,0,-.4,35 --eye 17,-4.6,2.0,12,-1,.2,32 --eye 8,-1.2,2.8,14,.4,1.1,30 --ground none"
+],
+"netrack_a": [
+"--shots none --eye 5,-9,2.2,0,-.5,1.4,32 --eye 3.2,-3.4,1.7,.1,-4.2,1.7,35 --eye 2.6,1.2,1.5,.5,.1,.5,35 --human"
+],
+"netrack_b": [
+"--shots none --eye 5,-5.5,2.0,0,-.2,1.4,32 --eye 2.4,-1.4,1.9,.2,-1.6,1.8,40 --eye -5,3,1.8,0,0,1.4,35 --human"
+],
+"tarboiler_a": [
+"--shots none --eye 4.5,-5,2.0,1.0,-.1,1.2,32 --eye 1.9,-2.4,1.6,0,0,.75,35 --human"
+],
+"slingframe_a": [
+"--shots none --eye 5,-5.5,2.2,-.5,0,1.1,32 --eye -4.6,-3,2.0,-1.6,0,.9,35 --human"
+],
+"stickchart_a": [
+"--shots none --eye 4,-1.6,1.6,0,0,1.35,38 --eye 1.3,-.4,1.5,0,-.2,1.4,45 --human"
+],
+"hide_a": [
+"--shots none --eye 4,-2,1.6,0,0,1.2,38 --eye -3,-2.2,1.6,0,0,1.0,38"
+],
+"decoy_a": [
+"--shots none --eye 9,-11,3,-.5,0,2.6,34 --eye 3.6,-2.5,2.4,0,0,3.1,38 --human"
+],
+"lurestake_a": [
+"--shots none --eye 3,-6,2.0,-1.4,0,.3,34 --eye .7,-1.7,.9,0,0,.4,40"
+],
+"dropspar_a": [
+"--shots none --eye 9,-11,4,-.5,0,3.6,34 --eye 2.4,-2.6,1.5,-.2,0,.4,38 --ground none"
+],
+"curtainpost_a": [
+"--shots none --eye 12,-15,3,-.8,0,6.6,34 --eye 3,-3,1.6,0,0,.8,38 --human"
+],
+"bearpen_a": [
+"--shots none --eye 12,-11,6,0,0,.6,34 --eye 9.5,-2.6,1.8,4,0,1.0,35 --eye 4,-1.5,2.0,0,0,.6,32 --human"
+],
+"net_rack": [
+"--shots none --eye 4.2,-5,1.8,0,0,1.2,34 --eye 1.6,-2.0,1.5,.6,0,1.1,38 --human"
+],
+"brazier": [
+"--shots none --eye 2.2,-2.4,1.7,0,0,.85,45 --eye .9,-1.0,1.9,0,0,1.3,50"
+],
+"hearth": [
+"--shots none --eye 2.2,-2.0,1.4,0,0,.1,40"
+],
+"chop_block": [
+"--shots none --eye 1.6,-1.7,1.2,0,0,.2,42"
+],
+"leanto": [
+"--shots none --eye 6,-4.5,2.0,0,0,1.0,34 --eye 3.0,-1.2,1.6,-.6,-.1,.4,30 --human"
+],
+"horn_post": [
+"--shots none --eye 3.2,-3.2,1.7,0,0,1.25,40 --eye 1.1,-1.2,1.9,.08,0,1.9,45"
+],
+"drogue_rack": [
+"--shots none --eye 2.2,-3.2,1.6,0,0,1.0,38"
+],
+"cage_cart_body": [
+"--shots none --eye 5,-4.2,2.2,0,0,.7,38 --eye 3.6,-2.4,1.3,1.8,-.4,.6,38"
+],
+"cage_cart_cage": [
+"--shots none --eye 6,-6,3.0,0,0,2.4,38 --eye -4.2,-2.6,2.6,-1.6,-1.0,2.4,40"
+],
+"cage_cart_door": [
+"--shots none --eye -3,2.4,1.6,0,.75,1.2,38"
+],
+"cage_cart_wheel": [
+"--shots none --eye .8,-2.2,.5,0,0,0,45 --ground none"
+],
+"measure_table": [
+"--shots none --eye 1.8,-2.8,1.8,0,0,.75,38 --eye 1.0,-1.0,1.5,.35,0,.85,45"
+],
+"pole_frame": [
+"--shots none --eye 9,-9,3.5,3,0,1.2,32 --eye 2.6,-4.4,1.2,.6,-3,.2,40"
+],
+"prop_fleyg_pole": [
+"--shots none --eye 1.4,-1.8,2.3,0,0,1.9,45 --ground none"
+],
+"prop_throw_net": [
+"--shots none --eye .9,-.9,0,.03,0,-.25,45 --ground none"
+],
+"prop_horn": [
+"--shots none --eye .5,-.6,0,.04,0,-.11,45 --ground none"
+],
+"prop_torch": [
+"--shots none --eye .7,-.9,.4,0,0,.22,45 --ground none"
+],
+"prop_cord": [
+"--shots none --eye .6,-.8,-.1,.05,0,-.22,45 --ground none"
+],
+"drogue_float": [
+"--shots none --eye .9,-1.2,-.2,0,0,-.28,45 --ground none"
+],
+"gear_fleyg": [
+"--shots none --eye 2.8,-3.6,1.7,.1,0,1.4,34 --eye 1.4,-1.6,1.0,0,.1,.45,40"
+],
+"gear_harpoon": [
+"--shots none --eye 2.4,-1.9,1.3,0,.2,.15,38"
+],
+"gear_sinkers": [
+"--shots none --eye 1.0,-1.2,.9,.1,0,.15,42"
+],
+"dress_codrack_a": [
+"--shots none --eye 3.4,-3.6,1.7,0,0,1.0,34 --human"
+],
+"dress_herringrack_a": [
+"--shots none --eye 2.0,-2.4,1.5,0,0,1.0,36"
+],
+"dress_peatstack_a": [
+"--shots none --eye 2.8,-2.8,1.6,.2,0,.55,36"
+],
+"dress_firewood_a": [
+"--shots none --eye 1.6,-2.8,1.4,.1,0,.6,36"
+],
+"dress_barrels_a": [
+"--shots none --eye 1.2,-2.4,1.4,0,-.1,.35,40"
+],
+"dress_creels_a": [
+"--shots none --eye 1.1,-2.1,1.3,.05,-.1,.2,40"
+],
+"dress_ropes_a": [
+"--shots none --eye .9,-1.8,1.1,0,0,.05,40"
+],
+"dress_netheap_a": [
+"--shots none --eye 1.3,-2.0,1.2,.2,-.1,.1,40"
+],
+"dress_whalebone_a": [
+"--shots none --eye 1.7,-2.4,1.4,.05,0,.15,40"
+],
+"dress_quern_a": [
+"--shots none --eye .9,-1.4,1.1,.05,-.08,.15,42"
+],
+"dress_cooking_a": [
+"--shots none --eye 1.6,-2.6,1.5,0,0,.6,38"
+],
+"dress_tools_a": [
+"--shots none --eye 1.2,-3.6,1.5,0,0,.95,38"
+],
+"dress_hayrack_a": [
+"--shots none --eye 3.5,-4.8,1.7,0,0,.95,32 --human"
+],
+"dress_woolline_a": [
+"--shots none --eye 1.6,-3.8,1.6,0,0,1.15,32"
+],
+"dress_hurdle_a": [
+"--shots none --eye 1.4,-2.5,1.3,0,0,.5,38"
+],
+"dress_pengate_a": [
+"--shots none --eye 1.2,-2.8,1.4,0,0,.6,38"
+],
+"dress_walkway_a": [
+"--shots none --eye 3.4,-2.0,1.6,.2,0,0,34"
+],
+"dress_steppingstones_a": [
+"--shots none --eye 3.2,-2.0,1.6,.2,0,0,34"
+],
+"dress_dungheap_a": [
+"--shots none --eye 2.4,-3.2,1.6,0,0,.45,36"
+],
+"dress_mud_a": [
+"--shots none --eye 2.6,-3.0,1.7,0,-.2,0,36"
+],
+"dress_midden_a": [
+"--shots none --eye 1.2,-1.9,1.2,0,-.1,.1,40"
+]
+}

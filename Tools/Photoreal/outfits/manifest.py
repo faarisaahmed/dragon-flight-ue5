@@ -51,7 +51,7 @@ man = dict(
     joining=["delete_skin_groups: remove body faces whose vertices are all in these CONTRACT.md groups; hide_torso and hide_collar only below the given z",
              "delete_hair_group_under_cap, delete_hair_above_z, delete_hair_behind_y, delete_beard_below_z: hair cards wholly beyond the line (metres, bind pose) pierce the headgear and must go",
              "last, run finish.through(<id>, hair or beard object) from Tools/Photoreal/outfits/finish.py (or do the same test): it tucks a fringe under the edge of the headgear and removes hair faces that come out through the cloth further in",
-             "with those deletions every dressed person (body, face, hair, clothes) is under 90,000 triangles in LOD0, measured by check.py on preview/<id>_dressed.glb",
+             "with those deletions every dressed person (body, face, hair, clothes) is under 90,000 triangles in LOD0, measured by check.py on preview/<id>_dressed.glb with the *_body.blend files of 28 Dec 06:27-06:31; if a body or its hair grows, count again: lower CAP in Tools/Photoreal/outfits/low.py and run all.py <id> --steps lpf (needs the working files, all.py <id> --steps glpf remakes them)",
              "preview/<id>_dressed.glb is a proof of fit with simplified hair and eye materials, not a game file"],
     motion_tested="idle, walk, run, sit, net_throw, creep, cower, fall_back; skirts have no cloth bones, small poke-throughs remain in sit, cower, run and creep",
     people=people,

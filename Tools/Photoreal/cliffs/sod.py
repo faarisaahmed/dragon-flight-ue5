@@ -1,0 +1,214 @@
+"""Turf, peat and loose earth lying on the ledges and tops: a sheet grown from each ledge's own shape (its depth, what stands over
+it, where it breaks off), banked against the wall behind and hanging ragged over the edge. Plus the list of real plants to put on it."""
+import numpy as np
+import torch
+from scipy import ndimage as ndi
+
+import fast
+import skin
+from geo import DEV, V, ss
+from strata import T
+
+
+def side(K, x, y, z, f):
+    """Distance in front of flow f's face at these points, whatever lies above or below."""
+    q = K.warped(torch.stack([x, y, z], 1))
+    zr = q[:, 2] - K.zref[f]
+    ff = torch.full((len(x),), f, device=DEV)
+    d, u, seg = K.O(q[:, 0], q[:, 1], zr, ff)
+    o, _ = K.pan(u, zr, ff)
+    import rock as R
+    return d + o - R.relief(K.kset[ff], torch.stack([u * K.uscale[ff], q[:, 2]], 1) + K.off[ff]) * K.gain[f]
+
+
+def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.14, skirt=0., bare=.5, seed=0, zmin=9., lip=(.12, .30), box=None, capbank=.10):
+    """The sheet on top of flow k. Returns P, F (numpy) with per-vertex rim (metres in from the edge) and lushness, or None."""
+    n = len(K.f)
+    last = k == n - 1
+    lo, hi = K.glo.copy(), K.glo + (K.gn - 1) * K.gst
+    if skirt:
+        hi[1] += skirt
+    xs, ys = np.arange(lo[0], hi[0], step), np.arange(lo[1], hi[1], step)
+    X_, Y_ = torch.meshgrid(T(xs), T(ys), indexing="ij")
+    x, y = X_.reshape(-1), Y_.reshape(-1)
+    sh = X_.shape
+    zz = torch.zeros_like(x)
+    # height of the ledge
+    from geo import DEV as D_
+    q = torch.stack([x, y, zz], 1)
+    gi = lambda g: _grid(K, g, x, y)
+    zc = gi(K.smooth[k])
+    b = -side(K, x, y, zc - .45, k)
+    ys_back = float(np.max([r[:, 1].max() for r in K.O.rings]))
+    if last:
+        a = torch.full_like(x, 99.)
+        if skirt:
+            b = torch.maximum(b, y - ys_back + 3.)          # the land joins on behind
+    else:
+        up = k + 1
+        while up < n - 1 and K.f[up].get("kind") == "tuff":
+            up += 1
+        zt = gi(K.smooth[up - 1]) if up - 1 > k else zc
+        a = side(K, x, y, torch.maximum(zt, zc) + .9, up)
+        if K.f[up].get("kind") == "tuff":
+            a = side(K, x, y, zc + .3, up)
+    if K.cut:
+        w3 = K.warped(torch.stack([x, y, zc], 1))
+        c3 = K.cut(torch.stack([x, y, zc], 1), w3[:, 0], w3[:, 1], w3[:, 2], K)
+        b = torch.minimum(b, -c3)
+    bs = torch.tensor(ndi.gaussian_filter(b.view(sh).cpu().numpy(), 1.6), device=DEV).reshape(-1)
+    as_ = torch.tensor(ndi.gaussian_filter(a.clamp(max=99).view(sh).cpu().numpy(), 1.6), device=DEV).reshape(-1)
+    N = K.N
+    fb = lambda s, o, salt: N.fbm(torch.stack([x * s, y * s, zz + k * 5.3 + seed], 1), o, salt) * 2
+    w = as_ + bs
+    m = ss(-.12, .18, fb(.11, 4, 300) + (cover - .5) * 1.5) * ss(.35, .8, w) * ss(zmin - 1., zmin + 1., zc)
+    if last:
+        # bare rock shows along the rim in places
+        m = m * ss(0., .9, bs - bare * ss(-.1, .5, fb(.22, 3, 301)) * 1.6 + .5)
+        t = lip[0] + (lip[1] - lip[0]) * (fb(.3, 3, 302) + .5).clamp(0, 1) + capbank * bs.clamp(0, 6) + .30 * fb(.10, 3, 303) * ss(.5, 4., bs)
+    else:
+        sl = slope[0] + (slope[1] - slope[0]) * (fb(.09, 2, 304) * .8 + .5).clamp(0, 1)
+        t = lip[0] + (lip[1] - lip[0]) * (fb(.4, 3, 302) + .5).clamp(0, 1) + (sl * bs.clamp(min=0)).clamp(max=rise)
+    # tussocks, little terraces where the slope is steep
+    tus = fb(1.7, 3, 305) * .10 + fb(.6, 2, 306) * .12
+    t = t + tus * ss(-.1, .5, bs)
+    st = .34
+    t = t + .07 * torch.sin((zc + t) / st * 2 * np.pi + 2 * fb(.4, 2, 307)) * ss(.5, 1.4, t)
+    # over the edge it hangs down, ragged
+    hang = (.06 + .10 * fb(1.3, 3, 308) - bs).clamp(min=0) / .30
+    z = zc + t * m - .5 * (1 - m) - hang.clamp(max=1.4) ** 1.4 * (.55 + .35 * fb(.9, 3, 309))
+    if skirt and last:
+        o = (y - ys_back).clamp(min=0)
+        z = z - .018 * o ** 2 - .10 * o
+    keep = (m > .03) & (bs > -.34) & (as_ > -.45)
+    if box:
+        keep = keep & box(x, y)
+    kk = keep.view(sh).cpu().numpy()
+    kk &= ndi.uniform_filter(kk.astype("f4"), 5) > .3
+    lb, c = ndi.label(kk)
+    if c:
+        ar = np.bincount(lb.ravel()) * step * step
+        ar[0] = 0
+        kk &= ar[lb] > .9
+    if kk.sum() < 40:
+        return None
+    id_ = np.full(kk.shape, -1, "i4")
+    id_[kk] = np.arange(kk.sum())
+    i0, i1, i2, i3 = id_[:-1, :-1], id_[1:, :-1], id_[1:, 1:], id_[:-1, 1:]
+    ok = (i0 >= 0) & (i1 >= 0) & (i2 >= 0) & (i3 >= 0)
+    Q = np.stack([i0[ok], i1[ok], i2[ok], i3[ok]], 1)
+    sel = torch.tensor(np.flatnonzero(kk.ravel()), device=DEV)
+    P = torch.stack([x[sel], y[sel], z[sel]], 1)
+    lush = (.5 + .45 * fb(.16, 4, 310)[sel] - .1 * ss(2., 9., bs[sel])).clamp(0, 1)
+    F = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]).astype("i4")
+    return dict(P=P, F=T(F, torch.int32).contiguous(), rim=bs[sel], m=m[sel], lush=lush, back=as_[sel], cap=last, over=(y[sel] - ys_back) if last and skirt else torch.full_like(P[:, 0], -9.))
+
+
+def _grid(K, g, x, y):
+    """Bilinear look-up in one of K's plan maps, clamped."""
+    n = K.gn
+    i, j = ((x - K.glo[0]) / K.gst).clamp(0, n[0] - 1.001), ((y - K.glo[1]) / K.gst).clamp(0, n[1] - 1.001)
+    a, b = i.floor().long(), j.floor().long()
+    fa, fb = i - a, j - b
+    q = lambda u, v: g[u * int(n[1]) + v]
+    return (q(a, b) * (1 - fb) + q(a, b + 1) * fb) * (1 - fa) + (q(a + 1, b) * (1 - fb) + q(a + 1, b + 1) * fb) * fa
+
+
+def planar(P, F, N=None, level=1.0):
+    """Charts of upright and level planes for any mesh. Returns split mesh, as skin.split."""
+    N = fast.vnormals(P, F) if N is None else N
+    f = F.long()
+    n = skin.smooth(F, N, 2)[f].sum(1)
+    n = n / n.norm(dim=1, keepdim=True).clamp(min=1e-9)
+    az = torch.floor((torch.atan2(n[:, 1], n[:, 0]) / (2 * np.pi) + 1) * skin.NAZ + .5).long() % skin.NAZ
+    lab = torch.where(n[:, 2].abs() > n[:, :2].norm(dim=1) * level, torch.full_like(az, 120), 100 + az)
+    a, b, c = P[f[:, 0]], P[f[:, 1]], P[f[:, 2]]
+    ar = torch.cross(b - a, c - a, dim=1).norm(dim=1) / 2
+    ta, tb = skin.adjacency(F, len(P))
+    lab = skin.settle(lab.cpu().numpy(), ta, tb, ar.cpu().numpy(), .25)
+    key = f.cpu().numpy().reshape(-1) * 200 + np.repeat(lab, 3)
+    u, inv = np.unique(key, return_inverse=True)
+    s, l = T(u // 200, torch.long), T(u % 200, torch.long)
+    p = P[s]
+    aa = (l - 100).float() / skin.NAZ * 2 * np.pi
+    uv = torch.where((l >= 120)[:, None], p[:, :2] + 3.1, torch.stack([-p[:, 0] * torch.sin(aa) + p[:, 1] * torch.cos(aa) + 5.3 * aa, p[:, 2] + 2.7 * aa], 1))
+    return dict(P=p, N=N[s], UV=uv, F=T(inv.reshape(-1, 3), torch.int32).contiguous(), src=s, lab=lab)
+
+
+def dress(K, S, green=.5):
+    """Colour of the sheet and which triangles are peat. Adds tint, wet, mat (0 turf, 1 peat)."""
+    M = planar(S["P"], S["F"])
+    P, N = S["P"], fast.vnormals(S["P"], S["F"])
+    fb = lambda s, o, salt: K.N.fbm(P * s, o, salt) * 2
+    l = (S["lush"] + (green - .5) + .25 * fb(.9, 3, 320))[:, None].clamp(0, 1)
+    lush, straw, brown = T([.066, .092, .024]), T([.140, .122, .052]), T([.070, .055, .030])
+    c = straw * (1 - l) + lush * l
+    w = ss(.35, .9, fb(.35, 4, 321))[:, None]
+    c = c * (1 - .6 * w) + brown * .6 * w
+    c = c * (1 + .25 * fb(2.2, 3, 322) + .15 * fb(.25, 2, 323))[:, None]
+    f = S["F"].long()
+    nz = N[f].sum(1)[:, 2] / 3
+    peat = nz < .60
+    pt = T([.050, .034, .021]) * (1 + .4 * fb(1.2, 3, 324))[:, None]
+    # near the steep edge the turf browns
+    e = ss(.80, .55, N[:, 2])[:, None]
+    c = c * (1 - .55 * e) + pt * .55 * e
+    M["tint"] = c[M["src"]].clamp(.01, .5)
+    M["wet"] = torch.zeros(len(M["src"]), device=DEV)
+    M["mat"] = torch.where(peat, 1, 0)
+    # peat vertices keep the turf's colour only where shared; good enough, the hanging grass covers it
+    return M
+
+
+def plants(K, S, rng, kind="ledge", dens=1.):
+    """Real plants from Data/Photoreal/Plants for one sheet: list of (name, x, y, z, yaw deg, scale, nx, ny, nz)."""
+    P, N = S["P"].cpu().numpy(), fast.vnormals(S["P"], S["F"]).cpu().numpy()
+    rim, m, over = S["rim"].cpu().numpy(), S["m"].cpu().numpy(), S["over"].cpu().numpy()
+    ok = np.flatnonzero((m > .6) & (N[:, 2] > .55) & (over < 0))
+    out = []
+    if not len(ok):
+        return out
+    f = S["F"].cpu().numpy()
+    cell = .14 ** 2
+    # outward direction: down the rim distance
+    ga = np.zeros((len(P), 2))
+    for a, b in ((0, 1), (1, 2), (2, 0)):
+        d = P[f[:, b], :2] - P[f[:, a], :2]
+        g = (rim[f[:, b]] - rim[f[:, a]])[:, None] * d / np.maximum((d * d).sum(1), 1e-6)[:, None]
+        for c in range(2):
+            ga[:, c] += np.bincount(f[:, a], g[:, c], len(P)) + np.bincount(f[:, b], g[:, c], len(P))
+    yo = np.degrees(np.arctan2(-ga[:, 1], -ga[:, 0]))
+
+    def pick(mask, per_m2, gap):
+        i = ok[mask[ok]]
+        i = i[rng.random(len(i)) < per_m2 * cell * 3]
+        rng.shuffle(i)
+        take, grid = [], {}
+        for j in i:
+            c = (int(P[j, 0] // gap), int(P[j, 1] // gap), int(P[j, 2] // gap))
+            if any(np.hypot(*(P[j] - P[q])[:2]) < gap and abs(P[j, 2] - P[q, 2]) < gap for dx in (-1, 0, 1) for dy in (-1, 0, 1) for dz in (-1, 0, 1) for q in grid.get((c[0] + dx, c[1] + dy, c[2] + dz), ())):
+                continue
+            grid.setdefault(c, []).append(j)
+            take.append(j)
+        return take
+
+    def add(idx, names, yaw, sc, up=.5, sink=.03):
+        for j in idx:
+            n = N[j] * (1 - up) + np.array([0, 0, up])
+            n = n / np.linalg.norm(n)
+            out.append((names[rng.integers(len(names))], *np.round(P[j] - n * sink, 3).tolist(), round(float(yaw(j)), 1), round(float(rng.uniform(*sc)), 3), *np.round(n, 3).tolist()))
+    wind = lambda j: rng.normal() * 22
+    free = lambda j: rng.uniform(0, 360)
+    add(pick((rim > .05) & (rim < .45), 6 * dens, .62), ["PL_fescue_edge_1m_a", "PL_fescue_edge_1m_b", "PL_fescue_edge_1m_c"], lambda j: yo[j] + rng.normal() * 12, (.75, 1.1), .3)
+    if kind == "cap":
+        add(pick((rim > .8), .9 * dens, 1.25), ["PL_fescue_drift_b", "PL_fescue_mid_drift_b", "PL_fescue_drift_b"], wind, (.9, 1.2), .2)
+        add(pick((rim > .3), .5 * dens, 1.1), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.9, 1.35), .4)
+        add(pick((rim > 1.) & (S["lush"].cpu().numpy() < .45), .16 * dens, 1.4), ["PL_tussock_dry_a", "PL_tussock_dry_b", "PL_tussock_dry_c"], wind, (.6, .95), .6)
+    else:
+        add(pick((rim > .3), 2.6 * dens, .55), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.75, 1.25), .5)
+        add(pick((rim > .6), .10 * dens, 1.6), ["PL_tussock_dry_a", "PL_tussock_dry_b", "PL_tussock_dry_c"], wind, (.5, .8), .7)
+        add(pick((rim > .5), .05 * dens, 2.), ["PL_angelica_leaves_a"], free, (.7, 1.), .8)
+    pat = K.N.fbm(S["P"] * T([.35, .35, .35]), 3, 330).cpu().numpy()
+    add(pick((rim > .1) & (rim < 5.) & (pat > .08), 1.3 * dens, .42), ["PL_thrift_b", "PL_thrift_b", "PL_thrift_seed_a", "PL_thrift_a"], free, (.8, 1.25), .4, .01)
+    add(pick((rim > .05) & (rim < 3.) & (pat < -.12), .8 * dens, .35), ["PL_scurvygrass_a", "PL_scurvygrass_b"], free, (.9, 1.6), .4, .01)
+    return out

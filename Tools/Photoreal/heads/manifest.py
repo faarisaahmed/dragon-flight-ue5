@@ -17,7 +17,7 @@ SRC = [
  {"name": "everything else", "maker": "made here in code (Tools/Photoreal/heads)", "licence": "own work", "used_for": "eyes, hair cards and atlas, wrinkle strokes, freckles, capillaries, hands, all masks"}]
 P = {}
 for c in K.IDS:
-    tx = {os.path.basename(p): size(K.TEX + "/" + p) for p in sorted(os.listdir(K.TEX)) if p.startswith(c + "_")}; v = V[c]
+    tx = {os.path.basename(p): size(K.TEX + "/" + p) for p in sorted(os.listdir(K.TEX)) if p.startswith(c + "_") and "_outfit_" not in p}; v = V[c]
     P[c] = {"file": rel(K.PARTS + f"/{c}_body.blend"), "tris": v["tris"], "total_tris": v["total"], "tris_left_after_hidden_skin": v["left"], "tris_left_with_headgear": v["left_with_headgear"], "material_slots": v["slots"], "rest_pose_difference_mm": round(v["rest_mm"], 4), "bone_axes_difference_deg": round(v["turn_deg"], 4), "contract_check": v["bad"] or "PASS", "age": R[c]["age"], "blend_of_scans": R[c]["mix"], "textures": tx}
 M = {"what": "nine people: bodies, heads, hands, eyes, teeth, hair on the unchanged 53-bone rig; clothes come from Tools/Photoreal/outfits", "contract": rel(K.PARTS + "/CONTRACT.md"), "sources": SRC, "people": P, "shared_textures": {p: size(K.TEX + "/" + p) for p in ("hair_atlas_IdRootDepthAlpha.png", "hair_atlas_Normal.png")},
  "conventions": {"normal_maps": "OpenGL (+Y), tangent space of the LOD0 mesh", "ORM": "R occlusion, G roughness, B metal (0)", "Scatter": "R thickness (1 thick, 0 thin: ears, nostrils), G cavity (0.5 flat), B blood", "hair_BaseColor": "RGBA, alpha test 0.33", "IdRootDepthAlpha": "R strand id, G root to tip, B depth in the card, A alpha"},

@@ -1,0 +1,256 @@
+"""From the bare mesh to a game mesh: texture charts, normals, and the rock's colour from its geology and its weather."""
+import numpy as np
+import torch
+
+import fast
+import rock as R
+from geo import DEV, V, ss
+from strata import T
+
+
+def edges(F):
+    e = torch.cat([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]).long()
+    return e
+
+
+def smooth(F, a, it):
+    """Mean over mesh neighbours, it times. a (n, k)."""
+    e = edges(F)
+    n = len(a)
+    c = torch.zeros(n, device=DEV).index_add_(0, e[:, 0], torch.ones(len(e), device=DEV))[:, None] + 1
+    for _ in range(it):
+        a = (torch.zeros_like(a).index_add_(0, e[:, 0], a[e[:, 1]]) + a) / c
+    return a
+
+
+def curvature(P, F, N, it):
+    """> 0 on edges that stick out, < 0 in corners; metres of offset from the neighbourhood's mean."""
+    return ((P - smooth(F, P, it)) * N).sum(1)
+
+
+def adjacency(F, nv):
+    """Triangle neighbours over edges: pairs (a, b)."""
+    f = F.cpu().numpy().astype("i8")
+    e = np.concatenate([f[:, [0, 1]], f[:, [1, 2]], f[:, [2, 0]]])
+    t = np.tile(np.arange(len(f)), 3)
+    k = np.minimum(e[:, 0], e[:, 1]) * nv + np.maximum(e[:, 0], e[:, 1])
+    o = np.argsort(k, kind="stable")
+    k, t = k[o], t[o]
+    s = k[1:] == k[:-1]
+    return t[:-1][s], t[1:][s]
+
+
+def settle(lab, a, b, area, min_area, rounds=3, smooth_it=4):
+    """Majority vote along the borders, then swallow patches smaller than min_area. Labels int numpy."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    n = len(lab)
+    A, B = np.concatenate([a, b]), np.concatenate([b, a])
+    for _ in range(smooth_it):
+        same = np.bincount(A, lab[A] == lab[B], minlength=n)
+        q = lab[A] != lab[B]
+        # a triangle with at least two foreign neighbours that agree changes over
+        k = A[q] * 4096 + lab[B][q]
+        u, c = np.unique(k, return_counts=True)
+        win = c >= 2
+        t, l = u[win] // 4096, u[win] % 4096
+        ch = same[t] < 2
+        lab = lab.copy()
+        lab[t[ch]] = l[ch]
+    for _ in range(rounds):
+        s = lab[a] == lab[b]
+        g = coo_matrix((np.ones(s.sum(), "i1"), (a[s], b[s])), shape=(n, n))
+        k, c = connected_components(g, directed=False)
+        ar = np.bincount(c, area, minlength=k)
+        small = ar[c] < min_area
+        if not small.any():
+            break
+        # the commonest neighbour label outside the patch, by border length
+        q = ~s
+        x, y = np.concatenate([a[q], b[q]]), np.concatenate([b[q], a[q]])
+        m = small[x] & (ar[c[y]] > ar[c[x]])
+        x, y = x[m], y[m]
+        if not len(x):
+            break
+        key = c[x].astype("i8") * 4096 + lab[y]
+        u, cn = np.unique(key, return_counts=True)
+        o = np.lexsort((cn, u // 4096))
+        cc, ll = u[o] // 4096, u[o] % 4096
+        last = np.r_[cc[1:] != cc[:-1], True]
+        new = np.full(k, -1)
+        new[cc[last]] = ll[last]
+        z = new[c]
+        lab = np.where((z >= 0) & small, z, lab)
+    return lab
+
+
+NAZ = 12
+
+
+def charts(K, P, F, side_min=.18):
+    """Chart per triangle: 0..99 flow fronts, 100..111 upright planes by direction, 120 level. Returns labels, tri flow, vertex parts."""
+    x, y, z, f, d, u, seg, o, pid, uv, top = K.parts(P)
+    Fl = F.long()
+    a, b, c = P[Fl[:, 0]], P[Fl[:, 1]], P[Fl[:, 2]]
+    g = torch.cross(b - a, c - a, dim=1)
+    ar = g.norm(dim=1) / 2
+    # judge direction from a slightly calmed normal
+    N = fast.vnormals(P, F)
+    Ns = smooth(F, N, 2)
+    n = Ns[Fl].sum(1)
+    n = n / n.norm(dim=1, keepdim=True).clamp(min=1e-9)
+    n = n * .6 + g / (2 * ar[:, None].clamp(min=1e-12)) * .4
+    n = n / n.norm(dim=1, keepdim=True).clamp(min=1e-9)
+    tf = f[Fl].median(1)[0]
+    # way the flow's front looks here
+    pv = K.O.pv.view(-1, 6)
+    first, cnt = K.O.tab.view(-1, 2)[:, 0].long(), K.O.tab.view(-1, 2)[:, 1].long()
+    sg = seg[Fl[:, 0]].long().clamp(max=cnt[tf] - 1)
+    A, B = pv[first[tf] + sg, :2], pv[first[tf] + (sg + 1) % cnt[tf], :2]
+    e = B - A
+    e = e / e.norm(dim=1, keepdim=True).clamp(min=1e-6)
+    m = torch.stack([e[:, 1], -e[:, 0]], 1)
+    fr = (n[:, :2] * m).sum(1)
+    uu = u[Fl]
+    jump = (uu.max(1)[0] - uu.min(1)[0]) > 1.2 * (P[Fl].max(1)[0] - P[Fl].min(1)[0]).norm(dim=1) + .1
+    hz = n[:, :2].norm(dim=1)
+    az = torch.floor((torch.atan2(n[:, 1], n[:, 0]) / (2 * np.pi) + 1) * NAZ + .5).long() % NAZ
+    lab = torch.where(n[:, 2].abs() > hz * 1.15, torch.full_like(tf, 120), 100 + az)
+    ok = (fr > .52) & (n[:, 2].abs() < .80) & ~jump
+    lab = torch.where(ok, tf, lab)
+    ta, tb = adjacency(F, len(P))
+    lab = settle(lab.cpu().numpy(), ta, tb, ar.cpu().numpy(), side_min)
+    # a small patch may have been given to a front although u jumps in it: put such triangles back on a plane
+    j = jump.cpu().numpy() & (lab < 100)
+    lab[j] = (100 + az).cpu().numpy()[j]
+    return lab, tf, dict(x=x, y=y, z=z, f=f, d=d, u=u, o=o, pid=pid, top=top, area=ar)
+
+
+def split(K, P, F, lab, tf, info):
+    """Vertices doubled along chart borders. Returns dict(P, N, UV metres, F, src, lab per tri)."""
+    f = F.cpu().numpy().astype("i8")
+    # planes and level charts take the flow too, so that they keep its rock
+    key = f.reshape(-1) * 200 + np.repeat(lab, 3)
+    u, inv = np.unique(key, return_inverse=True)
+    src, vl = u // 200, u % 200
+    F2 = inv.reshape(-1, 3).astype("i4")
+    s = T(src, torch.long)
+    l = T(vl, torch.long)
+    p = P[s]
+    q = torch.stack([info["x"][s], info["y"][s], info["z"][s]], 1)
+    uv = torch.zeros(len(s), 2, device=DEV)
+    m = torch.nonzero(l < 100)[:, 0]
+    if len(m):
+        ff = l[m]
+        _, uu, _ = K.O(q[m, 0], q[m, 1], q[m, 2] - K.zref[ff], ff)
+        uv[m] = torch.stack([uu * K.uscale[ff], q[m, 2]], 1) + K.off[ff]
+    m = torch.nonzero((l >= 100) & (l < 120))[:, 0]
+    if len(m):
+        a = (l[m] - 100).float() / NAZ * 2 * np.pi
+        uv[m] = torch.stack([-p[m, 0] * torch.sin(a) + p[m, 1] * torch.cos(a) + 5.3 * a, p[m, 2] + 2.7 * a], 1)
+    m = torch.nonzero(l >= 120)[:, 0]
+    if len(m):
+        uv[m] = p[m, :2] + 3.1
+    Fn = T(F2, torch.int32).contiguous()
+    Nc = fast.vnormals(p, Fn)
+    Na = fast.vnormals(P, F)[s]
+    c = (Nc * Na).sum(1, keepdim=True)
+    w = ss(.94, .80, c)
+    n = Na * (1 - w) + Nc * w
+    n = n / n.norm(dim=1, keepdim=True).clamp(min=1e-9)
+    return dict(P=p, N=n, UV=uv, F=Fn, src=s, q=q)
+
+
+def paint(K, P, F, info, look):
+    """The rock's albedo and wetness at each vertex (linear), before the texture. Everything has a cause: which flow, which
+    block, what runs down over it, what grows where the spray and the birds reach."""
+    L = dict(dict(tone=1., mauve=.35, pale=.35, ochre=.3, guano=.25, wet=.5, green=.35, tide=True, orange=.4, sheltered=0.), **look)
+    N, S = fast.vnormals(P, F), K.N
+    x, y, z, f, u, pid = P[:, 0], P[:, 1], P[:, 2], info["f"], info["u"], info["pid"]
+    one = torch.ones_like(z)
+    fb = lambda sx, sy, sz, o, s, off=0.: S.fbm(torch.stack([x * sx + off, y * sy, z * sz], 1), o, s) * 2     # about -1..1
+    h1 = torch.frac(torch.sin(pid.float() * 12.9898 + f.float() * 3.1) * 43758.5453)
+    h2 = torch.frac(torch.sin(pid.float() * 78.233 + f.float() * 1.7) * 24634.6345)
+    slow, mid, fine = fb(.05, .05, .07, 3, 200), fb(.28, .28, .22, 4, 201), fb(1.6, 1.6, 1.4, 3, 202)
+    tuff = T(np.array([q.get("kind") == "tuff" for q in K.f]), torch.bool)[f]
+    ft = T(np.array([q.get("tone", 1.) for q in K.f]))[f]
+    fm = T(np.array([q.get("mauve", 0.) for q in K.f]))[f]
+    grey, mauve, pale, ochre = [T(c) for c in ([.098, .094, .090], [.100, .080, .076], [.185, .178, .168], [.165, .112, .066])]
+    mix = lambda a, b, t: a + (b - a) * t.clamp(0, 1)[:, None]
+    c = grey.expand(len(z), 3).clone()
+    c = mix(c, mauve.expand_as(c), (L["mauve"] + fm + .5 * slow + .25 * (h1 - .5)))
+    c = mix(c, pale.expand_as(c), L["pale"] * (.5 + .9 * mid + .6 * (h2 - .5) + .4 * fine))
+    c = mix(c, ochre.expand_as(c), L["ochre"] * (ss(.72, .98, h1 * .6 + .4 * (.5 + mid)) + .5 * ss(.35, .9, fb(.13, .13, .3, 4, 203))))
+    c = c * (1 + .16 * mid + .10 * fine + .14 * (h2 - .5) + .10 * slow)[:, None] * ft[:, None]
+    tf_ = T([.120, .073, .057]) * (1 + .3 * mid + .15 * fine)[:, None]
+    c = torch.where(tuff[:, None], mix(tf_, c, .30 + .5 * mid + .4 * slow), c)
+    # corners hold dirt and stay dark, edges are rubbed pale
+    k1, k2 = curvature(P, F, N, 3), curvature(P, F, N, 14)
+    cv = (k1 / .05).clamp(-1, 1) * .5 + (k2 / .16).clamp(-1, 1) * .5
+    c = c * (1 + .30 * cv.clamp(min=0) - .42 * (-cv).clamp(min=0))[:, None]
+    # water: drips in lines down the face, thicker under ledges and in corners
+    drip = S.fbm(torch.stack([x * .75 + .55 * mid * .3, y * .75, z * .035], 1), 4, 210) * 2
+    under = ss(6., 0., info["top"] - z) * .35
+    wet = ss(.35, .85, drip + under + .5 * slow + (L["wet"] - .5) * .9 - .25 * cv) * (N[:, 2] < .75).float()
+    c = c * (1 - .50 * wet)[:, None]
+    # red wash under the tuff bands
+    nk = len(K.f)
+    ab = T(np.array([1. if k + 1 < nk and K.f[k + 1].get("kind") == "tuff" else 0. for k in range(nk)]))[f]
+    run = ab * ss(5.5, .3, info["top"] - z) * ss(-.1, .7, S.fbm(torch.stack([x * .9, y * .9, z * .06], 1), 3, 211) * 2 + .2)
+    c = mix(c, (T([.118, .072, .054]) * (1 + .25 * fine)[:, None]), run * .55 * (~tuff).float())
+    # algae and moss in wet corners and on small sills
+    moss = ss(.25, .8, N[:, 2] * .7 + mid * .5 + .3 * wet - .35 * cv + (L["green"] - .5)) * ss(6., 11., z + 2 * mid) * (.45 + .55 * L["green"])
+    c = mix(c, T([.052, .068, .022]) * (1 + .5 * fine + .3 * mid)[:, None], moss * .75)
+    # lichen: grey-yellow on the dry upper rock, orange where spray and birds feed it
+    dry = (1 - wet) * ss(5., 10., z + 3 * mid)
+    c = mix(c, T([.225, .222, .160]).expand_as(c), dry * ss(.30, 1.05, fb(.5, .5, .4, 5, 212) + .3 * N[:, 2] + .25 * cv) * .55 * L["pale"] * 1.6)
+    org = ss(.45, .95, fb(.35, .35, .3, 5, 213) + .25 * cv + .15 * N[:, 2]) * ss(3.5, 6., z + mid) * ss(22., 9., z + 6 * slow)
+    c = mix(c, T([.30, .165, .040]).expand_as(c), org * L["orange"] * .75)
+    # birds: white on sills and in runs below them
+    if L["guano"] > 0:
+        zone = ss(-.1, .5, fb(.06, .06, .09, 3, 214, 7.) + (L["guano"] - .5)) * ss(9., 15., z + 3 * mid)
+        sill = ss(.35, .8, N[:, 2])
+        runs = ss(.30, .75, S.fbm(torch.stack([x * 1.7, y * 1.7, z * .16], 1), 4, 215) * 2 + .4 * ss(2.8, .2, info["top"] - z)) * ss(.55, .2, N[:, 2])
+        g = zone * (sill * .75 + runs * .75) * (.7 + .3 * fine)
+        c = mix(c, T([.46, .45, .41]).expand_as(c), g * min(1., L["guano"] * 1.3))
+    w = wet * .75
+    if L["tide"]:
+        c, w = tide(c, w, z, N, fb, mid, fine)
+    return c.clamp(.008, .6) * L["tone"], w.clamp(0, 1), dict(cv=cv, N=N, moss=moss)
+
+
+def _mix(a, b, t):
+    return a + (b - a) * t.clamp(0, 1)[:, None]
+
+
+def tide(c, w, z, N, fb, mid, fine):
+    """What the sea does to rock: weed below, barnacles, the black lichen belt, then a grey zone the spray keeps bare."""
+    e = 1.3 * fb(.16, .16, .1, 4, 216) + .5 * fine
+    zz = z + e
+    c = c * (1 - .38 * ss(15., 5., zz))[:, None]
+    c = _mix(c, T([.021, .020, .020]) * (1 + .5 * fine + .3 * mid)[:, None], ss(8.2, 4.2, zz) * .95)
+    bar = ss(.1, .7, zz) * ss(2.0, 1.4, zz) * ss(-.1, .45, fb(.9, .9, .9, 4, 217) + .1)
+    c = _mix(c, T([.185, .172, .145]) * (1 + .3 * fine)[:, None], bar * .75)
+    c = _mix(c, T([.026, .023, .009]) * (1 + .6 * fine)[:, None], ss(.35, -.35, zz + .4 * fine) * .92)
+    al = ss(.25, .8, fb(.3, .3, .3, 4, 218) + .5 * N[:, 2]) * ss(3.4, 1.6, zz) * ss(-.6, .2, zz)
+    c = _mix(c, T([.034, .050, .013]).expand_as(c), al * .7)
+    return c, torch.maximum(w, ss(4.2, 1., zz))
+
+
+def paint_stone(P, F, N, S, hue, look, wear=.5):
+    """Loose blocks: P in place, hue (n, 3) random numbers constant per stone."""
+    L = dict(dict(tone=1., tide=False, green=.3, pale=.4, orange=.2), **look)
+    x, y, z = P.T
+    fb = lambda sx, sy, sz, o, s, off=0.: S.fbm(torch.stack([x * sx + off, y * sy, z * sz], 1), o, s) * 2
+    mid, fine = fb(.6, .6, .6, 4, 401), fb(3., 3., 3., 3, 402)
+    c = _mix(T([.098, .094, .090]).expand(len(z), 3), T([.100, .080, .076]).expand(len(z), 3), hue[:, 0] * .9)
+    c = _mix(c, T([.180, .174, .164]).expand_as(c), L["pale"] * (hue[:, 1] * 1.1 + .4 * mid))
+    c = _mix(c, T([.165, .112, .066]).expand_as(c), ss(.86, 1., hue[:, 2]) * .5)
+    c = c * (.82 + .36 * hue[:, 1] + .15 * mid + .1 * fine)[:, None]
+    c = _mix(c, T([.225, .222, .160]).expand_as(c), ss(.2, .9, fb(1.3, 1.3, 1.3, 4, 403) + .5 * N[:, 2]) * .45 * L["pale"])
+    c = _mix(c, T([.052, .068, .022]) * (1 + .5 * fine)[:, None], ss(.35, .95, N[:, 2] * .8 + mid * .5 + L["green"] - .5) * .8 * L["green"] * 1.4)
+    c = _mix(c, T([.30, .165, .040]).expand_as(c), ss(.5, 1., fb(.8, .8, .8, 4, 404) + .2 * N[:, 2]) * L["orange"])
+    w = torch.zeros_like(z)
+    if L["tide"]:
+        c, w = tide(c, w, z, N, fb, mid, fine)
+    return c.clamp(.008, .6) * L["tone"], w

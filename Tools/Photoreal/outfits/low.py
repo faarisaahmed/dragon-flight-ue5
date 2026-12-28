@@ -20,7 +20,7 @@ if "--budget" in a:
 KEEP = dict(wrap=0.75, shoe=0.55, guard=0.6, cap=0.55, nal=0.45, under=0.3, hose=0.35, shift=0.35, sinker=0.7, float=0.55, belt=0.8, cord=0.62, lace=0.6, horn=0.6)   # share of a gear part's tris that survives
 
 # A dressed person may have 90,000 triangles in LOD0 (README). What the finished body, face and hair leave for the clothes:
-CAP = dict(islander_oldman=37500, tiund_hornman=37200, tiund_lagleader=36300, tiund_netthrower=36200, tiund_smokeman=48000, tiund_thrownetter=46300, tiund_watch=47800, islander_gaelwoman=50800, islander_woman=50000)
+CAP = dict(islander_oldman=34600, tiund_hornman=37200, tiund_lagleader=34000, tiund_netthrower=36200, tiund_smokeman=44400, tiund_thrownetter=46300, tiund_watch=47800, islander_gaelwoman=50800, islander_woman=50000)
 SLIM = dict(garter=0.5, shoe=0.36, cap=0.36, belt=0.55, cord=0.44, mcord=0.45, line=0.55, wrap=0.6, sinker=0.45, float=0.4, horn=0.4, knife=0.6, buckle=0.7, guard=0.45, nal=0.4, lace=0.45)
 
 

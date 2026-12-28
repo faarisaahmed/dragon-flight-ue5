@@ -12,7 +12,7 @@ def twine(kind):
     return dict(bark=(HEMP, (.36, .235, .150)), old=(HEMP, (.46, .40, .33)), pale=(HEMP, (.80, .74, .62)), tar=(TROPE, (.75, .72, .70)))[kind]
 
 
-def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark", rail=.045, ground=None, tie=.30, foot=True, side=1, over=0.0, floats=0, wind=0.0, steps=260, caps=(), lift=(), hang=.05):
+def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark", rail=.045, ground=None, tie=.30, foot=True, side=1, over=0.0, floats=0, wind=0.0, steps=260, caps=(), lift=(), hang=.05, bunch=.8):
     """A net hung by its head line under (or thrown over: over = how much of it falls on the far side) the rail a-b.
     open_ small = bunched into folds the way nets are gathered to dry."""
     a, b = np.asarray(a, float), np.asarray(b, float)
@@ -21,7 +21,9 @@ def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark
     nw, nh = int(L / (2 * bar * open_)), int((drop + over) / vb) + 1
     net = Net(nw, nh, bar)
     P = net.lay(lambda U, V: np.stack([U, 0 * U, V], -1), open_)
-    U, V = P[:, 0] * (L / max(P[:, 0].max(), 1e-6)), P[:, 2] * (vb / (bar * np.sqrt(1 - open_ ** 2)))
+    U = P[:, 0] * (L / max(P[:, 0].max(), 1e-6)); lam = rng.uniform(.42, .60); ph0 = rng.random() * 6.28
+    U = np.clip(U + bunch * lam / 6.283 * np.sin(6.283 * U / lam + ph0 + 1.4 * NY(np.column_stack([U * .9, 0 * U, 0 * U + 3]), 1.0, 1)), 0, L)      # gathered in bunches along the pole
+    V = P[:, 2] * (vb / (bar * np.sqrt(1 - open_ ** 2)))
     s = Sim(thick=.012, pad=r * 2.5, mu_ground=.8)
     s.flat(-50 if ground is None else ground)
     s.cap(a - ax * .3, b + ax * .3, rail, .9)
@@ -30,7 +32,7 @@ def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark
     ph = U * 17 + 3.2 * NY(np.column_stack([U * 1.3, 0 * U, 0 * U + rng.random() * 40]), 1.0, 2)
     fold = .10 * np.sin(ph) * np.clip(.35 + V / .5, 0, 1) + .03 * NY(np.column_stack([U * 5, V * 2, 0 * U + rng.random() * 40]), 1.0, 2)
     if over:
-        s_ = V - over                                                          # arc over the top of the rail
+        s_ = V - over * (1 + .22 * np.sin(U * 5.1 + ph0) + .15 * np.sin(U * 11.3))                                                          # arc over the top of the rail
         R0 = rail + r * 3
         th = np.clip(s_ / R0, -np.pi / 2, np.pi / 2)
         y = np.sin(th) * R0
@@ -66,9 +68,9 @@ def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark
     H.net_mesh(g, net, x, r, rng, mat, col)
     head, ft = x[net.k[:, 0]], x[net.k[:, -1]]
     lm, lc = (TROPE, (1, .92, .85)) if kind != "pale" else (HEMP, (.8, .74, .62))
-    H.laid(g, H.spline(head[::max(1, nw // 60)], .02), r * 5.5, lm, rng, lc, sides=10, fuzz=30)
+    H.laid(g, H.spline(head[::max(1, nw // 60)], .02), r * 5.5, lm, rng, lc, sides=7, fuzz=30, per=.42)
     if foot:
-        H.laid(g, H.spline(ft[::max(1, nw // 60)], .02), r * 5.0, lm, rng, lc, sides=10, fuzz=30)
+        H.laid(g, H.spline(ft[::max(1, nw // 60)], .02), r * 5.0, lm, rng, lc, sides=7, fuzz=30, per=.42)
     if not over:
         for k in range(Lt + 1):                                              # ties round the rail
             i = min(nw - 1, int(k / Lt * (nw - 1)))
@@ -82,7 +84,7 @@ def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark
     return net, x
 
 
-def heap(g, c, R0, h, rng, n=(64, 46), bar=.058, r=.0014, kind="bark", floats=8, stones=5, line=True, squash=(1, 1), steps=170, floor=None, core=True, tail=None):
+def heap(g, c, R0, h, rng, n=(84, 58), bar=.046, r=.0012, kind="bark", floats=8, stones=5, line=True, squash=(1, 1), steps=170, floor=None, core=True, tail=None):
     """A net thrown down in a pile, its head line with wooden floats and foot line with stone sinkers wandering through it."""
     c = np.asarray(c, float)
     net = Net(*n, bar)
@@ -93,11 +95,11 @@ def heap(g, c, R0, h, rng, n=(64, 46), bar=.058, r=.0014, kind="bark", floats=8,
     fx = NY(q, 1.0, 2) + .22 * NY(q * 2.6 + 9, 1.0, 1); fy = NY(q + 31, 1.0, 2) + .22 * NY(q * 2.6 + 57, 1.0, 1)
     # zig-zag layers: pulled in arm over arm
     ang = U * 6.283 * 2.3 + 1.3 * fx
-    rad = R0 * np.clip(np.abs(.95 * np.sin(V * np.pi * 5 + ang * .3 + fy)), .05, 1) ** .6
+    rad = R0 * .85 * np.clip(np.abs(.95 * np.sin(V * np.pi * 5 + ang * .3 + fy)), .05, 1) ** .6
     lay = (V + .12 * fx) * 1.0
     dome = np.sqrt(np.clip(1 - (rad / (R0 * 1.08)) ** 2, .03, 1))
-    P = np.stack([c[0] + np.cos(ang) * rad * squash[0] + .1 * R0 * fx, c[1] + np.sin(ang) * rad * squash[1] + .1 * R0 * fy, c[2] + .02 + h * 1.5 * dome * np.clip(.25 + .75 * lay, .05, 1.2) + .02 * rng.random(len(U))], 1)
-    s = Sim(thick=.026, pad=.004, mu_ground=1.2)
+    P = np.stack([c[0] + np.cos(ang) * rad * squash[0] + .30 * R0 * fx, c[1] + np.sin(ang) * rad * squash[1] + .30 * R0 * fy, c[2] + .02 + h * 1.5 * dome * np.clip(.25 + .75 * lay, .05, 1.2) + .02 * rng.random(len(U))], 1)
+    s = Sim(thick=.022, pad=.004, mu_ground=1.2)
     if floor:
         s.field(*floor)
     else:
@@ -108,7 +110,7 @@ def heap(g, c, R0, h, rng, n=(64, 46), bar=.058, r=.0014, kind="bark", floats=8,
     s.run(steps, 10, damp=3.2)
     x = s.x
     mat, col = twine(kind)
-    H.net_mesh(g, net, x, r, rng, mat, col, segs=2)
+    H.net_mesh(g, net, x, r, rng, mat, col, segs=3, curl=.20)
     if core:
         a = np.linspace(0, 2 * np.pi, 27); t = np.linspace(0, 1, 9)
         rr = (R0 * .30 * np.array(squash)[None] + h * .47 * np.sin(t * np.pi / 2)[::-1][:, None])
@@ -120,7 +122,7 @@ def heap(g, c, R0, h, rng, n=(64, 46), bar=.058, r=.0014, kind="bark", floats=8,
     if line:
         for row, d in ((0, .010), (n[1] - 1, .008)):
             q = x[net.k[:, row]] + Z3 * .008
-            H.laid(g, H.spline(q[::2], .012), d, lm, rng, lc, sides=9, fuzz=20)
+            H.laid(g, H.spline(q[::2], .012), d, lm, rng, lc, sides=7, fuzz=20, per=.42)
         k = net.k[:, 0]
         for i in np.linspace(3, n[0] - 4, floats).astype(int) if floats else ():
             p = x[k[i]]; t = norm(x[k[i + 1]] - x[k[i - 1]])

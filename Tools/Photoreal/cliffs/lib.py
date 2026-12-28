@@ -11,7 +11,7 @@ from geo import DEV
 Image.MAX_IMAGE_PIXELS = None
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../.."))
 TEX = os.path.join(ROOT, "Data/Photoreal/_cache/polyhaven/tex")
-SIZE = dict(rock_face=2.38, rock_face_03=2.70, dark_rock=2.42, dark_rock_02=2.0, lichen_rock=2.0, marble_cliff_01=4.30, marble_cliff_02=6.80, marble_cliff_04=12.66,
+SIZE = dict(marble_cliff_03=5.75, rock_face_04=2.0, quarry_wall=1.8, quarry_wall_02=1.8, rock_surface=2.0, rock_08=1.5, rock_face=2.38, rock_face_03=2.70, dark_rock=2.42, dark_rock_02=2.0, lichen_rock=2.0, marble_cliff_01=4.30, marble_cliff_02=6.80, marble_cliff_04=12.66,
             marble_cliff_05=20.0, marble_cliff_06=8.14, marble_rock_03=1.80, coast_land_rocks_01=20.0, rock_pitted_mossy=1.0, seaside_rock=2.0, cliff_side=1.83, tiger_rock=2.55,
             aerial_grass_rock=15.0, rock_boulder_dry=1.8, leafy_grass=2.0, coast_sand_01=1.5, gray_rocks=1.8)
 _mem = {}

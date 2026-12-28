@@ -1,0 +1,188 @@
+"""Build pieces: bl.py --cmd python3 make.py [--h metres] [--tris n] [--look] [--dry] name ...
+Shape (rock.py / strata.py) -> mesh -> lighter mesh -> charts, colour (skin.py) -> turf (sod.py) -> loose stones -> glb + plants list.
+--look saves quick pictures to the scratch folder given in CLIFFS_LOOK; --dry writes no glb."""
+import json
+import math
+import os
+import sys
+import time
+import zlib
+
+import numpy as np
+import torch
+
+import fast
+import glb
+import lib
+import rock as R
+import skin
+import sod
+import strata as X
+from geo import DEV, V, Noise, ss
+from strata import T
+
+sys.path.insert(0, os.path.join(lib.ROOT, "Data/Photoreal/_cache/cliffs_py"))
+import fast_simplification as fs  # noqa: E402  (pip install --no-deps --target Data/Photoreal/_cache/cliffs_py fast-simplification)
+
+KIT = os.path.join(lib.ROOT, "Data/Photoreal/Cliffs")
+LOOKDIR = os.environ.get("CLIFFS_LOOK", "/tmp")
+SLOTS = {n: (f"M_Basalt{n}", f"T_Basalt{n}", R.SETS[n][1]) for n in R.ORDER}
+SLOTS.update(Turf=("M_CliffTurf", "T_CliffTurf", 4.), Peat=("M_CliffPeat", "T_CliffPeat", 3.), Scree=("M_CliffScree", "T_CliffScree", 5.),
+             **{f"Stone{c}": (f"M_Stone{c}", f"T_Stone{c}", 1.) for c in "ABCDEFG"})
+NAMES = list(SLOTS)
+STONES = {  # scan, parts, slot
+    "A": [("namaqualand_boulder_03", 0)], "B": [("namaqualand_boulder_04", 0)], "C": [("boulder_01", 0)], "D": [("rock_moss_set_01", k) for k in range(6)],
+    "E": [("rock_moss_set_02", k) for k in range(7)], "F": [("namaqualand_boulder_02", 0)], "G": [("namaqualand_boulder_05", 0)]}
+_st = {}
+
+
+def stone(kind, part, t):
+    s, k = STONES[kind][part % len(STONES[kind])]
+    if (s, k) not in _st:
+        _st[s, k] = dict(np.load(os.path.join(lib.ROOT, "Data/Photoreal/_cache/cliffs_lib", f"stone_{s}_{k}.npz")))
+    d = _st[s, k]
+    P = d[f"P{t}"]
+    c = (d["P60000"].min(0) + d["P60000"].max(0)) / 2
+    return P - c, d[f"UV{t}"], d[f"F{t}"], (d["P60000"].max(0) - d["P60000"].min(0))
+
+
+def rotm(rng, tilt=.35):
+    a, b, c = rng.uniform(0, 2 * np.pi), rng.normal() * tilt, rng.normal() * tilt
+    A = np.array([[math.cos(a), -math.sin(a), 0], [math.sin(a), math.cos(a), 0], [0, 0, 1]])
+    B = np.array([[1, 0, 0], [0, math.cos(b), -math.sin(b)], [0, math.sin(b), math.cos(b)]])
+    C = np.array([[math.cos(c), 0, math.sin(c)], [0, 1, 0], [-math.sin(c), 0, math.cos(c)]])
+    return C @ B @ A
+
+
+class Build:
+    """Collects parts (dict P N UV F tint wet mat); UV in metres for tiled sets, 0..1 for the stones' own maps."""
+    def __init__(self, name, seed):
+        self.name, self.parts, self.plants, self.N, self.rng = name, [], [], Noise(seed), np.random.default_rng(seed)
+
+    def rock(self, K, lo, hi, h, tris, look, box=None, keep=1):
+        t = time.time()
+        P, Q = X.contour(K.S, lo, hi, h, log=lambda *a: None)
+        F = X.tris(P, Q)
+        P, F, nc = X.biggest(P, F, keep)
+        n0 = len(F)
+        # the back and the drowned foot need little: thin them first
+        if len(F) > tris:
+            P, F = fs.simplify(P, F, target_reduction=1 - tris / len(F), agg=3)
+            P, F = np.asarray(P, "f4"), np.asarray(F, "i4")
+            ar = np.linalg.norm(np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]), axis=1)
+            F = F[ar > 1e-9]
+            P, F, _ = X.biggest(P, F, keep)
+        P, F = T(P), T(F, torch.int32).contiguous()
+        lab, tf, info = skin.charts(K, P, F)
+        M = skin.split(K, P, F, lab, tf, info)
+        c, w, ex = skin.paint(K, P, F, info, look)
+        M["tint"], M["wet"], M["mat"], M["lab"] = c[M["src"]], w[M["src"]], K.kset[tf], lab
+        self.parts.append(M)
+        self.K = K
+        print(f"  {self.name}: rock {n0 / 1e6:.2f} M -> {len(F) / 1e6:.2f} M tris, {nc - keep} loose bits dropped, {time.time() - t:.0f} s", flush=True)
+
+    def sod(self, K, k, green=.5, kind=None, dens=1., **q):
+        S = sod.ledge(K, k, seed=self.rng.uniform(0, 50), **q)
+        if S is None:
+            return
+        M = sod.dress(K, S, green)
+        M["mat"] = torch.where(M["mat"] == 1, NAMES.index("Peat"), NAMES.index("Turf"))
+        self.parts.append(M)
+        self.plants += sod.plants(K, S, self.rng, kind or ("cap" if S["cap"] else "ledge"), dens)
+
+    def stones(self, items, look):
+        """items: (kind, part, tris, pos, size m, rotation matrix, stretch xyz, sink fraction)."""
+        by = {}
+        for kind, part, t, pos, size, Rm, st, sink in items:
+            P, UV, F, ext = stone(kind, part, t)
+            P = P * st * (size / ext.max())
+            P = P @ Rm.T
+            P[:, 2] -= P[:, 2].min() * 1 + (P[:, 2].max() - P[:, 2].min()) * sink
+            P = P + np.array(pos)
+            by.setdefault(kind, []).append((P, UV, F, self.rng.random(3)))
+        for kind, L in by.items():
+            o = np.cumsum([0] + [len(q[0]) for q in L])
+            P, UV = T(np.concatenate([q[0] for q in L])), T(np.concatenate([q[1] for q in L]))
+            F = T(np.concatenate([q[2] + a for q, a in zip(L, o)]), torch.int32).contiguous()
+            hue = T(np.concatenate([np.tile(q[3], (len(q[0]), 1)) for q in L]))
+            # normals across the scans' own UV cuts
+            N = weld_normals(P, F)
+            c, w = skin.paint_stone(P, F, N, self.N, hue, look)
+            self.parts.append(dict(P=P, N=N, UV=UV, F=F, tint=c, wet=w, mat=torch.full((len(F),), NAMES.index("Stone" + kind), device=DEV)))
+
+    def merged(self):
+        o = np.cumsum([0] + [len(p["P"]) for p in self.parts])
+        cat = lambda k: torch.cat([p[k] for p in self.parts])
+        return dict(P=cat("P"), N=cat("N"), UV=cat("UV"), tint=cat("tint"), wet=cat("wet"), mat=cat("mat"), F=torch.cat([p["F"] + int(a) for p, a in zip(self.parts, o)]).contiguous(),
+                    tiles={i: (n, SLOTS[n][2], "rock/" + SLOTS[n][1]) for i, n in enumerate(NAMES)})
+
+    def write(self):
+        M = {k: (v.cpu().numpy() if torch.is_tensor(v) else v) for k, v in self.merged().items()}
+        prims, mats, ims = [], [], []
+        for m in np.unique(M["mat"]):
+            n, tx, size = SLOTS[NAMES[m]]
+            F = M["F"][M["mat"] == m]
+            u, inv = np.unique(F, return_inverse=True)
+            uv = M["UV"][u] / size
+            uv = uv - np.floor(uv.min(0))
+            uv = np.stack([uv[:, 0], 1 - uv[:, 1]], 1)
+            C = np.concatenate([np.clip(M["tint"][u] / .40, 0, 1), 1 - M["wet"][u][:, None]], 1)
+            prims.append(dict(P=M["P"][u], N=M["N"][u], F=inv.reshape(-1, 3), UV0=uv, C=C, mat=len(mats)))
+            i = len(ims)
+            ims += [(f"{tx}_{k}", f"rock/{tx}_{k}.jpg") for k in ("D", "N", "ORM")]
+            mats.append({"name": n, "pbrMetallicRoughness": {"baseColorTexture": {"index": i}, "metallicFactor": 1., "roughnessFactor": 1., "metallicRoughnessTexture": {"index": i + 2}},
+                         "normalTexture": {"index": i + 1}, "occlusionTexture": {"index": i + 2}})
+        f = os.path.join(KIT, self.name + ".glb")
+        glb.write(f, prims, mats, ims, name=self.name)
+        if self.plants:
+            d = {}
+            for p in self.plants:
+                d.setdefault(p[0], []).append(p[1:])
+            json.dump({"piece": self.name, "columns": ["x", "y", "z", "yaw_deg", "scale", "nx", "ny", "nz"], "axes": "metres, z up, y into the land (Blender axes)", "plants": d}, open(f[:-4] + ".plants.json", "w"), separators=(",", ":"))
+        print(f"  {self.name}: {len(M['F']) / 1e6:.2f} M tris, {len(prims)} slots, {os.path.getsize(f) / 1e6:.0f} MB, {len(self.plants)} plants", flush=True)
+
+    def look(self, cams=None):
+        M = self.merged()
+        import view
+        lo, hi = M["P"].min(0)[0].cpu().numpy(), M["P"].max(0)[0].cpu().numpy()
+        H, W = hi[2] - max(lo[2], 0), hi[0] - lo[0]
+        c = (lo + hi) / 2
+        D = max(W * 1.35, H * 1.75)
+        cams = cams or [((c[0] - D * .45, lo[1] - D * .85, max(H * .35, 1.7)), (c[0], c[1], H * .47), 32), ((c[0] + W * .25, lo[1] - D * .32, max(H * .18, 1.7)), (c[0] - W * .05, c[1], H * .42), 26)]
+        for i, (e, t, l) in enumerate(cams):
+            fast.render(M["P"], M["F"], M["N"], view.shade(M, 2048), e, t, lens=l, res=(1400, 1050), ss=2, exposure=1.35).save(os.path.join(LOOKDIR, f"L_{self.name}_{i}.jpg"), quality=90)
+
+
+def weld_normals(P, F):
+    k = np.round(P.cpu().numpy().astype("f8") * 2000).astype("i8")
+    _, inv = np.unique(k, axis=0, return_inverse=True)
+    inv = T(inv.reshape(-1), torch.long)
+    Fw = inv[F.long()]
+    Q = torch.zeros(int(inv.max()) + 1, 3, device=DEV)
+    Q[inv] = P
+    return fast.vnormals(Q, Fw.to(torch.int32).contiguous())[inv]
+
+
+if __name__ == "__main__":
+    import kit
+    a = sys.argv[1:]
+
+    def opt(k, d):
+        if k in a:
+            i = a.index(k)
+            v = a[i + 1]
+            del a[i:i + 2]
+            return v
+        return d
+    h, tris = opt("--h", None), opt("--tris", None)
+    look, dry = "--look" in a, "--dry" in a
+    for n in [q for q in a if not q.startswith("--")] or list(kit.PIECES):
+        t = time.time()
+        b = Build(n, zlib.crc32(n.encode()) % 100000)
+        kit.PIECES[n](b, float(h) if h else None, int(float(tris)) if tris else None)
+        if not dry:
+            b.write()
+        if look:
+            b.look(getattr(b, "cams", None))
+        print(f"{n} done in {time.time() - t:.0f} s", flush=True)
+        torch.mps.empty_cache()
