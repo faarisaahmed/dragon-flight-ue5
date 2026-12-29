@@ -3,6 +3,13 @@
 Goal: replace the art of the world of *Gestr* (a North Atlantic, Norse-Gaelic archipelago at 64 N: Faroes, Lofoten, Hebrides,
 Iceland; about 900-1000 AD) with models that hold up as **photographs**. The dragon is NOT part of this pass: do not touch it.
 
+## Resuming (28 December 2026)
+The pass was stopped at about 12:40 with these steps half done: cliffs, terrain, birds, mammals, heads, timber and outfits (rework)
+and harbour (first review). If your step is one of them, an earlier worker already did hours of it. Before anything else, look at
+`git log -5 --stat -- Tools/Photoreal/<domain>`, the newest scripts, the newest files in `Data/Photoreal/` and the pictures in
+`_review/<domain>/`. Go on from there; do not start over. Some exported files may be older than the scripts or cut short: run
+`check.py` on all of them and re-export where needed. Timber: 13 files still point to the lost ST_Trodden texture; use TB_Trodden.
+
 ## The bar
 - A stranger shown a studio render of the exported game file beside a real photo of the same thing should hesitate.
 - Judged at two distances: where the player usually is (3-40 m, or 50-500 m for land) and close (0.5-2 m).
