@@ -83,7 +83,7 @@ def run(cid):
             continue
         if k in ("hair", "beard"):
             y = lim["hair_behind_y"]
-            if k == "hair" and hat:
+            if k == "hair" and hat and "cap" not in names:                  # under an iron cap it is pressed flat instead (mend.py)
                 gi = o.vertex_groups["under_cap"].index
                 plait = cid == "islander_woman"                                  # hers hangs out from under the scarf
                 far = {v.index: any(g.group == gi and g.weight > 0.5 for g in v.groups) for v in o.data.vertices}
@@ -93,7 +93,8 @@ def run(cid):
             zb = lim["beard_below_z"]
             if k == "beard" and zb is not None:
                 cut(o.data, lambda f: max(v.co.z for v in f.verts) < zb)
-            print("  ", k, "cards through the cloth:", FI.through(cid, o), flush=True)
+            if k == "beard" or "cap" not in names:
+                print("  ", k, "cards through the cloth:", FI.through(cid, o), flush=True)
         if len(o.data.polygons):
             out[k] = read(o, bones)
     with bpy.data.libraries.load(os.path.join(C.PARTS, cid + "_outfit.blend")) as (s, d):
