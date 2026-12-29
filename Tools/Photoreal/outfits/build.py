@@ -506,34 +506,6 @@ def over_all(K, g, D):
 MARGIN = {"cloak": 0.11, "cape": 0.055, "hood": 0.03, "apron": 0.035, "sash": 0.030, "bandolier": 9, "jerkin": 0.035, "mail": 0.035}
 
 
-def cull(g, D):
-    """Drop cloth that lies under an outer layer: it is never seen, and what is not there cannot push through."""
-    for n, outs in COVER.items():
-        if n not in g:
-            continue
-        x, F = g[n]["bind"], g[n]["F"]
-        hid = np.zeros(len(x), bool)
-        N = vnormals(x, F)
-        for o in outs:
-            if o not in g:
-                continue
-            y, Fy = g[o]["bind"], g[o]["F"]
-            db = cKDTree(g[o]["rimx"]).query(x)[0]
-            d, i = cKDTree(y).query(x)
-            q = y[i] - x
-            h = (q * N).sum(1)
-            Ny = vnormals(y, Fy)[i]
-            h2 = (q * Ny).sum(1)
-            tang = np.sqrt(np.maximum((q ** 2).sum(1) - h ** 2, 0))
-            ok = (np.maximum(h, h2) > -0.004) & (d < (0.09 if o in ("cloak", "cape") else 0.05)) & (tang < (0.05 if o in ("cloak", "cape") else 0.016)) & ((N * Ny).sum(1) > 0.1)
-            hid |= ok & (db > MARGIN.get(o, 0.05))
-        k = ~hid[F].all(1)
-        if k.sum() < len(F):
-            print(f"   {n}: {len(F) - k.sum()} of {len(F)} hidden tris dropped")
-        for a in ("F", "uv", "pid"):
-            g[n][a] = g[n][a][k]
-
-
 BC = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3] * 3])
 OVER = (("hood", ("cape",)), ("cape", ("bandolier", "sash", "jerkin", "mail", "coat")), ("cloak", ("kirtle", "tunic")), ("aventail", ("sash", "mail", "jerkin", "coat")), ("bandolier", ("sash", "jerkin", "coat")),
         ("sash", ("jerkin", "mail", "coat")), ("apron", ("kirtle",)), ("jerkin", ("coat",)), ("mail", ("coat",)), ("coat", ("breeks", "shift")), ("tunic", ("breeks", "shift")), ("kirtle", ("shift", "hose")))
@@ -544,7 +516,7 @@ def armshare(B, W):
     return W[:, a].sum(1) / np.maximum(W.sum(1), 1e-9)
 
 
-def order_layers(B, P, gap=0.0025, reach=0.035, rims=None):
+def order_layers(B, P, gap=0.0025, reach=0.035, rims=None, rounds=3):
     """P: name -> dict(X, F, W) of the layers in one pose. What bunches up under an outer layer is laid flat under it (it is hidden there);
     the outer layer keeps the shape it was draped in. From the outermost inwards. Moves P[...]['X']; returns the biggest moves in mm."""
     rep = {}
@@ -565,14 +537,15 @@ def order_layers(B, P, gap=0.0025, reach=0.035, rims=None):
                 continue
             q2 = P[u]; Y = q2["X"]; ar = armshare(B, q2["W"])
             A2 = fitw.adj(q2["F"], len(Y))
+            Ny = vnormals(Y, q2["F"]); Ny = unit(Ny + A2(Ny))
             top = 0.0
-            for r in range(3):
+            for r in range(rounds):
                 d, i = t.query(Y, k=5, distance_upper_bound=0.05)
                 ok = np.isfinite(d[:, 0]); need = np.zeros(len(Y)); dr = np.zeros((len(Y), 3))
                 ii = np.minimum(i, len(S) - 1)
                 v = Y[:, None] - S[ii]; n = Sn[ii]
                 h = (v * n).sum(-1); tg = np.linalg.norm(v - h[..., None] * n, axis=-1)
-                good = np.isfinite(d) & (tg < 0.012) & (h > -gap) & (h < (0.020 if wide else reach)) & (wide | (np.abs(ar[:, None] - Sw[ii]) < 0.55))
+                good = np.isfinite(d) & ((n * Ny[:, None]).sum(-1) > 0.25) & (tg < 0.012) & (h > -gap) & (h < (min(reach, 0.020) if wide else reach)) & (wide | (np.abs(ar[:, None] - Sw[ii]) < 0.55))
                 w = np.where(good, 1 / (np.where(np.isfinite(d), d, 1) + 0.002), 0.0)
                 sw = np.maximum(w.sum(1), 1e-9)
                 need = (w * (h + gap)).sum(1) / sw; dr = unit((w[..., None] * n).sum(1) + 1e-12)
@@ -588,6 +561,39 @@ def order_layers(B, P, gap=0.0025, reach=0.035, rims=None):
             if top > 0.0005:
                 rep[f"{u}<{o}"] = round(1000 * top, 1)
     return rep
+
+
+RUN = [("idle", 0), ("walk", 0), ("walk", 11), ("walk", 22), ("walk", 33), ("walk", 45), ("walk", 56), ("run", 0), ("run", 7), ("run", 15), ("run", 22), ("run", 30), ("run", 37), ("creep", 5), ("creep", 30), ("creep", 55),
+       ("net_throw", 15), ("net_throw", 35), ("net_throw", 55), ("fall_back", 20), ("rope_haul", 10), ("rope_haul", 30), ("horn_blow", 40)]
+
+
+def order_frames(B, ps, gap=0.002, reach=0.02, cap=0.02, sweeps=2, log=""):
+    """The same in the frames of the clips. ps: list of dict(name, x, F, W, shape) in bind pose, changed in place. In motion the skins of two layers
+    differ a little; the under one is taken in where it would show, by at most cap from where it was."""
+    ps = [p for p in ps if any(p["name"] == o or p["name"] in us for o, us in OVER)]
+    x0 = {p["name"]: p["x"].copy() for p in ps}
+    for sw in range(sweeps):
+        for clip, f in RUN + list(seat.POSES.items()):
+            S = B.skinmats(B.clip_loc(clip, f)); posed = clip in seat.POSES
+            sh = {p["name"]: (p.get("shape") or {}).get(clip) if posed else None for p in ps}
+            P = {p["name"]: dict(X=lbs(S, p["W"], p["x"] + (0 if sh[p["name"]] is None else sh[p["name"]])), F=p["F"], W=p["W"]) for p in ps}
+            X0 = {n: q["X"].copy() for n, q in P.items()}
+            order_layers(B, P, gap, reach, rounds=1)
+            for p in ps:
+                n = p["name"]; mv = P[n]["X"] - X0[n]
+                m = np.abs(mv).max(1) > 1e-6
+                if not m.any():
+                    continue
+                y = unlbs(S, p["W"], P[n]["X"]) - (0 if sh[n] is None else sh[n])
+                if posed:
+                    if sh[n] is None:
+                        p.setdefault("shape", {})[clip] = np.zeros_like(p["x"])
+                    p["shape"][clip] = np.where(m[:, None], p["shape"][clip] + y - p["x"], p["shape"][clip])
+                else:
+                    d = np.where(m[:, None], y, p["x"]) - x0[n]
+                    l = np.linalg.norm(d, axis=1, keepdims=True)
+                    p["x"] = x0[n] + d * np.minimum(1, cap / np.maximum(l, 1e-9))
+    print("   taken in under the layer above over the clips (mm, 99.5 % / most):", log, {n: (round(1000 * float(np.quantile(l, 0.995)), 1), round(1000 * float(l.max()), 1)) for n, l in ((p["name"], np.linalg.norm(p["x"] - x0[p["name"]], axis=1)) for p in ps)}, flush=True)
 
 
 def layers_in_order(B, g, K):
@@ -967,7 +973,14 @@ def geo(cid):
     over_all(K, g, D)
     layers_in_order(D.B, g, K)
     seat.seated(cid, D, g, K)
-    cull(g, D)
+    ps = [dict(name=n, x=q["bind"], F=q["F"], W=q["W"], shape=q["shape"]) for n, q in g.items()] + [p for p in K.parts if p["name"] in ("shift", "hose")]
+    order_frames(D.B, ps)
+    for p in ps:
+        if p["name"] in g:
+            g[p["name"]]["bind"] = p["x"]
+    for q in g.values():                                               # the hems moved with their cloth
+        if "rim" in q:
+            q["rimx"] = q["bind"][q["rim"]].copy()
     hidden(g, K, D)
     lk = LOOK[cid]
     spec = CAST[cid]
@@ -1027,9 +1040,9 @@ def geo(cid):
         elif m == "shoe":
             mat = "shoe"
             c = next(i for i in spec["outfit"] if i["r"] == "shoes")
-            fur = c["kind"] == "boot" and c["c"] == "seal"
-            col = (0.42, 0.37, 0.30) if fur else (0.215, 0.145, 0.10) if c["c"] == "leather_dark" else (0.31, 0.205, 0.135)
-            opt = dict(fur=fur, shoe=1, spots=0.7)
+            seal = c["kind"] == "boot" and c["c"] == "seal"
+            col = (0.42, 0.37, 0.30) if seal else (0.215, 0.145, 0.10) if c["c"] == "leather_dark" else (0.31, 0.205, 0.135)
+            opt = dict(fur=seal, shoe=1, spots=0.7)
         elif m == "nal":
             col = lk.get("cap", (0.5, 0.2, 0.14))
         elif m == "yarn":
@@ -1107,37 +1120,41 @@ def relayer(cid):
     D = Dresser(cid); B = D.B
     ix = {m["name"]: i for i, m in enumerate(meta) if m["cloth"] or m["name"] in ("shift", "hose")}
     S = B.skinmats(B.clip_loc("idle", 0))
-    rep = {}
-    for pre, gap in (("", 0.0030), ("l1_", 0.0050), ("l2_", 0.0080)):
-        x, F, part, W = q[pre + "x"].astype(float), q[pre + "F"], q[pre + "part"], q[pre + "W"].astype(float)
+    raw = lambda k: q.setdefault("raw_" + k, q[k].copy())                # so that it can be run again from the thinned mesh
+    for pre, gap, reach, give in (("", 0.0026, 0.018, 0.005), ("l1_", 0.0028, 0.018, 0.007), ("l2_", 0.005, 0.026, 0.014)):
+        x, F, part, W = raw(pre + "x").astype(float), q[pre + "F"], q[pre + "part"], q[pre + "W"].astype(float)
         W = W / W.sum(1, keepdims=True)
-        X = lbs(S, W, x); X0 = X.copy()
-        P, vs = {}, {}
+        shp = {k: raw(f"{pre}sh_{k}").astype(float) for k in seat.POSES}
+        ps, vs = [], {}
         for n, i in ix.items():
             k = part == i
             if k.any():
                 v, inv = np.unique(F[k], return_inverse=True)
-                vs[n] = v; P[n] = dict(X=X[v], F=inv.reshape(-1, 3), W=W[v])
-        rep[pre or "l0"] = order_layers(B, P, gap)
-        for o, us in OVER[1:]:                                 # what still cuts through a corner: the outer one gives way a little
-            us = [u for u in us if u in P]
-            if o not in P or not us:
+                vs[n] = v; ps.append(dict(name=n, x=x[v], F=inv.reshape(-1, 3), W=W[v], shape={k_: a_[v] for k_, a_ in shp.items()}))
+        by = {p["name"]: p for p in ps}
+        for o, us in OVER[1:]:                                 # an edge that cuts a corner of the layer below gives way a little, standing
+            us = [u for u in us if u in by]
+            if o not in by or not us:
                 continue
-            Y = np.vstack([np.einsum("bk,nkd->nbd", BC, P[u]["X"][P[u]["F"]]).reshape(-1, 3) for u in us])
-            p = P[o]; A = fitw.adj(p["F"], len(p["X"]))
-            for _ in range(2):
-                N = vnormals(p["X"], p["F"]); N = unit(N + A(N))
-                need = fitw.poke(p["X"], N, Y, gap * 0.8, 0.014 if pre == "" else 0.024, 0.007 if pre == "" else 0.014)[:, None]
-                s_ = need
-                for _k in range(6):
-                    s_ = np.maximum(A(s_), need)
-                p["X"] = p["X"] + N * (0.5 * s_ + 0.5 * A(s_))
-        for n, v in vs.items():
-            X[v] = P[n]["X"]
-        m = np.abs(X - X0).max(1) > 1e-6
-        q[pre + "x"] = np.where(m[:, None], unlbs(S, W, X), x)
+            X = {n: lbs(S, by[n]["W"], by[n]["x"]) for n in us + [o]}
+            Y = np.vstack([np.einsum("bk,nkd->nbd", BC, X[u][by[u]["F"]]).reshape(-1, 3) for u in us])
+            p = by[o]; A = fitw.adj(p["F"], len(p["x"])); x1 = X[o]
+            N = vnormals(x1, p["F"]); N = unit(N + A(N))
+            need = fitw.poke(x1, N, Y, gap, 2.5 * give, give)[:, None]
+            s_ = need
+            for _k in range(2):
+                s_ = np.maximum(A(s_), need)
+            p["x"] = unlbs(S, p["W"], x1 + N * np.minimum(0.5 * s_ + 0.5 * A(s_), give))
+        order_frames(B, ps, gap, reach, reach * 1.2, 2, log=pre or "l0_")
+        x = x.copy()
+        for p in ps:
+            v = vs[p["name"]]; x[v] = p["x"]
+            for k in shp:
+                shp[k][v] = p["shape"][k]
+        q[pre + "x"] = x.astype(q[pre + "x"].dtype)
+        for k in shp:
+            q[f"{pre}sh_{k}"] = shp[k].astype(q[f"{pre}sh_{k}"].dtype)
     np.savez_compressed(f, **q)
-    print(f"[relayer] {cid} laid under the next layer (mm) {rep}", flush=True)
     pokes(cid)
 
 
@@ -1332,3 +1349,4 @@ if __name__ == "__main__":
         except Exception:
             import traceback
             traceback.print_exc()
+            sys.exit(1)

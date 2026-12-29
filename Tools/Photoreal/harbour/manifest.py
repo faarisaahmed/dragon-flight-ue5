@@ -49,7 +49,7 @@ IMP = [
     "Masked sets (HB_HairCards, HB_NetCloth: T_*_BaseColor_2K.png, alpha = mask) need a masked, two-sided material: clip value .35. Cards carry the normal of the skin they lie on, so leave their normals alone.",
     "HB_Plank* and HB_OldLog sheets are 1 m wide and 2 m long: UVs are already scaled for that.",
     "Nanite with 'preserve area' for nets, rope and pl_* slots. prop_*, drogue_float and cage_cart_door/wheel can stay ordinary meshes (under 65 k tris).",
-    "Collision: never from these meshes. Keep the boxes and hulls of the old kit; footprints agree.",
+    "Collision: never from these meshes. Keep the boxes and hulls of the old kit; walls, decks and working faces agree within about 15 cm; loose foot stones, rubble, guy ropes and cloth may stand up to 1.3 m further out and need no collision.",
     "Fire and smoke places: harbour_sockets.json, same format as Data/Village/kit_norse_sockets.json."]
 newsock = {}
 for kind, folder in (("village", "Village"), ("hunt", "Hunt")):
@@ -69,7 +69,7 @@ for kind, folder in (("village", "Village"), ("hunt", "Hunt")):
             src.setdefault(q["id"], dict(**{a: q[a] for a in q if a != "id"}, used_in=[]))["used_in"].append(s)
     json.dump(dict(about="Boats, harbour, camp and working things" + (": hunters' camp and hand props" if kind == "hunt" else ", with dress_* yard pieces") + ". Tools/Photoreal/harbour (build.py; numpy geometry, nets and ropes settled by sim.c). Metres, glTF Y up, origin and facing as the files they replace.",
                    importer=IMP, texture_sizes="2048 px sets (GneissLichen 4096); 1K and 4K versions of most sets beside them", files=files, own_material_sets=sorted(s for s in used if s.startswith("HB_")), sources=src,
-                   meshes_from_others=[dict(id=x, licence="CC0", page="https://polyhaven.com/a/" + x) for x in ("wooden_bowl_01", "wooden_spoon", "wooden_bucket_01", "wooden_axe", "wicker_basket_01") if "HB_Scan_" + x in used] + ([dict(id="cod_dried, herring_dried, cod_dead", licence="own work (animals domain), thinned by lod.py")] if used & {"HB_DryCod", "HB_DryHerring", "HB_FreshCod"} else []),
+                   meshes_from_others=[dict(id=x, licence="CC0", page="https://polyhaven.com/a/" + x) for x in ("wooden_bowl_01", "wooden_spoon", "wooden_bucket_01", "wooden_axe", "wicker_basket_01") if "HB_Scan_" + x in used] + ([dict(id="cod_dried, herring_dried", licence="own work (animals domain), thinned by lod.py")] if used & {"HB_DryCod", "HB_DryHerring", "HB_FreshCod"} else []),
                    plants="Grass and weed use the plant kit's meshes and atlases; sources in Data/Photoreal/Plants/MANIFEST_plants.json", references="Photos looked at, not shipped: Data/Photoreal/_refs/harbour/SOURCES.txt"),
               open(os.path.join(PR, folder, "MANIFEST_harbour.json"), "w"), indent=1)
     print(folder, len(files), "files", round(sum(f["glb_MB"] for f in files.values())), "MB", sum(f["tris"] for f in files.values()) // 1000, "k tris", {k: v.get("licence") for k, v in src.items()})

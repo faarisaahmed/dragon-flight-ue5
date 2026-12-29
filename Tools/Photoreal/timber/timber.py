@@ -54,8 +54,9 @@ def finish(g, name, front, smoke=None, door=None, ridge=None, hearth=None):
     pl = sum(v for m, v in b.items() if m.startswith("pl_"))
     k = float(np.clip((TRIS - pl) / max(sum(b.values()) - pl, 1), .36, 1))                                 # solid parts are thinned, only as far as the budget asks
     if k < 1:
-        big = {m: k for m, v in b.items() if not m.startswith("pl_") and v > 9000}
-        Q.thin(g, big)
+        big = {m: k for m, v in b.items() if not m.startswith("pl_") and m != "TB_Carve" and v > 9000}
+        Q.thin(g, big, maxerr=2.5e-6 if sum(b.values()) > 3e6 else 7e-7)
+        Q.thin(g, {"TB_Carve": .55}, maxerr=1e-7)                                                          # the cut edges must stay clean
         print(name, "thinned", {m: round(g.tris(True)[m] / b[m], 2) for m in big}, flush=True)
     g = g.moved(M, (0, 0, GROUND))
     f = lambda q: None if q is None else [round(float(v), 2) for v in M @ np.asarray(q, float) + [0, 0, GROUND]]  # noqa: E731
@@ -469,6 +470,9 @@ def hallhouse_a(name="hallhouse_a"):
     hs = [H.hole(q, 1.05, .70) for q in (-7.0, .5, 7.5)]
     H.roof_wood(wd, rng, rf, purlins=4, boards=(.20, .32), pr=.10, holes=hs)
     H.floor(wd, -L / 2 + .1, L / 2 - .1, -wm / 2, wm / 2, z0 - .06, rng, hw=lambda x: hw(x) - .06)
+    for sg, spans in ((-1, ((-we / 2 + .1, we / 2 - .1),)), (1, ((-we / 2 + .1, -.66), (.66, we / 2 - .1)))):                # a floor log against each end sill: no daylight under it
+        for a, b in spans:
+            B.beam(wd, (sg * (L / 2 - .19), a, z0 - .01), (sg * (L / 2 - .19), b, z0 - .01), .16, .17, rng, col=tint(rng, .6, .8), checks=2)
     H.hearth(wd, rng, (0, 0), 2.6, .55, z0 - .06)
     hall_frame(wd, rng, rf, L, hw, z0 - .06, He, step=2.7)
     benches(wd, rng, L, hw, z0 - .06, [(1, 0)])
@@ -512,7 +516,7 @@ def hallhouse_a(name="hallhouse_a"):
         BT.R.tub(wd, R.At((px, float(hw(np.array(px))) + .55, 0), (0, 1, 0)), rng, r=rr, h=hh)
     H.woodpile(wd, rng, R.At((-11.0, float(hw(np.array(-11.0))) + .72, 0), (0, 1, 0)), 3.4, 1.40, .48)
     for k in range(3):
-        st.pole(wd, LB, (10.7 + .15 * k, 4.95 + .1 * k, 0), (10.8 + .12 * k, 4.62, 2.8 + .25 * k), .028, rng, sides=9)
+        st.pole(wd, LB, (10.7 + .15 * k, 4.95 + .1 * k, 0), (10.8 + .12 * k, 4.50, 2.30 + .07 * k), .028, rng, sides=9)
     sh = rf.shelter(1.2)
 
     def shelter(P):
@@ -576,7 +580,7 @@ def hallhouse_b(name="hallhouse_b"):
     benches(wd, rng, L, cw, z0 - .06, [(1, dx)])
     kc = Geo()
     H.carved_barge(kc, rng, rf, w=.38, t=.06, top=.25, cross=.70, len_=2.4, foot=.9, lift=.16)
-    H.turf_roof(r, rng, rf, thick=.20, seed=9, budget=.42e6, L=1.15, holes=hs)
+    H.turf_roof(r, rng, rf, thick=.20, seed=9, budget=.34e6, L=1.15, holes=hs)
     for x in (-5.0, 5.5):
         H.louvre(r, rng, rf, x, h=.40, lift=.14)
     # porch: its own small house, ridge out of the wall
@@ -1018,13 +1022,13 @@ def stickhall_a(name="stickhall_a"):
     rf = Roof(2 * hl, 2 * cy, He + .08, 6.70, oe=.46, og=.40, og0=.36, sag=.14, seed=31)
     pts = st.rounded([(-xp, cy), (-hl, cy), (-hl, -cy), (hl, -cy), (hl, cy), (xp, cy)], [0, 1.4, 1.4, 1.4, 1.4, 0], False, 14)
     path = Path(np.asarray(pts))
-    H.sod_wall(g, rng, path, He + .10, foot=.45, seed=5, batter=.09)
+    H.sod_wall(g, rng, path, He + .10, foot=.45, seed=5, batter=.09, tufts=.40)
     lining(wd, np.random.default_rng(72), path, rf)
     for s in (0, -1):
         pass
     hs = [H.hole(-3.0)]
     H.roof_wood(wd, rng, rf, purlins=4, boards=(.20, .32), pr=.10, holes=hs)
-    H.turf_roof(r, rng, rf, thick=.22, seed=33, budget=.46e6, L=1.25, tall=1.1, holes=hs)
+    H.turf_roof(r, rng, rf, thick=.22, seed=33, budget=.32e6, L=1.25, tall=1.1, holes=hs)
     H.louvre(r, rng, rf, -3.0, h=.42, lift=.15)
     yb, z0 = cy - depth, .12
     dx, dw, dh = 6.6, 1.10, 1.92
@@ -1129,7 +1133,7 @@ def stickhall_a(name="stickhall_a"):
     g.join(wd).join(r)
     s = np.linspace(0, path.L, 900)
     pp, _, o = path.at(s)
-    T.foot(g, rng, pp, o, dens(1), .20, nettles=.06, avoid=lambda q: (np.abs(q[:, 0]) < xp + .1) & (q[:, 1] > 0))
+    T.foot(g, rng, pp, o, dens(.6), .20, nettles=.06, avoid=lambda q: (np.abs(q[:, 0]) < xp + .1) & (q[:, 1] > 0))
     H.mud(g, rng, (dx, cy + 1.0), .9, seed=35)
     finish(g, name, "+y", smoke=(-3.0, 0, 7.31), door=(dx, cy + .3, 0), ridge=7.02, hearth=(3.4, -1.4, .1))
 

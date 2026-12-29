@@ -30,7 +30,7 @@ out = dict(
     importer_must=[
         "read .glb files whose pictures are external files, and map each slot PR_<Set> / pl_<name> to one shared material instance instead of importing a copy per building",
         "multiply base colour by the vertex colour COLOR_0 (linear, 0..1): all weathering, soot, tar, damp and contact shade is in it",
-        "Nanite on for every mesh, also the grass blades (they are real geometry, no alpha cards); two sided on for PR_BirchBark, PR_HB_DryCod and pl_*",
+        "Nanite on for every mesh, also the grass blades (they are real geometry, no alpha cards); two sided on for PR_BirchBark, PR_HB_DryCod, PR_HB_Fleece, PR_TB_LogEnd and pl_*",
         "PR_ST_Earth and PR_ST_Shingle are alpha tested (mask, cut at .5): base colour alpha times vertex alpha",
         "pl_* slots carry wind weight in TEXCOORD_1 and should let light through the blade (subsurface or two-sided foliage model, picture *_trans)",
         "take door, smoke and ridge heights from kit_timber_sockets.json for these names",

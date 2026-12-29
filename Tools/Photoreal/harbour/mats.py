@@ -162,7 +162,7 @@ def unit(name, base, nor, orm, note, sources, two=False, cmul=1.0, cadd=None, si
 
 
 def fish():
-    for k, n, m in (("cod_dried", "HB_DryCod", (.92, .86, .78)), ("herring_dried", "HB_DryHerring", (.95, .84, .70)), ("cod_dead", "HB_FreshCod", 1.0)):
+    for k, n, m in (("cod_dried", "HB_DryCod", (.92, .86, .78)), ("herring_dried", "HB_DryHerring", (.95, .84, .70))):
         a, b, c = glb_images(os.path.join(ROOT, "Data", "Photoreal", "Animals", k + ".glb"))
         if n != "HB_FreshCod":                                                                 # weeks in the wind: bleached, leathery, drawn into long folds
             global S

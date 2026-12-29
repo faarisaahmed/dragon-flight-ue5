@@ -383,7 +383,7 @@ def rock_shelter(b, h, t):
         side = d + R.relief("Block", torch.stack([u, z], 1) + 7.) * 1.2 + .10 * (z - 4.)
         floor = -.9
         return -torch.maximum(torch.maximum(side, z - roof), floor - z)
-    K = shaped(b, [(-23, 0), (23, 0), (23, 24), (-23, 24)], 27., (1.6,), 402, h or .07, t or 1_450_000, face=(5., 12.), step=(.6, 2.4), tide=False, foot=0., zmin=-1.5, back_y=24., skirt=6., cut=cut, keep=lambda a, b_: a[1] > 23 and b_[1] > 23, topfn=lambda x, y, K: 27. + .3 * y.clamp(0, 16) + 3. * ss(23, 14, x.abs()) * K.N.fbm(V(x * .06, y * .06, 2.), 3, 72),
+    K = shaped(b, [(-23, 0), (23, 0), (23, 24), (-23, 24)], 27., (1.6,), 402, h or .07, t or 1_360_000, face=(5., 12.), step=(.6, 2.4), tide=False, foot=0., zmin=-1.5, back_y=24., skirt=6., cut=cut, keep=lambda a, b_: a[1] > 23 and b_[1] > 23, topfn=lambda x, y, K: 27. + .3 * y.clamp(0, 16) + 3. * ss(23, 14, x.abs()) * K.N.fbm(V(x * .06, y * .06, 2.), 3, 72),
                cover=.8, slope=(.5, .9), rise=3., look=dict(green=.55, wet=.55, pale=.4), flows=[dict(q, **({"top": 13.} if q["top"] == 10. else {})) for q in pile(27., (1.6,))], rim=fall(A=6., w=4., bias=.15, win=lambda x, y: (np.abs(x) < 17) * (y < 16)))
     # the floor: trodden grit and dust, turf outside, blocks from the roof along the walls
     ground(b, K, (-24, 24), (-13, 17), lambda x, y: .30 - .75 * ss(-8.5, -13., y) - .6 * ss(18., 24., x.abs()) * ss(2., -3., y) + .13 * K.N.fbm(V(x * .16, y * .16, 9.), 4, 90) * 2 + .035 * (y - 4).clamp(min=0) + .9 * ss(6.2, 10.5, x.abs()) * ss(-3., 3., y) + .55 * ss(9., 16., y), lambda x, y: ss(-4.5, -8.5, y + 1.5 * K.N.fbm(V(x * .3, y * .3, 3.), 3, 91) * 2 - .10 * (x.abs() - 6).clamp(min=0) * 2), inside=lambda x, y: (O(x, y, x * 0, torch.zeros(len(x), device=DEV))[0] < 1.6) | (y < 1.5))
@@ -645,7 +645,7 @@ def talus(b, top, W, D, seed, n, lobes=2, grass=.4, tide=False, gully=0.):
 @piece
 def talus_fan_a(b, h, t):
     """24 m wide, 11 m high: two cones run together under a gully."""
-    talus(b, 11., 30., 17., 601, 6200, lobes=2, grass=.35, gully=.8)
+    talus(b, 11., 30., 17., 601, 5400, lobes=2, grass=.35, gully=.8)
 
 
 @piece
@@ -657,7 +657,7 @@ def talus_fan_b(b, h, t):
 @piece
 def talus_fan_c(b, h, t):
     """44 m apron, 9 m high, half grown over: to lie along a wall."""
-    talus(b, 9.5, 46., 15., 623, 5900, lobes=4, grass=.62)
+    talus(b, 9.5, 46., 15., 623, 5600, lobes=4, grass=.62)
 
 
 # ------------------------------------------------------------------------------------------------ boulders

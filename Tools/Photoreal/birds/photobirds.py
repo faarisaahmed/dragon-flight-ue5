@@ -269,7 +269,7 @@ def paint_photo(self):
     fe = None
     if "loose" in sp:
         n, ln, w = sp["loose"]
-        fe = loose(b, rgb, np.maximum(w(b, c), 0) * pl, n, lambda q: np.full(len(q), ln), asp=0.32, lift=sp.get("lift_", (0.0, 0.06)), gap=ln * 0.4, fluff=0.95)
+        fe = loose(b, rgb, np.maximum(w(b, c) * pl, 0), n, lambda q: np.full(len(q), ln), asp=0.32, lift=sp.get("lift_", (0.0, 0.06)), gap=ln * 0.4, fluff=0.95)
 
     def parts(pt, sh):
         H = b.lofts[-1]
@@ -362,11 +362,11 @@ def raven_len(q):
 
 
 Photo("raven_standing", [("raven_body", dict(dent=0, brow=0)), ("raven", dict(at=(10.4, 0.0, 3.4), pitch=16, yaw=10, dent=0.05, eye_r=0.7))], lift=8.0, plum="raven", tone=raven_tone, thighs=[((965, 490), (872, 745), 2.3, 3.2, 3.0, 0.75), ((905, 490), (800, 745), -2.3, -3.2, 3.0, 0.75)],
-      each=[dict(white=0.048, pct=93, even=(45, 0.25, None)), dict(white=0.042, pct=95, even=(45, 0.20, None))], ink=0.30, hair=0.13, barb=0.0005, lift_=(0.02, 0.22), rough=(0.52, 0.34), rel=0.025, rel2=0.05,
+      each=[dict(white=0.048, pct=93, even=(45, 0.25, None)), dict(white=0.042, pct=95, even=(45, 0.20, None))], ink=0.30, hair=0.13, barb=0.0005, lift_=(0.0, 0.12), rough=(0.52, 0.34), rel=0.025, rel2=0.05,
       feathers=[dict(w=lambda b, L: (b.K == 1) * (0.45 + 0.55 * smooth(0.036, 0.016, b.blur(L, 3))), L=raven_len, asp=0.60, tip=0.40, fringe=-0.15, under=0.60, vary=0.16, ink=0.55, rel=0.26, gloss=0.14, dull=0.16, sheen=0.10),
                 dict(w=lambda b, L: (b.K == 2) * 0.8 * smooth(0.036, 0.016, b.blur(L, 2)), L=lambda q: np.full(len(q), 0.010), asp=0.42, tip=0.25, fringe=-0.05, under=0.25, vary=0.14, ink=0.60, rel=0.045, gloss=0.08, dull=0.08, sheen=0.08)],
       eye=dict(a=(0.70, (0.13, 0.08, 0.055), 0.52, (0.09, 0.088, 0.092), (0.06, 0.058, 0.063)), k=dict(opens=(56, 50, 52), reach=1.08, sink=0.3), out=0.16),
-      loose=(950, 0.026, lambda b, c: 0.10 + smooth(-0.2, 0.5, -b.N[:, 2]) * (b.P[:, 0] < 0.085) * (b.PQ[:, 1] > 10 * (b.K == 2)) + 1.5 * (b.PQ[:, 1] > 80) - 0.10 * (b.PQ[:, 1] < 11) * (b.K == 2)),
+      loose=(800, 0.024, lambda b, c: (0.05 + smooth(-0.1, 0.5, -b.N[:, 2]) * (b.P[:, 0] < 0.085) * (b.PQ[:, 1] > 10 * (b.K == 2)) + 1.5 * (b.PQ[:, 1] > 80) - 0.05 * (b.PQ[:, 1] < 11) * (b.K == 2)) * smooth(0.75, 0.30, b.N[:, 2]) * np.where(b.P[:, 2] > 0.285, smooth(0.35, -0.1, b.N[:, 2]), 1)),
       feet=dict(ankle=[((872, 735), 3.2), ((800, 735), -3.2)], a=(0.050, (0.105, 0.103, 0.108)), to=[(1.0, 0.0), (0.6, 0.0)], k=dict(claw=(0.06, 0.058, 0.06), r=0.0040, hind=0.78, clawlen=0.017, web=False, spread=(-34, 0, 30), out=8, rough=0.5)),
       quills=[dict(root=[(300, 390), (300, 390)], tip=[(-40, 368), (-40, 368)], yr=(-1.6, 1.6), yt=(-4.6, 4.6), n=10, width=3.2, col=(0.17, 0.17, 0.185), up=(0, 0, 1), roll=0.25, point=4.0, blunt=0.6, stack=0.05, camber=0.12)])
 
@@ -424,8 +424,12 @@ def crowned(name, plane, n, r, key, at, pitch, yaw, sp, end=2.0, soft=4.5, turn=
             on_, p_ = b.K > 0, b.P[b.K > 0][::60]                                  # under the loft lies borrowed scan colour, sometimes from a black patch: take the neck's own there and in the seam
             d_ = cKDTree(p_).query(b.P, distance_upper_bound=0.02)[0]
             r_ = ~on_ & (d_ > 0.004) & (d_ < 0.016)
+            m_ = on_ | (d_ < 0.006)
+            b.H[m_] = b.N[m_]                                                      # the lip of the cut is not a form
             if r_.any():
-                b.C[on_ | (d_ < 0.003)] = np.median(b.C[r_][::7], 0)
+                q_ = np.nonzero(r_)[0][::9]
+                m_ = on_ | (d_ < 0.003)
+                b.C[m_] = b.C[q_[cKDTree(b.P[q_]).query(b.P[m_], k=12, workers=-1)[1]]].mean(1)      # the nearest plumage of the body, softly
                 b.L = lin(b.C)
 
             def over(rgb, rough, height):
@@ -453,11 +457,15 @@ def crowned(name, plane, n, r, key, at, pitch, yaw, sp, end=2.0, soft=4.5, turn=
                 return srgb(mix(c, np.clip(q, 0.012, 0.8), w)), rough * (1 - w) + ro * w, height * (1 - w) + hg * w
             b.over = over
             return b
-        SB.start = st
+        home = old.__globals__                                                     # scanmore has the name imported: change it where the painter looks it up
+        there = home.get("start")
+        SB.start = home["start"] = st
         try:
             old()
         finally:
             SB.start = begin
+            if home is not SB.__dict__:
+                home["start"] = there
     PREP[name], PAINT[name] = prep, paint
     OPT[name].update(voxel=0.0011, smooth=4, tris=60000)
 
@@ -467,7 +475,6 @@ DRAKE = dict(white=0.70, pct=85, even=(30, 0.45, 0.62), lift=2.2, tone=noblue, f
 crowned("eider_male_standing", (15.0, -2.0, 23.0), (0.12, 0, 1), 6, "eider_male", (24.6, -1.0, 30.6), 6, 6, DRAKE, eye_r=0.55, dent=0.07)
 crowned("eider_male_swimming", (15.6, -2.0, 13.6), (0.12, 0, 1), 6, "eider_male", (25.0, -1.4, 20.8), 8, -8, DRAKE, eye_r=0.55, dent=0.07)
 crowned("guillemot_standing", (8.6, 0.6, 30.6), (0.22, 0, 1), 6, "guillemot", (15.0, -0.8, 37.4), 4, -16, dict(white=0.075, pct=85, even=(40, 0.25, None), fade=3.0), eye_r=0.45, dent=0.06)
-crowned("sea_eagle_perched", (10.0, 0.0, 46.8), (0.30, 0, 1), 10, "sea_eagle", (19.0, 0.8, 53.8), 0, 8, dict(white=0.40, pct=92, wb=75, even=(45, 0.35, None), hue=0.75, fade=4.0, gain=(0.6, 1.9)), soft=6.5, eye_r=0.9, dent=0.05, brow=0.10)
+crowned("sea_eagle_perched", (10.0, 0.0, 46.8), (0.30, 0, 1), 10, "sea_eagle", (19.0, 0.8, 53.8), 0, 8, dict(white=0.30, pct=96, hue=0.80, fade=1.8, gain=(0.8, 1.10)), soft=6.5, eye_r=0.9, dent=0.05, brow=0.10)
 OPT["sea_eagle_perched"].update(tris=90000, voxel=0.0025, smooth=10, blur=70, dirs=7)
-crowned("gyr_perched", (2.9, -1.0, 26.2), (0.30, 0, 1), 7, "gyr", (8.6, -2.5, 29.1), 0, -13, dict(white=0.70, pct=80, wb=70, even=(40, 0.35, None), hue=0.75, fade=5.0, gain=(0.85, 1.15)), soft=7.5, eye_r=0.74, dent=0.05, brow=0.10)
-OPT["gyr_perched"].update(tris=70000)
+# the gyrfalcon keeps its scanned head: the photographed one (HEADS["gyr"]) was tried and lost the dark eye and the blue bill

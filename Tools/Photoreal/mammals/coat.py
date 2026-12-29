@@ -55,6 +55,12 @@ def bleed(im, a, it=40):
     cur[~m] = mean; return cur
 
 
+def ragged(rng, cw, ch):
+    """strands begin at different heights: a straight opaque root edge shows as a rectangle where a pale card lies on dark hair"""
+    from scipy.ndimage import gaussian_filter1d as g
+    a = g(rng.normal(size=cw), 1.3, mode='wrap'); b = g(rng.normal(size=cw), 9, mode='wrap'); r = np.clip(.10 + .045 * a / a.std() + .035 * b / b.std(), .015, .24); y = (np.arange(ch) + .5)[:, None] / ch; t = np.clip((y - r[None] + .02) / .05, 0, 1); return (t * t * (3 - 2 * t)).astype('f4')
+
+
 def atlas(path, rows, cols=8, cw=256, ch=512, seed=1, rough=.6, nstr=.8, gain=1.25):
     """row 0 is the bottom row (v = 0); roots at the bottom of a cell. rough may be a list, one per row"""
     H, W = ch * len(rows), cw * cols; RGB = np.zeros((H, W, 3), 'f4'); AL = np.zeros((H, W), 'f4'); N = np.zeros((H, W, 3), 'f4'); R = np.zeros((H, W, 3), 'f4')
@@ -62,7 +68,7 @@ def atlas(path, rows, cols=8, cw=256, ch=512, seed=1, rough=.6, nstr=.8, gain=1.
         for i in range(cols):
             q = dict(r); 
             if i >= cols - r.get('sparse', 1): q.update(n=max(6, int(r['n'] * .22)), n2=0, clumps=2, lmin=.7, tint=.15)
-            A, B = cell(np.random.default_rng([seed, j, i]), cw, ch, q); A[:, :2] = 0; A[:, -2:] = 0; sl = (slice(j * ch, (j + 1) * ch), slice(i * cw, (i + 1) * cw)); RGB[sl] = bleed(B[..., :3], A); AL[sl] = A; n = np.stack([B[..., 3] * nstr, B[..., 4] * nstr, np.sqrt(np.clip(1 - (B[..., 3] ** 2 + B[..., 4] ** 2) * nstr ** 2, .1, 1))], 2); n[A < .03] = (0, 0, 1); N[sl] = n / np.linalg.norm(n, axis=2, keepdims=True); R[sl] = (1., rough[j] if isinstance(rough, (list, tuple)) else rough, 0)
+            A, B = cell(np.random.default_rng([seed, j, i]), cw, ch, q); A = A * ragged(np.random.default_rng([seed, j, i, 7]), cw, ch); A[:, :2] = 0; A[:, -2:] = 0; sl = (slice(j * ch, (j + 1) * ch), slice(i * cw, (i + 1) * cw)); RGB[sl] = bleed(B[..., :3], A); AL[sl] = A; n = np.stack([B[..., 3] * nstr, B[..., 4] * nstr, np.sqrt(np.clip(1 - (B[..., 3] ** 2 + B[..., 4] ** 2) * nstr ** 2, .1, 1))], 2); n[A < .03] = (0, 0, 1); N[sl] = n / np.linalg.norm(n, axis=2, keepdims=True); R[sl] = (1., rough[j] if isinstance(rough, (list, tuple)) else rough, 0)
     save = lambda a, s, m: Image.fromarray((np.clip(a, 0, 1)[::-1] * 255 + .5).astype('u1'), m).save(path + s, compress_level=6); save(np.concatenate([l2s(RGB), np.clip(AL * gain, 0, 1)[..., None]], 2), '_BaseColor.png', 'RGBA'); save(N * .5 + .5, '_Normal.png', 'RGB'); save(R[::4, ::4], '_ORM.png', 'RGB')
 
 

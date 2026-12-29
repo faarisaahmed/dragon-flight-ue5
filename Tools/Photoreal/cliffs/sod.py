@@ -5,6 +5,8 @@ import math
 import numpy as np
 import torch
 from scipy import ndimage as ndi
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 import fast
@@ -104,7 +106,7 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
     keep = (m > .03) & (bs > -.24) & (as_ > -.45) & ((m > .45) | (bs > .25))
     if solid is not None:           # rock that fell for want of support took its sod along: there must be rock right under the sheet
         bed = torch.zeros_like(keep)
-        for dz in (.12, .35, .65):
+        for dz in (.12, .24, .35):
             bed |= solid(torch.stack([x, y, zc - dz], 1)) < 0
         keep = keep & (bed | ((y > ys_back - .6) if last and skirt else torch.zeros_like(keep)))
     if box:
@@ -170,6 +172,53 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
     lip_ = torch.zeros(len(P), device=DEV)
     lip_[len(xy):] = 1
     return dict(P=P, F=T(F, torch.int32).contiguous(), cap=last, lip=lip_, **{k_: ext(v_) for k_, v_ in q0.items()})
+
+
+def settle(S, Pr, Fr):
+    """Each patch of turf is laid on the finished rock mesh (Pr, Fr): lowered until its rim touches, or taken away if nothing is under it."""
+    P, F, lip = S["P"].cpu().numpy().copy(), S["F"].cpu().numpy(), S["lip"].cpu().numpy() > 0
+    front = S["over"].cpu().numpy() < -.8          # behind the piece the sheet runs on over the land
+    A = coo_matrix((np.ones(len(F) * 2, "i1"), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), shape=(len(P), len(P)))
+    nc, c = connected_components(A, directed=False)
+    t = Pr[Fr]
+    n = np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0])
+    t = t[n[:, 2] > .25 * np.linalg.norm(n, axis=1)]          # what one can lie on
+    lo, hi, ok = t.min(1), t.max(1), np.ones(nc, bool)
+    rng = np.random.default_rng(1)
+    for i in range(nc):
+        v = np.flatnonzero((c == i) & lip & front)
+        if len(v) < 8:          # a crumb, or a sheet that lies on the land behind
+            ok[i] = (c == i).sum() > 60
+            continue
+        q = P[v if len(v) < 300 else rng.choice(v, 300, False)]
+        a, b = q.min(0) - [.2, .2, 2.5], q.max(0) + [.2, .2, .4]
+        w = t[np.all((hi > a) & (lo < b), 1)]
+        g = np.full(len(q), 9.)
+        if len(w):
+            ar = np.linalg.norm(np.cross(w[:, 1] - w[:, 0], w[:, 2] - w[:, 0]), axis=1)
+            m = int(min(ar.sum() * 300, 400000)) + 500
+            u, k = rng.random((m, 2)), rng.choice(len(w), m, p=ar / ar.sum())
+            u = np.where(u.sum(1, keepdims=True) > 1, 1 - u, u)
+            s = w[k, 0] + (w[k, 1] - w[k, 0]) * u[:, :1] + (w[k, 2] - w[k, 0]) * u[:, 1:]
+            for j, near in enumerate(cKDTree(s[:, :2]).query_ball_point(q[:, :2], .12)):
+                z = s[near, 2]
+                z = z[z < q[j, 2] + .3]
+                if len(z):
+                    g[j] = q[j, 2] - z.max()
+        on = g < 9              # the rim may well hang over an edge: only what has rock below it counts
+        gap = float(np.percentile(g[on], 20)) if on.any() else 9.
+        if on.mean() < .08 or gap > 1.2:
+            ok[i] = False
+        elif gap > .02:
+            P[c == i, 2] -= gap + .04
+    keep = ok[c]
+    if not keep.any():
+        return None
+    new = np.cumsum(keep) - 1
+    F = new[F[keep[F[:, 0]]]].astype("i4")
+    S = {k: (q[T(np.flatnonzero(keep), torch.long)] if torch.is_tensor(q) and k not in ("P", "F") else q) for k, q in S.items()}
+    S["P"], S["F"] = T(P[keep]), T(F, torch.int32).contiguous()
+    return S
 
 
 def _grid(K, g, x, y):

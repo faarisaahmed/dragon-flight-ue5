@@ -184,7 +184,7 @@ def turf_quilt(g, rng, surf, y0, y1, s0, s1, nn, res=.026, th=.115):
     dry = (smooth(hsh(5), .55, .9) * .55 + .35 * np.clip(NZ(q * 1.3 + 4, 1.0, 2), 0, 1))[..., None]; c_ = c_ * (1 - dry) + dry * c_ * np.array([1.28, 1.02, .70])
     ed = rim + .020 * NZ(q * 6, 1.0, 2) < .050
     for m_, sel, cc in (("LivingTurf", ~ed, c_), ("HB_TurfCrumb", ed, np.array([1.0, .92, .84]) * (.45 + 7 * np.clip(rim, 0, .07))[..., None])):                       # raw earth where the sods were cut
-        st.sheet(g, m_, P, np.stack([y, s_ + o], -1) / st.tile(m_ if m_ == "LivingTurf" else "HB_TurfMossy"), np.clip(cc, 0, 1), out=nn); GR.drop_(g, m_, sel.ravel())
+        st.sheet(g, m_, P, np.stack([y, s_ + o], -1) / (st.tile(m_) if m_ == "LivingTurf" else 1.3), np.clip(cc, 0, 1), out=nn); GR.drop_(g, m_, sel.ravel())
     st.sheet(g, "HB_TurfCrumb", surf(y, s_, np.full(y.shape, .066)), np.stack([y, s_], -1) / 1.3, .55, out=-nn)                                     # what shows between the rafters
     p, N_, uv, ti, tj = __import__("furs").on(P, rng, 21000, keep=.25 + (1 - seam) * smooth(rim, -.01, .06)); cl = NZ(p * 5 + ph, 1.0, 2); ln = rng.gamma(6, .013, len(p)) * (1 + .7 * cl).clip(.35, 2) * 1.25
     az = np.where(rng.random(len(p)) < .72, np.pi + rng.normal(0, .75, len(p)), rng.random(len(p)) * 6.283); dead = rng.random(len(p)) < .38 + .25 * cl

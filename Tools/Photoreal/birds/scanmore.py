@@ -4,6 +4,7 @@ from scanbirds import (GULL_TIP, by_feather, CM, GULL_FLOW, KB, KD, OPT, PAINT, 
                        vane, webbed_feet)
 from scanbake import join, lic, lum, mix, noise, smooth, srgb, unit
 import subprocess
+import sys
 
 from scanlib import W, Scan, np, os
 
@@ -206,12 +207,13 @@ def eagle_paint(name="sea_eagle_perched"):
     g = flatten_light(b, L, 45, 0.45)
     top = smooth(43, 49, z)
     g = g * (1 - top) + top * L * np.clip(np.median(L[top > 0.9]) / np.maximum(b.blur(L, 32), 1e-3), 0.4, 3.5) ** 0.85 * 1.25     # the lamp stood on the bird's right
-    r = np.percentile(g, 85)
+    r = np.percentile(g, 94)
     v = np.clip(g / r, 0.02, 1.25)
     # umber to straw by the scan's own tone, most of the warm lamp taken out
     ramp = np.array([[0.0, 0.018, 0.014, 0.012], [0.18, 0.050, 0.036, 0.026], [0.45, 0.135, 0.095, 0.062], [0.75, 0.285, 0.215, 0.145], [1.0, 0.440, 0.355, 0.255], [1.3, 0.56, 0.48, 0.37]])
     c = np.stack([np.interp(v, ramp[:, 0], ramp[:, i]) for i in (1, 2, 3)], 1).astype(np.float32)
-    pale = smooth(40, 52, z)
+    pale = smooth(40, 52, z) * (0.0 if b.lofts else 1.0)
+    c = c * np.array([1.06, 0.94, 0.80])                                                       # the warm brown of the photographed head
     c = mix(c, c * np.array([1.18, 1.17, 1.15]) + 0.02, pale)
     c = mix(c, np.array([0.70, 0.685, 0.64]) * np.clip(L / np.percentile(L[white > 0.5], 70), 0.25, 1.1)[:, None] ** 0.8, white)
     gr = b.L[:, 1] / np.maximum(b.L[:, 0], 1e-3)
@@ -268,7 +270,9 @@ def weld_join(name, items, base_from, extra=(), thin=1.0):
         ids, inv = np.unique(z["f"][k], return_inverse=True)
         np.savez(a, v=z["v"][ids], uv=z["uv"][ids], f=inv.reshape(-1, 3))
         here = os.path.dirname(os.path.abspath(__file__))
-        subprocess.run(["python3", os.path.join(os.path.dirname(here), "bl.py"), "--cpu", os.path.join(here, "thin.py"), "--", a, b, str(thin)], check=True)
+        if not os.path.exists(b):                                             # needs Blender, and this may run inside a slot already: leave the job for multi.py and come again
+            open(os.path.join(W, name + "_next.txt"), "w").write("\n".join([os.path.join(here, "thin.py"), "--", a, b, str(thin)]))
+            sys.exit(10)
         t = np.load(b)
         o = len(z["v"])
         z.update(v=np.concatenate([z["v"], t["v"]]), n=np.concatenate([z["n"], t["n"]]), uv=np.concatenate([z["uv"], t["uv"]]), f=np.concatenate([z["f"][~k], t["f"] + o]), m=np.concatenate([z["m"][~k], np.zeros(len(t["f"]), z["m"].dtype)]))
@@ -349,7 +353,14 @@ def on_nest():
         for i, mt in enumerate(meta["mats"]):
             ids, inv = np.unique(z["f"][z["m"] == i], return_inverse=True)
             t = meta["tex"][i]
-            out.append((z["v"][ids] @ R.T + [0, 0, dz], z["n"][ids] @ R.T, z["uv"][ids], inv.reshape(-1, 3), mt, t))
+            v, n_ = z["v"][ids].astype(float), z["n"][ids]
+            if dz:                                                                 # tipped forward, the tail over the rim, the head kept level
+                piv = np.array([-0.11, 0.0, 0.05])
+                w = smooth(0.150, 0.115, v[:, 2] - 0.35 * np.minimum(v[:, 0] + 0.06, 0))
+                q = turnabout(v, piv, (0, 1, 0), 15, w)
+                n_ = unit((turnabout(v + n_ * 1e-4, piv, (0, 1, 0), 15, w) - q) / 1e-4)
+                v = q + [0.125, 0, 0.022]
+            out.append((v @ R.T + [0, 0, dz], n_ @ R.T, z["uv"][ids], inv.reshape(-1, 3), mt, t))
     join(os.path.join(W, "kittiwake_on_nest.npz"), out)
 
 

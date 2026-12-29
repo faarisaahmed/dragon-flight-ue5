@@ -267,7 +267,7 @@ def lod(name):
 def N_fish(kind):
     if kind not in _F:
         g = Geo()
-        for P, Nn, uv, c, t in lod(dict(HB_DryCod="cod_dried", HB_DryHerring="herring_dried", HB_FreshCod="cod_dead")[kind]):
+        for P, Nn, uv, c, t in lod(dict(HB_DryCod="cod_dried", HB_DryHerring="herring_dried")[kind]):
             g.add(kind, P, t, uv, 1.0, Nn)
         _F[kind] = g
     return _F[kind]
@@ -431,7 +431,7 @@ def cauldron(g, c, R_, rng, H_=None, t=.010, sooty=1.0, bail=True, tar=None):
         st.sheet(g, "HB_Tar", P, P[..., :2] / .5, 1.0, out=(0, 0, 1))
         def side(a, s0, s1, k=14):                                              # down the outside of the pot from the lip
             pf = np.array([(R_ * 1.036 + .002, H_ * .386)] + [(r_ + .003, z_) for r_, z_ in out[::-1]]); l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pf, axis=0), axis=1))]); t = np.linspace(s0, s1, k); r_, z_ = np.interp(t, l, pf[:, 0]), np.interp(t, l, pf[:, 1])
-            aa = a + .02 * np.cumsum(rng.normal(0, .5, k)); p = c + np.column_stack([np.cos(aa) * r_, np.sin(aa) * r_, z_]); Tn = np.gradient(np.column_stack([r_, z_]), axis=0); n_ = norm(np.column_stack([np.cos(aa) * -Tn[:, 1], np.sin(aa) * -Tn[:, 1], Tn[:, 0]])); return p, n_ * np.where((n_ * np.column_stack([np.cos(aa), np.sin(aa), 0 * aa + .2])).sum(1) < 0, -1, 1)[:, None]
+            aa = a + .006 * np.cumsum(rng.normal(0, .5, k)); p = c + np.column_stack([np.cos(aa) * r_, np.sin(aa) * r_, z_]); Tn = np.gradient(np.column_stack([r_, z_]), axis=0); n_ = norm(np.column_stack([np.cos(aa) * -Tn[:, 1], np.sin(aa) * -Tn[:, 1], Tn[:, 0]])); return p, n_ * np.where((n_ * np.column_stack([np.cos(aa), np.sin(aa), 0 * aa + .2])).sum(1) < 0, -1, 1)[:, None]
         for a_ in np.concatenate([rng.normal(-.85, .32, 13), rng.normal(2.2, .2, 5), rng.random(5) * 6.283]):
             p, n_ = side(a_, 0, rng.uniform(.18, .9) * R_ * .8); tarrun(g, p, n_, rng.uniform(.018, .060), rng)
 
@@ -556,7 +556,7 @@ def tarboiler_a(rng):
     for (x, y, r, h), top in zip(((2.35, .35, .30, .78), (3.0, -.55, .30, .80), (3.72, .30, .33, .84)), ("head", "head", "open")):
         H.cask(g, At((x, y, 0), (np.cos(x), np.sin(x), 0)), rng, r=r, h=h, top=top, col=(.32, .55), mat=H.HT if y < 0 else HW, liquid=("HB_Tar", .80, 1.0))
         for i in range(16 if top == "open" else 5):
-            a = rng.random() * 6.283 if top == "open" else rng.normal(-1.2, .4); t = np.linspace(0, rng.uniform(.12, .62) * h, 12); b = r * (1 - .055 + .10 * np.sin(np.pi * np.clip(1 - t / h, 0, 1))) + .0035; hoop = sum(np.exp(-((1 - t / h - z_) / .018) ** 2) for z_ in (.05, .13, .30, .70, .87, .95)) * .011; aa = a + .015 * np.cumsum(rng.normal(0, 1, 12)); rr = b + hoop
+            a = rng.random() * 6.283 if top == "open" else rng.normal(-1.2, .4); t = np.linspace(0, rng.uniform(.12, .62) * h, 12); b = r * (1 - .055 + .10 * np.sin(np.pi * np.clip(1 - t / h, 0, 1))) + .0035; hoop = sum(np.exp(-((1 - t / h - z_) / .018) ** 2) for z_ in (.05, .13, .30, .70, .87, .95)) * .011; aa = a + .006 * np.cumsum(rng.normal(0, 1, 12)); rr = b + hoop
             tarrun(g, np.column_stack([x + np.cos(aa) * rr, y + np.sin(aa) * rr, h - t + .001]), np.column_stack([np.cos(aa), np.sin(aa), 0 * aa]), rng.uniform(.012, .035), rng)
     GR.patch(g, rng, (3.3, .1), .62, .50, "HB_Tar", .012, res=.03, tufts=10) if False else None
     B.log(g, (2.2, .30, .80), (2.86, .55, .835), .03, .028, rng, HW, checks=0, col=tint(rng, .3, .45))
@@ -967,7 +967,7 @@ def decoy_a(rng):
     for s in (-1, 1):
         t1 = np.array([xw + .03, s * 6.3, zc + .40]); r0 = np.array([xw + .03, s * .42, zc + .0])
         q1, q0 = np.array([-1.5, s * 5.2, zc - .05]), np.array([-2.05, s * .32, zc - .18])
-        Q = sailcloth(g, [[r0, q0], [t1, q1]], rng, 74, 34, slack=1.035, col=np.array([1, .93, .80]), stripes=(.62, np.array([.62, .30, .20])) if s > 0 else None, dirt=.45,
+        Q = sailcloth(g, [[r0, q0], [t1, q1]], rng, 74, 34, slack=1.035, col=np.array([.86, .88, .95]), stripes=(.62, np.array([.62, .30, .22])) if s > 0 else None, dirt=.45,
                       fix_at=[(i, 0) for i in np.linspace(0, 1, 13)] + [(0, .5), (0, 1), (1, 1), (.5, 1), (.75, 1), (.25, 1)])
         for i in np.linspace(0, Q.shape[0] - 1, 13).astype(int):               # robands on the pole
             p = Q[i, 0]; H.ring(g, p + [0, 0, .01], (0, 1, 0), .062, .006, rng, sides=5, mat=HEMP, col=.55)

@@ -224,7 +224,16 @@ def level(z, meta, info, lod, total=None, slim=0):
             if m["cloth"]:
                 e_ = np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1)
                 q_, c_ = np.unique(e_, axis=0, return_counts=True)
-                rm = np.unique(q_[c_ == 1]).tolist() if lod == 0 else None
+                rm = None
+                if lod == 0:                      # true hems only: the ragged edge where hidden cloth was cut away needs no triangles
+                    rm = np.unique(q_[c_ == 1])
+                    if f"{i}.rim" in z:
+                        kd = KDTree(len(z[f"{i}.rim"]))
+                        for k, p in enumerate(z[f"{i}.rim"]):
+                            kd.insert(p, k)
+                        kd.balance()
+                        rm = np.array([k for k in rm if kd.find(x[k])[2] < 0.006], int)
+                    rm = rm.tolist() or None
             y, f, u, u2 = read(decimate(mesh_of("m", x, F, uv, met), want[i], rm))
             if m["cloth"]:
                 y = drop_specks(y, f)

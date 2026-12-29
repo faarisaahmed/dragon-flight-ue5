@@ -102,35 +102,31 @@ def peatstack(rng):
             st.sheet(g, PF, p * k @ M.T + c, uv / st.tile(PF) + o, np.clip(v * .62, .3, 1.1) * hue, out=M @ nn)
         if rng.random() < .35:
             fib.append(c + M @ (np.array([.14 * rng.choice([-1, 1]), 0, .02]) * k))
-    L, D, H0 = 2.4, 1.05, 1.12
-    z, kk = .055, 0
+    L, D, H0 = 2.5, 1.25, 1.16
+    # peats stand on edge against the heap, long faces out, course over course; the slant drifts along the wall and now and then turns over, as in a hand-built stack
+    prof = lambda f: (1 - .10 * f - .34 * f ** 4)  # noqa: E731
+    plan = lambda t, l, d: np.array([np.sign(np.cos(t)) * abs(np.cos(t)) ** .72 * l / 2, np.sign(np.sin(t)) * abs(np.sin(t)) ** .72 * d / 2])  # noqa: E731
+    z, kk, s0 = .085, 0, rng.random() * 40
     while z < H0:
-        f = z / H0; l, d = L * (1 - .16 * f), D * (1 - .30 * f); ln = .42 * (1 if kk % 2 else -1)
-        for sy in (-1, 1):                                               # headers: brick ends outward, set on edge, leaning
-            x = -l / 2 + .05
-            while x < l / 2 - .02:
-                v = rng.uniform(1.0, 1.75) * (1 - .25 * (1 - f))
-                lay([x, sy * (d / 2 - .15) + rng.normal(0, .026), z + rng.normal(0, .010)], rotz(np.pi / 2 + rng.normal(0, .10)) @ tilt(np.pi / 2 - ln + rng.normal(0, .13), rng.normal(0, .07)), v)
-                x += rng.uniform(.088, .102) / np.cos(ln)
-        for sx in (-1, 1):
-            y = -d / 2 + .10
-            while y < d / 2 - .06:
-                lay([sx * (l / 2 - .13) + rng.normal(0, .014), y, z], rotz(rng.normal(0, .06)) @ tilt(np.pi / 2 - ln + rng.normal(0, .06), rng.normal(0, .05)), rng.uniform(1.0, 1.7))
-                y += rng.uniform(.095, .108)
-        if z > H0 * .82:
-            for _ in range(26):
-                lay([rng.uniform(-l / 2 + .2, l / 2 - .2), rng.uniform(-.18, .18), z], rotz(rng.random() * 6.3), rng.uniform(1, 1.6))
-        z += .116; kk += 1
-    B.beam(g, (-L * .40, 0, H0 * .46), (L * .40, 0, H0 * .46), D * .46, H0 * .80, rng, mat="Peat", col=(.10, .09, .08), checks=0)                      # no light through the heap
-    for i in range(85):
-        x, y = rng.uniform(-.98, .98), rng.normal(0, .17)
-        lay([x, np.clip(y, -.34, .34), H0 + .02 + .15 * max(0, 1 - abs(y) / .33) * (1 - abs(x) ** 3 * .6) + rng.uniform(-.02, .03)], rotz(rng.random() * 6.3) @ tilt(rng.normal(0, .35), rng.normal(0, .30)), rng.uniform(1.1, 1.9))
+        f = z / H0; l, d = L * prof(f), D * prof(f) * (1 - .14 * f); tt_ = np.linspace(0, 2 * np.pi, 1400); C = np.array([plan(t, l, d) for t in tt_]); arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]; u = rng.uniform(0, .05)
+        while u < arc[-1] - .03:
+            j = min(int(np.searchsorted(arc, u)), 1398); T_ = norm(np.append(C[min(j + 1, 1399)] - C[max(j - 1, 0)], 0)); O_ = np.cross(T_, Z3)
+            ph = np.pi / 2 - (.62 + .22 * float(NZ(np.array([[C[j, 0] * .9, C[j, 1] * .9, z * .8 + s0]]), 1.0, 2)[0])) * (1 if (kk % 5) < 3 else -1) + rng.normal(0, .09)
+            ax = norm(T_ * np.cos(ph) + Z3 * np.sin(ph) - O_ * (.12 + .5 * f ** 3 + rng.normal(0, .05))); yy = norm(O_ - ax * (O_ @ ax)); M = np.stack([ax, yy, np.cross(ax, yy)], 1)
+            lay(np.append(C[j] - O_[:2] * (.085 + rng.normal(0, .014)), z + rng.normal(0, .016)), M, rng.uniform(.52, .95) * (1 - .15 * (1 - f)))
+            u += rng.uniform(.084, .106) / abs(np.sin(ph))
+        z += .150; kk += 1
+    for zz, q_ in ((.36, .72), (.74, .64), (.98, .46)):                                                                                              # no light through the heap
+        B.beam(g, (-L * q_ * .5, 0, zz * .82), (L * q_ * .5, 0, zz * .82), D * q_ * .92, .42, rng, mat="Peat", col=(.08, .07, .06), checks=0)
+    for i in range(230):                                                         # the top thrown on loose and rounded over
+        a, r = rng.random() * 6.283, np.sqrt(rng.random()); x, y = np.cos(a) * r * L * .315, np.sin(a) * r * D * .23
+        lay([x, y, H0 - .10 + .25 * (1 - r ** 2) + rng.uniform(-.05, .02)], rotz(rng.random() * 6.3) @ tilt(rng.normal(0, .34), rng.normal(0, .28)), rng.uniform(.60, 1.1))
     for i in range(20):
-        a = rng.random() * 6.28; lay([np.cos(a) * (L * .5 + rng.uniform(.05, .28)), np.sin(a) * (D * .5 + rng.uniform(.10, .30)), .042], rotz(rng.random() * 6.3) @ tilt(rng.normal(0, .06), rng.normal(0, .06)), rng.uniform(1, 1.7), rng.uniform(.6, 1.0))
+        a = rng.random() * 6.28; lay([np.cos(a) * (L * .5 + rng.uniform(.05, .22)), np.sin(a) * (D * .5 + rng.uniform(.06, .20)), .042], rotz(rng.random() * 6.3) @ tilt(rng.normal(0, .06), rng.normal(0, .06)), rng.uniform(.75, 1.2), rng.uniform(.6, 1.0))
     H.basket(g, At((1.62, .30, 0), (0, 1, 0)), rng, lambda z: .18 + .06 * z, .32, n=22, r=.005, pitch=.010, stake=.0065)
     for i in range(20):
         a = rng.random() * 6.28; r = .13 * np.sqrt(rng.random())
-        lay([1.62 + np.cos(a) * r, .30 + np.sin(a) * r, .10 + .014 * i], rotz(rng.random() * 6) @ tilt(rng.normal(0, .4), rng.normal(0, .5)), rng.uniform(1.0, 1.8), .85)
+        lay([1.62 + np.cos(a) * r, .30 + np.sin(a) * r, .10 + .014 * i], rotz(rng.random() * 6) @ tilt(rng.normal(0, .4), rng.normal(0, .5)), rng.uniform(.8, 1.25), .85)
     F = np.array(fib); i = np.repeat(np.arange(len(F)), 8)
     T.blades(g, rng, F[i] + rng.normal(0, .02, (len(i), 3)), rng.random(len(i)) * 6.28, rng.uniform(.03, .08, len(i)), rng.uniform(.0014, .0026, len(i)), rng.uniform(.3, 1.7, len(i)), rng.uniform(.2, 1.4, len(i)), rng.choice(T.DEAD, len(i)), 3, paint=.75)
     grass(g, [(-1.25, .5), (1.25, .5), (0, .66), (-.6, .64), (.6, .64), (1.62, .3), (-.9, -.62), (.3, -.64), (1.0, -.6)], rng, 34, .22)
@@ -183,10 +179,6 @@ def creels(rng):
     k = Geo(); H.basket(k, At((0, 0, 0), y), rng, lambda z: .15 + .07 * z, .40, n=24, r=.0046, pitch=.0092, stake=.006, col=(.5, 1.0))
     g.join(k.moved(rotz(-.5) @ tilt(0, -.17) @ np.array([[0, 0, 1.0], [0, 1, 0], [-1, 0, 0]]), (.18, -.48, .165)))
     H.place(g, H.scan("wicker_basket_01"), (.70, .12, 0), rotz(.4), 1.0, (.62, .78, .95))
-    f = PH.N_fish("HB_FreshCod")
-    for i in range(5):
-        M = rotz(rng.uniform(-.7, .7) + 1.57) @ tilt(1.45 + rng.normal(0, .15), .1)
-        g.join(f.moved(rotz(rng.uniform(-.5, .5)) @ tilt(np.pi / 2 * .96, 0) * .62, (.12 + rng.normal(0, .05), .22 + rng.normal(0, .05), .235 + .022 * i))) if False else None
     q = [[.62 + rng.normal(0, .05), -.52 + rng.normal(0, .06), .05, rng.normal(0, .3), rng.normal(0, .3), 1] for _ in range(4)]
     PH.weed(g, rng, np.array(q), s=(.35, .55))
     grass(g, [(-.45, .05), (.12, .22), (.18, -.48)], rng, 26, .24)
@@ -362,8 +354,8 @@ def hayrack(rng):
     q = np.stack([x * 1.5, sd * 3 + s0, 0 * x], -1); end = smooth(np.minimum(x + L / 2, L / 2 - x), .0, .30); ztop = hs[2] + .11 + .045 * NZ(q * .9, 1.0, 2); zb = .30 + .10 * NZ(q * 1.3 + 5, 1.0, 3) + .05 * NZ(q * 6, 1.0, 1) + .35 * (1 - end)
     z = ztop - (ztop - zb) * np.clip((a - .06) / .94, 0, 1); p3 = np.stack([x * 2.2, z * 2.6, sd * 5 + s0], -1)
     sag = sum(np.exp(-((z - h + .16 + .06 * NZ(p3 * .5 + 20 * h, 1.0, 1)) / .15) ** 2) for h in hs)                                                                       # it bellies out under every rail it hangs on
-    th = (.110 + .070 * sag * (.75 + .25 * NZ(p3 * .6, 1.0, 2)) + .045 * NZ(p3 * .9, 1.0, 3) + .018 * NZ(p3 * 4, 1.0, 2)) * (.45 + .55 * end) * np.clip(a / .10, 0, 1) ** .5 * (1 - .45 * smooth(a, .85, 1.0))
-    P = np.stack([x, .04 + sd * th, z], -1); tone = (1 + .16 * NZ(p3 * .8 + 7, 1.0, 3) - .07 * smooth(sag, .5, .1))[..., None]; Nh = norm(np.stack([0 * x, sd * 1.0, .35 + 2.2 * smooth(a, .08, .0)], -1))
+    th = (.135 + .022 * sag * (.5 + .9 * NZ(p3 * .6, 1.0, 2)) + .038 * NZ(p3 * [.9, .45, 1], 1.0, 3) + .018 * NZ(p3 * 4, 1.0, 2)) * (.45 + .55 * end) * np.clip(a / .10, 0, 1) ** .5 * (1 - .45 * smooth(a, .85, 1.0))
+    P = np.stack([x, .04 + sd * th, z], -1); tone = (1 + .16 * NZ(p3 * [.8, .4, 1] + 7, 1.0, 3))[..., None]; Nh = norm(np.stack([0 * x, sd * 1.0, .35 + 2.2 * smooth(a, .08, .0)], -1))
     st.sheet(g, "HB_Hay", P, np.stack([x, z + sd * th * .5], -1) / st.tile("HB_Hay") + .37 * (sd[..., None] > 0), np.clip(tone, .3, 1) * np.array([1, .97, .92]), out=Nh)
     n = 46000; p, Np, uv, ti, tj = furs.on(P, rng, n); ii, jj = (uv[:, 0] * (nx - 1)).astype(int), (uv[:, 1] * 2 * nz).astype(int); Ns = Nh[ii, jj]; tp = a[ii, jj] < .07
     lk = rng.integers(0, 2600, n); la = rng.normal(0, .42, 2600)[(np.floor(p[:, 0] * 9) * 131 + np.floor(p[:, 2] * 7) * 17 + (Ns[:, 1] > 0) * 977).astype(int) % 2600]                                 # wisps lie together
@@ -517,23 +509,23 @@ def steppingstones(rng):
 def dungheap(rng):
     """Byre dung and old bedding thrown in a heap, forkful on forkful, straw hanging out of it, the ground round it soaked."""
     g = Geo()
-    lobes = [(0, 0, .74, 1.0)] + [(np.cos(a) * r, np.sin(a) * r * .8, rng.uniform(.10, .16) + .55 * (1 - r) ** 1.2, rng.uniform(.26, .42)) for a, r in zip(rng.random(22) * 6.283, rng.uniform(.15, .74, 22))]
+    lobes = [(-.10, .04, .50, 1.02), (.30, -.10, .46, .74)] + [(np.cos(a) * r, np.sin(a) * r * .8, rng.uniform(.10, .16) + .36 * (1 - r) ** .8, rng.uniform(.24, .44)) for a, r in zip(rng.random(26) * 6.283, rng.uniform(.15, .80, 26))]
 
     def form(u, v):
         z = 0 * u
         for x, y, h, r in lobes:
-            d = np.hypot((u - x) / (r * 1.15), (v - y) / (r * .95)); z = np.maximum(z, h * np.clip(1 - d ** 1.9, 0, 1) ** .8) + (.18 * h * np.clip(1 - d ** 2, 0, 1) if h < .5 else 0)
+            d = np.hypot((u - x) / (r * 1.15), (v - y) / (r * .95)); z = np.maximum(z, h * np.clip(1 - d ** 2.6, 0, 1) ** .8) + (.12 * h * np.clip(1 - d ** 2, 0, 1) if h < .5 else 0)
         q = np.stack([u, v, 0 * u + 3], -1); b = smooth(z, .02, .15)
         return z + b * (.040 * NZ(q * 6, 1.0, 3) + .022 * np.abs(NZ(q * 15, 1.0, 2)))
-    wet = lambda u, v, z: (.62 + .55 * smooth(z, .0, .30))[..., None] * (1 + .30 * NZ(np.stack([u * 4, v * 4, z * 4], -1), 1.0, 3))[..., None] * np.array([1, .97, .90])  # noqa: E731
+    wet = lambda u, v, z: (.62 + .55 * smooth(z, .0, .30))[..., None] * (1 + .30 * NZ(np.stack([u * 4, v * 4, z * 4], -1), 1.0, 3))[..., None] * np.array([1, .84, .62])  # noqa: E731
     GR.patch(g, rng, (0, -.05), 1.75, 1.45, "HB_MudWet", h=.030, col=np.array([1.05, .90, .72]), tufts=1.2)
     f = GR.patch(g, rng, (0, 0), 1.18, .98, "HB_Muck", h=.035, form=form, res=.013, k=.9, col=1.0, shade=wet, tufts=0, ragged=.8, sink=.10, steep=True)
-    m = 7600; a = rng.random(m) * 6.283; q = np.sqrt(rng.random(m)); cl = rng.integers(0, 260, m); x, y = np.cos(a) * q * 1.14, np.sin(a) * q * .94
+    m = 15000; a = rng.random(m) * 6.283; q = np.sqrt(rng.random(m)); cl = rng.integers(0, 260, m); x, y = np.cos(a) * q * 1.14, np.sin(a) * q * .94
     cx, cy, ct = rng.uniform(-1, 1, 260), rng.uniform(-.8, .8, 260), rng.random(260) * 6.28; tuft = rng.random(m) < .6                 # bedding comes out in wads, laid one way
     x = np.where(tuft, cx[cl] + rng.normal(0, .045, m), x); y = np.where(tuft, cy[cl] + rng.normal(0, .045, m), y); z = f(x, y); ok = z > -.02
     x, y, z, tuft, cl = x[ok], y[ok], z[ok], tuft[ok], cl[ok]; m = len(x)
-    T.blades(g, rng, np.column_stack([x, y, z + .002]), np.where(tuft, ct[cl] + rng.normal(0, .35, m), rng.random(m) * 6.283), rng.uniform(.05, .20, m), rng.uniform(.0018, .0036, m), rng.uniform(1.15, 1.75, m), rng.uniform(-.1, .7, m), rng.choice(T.DEAD, m), 3, tint=.62, ao=1.0, paint=1.15)
-    k = hayfork(rng, 1.7); g.join(k.moved(tilt(np.pi + .35, .15), (.10, -.55, 2.02)))
+    T.blades(g, rng, np.column_stack([x, y, z + .002]), np.where(tuft, ct[cl] + rng.normal(0, .35, m), rng.random(m) * 6.283), rng.uniform(.05, .22, m), rng.uniform(.0022, .0048, m), rng.uniform(1.25, 1.72, m), rng.uniform(.0, .7, m), rng.choice(T.DEAD, m), 3, tint=rng.uniform(.45, .85, m), ao=1.0, paint=1.0)
+    k = hayfork(rng, 1.7); g.join(k.moved(tilt(np.pi + .35, .15), (.10, -.55, 1.80)))
     return g
 
 
@@ -583,14 +575,14 @@ def midden(rng):
     f = GR.patch(g, rng, (0, 0), 1.12, .92, "HB_Muck", h=.03, col=.95, form=form, k=.55, res=.016, shade=shade, tufts=1.4, steep=True)
     # shells lie in drifts, hollow side down more often than not; thousands small, so they are thinned copies
     names, pr = ("limpet", "mussel", "cockle"), (.55, .36, .09)
-    n = 1150; dr = rng.normal(0, .42, (14, 2)) * [.95, .75]
+    n = 1700; dr = rng.normal(0, .42, (14, 2)) * [.95, .75]
     for i in range(n):
         c = dr[int(rng.integers(14))] + rng.normal(0, .17, 2) if rng.random() < .75 else rng.normal(0, .5, 2) * [1, .8]
         if np.hypot(c[0] / 1.15, c[1] / .95) > 1:
             continue
-        k = scankit.geo(names[int(rng.choice(3, p=pr))]); e = 1e-2; gx = float(f(c[0] + e, c[1]) - f(c[0] - e, c[1])) / (2 * e); gy = float(f(c[0], c[1] + e) - f(c[0], c[1] - e)) / (2 * e); up = norm(np.array([-gx, -gy, 1.0]))
+        nm = names[int(rng.choice(3, p=pr))]; k = scankit.geo(nm); e = 1e-2; gx = float(f(c[0] + e, c[1]) - f(c[0] - e, c[1])) / (2 * e); gy = float(f(c[0], c[1] + e) - f(c[0], c[1] - e)) / (2 * e); up = norm(np.array([-gx, -gy, 1.0]))
         M = frame(z=up, x=(1, 0, 0)); x_ = norm(np.array([1.0, 0, 0]) - up * up[0]); M = np.stack([x_, np.cross(up, x_), up], 1) @ rotz(rng.random() * 6.28) @ tilt(rng.normal(0, .33) + np.pi * (rng.random() < .42), rng.normal(0, .33))
-        lo, hi = k.bounds(); s_ = rng.uniform(.72, 1.18); wear = rng.uniform(.55, 1.0) * np.array([1, .97, .92]); mid = (lo + hi) / 2
+        lo, hi = k.bounds(); s_ = rng.uniform(.72, 1.18); wear = rng.uniform(.50, 1.0) * (np.array([1, .80, .56]) if nm == 'mussel' else np.array([1, .93, .80])); mid = (lo + hi) / 2
         if rng.random() < .30:                                                                 # a broken one: only part of it is there
             v = k.p["HB_RealShell"][0]; q = Geo(); cut_ = rng.normal(size=2); P_ = np.asarray(v[0]); b = P_[v[4]].mean(1)[:, :2] @ norm(cut_); kp = b + .002 * np.sin(b * 0 + P_[v[4]].mean(1)[:, 0] * 900) > rng.uniform(-.006, .006)
             if kp.sum() < 40:

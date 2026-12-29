@@ -30,7 +30,7 @@ class Sheep:
     def fields(s, P, N, mk):
         s_ = s.s; j = s.j; face, leg, wool, near, dl, ear, u, w, hd = s.zones(P, N, mk); x, y, z = P.T; sy = np.sign(y + 1e-9); top = S(.55, .95, N[:, 2]) * (z > .40 * s_); D = np.stack([-.30 - .30 * top, .55 * sy * (.35 + top), -1 + .80 * top], 1); nk = S(j['neck_01'][0] - .02 * s_, j['neck_02'][0], x) * wool; D = D * (1 - nk[:, None]) + np.stack([-.42 + 0 * x, .30 * sy, -.9 + 0 * x], 1) * nk[:, None]; pn = np.stack([noise(P, .055 * s_, s.sd + 31 + k, 2) for k in range(3)], 1); cr = np.exp(-(y / (.040 * s_)) ** 2) * S(.05, .55, N[:, 2]) * nk; D = nrm(D) * (1 - cr[:, None]) + nrm(j['neck_01'] - j['head'])[None] * cr[:, None]; D = D + pn * dict(ewe=.38, ram=.9, lamb=1.1)[s.kind]
         F = Q.wdir(s.p, np.array([-1, 0, .10])) + np.stack([0 * x, .28 * sy, 0 * x], 1); D = D * (1 - face[:, None]) + F * face[:, None]; ax = Q.wdir(s.p, s.p[11][1]); D = np.where(ear[:, None] > .5, ax * np.stack([1 + 0 * x, sy, 1 + 0 * x], 1), D); D = D * (1 - leg[:, None]) + np.array([-.10, 0, -1]) * leg[:, None]
-        L0 = dict(ewe=.086, ram=.040, lamb=.0175)[s.kind]; L = L0 * (1 + .20 * noise(P, .09 * s_, s.sd + 8, 2)); lift = np.full(len(P), dict(ewe=22., ram=36., lamb=24.)[s.kind])
+        L0 = dict(ewe=.086, ram=.040, lamb=.0175)[s.kind]; L = L0 * (1 + .20 * noise(P, .09 * s_, s.sd + 8, 2)); lift = np.full(len(P), dict(ewe=18., ram=32., lamb=10.)[s.kind])
         # the fleece thins out to the face and down the legs instead of stopping
         ramp = np.minimum(.18 + 1.9 * near, .10 + 9 * dl); L = L * np.clip(ramp, .13, 1)
         if s.kind == 'ewe': tk = wool * S(-.95, -.50, u) * S(.12, .34, w) * hd; L = L * (1 - tk) + .056 * tk; D = D * (1 - tk[:, None]) + R.tip(np.stack([.80 + 0 * x, .55 * sy * np.minimum(1, np.abs(y) / .02), -.30 + 0 * x], 1), R.DOWN['ewe'] if R.DOWN else 0) * tk[:, None]; lift = lift + 14 * tk; L = L * (1 - .22 * S(.35, .95, N[:, 2]) * (1 - nk) * (1 - tk))
@@ -63,7 +63,7 @@ class Sheep:
 
     def seg(s, L, lod): return (np.where(L < .012, 1, np.where(L < .055, 2, 3)) if lod == 0 else np.where(L < .05, 1, 2)).astype(int)
     def card(s, P, N, mk, L, W, rng):
-        w = s.classes(P + rng.normal(0, .008 * s.s, (len(P), 3)), N, mk); c = np.cumsum(w, 1); row = (rng.random(len(P))[:, None] * c[:, -1:] > c).sum(1).clip(0, 7); wl = row < 6; k = s.kind; return row, L, W, dict(fly=.05, roll=np.where(wl, dict(ewe=17, ram=22, lamb=15)[k], 6), bend=np.where(wl, dict(ewe=.8, ram=.5, lamb=.4)[k], .6), droop=np.where(wl, dict(ewe=.28, ram=.12, lamb=.05)[k], .03), hug=np.where(wl, dict(ewe=.16, ram=.28, lamb=.30)[k], .08), curl=np.where(wl, dict(ewe=.50, ram=.60, lamb=.40)[k], .06), nmix=.14, round_=.26)
+        w = s.classes(P + rng.normal(0, .008 * s.s, (len(P), 3)), N, mk); c = np.cumsum(w, 1); row = (rng.random(len(P))[:, None] * c[:, -1:] > c).sum(1).clip(0, 7); wl = row < 6; k = s.kind; return row, L, W, dict(fly=.05, roll=np.where(wl, dict(ewe=12, ram=19, lamb=6)[k], 6), bend=np.where(wl, dict(ewe=.8, ram=.5, lamb=.4)[k], .6), droop=np.where(wl, dict(ewe=.28, ram=.12, lamb=.05)[k], .03), hug=np.where(wl, dict(ewe=.16, ram=.28, lamb=.30)[k], .08), curl=np.where(wl, dict(ewe=.42, ram=.52, lamb=.18)[k], .06), nmix=.14, round_=.26)
 
     def eye_tex(s): return eye_disc(384, dict(ewe=(.120, .072, .030), ram=(.085, .052, .026), lamb=(.060, .038, .022))[s.kind], (.012, .008, .006), dict(ewe=(.42, .125, 2.8), ram=(.42, .12, 2.8), lamb=(.42, .20, 2.6))[s.kind], np.random.default_rng(5 + s.sd), sclera=(.030, .022, .018), rad=.80, fibre=.30, shadow=.70)
 

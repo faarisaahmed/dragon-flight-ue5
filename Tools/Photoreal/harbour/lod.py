@@ -3,7 +3,7 @@ import os
 import bpy
 import numpy as np
 PR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "Data", "Photoreal")
-for f, r in (("Animals/cod_dried", .24), ("Animals/herring_dried", .11), ("Animals/cod_dead", .3), ("Plants/PL_bladderwrack_a", .16), ("Plants/PL_bladderwrack_b", .16), ("Plants/PL_bladderwrack_c", .16)):
+for f, r in (("Animals/cod_dried", .24), ("Animals/herring_dried", .11), ("Plants/PL_bladderwrack_a", .16), ("Plants/PL_bladderwrack_b", .16), ("Plants/PL_bladderwrack_c", .16)):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=os.path.join(PR, f + ".glb"))
     o = [x for x in bpy.context.scene.objects if x.type == "MESH"]

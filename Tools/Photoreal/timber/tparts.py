@@ -792,7 +792,7 @@ def coil(g, c, rng, R0=.24, d=.024, turns=6, layers=3, mat="TarredRope", up=(0, 
 
 
 # ------------------------------------------------------------------------------------------------ carving (see carve.py)
-def carved(g, rng, a, b, w, t, up, strip=0, ds=.0090, s0=None, scale=None, plain=(0.0, 0.0), col=(.92, 1.0)):
+def carved(g, rng, a, b, w, t, up, strip=0, ds=.0072, s0=None, scale=None, plain=(0.0, 0.0), col=(.92, 1.0)):
     """A plank with cut relief on its good face: strip 0 ring-chain, 1 ribbon, 2 small chain. plain: uncarved lengths at the two ends (m)."""
     a, b, up = np.asarray(a, float), np.asarray(b, float), np.asarray(up, float)
     L = float(np.linalg.norm(b - a))
@@ -803,7 +803,7 @@ def carved(g, rng, a, b, w, t, up, strip=0, ds=.0090, s0=None, scale=None, plain
     x, z = np.meshgrid(np.linspace(0, L, n), np.linspace(-w / 2, w / 2, m), indexing="ij")
     s0 = rng.random() * CV.LEN if s0 is None else s0
     v = s0 + x / k
-    h = CV.sample(strip, z / k, v)
+    h = sum(CV.sample(strip, z / k + i * ds * .55 / k, v + j * ds * .55 / k) for i in (-1, 0, 1) for j in (-1, 0, 1)) / 9          # a cut edge slopes over two cells: one cell wide it would come out as saw teeth
     fl = np.maximum(1 - smooth(x, plain[0], plain[0] + .004), smooth(x, L - plain[1] - .004, L - plain[1])) if any(plain) else 0 * x
     str_ = np.where(fl.mean(1) > .5, 3, strip)
     h = np.maximum(h, fl)
@@ -822,8 +822,8 @@ def carved(g, rng, a, b, w, t, up, strip=0, ds=.0090, s0=None, scale=None, plain
     if pl.any():
         g.add("TB_Carve", q, T_[pl], uvp.reshape(-1, 2), c, N)
     cc = tint(rng, .85, 1)
-    B.plank(g, a - up * (D + .0015) / 2, b - up * (D + .0015) / 2, w - .001, t - D - .0015, up, rng, SP, cc, splits=0, wane=0, jag=0, cup=0, wear=0, round_=.0006, ds=.2, nf=3)
-    lo = lambda q: q - up * ((q - a) @ up - (t / 2 - D - .003))[..., None]  # noqa: E731
+    B.plank(g, a - up * (D + .011) / 2, b - up * (D + .011) / 2, w - .001, t - D - .011, up, rng, SP, cc, splits=0, wane=0, jag=0, cup=0, wear=0, round_=.0006, ds=.2, nf=3)
+    lo = lambda q: q - up * ((q - a) @ up - (t / 2 - D - .014))[..., None]  # noqa: E731
     for E_, o in ((P[:, 0], -M[:, 2]), (P[:, -1], M[:, 2]), (P[0], -M[:, 0]), (P[-1], M[:, 0])):
         Q = np.stack([E_, lo(E_)], 1)
         s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(E_, axis=0), axis=1))]
@@ -1053,7 +1053,7 @@ def fish_rack(g, rng, at, L=3.4, h=2.05, bays=None):
         hung_fish(g, rng, R.At(at(0, y + s * .070, 0), at.v(0, 1, 0)), L, zl)
 
 
-def sod_wall(g, rng, path, Hw, foot=.42, seed=0, ops=(), res=1.0, batter=.10, size=None, mossy=-.42):
+def sod_wall(g, rng, path, Hw, foot=.42, seed=0, ops=(), res=1.0, batter=.10, size=None, mossy=-.42, tufts=1.0):
     """Herringbone turf wall (klambra) on a stone footing along a path (outside on the right). Hw: height or function of (n, 2) points."""
     fz = lambda s: foot + .09 * NZ(np.column_stack([np.asarray(s, float) * .55, 0 * np.asarray(s, float) + seed]), 1.0, 2)  # noqa: E731
     F = X.Face(path.L, fz, rng, closed=path.closed, blocked=[(c - w, c + w, 9.0) for c, w in ops], size=size or (lambda z: (.42, .28)), maxh=.42, big=.2)
@@ -1063,7 +1063,7 @@ def sod_wall(g, rng, path, Hw, foot=.42, seed=0, ops=(), res=1.0, batter=.10, si
     footing(g, rng, path, 0)
     Hs = BT.outline(path, Hw, 30 + seed, .035)
     skip = (lambda s, z: np.any([np.abs(np.asarray(s) - c) < w for c, w in ops], 0)) if ops else None
-    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=mossy, skip=skip, seed=seed, res=res * (.34 if path.L > 40 else 1), tufts=(.42 if path.L > 40 else .8) * (.3 if FAST else 1))
+    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=mossy, skip=skip, seed=seed, res=res * (.34 if path.L > 40 else 1), tufts=tufts * (.42 if path.L > 40 else .8) * (.3 if FAST else 1))
     X.core(g, X.OnPath(path, -.10, batter), path.L, Hs, rng, back=.08, closed=path.closed, skip=(lambda s: skip(s, 0)) if skip else None)
     return Hs
 

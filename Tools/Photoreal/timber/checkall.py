@@ -16,7 +16,7 @@ for n in ALL:                                                          # every p
         if not os.path.exists(os.path.normpath(os.path.join(V, i["uri"]))):
             print("MISSING PICTURE", n, i["uri"]); bad += 1
 print("missing pictures:", bad, flush=True)
-for n in sys.argv[sys.argv.index("--") + 1:] or ALL:
+for n in (sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []) or ALL:
     sys.argv = ["check.py", "--", f"Data/Photoreal/Village/{n}.glb", "--old", f"Data/Village/{n}.glb"]
     try:
         runpy.run_path(os.path.join(H, "check.py"), run_name="__main__")

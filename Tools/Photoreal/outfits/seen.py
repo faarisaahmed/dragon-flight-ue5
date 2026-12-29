@@ -85,7 +85,7 @@ def unseen(B, parts, keep=2):
     seen, poke, area = scan(B, parts, log="before cutting:")
     o, out = 0, []
     for p in parts:
-        n = len(p["F"]); k = poke[o:o + n]; s = seen[o:o + n] > 0.35 * k; o += n      # what pokes out more than it is rightly seen is better gone
+        n = len(p["F"]); k = poke[o:o + n]; s = seen[o:o + n] > 0.15 * k; o += n      # what pokes out more than it is rightly seen is better gone
         v = np.zeros(len(p["x"]), bool); v[p["F"][s].ravel()] = True
         for _ in range(keep):
             f = v[p["F"]].any(1); v[p["F"][f].ravel()] = True

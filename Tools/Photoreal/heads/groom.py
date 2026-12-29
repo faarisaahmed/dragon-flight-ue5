@@ -62,6 +62,14 @@ def grow(H, p, n, L, flow, off, k=26, lift=.5, stiff=.80, grav=.4, rise=.016, hu
     return np.stack(P, 1)
 
 
+def tame(Q, lim=50):
+    """strands with an elbow: round it off; what still turns by more than lim degrees between two pieces is left out"""
+    Q = Q.copy()
+    if Q.shape[1] > 4:
+        for _ in range(3): Q[:, 2:-1] = .5 * Q[:, 2:-1] + .25 * (Q[:, 1:-2] + Q[:, 3:])
+    t = nrm(np.diff(Q, axis=1)); return Q, (t[:, 1:] * t[:, :-1]).sum(-1).min(1) > np.cos(np.radians(lim))
+
+
 ROOT = .016          # length over which a strip frays in at its root
 
 
@@ -105,7 +113,7 @@ def flow_hair(S, H, g):
     def crop(P, t): fr = sm(e[1] + .055, e[1] + .015, P[:, 1])[:, None]; return nrm(radial(P) + fr * np.array(g.get("fringe", [.25, -.3, -.25])) + np.array([0, 0, -.75]) * sm(top - .03, top - .09, P[:, 2])[:, None] + ripple(P))
     def around(P, d):
         """hair in front of the ear is combed over the top of it: it aims at a place just above the ear, then goes on its way"""
-        y, z = P[:, 1] - H.ear[1], P[:, 2] - H.ear[2]; h = .041 + .45 * np.maximum(z - .030, 0); a = nrm(np.stack([0 * y, .010 - y, h - z], 1)); w = (sm(.006, -.016, y) * sm(.080, .045, z) * (np.abs(P[:, 0]) > .045))[:, None]; l = np.linalg.norm(d, axis=1, keepdims=True); d = d / (l + 1e-9); top_ = (sm(.024, .012, np.abs(y - .002)) * sm(.040, .030, z) * (z > 0) * (np.abs(P[:, 0]) > .05))[:, None]; return nrm(d * (1 - w) + a * w + np.array([0, .1, 1.]) * top_ * .8) * l
+        y, z = P[:, 1] - H.ear[1], P[:, 2] - H.ear[2]; h = .041 + .45 * np.maximum(z - .030, 0); a = nrm(np.stack([0 * y, .010 - y, h - z], 1)); w = (sm(.006, -.016, y) * sm(.080, .045, z) * (np.abs(P[:, 0]) > .045))[:, None]; l = np.linalg.norm(d, axis=1, keepdims=True); d = d / (l + 1e-9); top_ = (sm(.024, .012, np.abs(y - .002)) * sm(.040, .030, z) * (z > 0) * (np.abs(P[:, 0]) > .05))[:, None]; return nrm(d * (1 - w) + a * w + np.array([0, .1, 1.]) * top_ * .4) * l
     def swept(P, t):
         y = P[:, 1] - e[1]; sx = np.sign(P[:, 0]); o = np.stack([sx * np.clip(np.abs(P[:, 0]) * 7, 0, .5) + part * .5 * np.exp(-(P[:, 0] / .03) ** 2), 1 - .95 * sm(.12, .20, y), .30 * sm(.06, .02, y) * sm(e[2] + .055, e[2] + .085, P[:, 2]) - .15 - .9 * sm(.09, .17, y) - .45 * sm(top - .04, top - .11, P[:, 2])], 1); o = around(P, o); return nrm(o + ripple(P) * .8)
     def long(P, t):
@@ -155,7 +163,7 @@ def layers(H, B, p, nn, q, L, flow, spec, rng, cut=None, wmax=.015, edge=None, *
 
 def layer(H, B, p, nn, q, L, flow, s, kind, off, wd, seg, lk, lf, rl, rng, cut, wmax, kw):
         if not s.any(): return
-        P = grow(H, p[s], nn[s], L[s] * lk, (lambda f, i: lambda x, t: f(x, t, i))(flow, s) if flow.__code__.co_argcount == 3 else flow, off, rng=rng, lift=lf, **kw); Q, e = resample(P, seg, cut); ok = e > .006; ok &= ~H.onear(Q, kind.startswith(("beard", "fineb"))); Q, e, r = Q[ok], e[ok], q[s][ok][:, 2]; w_ = np.minimum(np.minimum(wd * np.clip(e / .035, .45, 1.1), wmax), .30 * e) * rng.uniform(.8, 1.15, len(e))
+        P = grow(H, p[s], nn[s], L[s] * lk, (lambda f, i: lambda x, t: f(x, t, i))(flow, s) if flow.__code__.co_argcount == 3 else flow, off, rng=rng, lift=lf, **kw); Q, e = resample(P, seg, cut); Q, soft = tame(Q); ok = (e > .006) & soft; ok &= ~H.onear(Q, kind.startswith(("beard", "fineb"))); Q, e, r = Q[ok], e[ok], q[s][ok][:, 2]; w_ = np.minimum(np.minimum(wd * np.clip(e / .035, .45, 1.1), wmax), .30 * e) * rng.uniform(.8, 1.15, len(e))
         lim = {"beard": .026, "beardmed": .026, "dense": .042, "medium": .042}.get(kind, 0); sh = e < lim          # short hair gets strips on which every hair is drawn at its true thickness
         if sh.any(): kd = "beardshort" if kind[0] == "b" or np.median(e[sh]) < .018 else "short"; B.add(cards(H, Q[sh][:, np.unique(np.linspace(0, seg, 4).round().astype(int))], kd, (np.clip(.55 * e[sh], .0035, .0078) if kind[0] == "b" else np.clip(.34 * e[sh], .0040, .0090)) * rng.uniform(.8, 1.15, sh.sum()), rng, roll=rl, vlen=e[sh], taper=1.), r[sh])
         if (~sh).any(): B.add(cards(H, Q[~sh], kind, w_[~sh], rng, roll=rl, vlen=e[~sh]), r[~sh])
@@ -191,7 +199,7 @@ def hair(H, S, g, rng):
     if st not in ("swept", "long") and not so:          # the nape: short single hairs under the rest, thinning out downwards
         nz = S.get("nape", 1.582); na = lambda x, y, z: MK.hairf(x, y, z, S, 2.2) * sm(nz + .040, nz + .012, z) * (y > .0) + 1e-9; p, nn, q, d, _ = H.roots(rng, na, 260); P = grow(H, p, nn, rng.uniform(.008, .020, len(p)) * (1.5 if st in ("tied", "plait", "bun") else 1), flow, .0012, k=12, rng=rng, lift=.3, grav=.1, sway=.3, hug=.3); Q, e_ = resample(P, 3); B.add(cards(H, Q, "beardshort", rng.uniform(.0035, .0060, len(e_)), rng, roll=.35, taper=1., vlen=e_), q[:, 2])
     # strands the wind has pulled out: smooth arcs, more on the weather side
-    lo = lambda x, y, z: MK.hairf(x, y, z, S) * (1 - MK.hairf(x, y, z - .012, S) * .85) * (1 + np.sign(x) * np.sign(wx[0] + 1e-6) * .5) + 1e-9; p, nn, q, d, _ = H.roots(rng, lo, g.get("loose", 40)); lf = lambda P, t: nrm(np.stack([np.sign(P[:, 0]) * .25 + wx[0] * 1.6 * t, .15 + wx[1] * 1.6 * t + 0 * P[:, 0], -.8 + wx[2] * 2 * t + 0 * P[:, 0]], 1)); P = grow(H, p, nn, rng.uniform(.035, .10, len(p)) * g.get("loose_len", 1.), lf, .005, k=22, rng=rng, lift=.55, stiff=.86, grav=.1, hug=0, sway=.35); Q, e_ = resample(P, 7, None, 3.5); B.add(cards(H, Q, "fine", .0045, rng, roll=.8, taper=1., vlen=e_), np.full(len(p), 1.70)); return B
+    lo = lambda x, y, z: MK.hairf(x, y, z, S) * (1 - MK.hairf(x, y, z - .012, S) * .85) * (1 + np.sign(x) * np.sign(wx[0] + 1e-6) * .5) + 1e-9; p, nn, q, d, _ = H.roots(rng, lo, g.get("loose", 40)); lf = lambda P, t: nrm(np.stack([np.sign(P[:, 0]) * .25 + wx[0] * 1.6 * t, .15 + wx[1] * 1.6 * t + 0 * P[:, 0], -.8 + wx[2] * 2 * t + 0 * P[:, 0]], 1)); P = grow(H, p, nn, rng.uniform(.035, .10, len(p)) * g.get("loose_len", 1.), lf, .005, k=22, rng=rng, lift=.55, stiff=.86, grav=.1, hug=0, sway=.35); Q, e_ = resample(P, 7, None, 3.5); Q, soft = tame(Q, 35); Q, e_, p = Q[soft], e_[soft], p[soft]; B.add(cards(H, Q, "fine", .0045, rng, roll=.8, taper=1., vlen=e_), np.full(len(p), 1.70)); return B
 
 
 def beard(H, S, g, rng):

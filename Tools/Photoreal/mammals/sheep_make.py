@@ -10,7 +10,7 @@ def main():
         M = SF.Sheep(kind); nm = 'sheep_' + kind; tx = nm + ('_graze' if '--graze' in a else '')
         if '--noskin' in a: z = np.load(os.path.join(C, tx + '_skin.npz')); sk = {k: z[k] for k in z}
         else: sk = skin(M, size, fast, dict(ewe=70000, ram=80000, lamb=60000)[kind], tx)
-        wt = Weights(M, sk); full = dict(ewe=300000, ram=300000, lamb=260000)[kind] // (2 if fast else 1); A, K = assemble(M, sk, full, 0, wt); L = M.straws(K, dict(ewe=46, ram=40, lamb=8)[kind], np.random.default_rng(8)); w0 = []
+        wt = Weights(M, sk); full = dict(ewe=140000, ram=150000, lamb=130000)[kind] // (2 if fast else 1); A, K = assemble(M, sk, full, 0, wt); L = M.straws(K, dict(ewe=46, ram=40, lamb=8)[kind], np.random.default_rng(8)); w0 = []
         for (v, n, f, u), _ in L: w0.append(dict(v=v, n=n, uv=u, f=np.asarray(f), w=wt(np.repeat(v.mean(0)[None], len(v), 0))))
         w = np.concatenate([A['w']] + [q['w'] for q in w0]); A = merge([A] + w0); A['w'] = w
         for q in poses: r = Rig(M.bones); M.pose(r, q); write_glb(os.path.join(out, f'{nm}_{q}.glb'), nm, M, A, K, tx, r, wt.names, M.flat(q))
