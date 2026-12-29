@@ -284,7 +284,7 @@ def main():
     a = [q for q in a if not q.startswith("--")]
     jobs, cur = [], None
     for q in a:
-        if ">" in q:
+        if ">" in q or (cur and cur[0] == "coast" and q in COAST):
             cur[1].append(q)
         elif q != "::":
             cur = (q, [])

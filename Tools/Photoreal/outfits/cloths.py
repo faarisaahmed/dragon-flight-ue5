@@ -649,29 +649,30 @@ def m_fleece(p):
 
 
 def m_fleececard(p):
-    """Four pieces of long fine wool, combed, with a slow wave; thin at root, sides and tips."""
-    L, W, nk = 0.078, 0.044, 4
+    """Six wisps of long fine wool: dense at the root, drawn together towards the tip and ending in single hairs."""
+    L, W, nk = 0.078, 0.0293, 6
     h, w = p.uv.shape[:2]
     o, A = affine(p.uv); Ai = np.linalg.inv(A)
-    T = np.ones((h, w, 3)) * lin(p.col) * 0.6; Z = np.zeros((h, w)); Al = np.zeros((h, w))
+    T = np.ones((h, w, 3)) * lin(p.col) * 0.85; Z = np.zeros((h, w)); Al = np.zeros((h, w))
     rng = np.random.default_rng(8)
-    B = np.linspace(0, 1, 9)
+    B = np.linspace(0, 1, 11)
     for q in range(nk):
-        n = 420
-        y0 = 0.05 + 0.90 * rng.beta(1.6, 1.6, n); e_ = np.abs(y0 - 0.5) * 2
-        s0 = rng.uniform(0, 0.45, n) * rng.uniform(0, 1, n) + 0.22 * e_ ** 2 * rng.uniform(0, 1, n)
-        ln = np.minimum(rng.uniform(0.45, 0.85, n) * (1 - 0.45 * e_ ** 2), 0.99 - s0)
-        lock = np.floor(y0 * 9 + rng.normal(0, 0.25, n))                                # hairs draw together into soft points
-        tip = (lock + 0.5) / 9 + 0.05 * np.sin(lock * 2.7 + q)
+        n = 330
+        y0 = 0.05 + 0.90 * rng.beta(1.7, 1.7, n); e_ = np.abs(y0 - 0.5) * 2
+        s0 = 0.30 * rng.uniform(0, 1, n) ** 1.5 + 0.10 * e_
+        ln = np.minimum((0.28 + 0.60 * rng.uniform(0, 1, n) ** 1.3) * (1 - 0.35 * e_ ** 2), (0.985 - 0.22 * rng.uniform(0, 1, n)) - s0)
+        lock = np.floor(y0 * 4 + rng.normal(0, 0.35, n))                                 # three or four strands within the wisp
+        mid = 0.5 + 0.10 * np.sin(q * 2.3 + 1); tip = mid + (lock + 0.5 - 2) * (0.055 + 0.02 * np.sin(q * 1.7)) + rng.normal(0, 0.035, n)
+        stray = rng.uniform(0, 1, n) < 0.14; tip = np.where(stray, y0 + rng.normal(0, 0.16, n), tip)
         t = s0[:, None] + ln[:, None] * B
-        y = y0[:, None] + (tip - y0)[:, None] * 0.55 * np.clip(t, 0, 1) ** 1.8
-        y = y + 0.022 * np.sin(t * 15 + lock[:, None] * 1.9 + q) * t + rng.normal(0, 0.022, n)[:, None] * B ** 2
+        y = y0[:, None] + (tip - y0)[:, None] * np.clip(t, 0, 1) ** 1.25
+        y = y + (0.035 * np.sin(t * 9 + lock[:, None] * 1.1 + q * 1.9) + 0.012 * np.sin(t * 23 + 6 * rng.uniform(0, 1, n)[:, None])) * t
         X = (np.stack([t * L, (np.clip(y, 0.02, 0.98) + q) * W], -1) - o) @ Ai.T
         k = np.argsort(-s0 + rng.normal(0, 0.1, n)); X = X[k]
-        R = np.maximum(0.00017 / p.px, 0.5) * np.array([0.8, 1, 1, 1, 1, 0.9, 0.7, 0.5, 0.2]) * rng.uniform(0.7, 1.2, n)[:, None]
-        c = lin(p.col) * np.exp(rng.normal(0, 0.10, n))[:, None] * (1 + np.array([0.02, 0, -0.06]) * rng.uniform(-1, 1, n)[:, None])
-        _strokes(X, R, c * 0.72, c * 1.12, np.zeros(n), np.full(n, 0.0007 / p.px), T, Z, Al, 0.5)
-    return T.astype(np.float32), 0.66 + 0 * T[..., 0].astype(np.float32), 0, (0.6 * Z * p.px).astype(np.float32), Al.astype(np.float32)
+        R = np.maximum(0.00013 / p.px, 0.42) * np.array([0.8, 1, 1, 1, 1, 1, 0.9, 0.8, 0.65, 0.45, 0.2]) * rng.uniform(0.7, 1.25, n)[:, None]
+        c = lin(p.col) * (0.95, 1.0, 1.05, 0.97, 1.02, 0.99)[q] * np.exp(rng.normal(0, 0.09, n))[:, None] * (1 + np.array([0.02, 0, -0.06]) * rng.uniform(-1, 1, n)[:, None])
+        _strokes(X, R, c * 0.88, c * 1.08, np.zeros(n), np.full(n, 0.0005 / p.px), T, Z, Al, 0.5)
+    return T.astype(np.float32), 0.70 + 0 * T[..., 0].astype(np.float32), 0, (0.45 * Z * p.px).astype(np.float32), Al.astype(np.float32)
 
 
 def m_iron(p):

@@ -70,6 +70,8 @@ def translucent(amount):
             k.inputs[1].default_value = amount
             nt.links.new(ti.outputs["Color"], k.inputs[0])
             nt.links.new(k.outputs[0], mx.inputs[0])
+        elif src.node.type == "TEX_IMAGE" and base.endswith("_Head"):
+            mx.inputs[0].default_value = 0                                   # the game's head material is opaque
         nt.links.new(b.outputs[0], mx.inputs[1])
         nt.links.new(t.outputs[0], mx.inputs[2])
         if b.inputs["Alpha"].links:
@@ -149,5 +151,6 @@ def shot(d):
     S.render(os.path.join(ROOT, d["out"]))
 
 
+# (heads are opaque)
 for q in json.load(open(sys.argv[sys.argv.index("--") + 1])):
     shot(q)

@@ -1137,8 +1137,8 @@ class Kit:
         phs = np.linspace(np.radians(78), np.radians(-12), 140)
         Z = np.stack([C[2] + surf(np.full(n, p))[0] * np.sin(p) for p in phs], 1)
         top = np.array([phs[int(np.argmax(Z[k] < zr[k]))] for k in range(n)])
-        for _ in range(3):
-            top = 0.5 * top + 0.25 * (np.roll(top, 1) + np.roll(top, -1)) if slit == 0 else top
+        for _ in range(3 if slit == 0 else 2):                    # else the slit's edge would be a saw
+            top = 0.5 * top + 0.25 * (np.roll(top, 1) + np.roll(top, -1))
         rows, Ws = [], []
         ts = np.r_[0, 0.03, 0.07, np.linspace(0.12, 1, 11)]
         X = []

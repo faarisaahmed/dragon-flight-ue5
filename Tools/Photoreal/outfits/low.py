@@ -11,6 +11,9 @@ import bpy
 import numpy as np
 from mathutils.kdtree import KDTree
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from body import Body  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 GEO = os.path.join(ROOT, "Data", "Photoreal", "_cache", "outfits", "geo")
 a = sys.argv[sys.argv.index("--") + 1:]
@@ -26,7 +29,7 @@ def room(cid, names):
     """A dressed person may have 90,000 triangles in LOD0 (README): what the finished body, face and hair (headscan.py) leave, less 1,200."""
     z = np.load(os.path.join(HEADS, cid + ".npz"))
     gone = ["hide_torso", "hide_upperarm", "hide_forearm", "hide_thigh", "hide_foot"] + (["hide_shin"] if any(n.startswith("wrap_") or n == "hose" for n in names) else [])
-    hats = any(n == "cap" or n.startswith(("nal", "kerchief")) for n in names)
+    hats = any(n in ("cap", "hood") or n.startswith(("nal", "kerchief")) for n in names)
     t = 0
     for k in z.files:
         if not k.endswith(".F"):
@@ -36,7 +39,11 @@ def room(cid, names):
         for g in (gone if o == "body" else ["under_cap"] if hats else []):
             if f"{o}.{g}" in z.files:
                 v |= z[f"{o}.{g}"] > 0.5
-        t += int((~v[F].all(1)).sum())
+        gone_ = v[F].all(1)
+        if o == "hair" and any(n in ("hood", "kerchief") for n in names):      # finish.py back_hair: nothing behind this line fits under it
+            hy = float(Body(cid).H("head")[1])
+            gone_ |= z["hair.x"][F][..., 1].max(1) > (hy + 0.02 if "kerchief" in names else hy - 0.045)
+        t += int((~gone_).sum())
     return 90000 - 1200 - t
 
 
@@ -188,7 +195,7 @@ def level(z, meta, info, lod, total=None, slim=0):
         x, F = z[f"{i}.x"], z[f"{i}.F"]
         if m["ref"]:                    # cards: never decimated, thinned out instead
             keep = np.arange(len(F))
-            per = 6 if m["name"].startswith("tuft") else 2
+            per = 4 if m["name"].startswith("tuft") else 2
             if slim > 2 and m["name"].startswith(("tuft", "fur_")):
                 keep = keep[(keep < m["ref"]) | ((keep - m["ref"]) // per % 5 != 0)]
             if lod == 1:

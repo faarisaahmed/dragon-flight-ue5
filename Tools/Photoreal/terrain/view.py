@@ -327,12 +327,15 @@ def sea(H4, foam=True):
     o.data.materials.append(m)
 
 
+FAR = {"pieces": 7000.0}                              # metres round the view centre where cliff pieces are drawn (--pieces)
+
+
 def blocks(path, cam, ground, reach=2600.0):
     """the pieces of cliff_placements.json near the camera (kitlite.py's light copies of the exported kit) and the field stones"""
     from mathutils import Matrix
     lite = os.path.join(S.ROOT, "Data", "Photoreal", "_cache", "terrain", "kitlite")
     near = lambda p, r: math.hypot(p["x"] - cam[0], p["z"] - cam[1]) < r  # noqa: E731
-    P = [p for p in json.load(open(path))["placements"] if near(p, reach if p["piece"].startswith("boulder") else 7000)]
+    P = [p for p in json.load(open(path))["placements"] if near(p, reach if p["piece"].startswith("boulder") else FAR["pieces"])]
     st = path.replace("cliff_placements", "stone_placements").replace("place_test", "stone_test").replace("place_v", "stone_v")
     if os.path.exists(st):
         q = json.load(open(st))
@@ -404,17 +407,18 @@ def inland(world, cam, hn, meta, reach=5200.0):
         y = ground(x, z)
         w = w * (0.8 + 0.35 * np.convolve(rng.normal(0, 1, len(q) + 4), np.ones(5) / 5, "valid"))
         fall = np.clip((np.abs(np.gradient(y, 2.5)) - 0.20) / 0.75, 0, 1)
-        lp = 7.0 * np.convolve(np.pad(np.clip((np.abs(np.gradient(y, 2.5)) - 0.8) / 0.8, 0, 1), 2, mode="edge"), np.ones(5) / 5, "valid")        # a sheer fall leaps clear of the rock
-        ux, uz = tx / t_, tz / t_
         n = len(V)
         for k in range(len(q)):
             for s_ in (-1, -0.33, 0.33, 1):
                 ax, az = x[k] + nx[k] * s_ * w[k] / 2, z[k] + nz[k] * s_ * w[k] / 2
-                V.append((ax + ux[k] * lp[k], -(az + uz[k] * lp[k]), float(max(ground(np.array([ax]), np.array([az]))[0], y[k])) + (0.22 if abs(s_) < 1 else -0.05) + 0.5 * fall[k]))
+                V.append((ax, -az, float(max(ground(np.array([ax]), np.array([az]))[0], y[k])) + (0.22 if abs(s_) < 1 else -0.05) + 0.5 * fall[k]))
                 white.append(float(fall[k]))
         for k in range(len(q) - 1):
+            if abs(y[k + 1] - y[k]) > 3.5:                                 # sheer: curtains() draws it
+                continue
             for i in range(3):
                 F.append((n + 4 * k + i, n + 4 * k + i + 1, n + 4 * k + i + 5, n + 4 * k + i + 4))
+    curtains(W, cam, reach)
     if not V:
         return
     me = bpy.data.meshes.new("water"); me.from_pydata(V, [], F); me.update()
@@ -439,6 +443,55 @@ def inland(world, cam, hn, meta, reach=5200.0):
     hazed(t, m, b)
     me.materials.append(m)
     print("inland water:", len(F), "faces")
+
+
+def curtains(W, cam, reach):
+    """the falls themselves: strands of white water down falls[].path (fallpath.py), and the spray at the foot"""
+    rng = np.random.default_rng(9)
+    V, F, uv, M, MF, muv = [], [], [], [], [], []
+    for f in W["falls"]:
+        if not f.get("path") or math.hypot(f["x"] - cam[0], f["z"] - cam[1]) > reach:
+            continue
+        p = np.array(f["path"], float)
+        s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(p, axis=0), axis=1))]); q = np.arange(0, s[-1] + 0.8, 0.8)
+        x, z, y = (np.interp(q, s, p[:, k]) for k in range(3))
+        lx, lz = -f["dz"], f["dx"]; seed = rng.uniform(0, 900)
+        for lay in range(3):
+            n, C_ = len(V), 11
+            sway = np.convolve(rng.normal(0, 1, len(q) + 14), np.ones(15) / 15, "valid") * 0.7
+            for k in range(len(q)):
+                w = f["w"] * (0.55 + 0.20 * lay + 0.45 * q[k] / max(q[-1], 1)) * min(1, 0.6 + q[k] / 8)
+                for c in range(C_):
+                    u = c / (C_ - 1) * 2 - 1; out = 0.25 * lay + 0.35 * (1 - u * u)
+                    V.append((x[k] + lx * (u * w / 2 + sway[k]) + f["dx"] * out, -(z[k] + lz * (u * w / 2 + sway[k]) + f["dz"] * out), y[k])); uv.append((u * w / 2 + seed + 40 * lay, q[k], abs(u)))
+            F += [(n + C_ * k + c, n + C_ * k + c + 1, n + C_ * (k + 1) + c + 1, n + C_ * (k + 1) + c) for k in range(len(q) - 1) for c in range(C_ - 1)]
+        for _ in range(9):                                        # spray, facing the camera
+            r = f["w"] * rng.uniform(0.7, 1.5); cx, cz = x[-1] + lx * rng.normal(0, 0.45) * f["w"] + f["dx"] * 1.5, z[-1] + lz * rng.normal(0, 0.45) * f["w"] + f["dz"] * 1.5
+            a = math.atan2(cz - cam[1], cx - cam[0]); rx, rz = -math.sin(a), math.cos(a); n = len(M)
+            for du, dv in ((-1, -1), (1, -1), (1, 1), (-1, 1)):
+                M.append((cx + rx * du * r, -(cz + rz * du * r), y[-1] + r * (0.35 + dv))); muv.append((du, dv, rng.uniform(0, 50) if du == -1 == dv else muv[-1][2]))
+            MF.append((n, n + 1, n + 2, n + 3))
+    for name, vv, ff, at_ in (("falls", V, F, uv), ("spray", M, MF, muv)):
+        if not vv:
+            continue
+        me = bpy.data.meshes.new(name); me.from_pydata(vv, [], ff); me.update()
+        me.attributes.new("fuv", "FLOAT_VECTOR", "POINT").data.foreach_set("vector", np.array(at_, "f4").ravel())
+        o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+        m = bpy.data.materials.new(name); m.use_nodes = True; t = NT(m); b = m.node_tree.nodes["Principled BSDF"]
+        a_ = t.new("ShaderNodeAttribute"); a_.attribute_name = "fuv"
+        sp = t.new("ShaderNodeSeparateXYZ"); t.link(a_.outputs["Vector"], sp.inputs[0])
+        nz = t.new("ShaderNodeTexNoise"); nz.inputs["Detail"].default_value = 6; nz.inputs["Roughness"].default_value = 0.68
+        b.inputs["Roughness"].default_value = 0.6; b.inputs["Base Color"].default_value = (0.80, 0.84, 0.86, 1)
+        if name == "falls":
+            mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (2.2, 0.13, 0.0); t.link(a_.outputs["Vector"], mp.inputs[0]); t.link(mp.outputs[0], nz.inputs["Vector"])
+            edge = t.math("MULTIPLY", t.math("POWER", sp.outputs[2], 2.0), 0.30)
+            al = t.math("MULTIPLY", t.ramp(t.math("SUBTRACT", nz.outputs[0], edge), 0.36, 0.60), 0.80)
+        else:
+            nz.inputs["Scale"].default_value = 1.6; t.link(a_.outputs["Vector"], nz.inputs["Vector"])
+            r2 = t.math("ADD", t.math("MULTIPLY", sp.outputs[0], sp.outputs[0]), t.math("MULTIPLY", sp.outputs[1], sp.outputs[1]))
+            al = t.math("MULTIPLY", t.math("MULTIPLY", t.math("SUBTRACT", 1.0, r2, clamp=True), t.ramp(nz.outputs[0], 0.30, 0.75)), 0.30)
+        t.link(al, b.inputs["Alpha"]); hazed(t, m, b); me.materials.append(m); o.visible_shadow = name == "falls"
+    print("falls drawn:", len(F), "faces")
 
 
 def meadow(cam, head, hn, meta, prep, reach):
@@ -507,8 +560,9 @@ def main():
     ap.add_argument("--res", default="1600x900"); ap.add_argument("--samples", type=int, default=64)
     ap.add_argument("--haze", type=float, default=52000); ap.add_argument("--clouds", type=float, default=0.4)
     ap.add_argument("--ground", default=GR); ap.add_argument("--exposure", type=float, default=0.5)
-    ap.add_argument("--place", default=os.path.join(ROOT, "Data", "Photoreal", "World", "cliff_placements.json")); ap.add_argument("--world", default=os.path.join(ROOT, "Data", "Photoreal", "World", "World.json")); ap.add_argument("--plants", type=float, default=0)
+    ap.add_argument("--place", default=os.path.join(ROOT, "Data", "Photoreal", "World", "cliff_placements.json")); ap.add_argument("--world", default=os.path.join(ROOT, "Data", "Photoreal", "World", "World.json")); ap.add_argument("--plants", type=float, default=0); ap.add_argument("--pieces", type=float, default=7000)
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
+    FAR["pieces"] = a.pieces
     S.reset()
     sky = bpy.data.images.load(os.path.join(S.CACHE, "hdri", S.LIGHTS[a.light][0] + "_4k.hdr"))
     w_, h_ = sky.size

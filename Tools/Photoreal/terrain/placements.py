@@ -195,8 +195,8 @@ class Tile:
                         break
                 sink += min(down_, 3)
                 push = rng.uniform(-1.0, 6.5) - (1.0 if t else 0) if sea_ else rng.uniform(-3.0, 1.6)                                             # some stand forward, some back
-                if s.falls(J[x], I[x], w / 2 + 5):                                                       # room for the water: the rock stands back, its lip below the stream's
-                    push = rng.uniform(-6.5, -3.5); sink += 2.5
+                if s.falls(J[x], I[x], w / 2 + 5):                                                       # its lip below the stream's; fallpath.py hangs the water in front
+                    sink += 2.5
                 yo = rng.normal(0, 0.13 if sea_ else 0.17)
                 oo = (o[0] * np.cos(yo) - o[1] * np.sin(yo), o[1] * np.cos(yo) + o[0] * np.sin(yo))
                 jj, ii = J[x] - oz[x] * (m0 - push) / CELL, I[x] - ox[x] * (m0 - push) / CELL

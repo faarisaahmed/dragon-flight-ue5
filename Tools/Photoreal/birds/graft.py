@@ -146,6 +146,21 @@ def skin(fl, B, d, line, xs, share=None, phimap=None, seed=3, fade=None):
         wide = cv2.resize(cv2.GaussianBlur(wide, (0, 0), sigmaX=fade[2] / dx / 8, sigmaY=1.0, borderType=cv2.BORDER_REPLICATE), (w, h), interpolation=cv2.INTER_CUBIC)
         kf = smooth(fade[0] - fade[2], fade[0] + fade[2], X) * smooth(fade[1] + fade[2], fade[1] - fade[2], X)
         out[..., :3] *= 1 + (wide / np.maximum(lo, 1e-3) - 1) * np.asarray(kf, np.float32)[None, :, None]
+        if len(fade) > 3:                                                # (.., x2, shift): from x2 on the donor has a seam or too few points: the feathers from shift cm further back, in the tone of the place
+            x2, sh = fade[3:]
+            col = np.clip(np.interp(X - sh, *((X, np.arange(w)) if X[-1] > X[0] else (X[::-1], np.arange(w)[::-1]))), 0, w - 1).astype(np.float32)
+            mx, my = np.meshgrid(col, np.arange(h, dtype=np.float32))
+            src = cv2.remap(out[..., :6].copy().reshape(h, w, 6)[..., :3], mx, my, cv2.INTER_LINEAR)
+            sr2 = cv2.remap(out[..., 3:6].copy(), mx, my, cv2.INTER_LINEAR)
+            sg = 1.1 / dx / 8
+            low = lambda a: cv2.resize(cv2.GaussianBlur(cv2.resize(a, (w // 8, h // 8), interpolation=cv2.INTER_AREA), (0, 0), sigmaX=sg, sigmaY=sg, borderType=cv2.BORDER_REPLICATE), (w, h), interpolation=cv2.INTER_CUBIC)  # noqa: E731
+            det = np.clip(src / np.maximum(low(src), 1e-3), 0.45, 1.8)
+            rag = cv2.resize(cv2.GaussianBlur(np.random.default_rng(4).random((h // 16, w // 16)).astype(np.float32), (0, 0), 2.0), (w, h), interpolation=cv2.INTER_CUBIC)
+            rag = (rag - rag.mean()) / rag.std()
+            kk = smooth(x2 - 1.6, x2 + 1.6, X[None] + 0.7 * rag).astype(np.float32)[..., None]
+            out[..., :3] = np.clip(out[..., :3] * (1 - kk) + low(out[..., :3].copy()) * det * kk, 0.02, 0.9)
+            out[..., 3:6] = out[..., 3:6] * (1 - kk) + sr2 * kk
+            print("[neck] cm per texel", round(dx, 4), "from", x2, "cm", flush=True)
     k = np.ones((h, w), np.float32)
     if share:
         k = share(X[None], np.degrees(np.abs((np.pi - np.abs(Q_))))[:, None]).astype(np.float32)
@@ -267,6 +282,9 @@ def head(fl, B, d, sp_X, out, near, at, a, tilt, pitch=0.0, scale=1.0, tris=8000
     n1 = noise(b.P[m_], 0.0035, 5, 3)
     kk = smooth(blend, 0.35, e[m_] + 0.9 * (n1 - 0.5))
     col[m_] = mix(col[m_], BC[j].mean(1), kk)
+    orm = cv2.imread(out + "_ORM.png")
+    BR = orm[np.clip(y + (q.ravel() + np.pi) / (2 * np.pi) * h, y, y + h - 1).astype(int) * orm.shape[0] // fl.C.rgb.shape[1], np.clip(x + s.ravel() * w, x, x + w - 1).astype(int) * orm.shape[1] // fl.C.rgb.shape[1], 1] / 255.0
+    rou[m_] = rou[m_] * (1 - kk) + BR[j].mean(1) * kk                      # a shine that stops at a line gives the join away as much as a colour
     n = unit(b.N + D - b.N * (D * b.N).sum(1, keepdims=True))
     base = os.path.join(CACHE, tag)
     b.write(base, col, rou, None, normal=n)
@@ -329,11 +347,45 @@ def head(fl, B, d, sp_X, out, near, at, a, tilt, pitch=0.0, scale=1.0, tris=8000
     lods = [he] + [thinned(he, t) for t in (t1, t2)]
     if os.path.exists(t0):
         os.remove(t0)                                                    # t1 and t2 stay for HEAD_REUSE=1
+    seam(out, B, dist, dict(v=vv, n=nn, uv=b.uv, f=ff, w=b.w), col, rou, size)
     gone = dist
     sink = float(np.clip(np.ptp(he['v'][:, 1]) * 0.10, 0.003, 0.009))                    # m, how deep the ends of the body's cut faces go
     for suf, h_ in ((".npz", lods[0]), ("_lod1.npz", lods[1]), ("_lod2.npz", lods[2]), ("_flock.npz", lods[2])):
         if os.path.exists(out + suf):
-            join_head(out + suf, h_, gone, plum + "_head", base, sink)
+            join_head(out + suf, h_, gone, plum + "_head", base, sink if suf == ".npz" else sink * 0.3, 0.72 * a * np.cos(th))
+
+
+def seam(out, B, dist, hm, col, rou, size):
+    """The body's skin in front of the cut lies against the new head: it takes that head's colour, shine and a calm relief, so that whichever of the two is on top looks the same."""
+    q = Bake(dict(hm), size)                                              # the same texels as col, but where the edge was pulled to
+    t = cKDTree(q.P.astype(float))
+    im = {k: cv2.imread(out + k, -1) for k in ("_BaseColor.png", "_Normal.png", "_ORM.png")}
+    x, y, w, h = B.rect
+    S_, Q_ = np.meshgrid((np.arange(w // 2) + 0.5) / (w // 2), -np.pi + (np.arange(h // 2) + 0.5) / (h // 2) * 2 * np.pi)
+    e = np.full(S_.shape, -9.0)
+    c0 = int(0.55 * e.shape[1])
+    P = B.at(S_[:, c0:].ravel(), Q_[:, c0:].ravel()).astype(float)
+    e[:, c0:] = dist(P).reshape(e.shape[0], -1)
+    m = e > -0.2
+    dd, j = t.query(P[m[:, c0:].ravel()], k=3, eps=0.3, workers=-1)
+    near = np.zeros(e.shape, np.float32)
+    near[m] = np.where(e[m] < 3.0, smooth(0.011, 0.004, dd[:, 0]), 1)      # beyond the edge of the head the body keeps its own plumage
+    C, R = np.zeros((*e.shape, 3), np.float32), np.zeros(e.shape, np.float32)
+    C[m], R[m] = col[j].mean(1), rou[j].mean(1)
+    up = lambda a: cv2.resize(np.asarray(a, np.float32), (w, h), interpolation=cv2.INTER_LINEAR)  # noqa: E731
+    k, kn = up(smooth(-0.1, 0.35, e) * near), up(smooth(-1.6, -0.3, e))
+    C, R = up(C), up(R)
+    reg = np.s_[y:y + h, x:x + w]
+    a = im["_BaseColor.png"]
+    a[reg][..., :3] = np.clip(a[reg][..., :3] * (1 - k[..., None]) + C[..., ::-1] * 255 * k[..., None] + 0.5, 0, 255)
+    a = im["_ORM.png"]
+    a[reg][..., 1] = np.clip(a[reg][..., 1] * (1 - k) + R * 255 * k + 0.5, 0, 255)
+    a = im["_Normal.png"]
+    n = a[reg][..., ::-1][..., :3] / 127.5 - 1
+    n = unit(n * [1, 1, 1] * (1 - 0.8 * kn[..., None]) + np.array([0, 0, 0.8]) * kn[..., None])
+    a[reg][..., :3] = np.clip((n[..., ::-1] * 0.5 + 0.5) * 255 + 0.5, 0, 255)
+    for s, a in im.items():
+        cv2.imwrite(out + s, a, [cv2.IMWRITE_PNG_COMPRESSION, 4])
 
 
 def thinned(he, path):
@@ -343,17 +395,50 @@ def thinned(he, path):
     return dict(v=z["v"], n=z["n"], uv=z["uv"], f=z["f"], w={k: x[i] for k, x in he["w"].items()})
 
 
-def join_head(path, h, gone, mat, tex, sink=0.004):
+def dense(h, step=0.0012):
+    """Points all over the head's faces."""
+    v, f = h["v"].astype(float), h["f"]
+    a, b, c = (v[f[:, i]] for i in range(3))
+    ar = np.linalg.norm(np.cross(b - a, c - a), axis=1) / 2
+    k = np.repeat(np.arange(len(f)), np.maximum(1, (ar / step ** 2 * 2).astype(int)))
+    g = np.random.default_rng(1)
+    u, w = g.random(len(k)), g.random(len(k))
+    o = u + w > 1
+    u[o], w[o] = 1 - u[o], 1 - w[o]
+    p = a[k] + (b[k] - a[k]) * u[:, None] + (c[k] - a[k]) * w[:, None]
+    return np.concatenate([p, v]), np.concatenate([unit(h["n"][f].astype(float).sum(1))[k], h["n"].astype(float)])
+
+
+def join_head(path, h, gone, mat, tex, sink=0.004, lim=3.4):
+    """lim: cm in front of the cut to which the old skin may still lie on the new head (well short of the eye)."""
     z = np.load(path)
     d = {k: z[k] for k in z.files}
     me = json.loads(str(d["meta"]))
     if mat in me["mats"]:
         raise SystemExit("head already on " + path)
     e = gone(d["v"].astype(float))
-    g = (e > 0.75) & (d["tag"] == 0)
-    d["v"] = d["v"] - d["n"] * (sink * smooth(0.15, 0.9, e) * (d["tag"] == 0))[:, None].astype(np.float32)      # large faces that cross the cut would stand out of a hollow neck: their far ends go under the head
+    body = d["tag"] == 0
+    P = d["v"].astype(float)
+    w = np.nonzero(body & (e > 0.1))[0]
+    _, j = cKDTree(h["v"]).query(P[w], k=4)
+    hp, hn = h["v"][j].mean(1), unit(h["n"][j].sum(1))
+    out_ = ((P[w] - hp) * hn).sum(1)                                              # how far this place of the body stands out of the new head
+    q, qn = dense(h)
+    _, i = cKDTree(q).query(P[w])
+    r = P[w] - q[i]
+    cov = smooth(0.005, 0.002, np.linalg.norm(r - qn[i] * (r * qn[i]).sum(1, keepdims=True), axis=1))     # 1: the head is really over or under this place, 0: beyond its edge
+    far = smooth(0.3, 0.9 * lim, e[w])
+    sinks = sink * smooth(0.15, 0.9, e[w]) * cov
+    # inside the head: deeper still. Outside, where the donor's neck is slimmer than this one: the skin comes down on to it instead of leaving a hole
+    goal = np.where((out_ < 0)[:, None], P[w] - d["n"][w] * sinks[:, None], P[w] + (hp - hn * 0.0015 - P[w]) * (far * np.maximum(cov, smooth(0.4, 1.0, e[w] / lim)))[:, None])
+    g = np.zeros(len(P), bool)
+    g[w] = (e[w] > 0.75) & (out_ < -0.0005) & (cov > 0.7) | (e[w] > lim) & (cov > 0.3) | (e[w] > lim + 2.0)
+    P[w] = goal
+    d["v"] = P.astype(np.float32)
     f, m = d["f"], d["m"]
     k = ~g[f].all(1)
+    c = d["v"][f].astype(float)
+    k &= np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1) > 2e-9      # what the draping folded flat
     f, m = f[k], m[k]
     ix = np.unique(f)
     mp = np.full(len(d["v"]), -1)
@@ -371,6 +456,12 @@ def join_head(path, h, gone, mat, tex, sink=0.004):
     me["mats"], me["tex"] = me["mats"] + [mat], me["tex"] + [tex]
     np.savez(path, v=np.concatenate([d["v"][ix], h["v"]]).astype(np.float32), n=np.concatenate([d["n"][ix], h["n"]]).astype(np.float32), uv=np.concatenate([d["uv"][ix], h["uv"]]).astype(np.float32),
              f=np.concatenate([f, h["f"] + len(ix)]).astype(np.int32), m=np.concatenate([m, np.full(len(h["f"]), len(me["mats"]) - 1)]), W=Wt, tag=np.concatenate([d["tag"][ix], np.zeros(len(h["v"]), np.int8)]), meta=json.dumps(me))
+    z = dict(np.load(path))
+    c = z["v"][z["f"]].astype(float)
+    k = np.linalg.norm(np.cross(c[:, 1] - c[:, 0], c[:, 2] - c[:, 0]), axis=1) > 2e-9          # no faces without area anywhere
+    if not k.all():
+        z["f"], z["m"] = z["f"][k], z["m"][k]
+        np.savez(path, **z)
     print("[head]", os.path.basename(path), len(f) + len(h["f"]), "tris", flush=True)
 
 

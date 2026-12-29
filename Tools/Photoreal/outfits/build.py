@@ -516,7 +516,7 @@ MARGIN = {"cloak": 0.11, "cape": 0.055, "hood": 0.03, "apron": 0.035, "sash": 0.
 
 
 BC = np.array([[1, 0, 0], [0, 1, 0], [0, 0, 1], [0.5, 0.5, 0], [0, 0.5, 0.5], [0.5, 0, 0.5], [1 / 3] * 3])
-OVER = (("hood", ("cape",)), ("cape", ("bandolier", "sash", "jerkin", "mail", "coat")), ("cloak", ("kirtle", "tunic")), ("aventail", ("sash", "mail", "jerkin", "coat")), ("bandolier", ("sash", "jerkin", "coat")),
+OVER = (("belt", ("sash", "jerkin", "mail", "apron", "coat", "tunic", "kirtle")), ("hood", ("cape",)), ("cape", ("bandolier", "sash", "jerkin", "mail", "coat")), ("cloak", ("kirtle", "tunic")), ("aventail", ("sash", "mail", "jerkin", "coat")), ("bandolier", ("sash", "jerkin", "coat")),
         ("sash", ("jerkin", "mail", "coat")), ("apron", ("kirtle",)), ("jerkin", ("coat",)), ("mail", ("coat",)), ("coat", ("breeks", "shift")), ("tunic", ("breeks", "shift")), ("kirtle", ("shift", "hose")))
 
 
@@ -525,7 +525,18 @@ def armshare(B, W):
     return W[:, a].sum(1) / np.maximum(W.sum(1), 1e-9)
 
 
-def order_layers(B, P, gap_=0.0025, reach=0.035, rims=None, rounds=3):
+def dense(X, F, d=0.008):
+    """Points on every triangle no further apart than about d: (face, barycentric)."""
+    T = X[F]; m = np.ceil(np.max([np.linalg.norm(T[:, k] - T[:, k - 1], axis=1) for k in range(3)], axis=0) / d).clip(1, 9).astype(int)
+    fi, bc = [], []
+    for n in np.unique(m):
+        g = np.array([(i, j, n - i - j) for i in range(n + 1) for j in range(n + 1 - i)], float) / n
+        k = np.nonzero(m == n)[0]
+        fi.append(np.repeat(k, len(g))); bc.append(np.tile(g, (len(k), 1)))
+    return np.concatenate(fi), np.vstack(bc)
+
+
+def order_layers(B, P, gap_=0.0025, reach=0.035, rims=None, rounds=3, fine=False):
     """P: name -> dict(X, F, W) of the layers in one pose. What bunches up under an outer layer is laid flat under it (it is hidden there);
     the outer layer keeps the shape it was draped in. From the outermost inwards. Moves P[...]['X']; returns the biggest moves in mm."""
     rep = {}
@@ -537,14 +548,27 @@ def order_layers(B, P, gap_=0.0025, reach=0.035, rims=None, rounds=3):
         A = fitw.adj(F, len(X))
         for _ in range(3):
             N = unit(0.5 * N + 0.5 * A(N))
-        S, Sn, Sw = np.einsum("bk,nkd->nbd", BC, X[F]).reshape(-1, 3), unit(np.einsum("bk,nkd->nbd", BC, N[F]).reshape(-1, 3)), np.einsum("bk,nk->nb", BC, armshare(B, q["W"])[F]).ravel()
+        fi, bc = dense(X, F)
+        S, Sn, Sw = np.einsum("nk,nkd->nd", bc, X[F[fi]]), unit(np.einsum("nk,nkd->nd", bc, N[F[fi]])), (bc * armshare(B, q["W"])[F[fi]]).sum(1)
+        tight = o in ("belt", "sash", "bandolier") or (fine and o == "apron")
+        over = np.zeros(len(S), bool)
+        if tight:                                                    # its outside only: not the inside of the strap, the turned-in hem, the back of a fold
+            Z_, G_ = (P["kirtle"]["X"], P["kirtle"]["F"]) if o == "apron" and "kirtle" in P else (X, F)      # the apron is a flat sheet: out is away from the skirt's middle
+            c0 = 0.5 * (Z_[np.unique(G_)].min(0) + Z_[np.unique(G_)].max(0)); ou = (S - c0) * [1, 1, 0]; ou = unit(ou) * 0.8 + [0, 0, 0.5 * (o != "belt")]
+            k_ = (Sn * ou).sum(1) > 0.25
+            S, Sn, Sw, fi = S[k_], Sn[k_], Sw[k_], fi[k_]; over = np.ones(len(S), bool)
+        elif o in ("jerkin", "mail"):                                # what stands sideways under its outside (a pleat) goes in too
+            c0 = 0.5 * (X[np.unique(F)].min(0) + X[np.unique(F)].max(0)); ou = unit((S - c0) * [1, 1, 0]); over = ((Sn * ou).sum(1) > 0.5) & (Sw < 0.05)
+        if o == "apron" and "bz" in q:                               # above the belt the skirt blouses over its tucked top
+            k_ = q["bz"][F[fi]].max(1) < B.L["waist_z"] - 0.022
+            S, Sn, Sw, over = S[k_], Sn[k_], Sw[k_], over[k_]
         t = cKDTree(S)
         rim = cKDTree(X[np.unique(rim_edges(F))]) if rims is None or o not in rims else cKDTree(rims[o])
         wide = o in ("cloak", "cape"); gap0 = gap_; far0 = 2.2 * reach if o == "apron" and reach < 0.03 else reach
         for u in us:
             if u not in P:
                 continue
-            q2 = P[u]; Y = q2["X"]; ar = armshare(B, q2["W"]); far = far0 * (1.7 if u in ("coat", "tunic") else 1.0); gap = gap0 * (1.7 if o in ("sash", "bandolier") else 1.0)
+            q2 = P[u]; Y = q2["X"]; ar = armshare(B, q2["W"]); far = far0 * (1.7 if u in ("coat", "tunic") else 1.0); gap = 0.0055 if o == "belt" else gap0 * (1.7 if o in ("sash", "bandolier") else 1.0)
             A2 = fitw.adj(q2["F"], len(Y))
             Ny = vnormals(Y, q2["F"]); Ny = unit(Ny + A2(Ny))
             top = 0.0
@@ -554,14 +578,16 @@ def order_layers(B, P, gap_=0.0025, reach=0.035, rims=None, rounds=3):
                 ii = np.minimum(i, len(S) - 1)
                 v = Y[:, None] - S[ii]; n = Sn[ii]
                 h = (v * n).sum(-1); tg = np.linalg.norm(v - h[..., None] * n, axis=-1)
-                good = np.isfinite(d) & ((n * Ny[:, None]).sum(-1) > 0.25) & (tg < 0.012) & (h > -gap) & (h < (min(reach, 0.020) if wide else far)) & (wide | (np.abs(ar[:, None] - Sw[ii]) < 0.55))
+                good = np.isfinite(d) & (((n * Ny[:, None]).sum(-1) > 0.25) | (over[ii] & (ar[:, None] < 0.05)) | tight) & (tg < 0.012) & (h > -gap) & (h < (min(reach, 0.020) if wide else far)) & (wide | (np.abs(ar[:, None] - Sw[ii]) < 0.55))
                 w = np.where(good, 1 / (np.where(np.isfinite(d), d, 1) + 0.002), 0.0)
                 sw = np.maximum(w.sum(1), 1e-9)
                 need = (w * (h + gap)).sum(1) / sw; dr = unit((w[..., None] * n).sum(1) + 1e-12)
                 e = rim.query(Y)[0]
-                need = need * (1.0 if o == "apron" else np.clip((e - 0.001) / 0.006, 0, 1)) * good.any(1)
+                need = need * (1.0 if o in ("apron", "belt") else np.clip((e - 0.001) / 0.006, 0, 1)) * good.any(1)
                 if u == "shift":                                      # what shows in the neck opening stays as it was made
                     need = np.minimum(need * np.clip((e - 0.020) / 0.03, 0, 1), 0.003)
+                if o == "cloak":                                      # a sleeve is not crushed under a cloak
+                    need = np.where(ar > 0.25, np.minimum(need, 0.008), need)
                 mv = -dr * need[:, None]
                 sm = mv.copy()
                 for _k in range(4):                                   # its neighbours follow, so no spikes stand
@@ -575,10 +601,10 @@ def order_layers(B, P, gap_=0.0025, reach=0.035, rims=None, rounds=3):
 
 
 RUN = [("idle", 0), ("walk", 0), ("walk", 11), ("walk", 22), ("walk", 33), ("walk", 45), ("walk", 56), ("run", 0), ("run", 7), ("run", 15), ("run", 22), ("run", 30), ("run", 37), ("creep", 5), ("creep", 30), ("creep", 55),
-       ("net_throw", 15), ("net_throw", 35), ("net_throw", 55), ("fall_back", 20), ("rope_haul", 10), ("rope_haul", 30), ("horn_blow", 40)]
+       ("net_throw", 15), ("net_throw", 35), ("net_throw", 55), ("fall_back", 20), ("rope_haul", 10), ("rope_haul", 30), ("horn_blow", 40), ("carry", 20), ("carry", 50)]
 
 
-def order_frames(B, ps, gap=0.002, reach=0.02, cap=0.02, sweeps=2, log=""):
+def order_frames(B, ps, gap=0.002, reach=0.02, cap=0.02, sweeps=2, log="", fine=False):
     """The same in the frames of the clips. ps: list of dict(name, x, F, W, shape) in bind pose, changed in place. In motion the skins of two layers
     differ a little; the under one is taken in where it would show, by at most cap from where it was."""
     ps = [p for p in ps if any(p["name"] == o or p["name"] in us for o, us in OVER)]
@@ -587,9 +613,9 @@ def order_frames(B, ps, gap=0.002, reach=0.02, cap=0.02, sweeps=2, log=""):
         for clip, f in RUN + list(seat.POSES.items()):
             S = B.skinmats(B.clip_loc(clip, f)); posed = clip in seat.POSES
             sh = {p["name"]: (p.get("shape") or {}).get(clip) if posed else None for p in ps}
-            P = {p["name"]: dict(X=lbs(S, p["W"], p["x"] + (0 if sh[p["name"]] is None else sh[p["name"]])), F=p["F"], W=p["W"]) for p in ps}
+            P = {p["name"]: dict(X=lbs(S, p["W"], p["x"] + (0 if sh[p["name"]] is None else sh[p["name"]])), F=p["F"], W=p["W"], bz=x0[p["name"]][:, 2]) for p in ps}
             X0 = {n: q["X"].copy() for n, q in P.items()}
-            order_layers(B, P, gap, reach, rounds=1)
+            order_layers(B, P, gap, reach, rounds=1, fine=fine)
             for p in ps:
                 n = p["name"]; mv = P[n]["X"] - X0[n]
                 m = np.abs(mv).max(1) > 1e-6
@@ -603,15 +629,15 @@ def order_frames(B, ps, gap=0.002, reach=0.02, cap=0.02, sweeps=2, log=""):
                 else:
                     d = np.where(m[:, None], y, p["x"]) - x0[n]
                     l = np.linalg.norm(d, axis=1, keepdims=True)
-                    p["x"] = x0[n] + d * np.minimum(1, (0.003 if n == "shift" else cap * (2.0 if (n == "kirtle" and "apron" in P) or n in ("coat", "tunic") else 1.0)) / np.maximum(l, 1e-9))
+                    p["x"] = x0[n] + d * np.minimum(1, (0.003 if n == "shift" else cap * (2.0 if (n == "kirtle" and "apron" in P) or (n in ("coat", "tunic") and ("jerkin" in P or "mail" in P)) else 1.0)) / np.maximum(l, 1e-9))
     print("   taken in under the layer above over the clips (mm, 99.5 % / most):", log, {n: (round(1000 * float(np.quantile(l, 0.995)), 1), round(1000 * float(l.max()), 1)) for n, l in ((p["name"], np.linalg.norm(p["x"] - x0[p["name"]], axis=1)) for p in ps)}, flush=True)
 
 
 def layers_in_order(B, g, K):
     """order_layers on the full garments, standing in idle."""
     S = B.skinmats(B.clip_loc("idle", 0))
-    P = {n: dict(X=lbs(S, q["W"], q["bind"]), F=q["F"], W=q["W"]) for n, q in g.items()}
-    ex = {p["name"]: p for p in K.parts if p["name"] in ("shift", "hose")}
+    P = {n: dict(X=lbs(S, q["W"], q["bind"]), F=q["F"], W=q["W"], bz=q["bind"][:, 2].copy()) for n, q in g.items()}
+    ex = {p["name"]: p for p in K.parts if p["name"] in ("shift", "hose", "belt")}
     P.update({n: dict(X=lbs(S, p["W"], p["x"]), F=p["F"], W=p["W"]) for n, p in ex.items()})
     X0 = {n: q["X"].copy() for n, q in P.items()}
     print("   laid under the layer above (mm):", order_layers(B, P), flush=True)
@@ -741,14 +767,16 @@ def ref_quads(w, h, n=1):
     return np.concatenate(x), np.array(F), np.array(uv)
 
 
-def fleece(g, n, seed=4, L=0.078, W=0.044):
-    """A long-woolled sheepskin, combed down: overlapping cards of fine hair that lie on the skin and hang over its edge."""
+def fleece(g, n, seed=4, L=0.078, W=0.0293):
+    """A long-woolled sheepskin, combed down: many narrow wisps that rise from the skin, lie over one another and hang over its edge."""
     rng = np.random.default_rng(seed)
     x, F = g["bind"], g["F"]
     N = vnormals(x, F); A = fitw.adj(F, len(x))
     for _ in range(10):
         N = unit(N + A(N))
     ar = np.linalg.norm(np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]), axis=1)
+    out = x[F].mean(1) - np.array([0, x[:, 1].mean(), 0]); out[:, 2] = 0; out = unit(out) * 0.7 + np.array([0, 0, 0.7])
+    ar = ar * ((N[F].mean(1) * out).sum(1) > -0.05)                        # none on the wrong side of a turned-over collar
     f = rng.choice(len(F), n, p=ar / ar.sum()); b = rng.dirichlet([1, 1, 1], n)
     mix = lambda q: np.einsum("nk,nkd->nd", b, q[F[f]])
     P, Nn, Wt = mix(x), unit(mix(N)), mix(g["W"])
@@ -758,24 +786,25 @@ def fleece(g, n, seed=4, L=0.078, W=0.044):
     dn = unit(dn + np.array([0, 0, -0.9]))                                 # hair falls as it is combed and as it hangs
     sw = np.stack([np.sin(P @ np.array([31.0, 17, 23]) + k) + 0.6 * np.sin(P @ np.array([67.0, 41, 59]) + 2 * k) for k in (0, 2.1, 4.2)], 1) * 0.13
     d = dn + sw + rng.normal(0, 0.10, (n, 3)); d = unit(d - Nn * (d * Nn).sum(1, keepdims=True)); s_ = np.cross(Nn, d)
-    sc = rng.uniform(0.75, 1.15, n)[:, None]
+    sc = rng.uniform(0.62, 1.12, n)[:, None]; lo = rng.uniform(0.35, 1.45, n)[:, None]; ro = rng.normal(0, 0.45, n)[:, None]; s_ = s_ * np.cos(ro) + Nn * np.sin(ro)
+    sw_ = rng.uniform(0.7, 1.2, n)[:, None]
     t = cKDTree(x); X, V = [], []
-    for u, h in ((0.0, 0.0002), (0.34, 0.0062), (0.68, 0.0072), (1.0, 0.0040)):
+    for u, h in ((0.0, 0.0002), (0.45, 0.0100), (1.0, 0.0085)):
         c = P + d * (u - 0.22) * L * sc
         dd, i = t.query(c); q = c - x[i]; hh = (q * N[i]).sum(1, keepdims=True); on = np.clip((0.016 - np.linalg.norm(q - hh * N[i], axis=1)) / 0.006, 0, 1)[:, None]
         m = unit(N[i] * on + Nn * (1 - on))
-        c = c + on * N[i] * (h * sc - hh) + (1 - on) * (Nn * h * 0.5 + np.array([0, 0, -1.0]) * 0.35 * L * (u - 0.22) ** 2)
+        c = c + on * N[i] * (h * lo - hh) + (1 - on) * (Nn * h * 0.5 + np.array([0, 0, -1.0]) * 0.35 * L * (u - 0.22) ** 2)
         for sg in (-0.5, 0.5):
-            X.append(c + s_ * sg * W * sc * (1 - 0.12 * u)); V.append(unit(m + d * (u - 0.5) * 0.22))
+            X.append(c + s_ * sg * W * sw_ * sc * (1 - 0.12 * u)); V.append(unit(m + d * (u - 0.5) * 0.15))
     X, V = np.stack(X, 1), np.stack(V, 1)
-    xr, Fr, ur = ref_quads(L, W, 4)
-    k = rng.integers(0, 4, n)
-    q = np.concatenate([np.array([[0, 2, 3], [0, 3, 1]]) + 2 * r for r in range(3)])
-    uc = np.array([[u * L, (sg + 0.5) * W] for u in (0, 0.34, 0.68, 1.0) for sg in (-0.5, 0.5)])
-    F2 = np.concatenate([Fr, (q[None] + 8 * np.arange(n)[:, None, None]).reshape(-1, 3) + len(xr)])
+    xr, Fr, ur = ref_quads(L, W, 6)
+    k = rng.integers(0, 6, n)
+    q = np.concatenate([np.array([[0, 2, 3], [0, 3, 1]]) + 2 * r for r in range(2)])
+    uc = np.array([[u * L, (sg + 0.5) * W] for u in (0, 0.45, 1.0) for sg in (-0.5, 0.5)])
+    F2 = np.concatenate([Fr, (q[None] + 6 * np.arange(n)[:, None, None]).reshape(-1, 3) + len(xr)])
     uv = np.concatenate([ur, (uc[q][None] + np.stack([0 * k, k * W], 1)[:, None, None]).reshape(-1, 3, 2)])
     Wr = np.zeros((len(xr), Wt.shape[1])); Wr[:, 0] = 1
-    return agree(dict(x=np.vstack([xr, X.reshape(-1, 3)]), F=F2, uv=uv, W=np.vstack([Wr, np.repeat(Wt, 8, 0)]), vn=np.vstack([np.tile([0, -1.0, 0], (len(xr), 1)), V.reshape(-1, 3)]), ref=8, shape={ps: np.vstack([np.zeros((len(xr), 3)), np.repeat(mix(v), 8, 0)]) for ps, v in g.get("shape", {}).items()}))
+    return agree(dict(x=np.vstack([xr, X.reshape(-1, 3)]), F=F2, uv=uv, W=np.vstack([Wr, np.repeat(Wt, 6, 0)]), vn=np.vstack([np.tile([0, -1.0, 0], (len(xr), 1)), V.reshape(-1, 3)]), ref=len(Fr), shape={ps: np.vstack([np.zeros((len(xr), 3)), np.repeat(mix(v), 6, 0)]) for ps, v in g.get("shape", {}).items()}))
 
 
 SEAL = 31
@@ -1023,11 +1052,13 @@ def geo(cid):
     over_all(K, g, D)
     layers_in_order(D.B, g, K)
     seat.seated(cid, D, g, K)
-    ps = [dict(name=n, x=q["bind"], F=q["F"], W=q["W"], shape=q["shape"]) for n, q in g.items()] + [p for p in K.parts if p["name"] in ("shift", "hose")]
+    ps = [dict(name=n, x=q["bind"], F=q["F"], W=q["W"], shape=q["shape"]) for n, q in g.items()] + [p for p in K.parts if p["name"] in ("shift", "hose", "belt")]
     order_frames(D.B, ps)
     for p in ps:
         if p["name"] in g:
             g[p["name"]]["bind"] = p["x"]
+        if p["name"] == "apron":                                       # its tucked top stays behind the belt
+            p["x"][:, 2] = np.minimum(p["x"][:, 2], D.B.L["waist_z"] - 0.006)
     for q in g.values():                                               # the hems moved with their cloth
         if "rim" in q:
             q["rimx"] = q["bind"][q["rim"]].copy()
@@ -1068,7 +1099,7 @@ def geo(cid):
             dens = 1.1; opt = dict(seed=SEAL)
         elif n == "cloak":
             if spec["faction"] == "islander" and cid == "islander_oldman":
-                mat, col, opt = "fleece", (0.79, 0.735, 0.645), {}
+                mat, col, opt = "fleece", (0.75, 0.69, 0.59), {}
             else:
                 col, opt = lk["cloak"], dict(weave="herring", scale=1.15, mud=0)
         elif n in ("kerchief", "kertail"):
@@ -1131,7 +1162,7 @@ def geo(cid):
             parts.append(dict(name=name, x=q["x"], F=q["F"], uv=q["uv"], isl=np.zeros(len(q["F"]), int), W=q["W"], mat=mat, col=col, opt=opt, dens=dens, edges=None, gear=True, cloth=False, thick=0, ref=q["ref"], vn=q["vn"], shape=q.get("shape", {})))
     for n, q in g.items():
         if n == "cloak" and cid == "islander_oldman":
-            cards(fleece(q, 1750), "tuft_cloak", "fleececard", (0.80, 0.755, 0.675), {}, 2.6)
+            cards(fleece(q, 3300), "tuft_cloak", "fleececard", (0.745, 0.695, 0.605), {}, 2.6)
         elif n in ("hood", "cape"):
             cards(fur(q, 620 if n == "cape" else 420), "fur_" + n, "furcard", (0.70, 0.635, 0.53), {}, 3.2)
             cards(fringe(q, 0.010, 1), "fringe_" + n, "hairs", (0.60, 0.54, 0.45), dict(len=0.010), 4.0)
@@ -1175,7 +1206,7 @@ def relayer(cid):
     f = os.path.join(GEO, cid + "_low.npz")
     q = dict(np.load(f)); z = np.load(os.path.join(GEO, cid + ".npz")); meta = json.loads(str(z["meta"]))
     D = Dresser(cid); B = D.B
-    ix = {m["name"]: i for i, m in enumerate(meta) if m["cloth"] or m["name"] in ("shift", "hose")}
+    ix = {m["name"]: i for i, m in enumerate(meta) if m["cloth"] or m["name"] in ("shift", "hose", "belt")}
     S = B.skinmats(B.clip_loc("idle", 0))
     raw = lambda k: q.setdefault("raw_" + k, q[k].copy())                # so that it can be run again from the thinned mesh
     for pre, gap, reach, give in (("", 0.0026, 0.018, 0.005), ("l1_", 0.0028, 0.018, 0.007), ("l2_", 0.005, 0.026, 0.014)):
@@ -1189,7 +1220,7 @@ def relayer(cid):
                 v, inv = np.unique(F[k], return_inverse=True)
                 vs[n] = v; ps.append(dict(name=n, x=x[v], F=inv.reshape(-1, 3), W=W[v], shape={k_: a_[v] for k_, a_ in shp.items()}))
         by = {p["name"]: p for p in ps}
-        for o, us in OVER[1:]:                                 # an edge that cuts a corner of the layer below gives way a little, standing
+        for o, us in OVER[2:]:                                 # an edge that cuts a corner of the layer below gives way a little, standing
             us = [u for u in us if u in by]
             if o not in by or not us:
                 continue
@@ -1202,9 +1233,11 @@ def relayer(cid):
             for _k in range(2):
                 s_ = np.maximum(A(s_), need)
             p["x"] = unlbs(S, p["W"], x1 + N * np.minimum(0.5 * s_ + 0.5 * A(s_), give))
-        order_frames(B, ps, gap, reach, reach * 1.2, 2, log=pre or "l0_")
+        order_frames(B, ps, gap, reach, reach * 1.2, 2, log=pre or "l0_", fine=True)
         x = x.copy()
         for p in ps:
+            if p["name"] == "apron":
+                p["x"][:, 2] = np.minimum(p["x"][:, 2], B.L["waist_z"] - 0.006)
             v = vs[p["name"]]; x[v] = p["x"]
             for k in shp:
                 shp[k][v] = p["shape"][k]

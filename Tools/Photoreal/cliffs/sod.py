@@ -26,6 +26,9 @@ def side(K, x, y, z, f):
     return d + o - R.relief(K.kset[ff], torch.stack([u * K.uscale[ff], q[:, 2]], 1) + K.off[ff]) * K.gain[ff]
 
 
+sod_holes = []        # hollows bridged, for the log
+
+
 def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5, seed=0, zmin=9., lip=(.12, .30), box=None, capbank=.10, solid=None):
     """The sheet on top of flow k. Returns P, F (numpy) with per-vertex rim (metres in from the edge) and lushness, or None."""
     n = len(K.f)
@@ -108,7 +111,16 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
         bed = torch.zeros_like(keep)
         for dz in (.12, .24, .35):
             bed |= solid(torch.stack([x, y, zc - dz], 1)) < 0
-        keep = keep & (bed | ((y > ys_back - .6) if last and skirt else torch.zeros_like(keep)))
+        k1 = keep & (bed | ((y > ys_back - .6) if last and skirt else torch.zeros_like(keep)))
+        # sod bridges a hollow it closes over: only what is open to the rim, or wide, goes
+        a_, b_ = k1.view(sh).cpu().numpy(), keep.view(sh).cpu().numpy()
+        lh, nh = ndi.label(ndi.binary_fill_holes(a_) & b_ & ~a_)
+        if nh:
+            ok_ = np.bincount(lh.ravel()) * step * step < 5.
+            ok_[0] = False
+            a_ = a_ | ok_[lh]
+            sod_holes.append(int(ok_.sum()))
+        keep = torch.tensor(a_, device=DEV).reshape(-1)
     if box:
         keep = keep & box(x, y)
     kk = keep.view(sh).cpu().numpy()

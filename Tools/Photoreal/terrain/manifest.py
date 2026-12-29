@@ -15,7 +15,7 @@ WHAT = {
     "Heightmap_8129.r16": "The land the game builds (5.536 m a cell). Same format as today: little-endian uint16, metres = (v - 32768) / 32.",
     "Heightmap_4033.r16": "Every second sample: runtime sea, lakes.py, validate_hunt.py.",
     "Heightmap_8129.png": "16-bit copy.", "Heightmap_4033.png": "16-bit copy.",
-    "World.json": "rivers, falls, lakes2 and lakes recomputed on the new land; everything else as today. rivers[117] is still the Lundr stream of Hunt.json.",
+    "World.json": "rivers, falls, lakes2 and lakes recomputed on the new land; everything else as today. NEW falls[].path = [[x, z, y], ...] from lip to foot, in front of the placed cliff pieces. rivers[117] is still the Lundr stream of Hunt.json.",
     "Places.json": "Unchanged copy.", "Settlements.json": "Copy; only the stored height of the 1,798 path way-points follows the new ground. Doors, plots, squares, boats and every x, z are as today.", "Hunt.json": "Unchanged copy.", "GroundNoise_1024.png": "Unchanged copy.",
     "Masks_4096.png": "R forest, G fertility, B glacier ice, A inland water, on the new land.", "Masks_4096_web.png": "Same picture (the name the web tools use).",
     "Masks2_4096.png": "R slope, G firn (snow on glacier ice), B pads, A dry (lake_mask.py).", "Masks3_4096.png": "Unchanged (R woodland, G volcanic, B moorland).",
@@ -46,7 +46,7 @@ for k in sorted(os.listdir(GR)):
     im = Image.open(os.path.join(d, f"T_{k}_diff.jpg"))
     ground.append(dict(key=k, files=sorted(rel(os.path.join(d, q)) for q in os.listdir(d)), size=im.size, new_key=k not in OLDK, **layers[k], licence="CC0 (Poly Haven)" if layers[k].get("scans") else "own render of this project's CC0-based models (see made_from)", source=["https://polyhaven.com/a/" + s for s in dict.fromkeys(layers[k].get("scans", []))]))
 doc = dict(
-    domain="terrain", made_by="Tools/Photoreal/terrain (common, dem_fetch, fit, constraints, land, build, evolve, world, placements, bakeground, ground, checks, ringcheck, view)",
+    domain="terrain", made_by="Tools/Photoreal/terrain (common, dem_fetch, fit, constraints, land, build, evolve, world, placements, fallpath, bakeground, ground, checks, ringcheck, view)",
     files=files, ground=ground,
     ground_not_made=sorted(k for k in list(OLDK) + ["Peat", "Boulder"] if k not in {g["key"] for g in ground}),
     kept_as_today="CliffMacro, FarRock, FarGrass, FarSnow: the shader uses their channel statistics as noise, new pictures there would break its thresholds.",
@@ -60,6 +60,7 @@ doc = dict(
         "The review pictures are Blender renders of these files, not the game: water, foam, sky, haze and clouds belong to view.py. A kit piece not exported when a picture was made is stood in by the nearest piece of its family.",
         "Sheer sea walls need the cliff kit: a heightfield alone stretches there. cliff_placements.json covers the steep ground near the coast (its own covered_share_of_steep_coast says how much).",
         f"cliff_placements.json holds {n_pieces:,} pieces: stream them per cell, Nanite instances only, no actor for each.",
+        "Hang each waterfall on World.json falls[].path, not on the height map: the cliff pieces stand up to 22 m in front of the bare ground and would swallow the water. Of 492 falls over 25 m, 400 show most of their water from in front, 56 part of it, 36 stay hidden in gullies (fallsee.py).",
         "Settlements.json here belongs to this heightmap: path way-points moved in height only.",
         "Rebuild everything baked from the land: map ink (map_ink.py), scatter, foliage, lair and site snapping, navigation. Nothing of that was run here.",
     ],

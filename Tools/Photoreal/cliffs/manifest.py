@@ -60,7 +60,10 @@ def main():
         tot += d["MB"]
     from make import SLOTS
     M = {}
+    used = {s_ for d in F.values() for s_ in d["slots"]}
     for k, (m, tx, tile) in SLOTS.items():
+        if m not in used:
+            continue
         e = dict(sources=SRC[m])
         if tx:
             e.update(tile_m=tile if not k.startswith("Stone") else "own unwrap, 0..1", textures={x: "%dx%d" % Image.open(f"{OUT}/rock/{tx}_{x}.jpg").size for x in ("D", "N", "ORM")}, files=f"rock/{tx}_D.jpg, _N.jpg, _ORM.jpg")
@@ -75,7 +78,7 @@ def main():
         joining=dict(contacts_m=[q[0] for q in kit.LAVA], how="Every piece is cut from one pile of lava flows (kit.py, LAVA): the contacts between flows pass through the ends of all walls, corners and gullies at the same heights, so pieces stand side by side at the same z with their bands in line. Overlap neighbours by 1.5 m, turn each by no more than 8 degrees, keep scale 1. Where two walls of different height meet, or a step shows, set a cliff_gully between them. Buttresses stand up to about 6 m seaward of a wall's own line (y = 0): keep platforms' back edges and boulders in front of them or let them sink in.",
                      lengths_m=dict(cliff_wall_a=56, cliff_wall_b=56, cliff_wall_c=60, cliff_wall_d=58, cliff_wall_e=48, columnar_wall_a=48, columnar_wall_b=44, rock_shelter=46, cliff_gully_a=13, cliff_gully_b=18, cliff_corner_a="16 on each side of its origin; takes a wall on its left end and one behind it", cliff_nose_a="34 wide, runs back 40"), example="review.py, ROW and OUT: a 300 m coast"),
         importer=[
-            "TEXTURES ARE SHARED: the glb files hold no images, they point to rock/*.jpg by relative path. Import the 17 slot materials and their textures ONCE (one material instance per slot name, listed under materials) and assign by slot name in every piece; do not let each glb make its own copies.",
+            "TEXTURES ARE SHARED: the glb files hold no images, they point to rock/*.jpg by relative path. Import the 16 slot materials and their textures ONCE (one material instance per slot name, listed under materials) and assign by slot name in every piece; do not let each glb make its own copies.",
             "COLOUR IS IN THE VERTICES: base colour = D texture (sRGB, mean 0.40 linear) x COLOR_0.rgb (linear, 8 bit, value = true albedo / 0.40). This is the glTF standard rule, but the Unreal importer must keep vertex colours ('Replace', not 'Ignore') and the material must multiply. Without it all rock is pale grey. The game's own use of vertex colour as a paint mask must not be applied to these pieces.",
             "WETNESS IS COLOR_0 ALPHA (1 dry, 0 wet): roughness = ORM.g x lerp(0.38, 1, alpha). The darkening of wet rock is already in the colour. Blend mode stays opaque.",
             "PLANTS ARE NOT IN THE GLB: <piece>.plants.json lists instances of Data/Photoreal/Plants (x, y, z, yaw_deg, scale, normal; metres, z up, piece space, Blender axes: Unreal is x, -y, z times 100 and yaw negated). Rotation = turn z to the normal, then yaw. Make instanced (Nanite) foliage of them, parented to the piece: grass clumps and flowers to 60-80 m, the hanging fescue mats (PL_fescue_edge_*) and drifts to 150 m. Without them the ledges are bare turf.",
@@ -86,7 +89,7 @@ def main():
             "Optional: add the game's micro detail normal under 3 m; the maps carry 5-14 px per cm.",
             "Not tried in Unreal: all of the above was checked in Blender and with file tests only."],
         looking="Plain studio.py shows the rock, its colour and the turf as they are, but not wetness and plants. Tools/Photoreal/cliffs/review.py adds both the way the game should, and the sea; the pictures in _review/cliffs come from it.",
-        tests="stretched_over_2to1_pct: share of the tiled area whose texture is drawn out more than 2:1 (limit 2). rock_bodies: separate bodies of living rock (1 = nothing hangs loose).",
+        tests="stretched_over_2to1_pct: share of the tiled area whose texture is drawn out more than 2:1 (limit 2). rock_bodies: separate closed bodies with a basalt material, which includes the loose fallen blocks lying about a piece, so more than 1 is normal; hanging rock is removed when a piece is built (strata.supported), hanging turf is laid down on the rock (sod.settle). vertex_albedo: 1st and 99th percentile.",
         budget=dict(glb_MB=round(tot), textures_MB=round(tm)), materials=M, files=F), open(OUT + "/MANIFEST_cliffs.json", "w"), indent=1)
     print(len(F), "files", round(tot), "MB + textures", round(tm), "MB; most tris", max(d["tris"] for d in F.values()))
 

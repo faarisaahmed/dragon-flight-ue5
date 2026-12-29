@@ -30,7 +30,9 @@ def material(name, base, fbx, cut=0.4):
     c, n, o = img("_BaseColor.png", False), img("_Normal.png", True), img("_ORM.png", True)
     L = nt.links.new
     L(c.outputs["Color"], b.inputs["Base Color"])
-    if c.image.channels == 4 or c.image.depth == 32:
+    with open(bpy.path.abspath(c.image.filepath), "rb") as fh:
+        head = fh.read(26)
+    if head[:4] == b"\x89PNG" and head[25] in (4, 6):                       # Blender calls every picture 32 bit: ask the file. (Linked to an opaque one, the colour itself becomes the opacity.)
         if fbx:
             L(c.outputs["Alpha"], b.inputs["Alpha"])
         else:

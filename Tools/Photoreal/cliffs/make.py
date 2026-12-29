@@ -174,6 +174,7 @@ class Build:
             for p in self.plants:
                 d.setdefault(p[0], []).append(p[1:])
             json.dump({"piece": self.name, "columns": ["x", "y", "z", "yaw_deg", "scale", "nx", "ny", "nz"], "axes": "metres, z up, y into the land (Blender axes)", "plants": d}, open(f[:-4] + ".plants.json", "w"), separators=(",", ":"))
+        print(f"  {sum(sod.sod_holes)} hollows bridged by sod"); sod.sod_holes.clear()
         print(f"  {self.name}: {len(M['F']) / 1e6:.2f} M tris, {len(prims)} slots, {os.path.getsize(f) / 1e6:.0f} MB, {len(self.plants)} plants, {self.stretch() * 100:.2f} % of the area stretched over 2:1; rock {sum(int((p['mat'] < 7).sum()) for p in self.parts) / 1e6:.2f} M", flush=True)
 
     def look(self, cams=None):

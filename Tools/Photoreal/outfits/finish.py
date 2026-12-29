@@ -380,7 +380,7 @@ for cid in (a if __name__ == "__main__" else []):          # importable: the joi
     # the preview: on the finished body of the heads artist when there is one, else on the cast's stand-in
     fin = os.path.join(OUT, cid + "_body.blend")
     names = [m["name"] for m in json.loads(str(np.load(os.path.join(CACHE, "geo", cid + ".npz"))["meta"]))]
-    hats = any(n == "cap" or n.startswith(("nal", "kerchief")) for n in names)
+    hats = any(n in ("cap", "hood") or n.startswith(("nal", "kerchief")) for n in names)
     ok = False
     if os.path.exists(fin):
         try:
