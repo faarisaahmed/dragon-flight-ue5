@@ -139,7 +139,7 @@ class Tile:
             brow = float(h[e])
             if brow - base < hmin or (brow - base) / max(mm[e], 2.75) < 1.05 or float(s.at(s.cov, J[x], I[x])) > base + 0.55 * (brow - base):
                 x += 5; continue
-            o = (ox[x], oz[x])
+            o, x0 = (ox[x], oz[x]), x
             while t < 5 and brow - base > (hmin if t == 0 else 11):
                 # as high as the face goes before it has leaned back by some 20 m
                 inside = np.nonzero((mm >= m0) & (mm <= m0 + 21) & (mm <= mm[e] + 0.1))[0]
@@ -178,8 +178,8 @@ class Tile:
                     if not ok:
                         break
                 sink += min(down_, 3)
-                push = rng.uniform(1.0, 5.0) - (1.5 if t else 0) if sea_ else rng.uniform(-3.0, 1.6)                                             # some stand forward, some back
-                yo = rng.normal(0, 0.07 if sea_ else 0.16)
+                push = rng.uniform(-1.0, 6.5) - (1.0 if t else 0) if sea_ else rng.uniform(-3.0, 1.6)                                             # some stand forward, some back
+                yo = rng.normal(0, 0.13 if sea_ else 0.17)
                 oo = (o[0] * np.cos(yo) - o[1] * np.sin(yo), o[1] * np.cos(yo) + o[0] * np.sin(yo))
                 jj, ii = J[x] - oz[x] * (m0 - push) / CELL, I[x] - ox[x] * (m0 - push) / CELL
                 s.put(p, jj, ii, base, oo, sc, sink, why if t == 0 else why + "_tier", mirror=p not in TURN and rng.random() < 0.5)
@@ -195,7 +195,15 @@ class Tile:
                 a = np.nonzero((mm >= m0) & (h >= nb))[0]
                 if not len(a) or full:
                     break
-                m0, base, t = max(m0 + 4, mm[a[0]]), nb, t + 1
+                step_ = int(rng.choice((-1, 1)) * w * rng.uniform(0.24, 0.42) / 3)                          # the tiers break joint, like masonry: no seam runs up the whole face
+                x2 = x0 + step_ if 0 <= x0 + step_ < n else x0 - step_
+                if 0 <= x2 < n:
+                    h2 = prof[x2]; a2 = np.nonzero(h2 >= nb)[0]
+                    if len(a2) and h2.max() >= brow - 9 and mm[a2[0]] < mm[a[0]] + 14:
+                        x, h, o = x2, h2, (ox[x2], oz[x2]); a = a2
+                        e2 = int(np.argmax(h2 >= min(brow, float(h2.max())) - 0.3)); e = max(e2, int(a[0])); brow = float(h2[e])
+                m0, base, t = max(m0 + rng.uniform(1.5, 5.0), mm[a[0]] + rng.uniform(-1.5, 2.0)), nb, t + 1
+            x = x0
             if wmax == 0:
                 x += 5; continue
             x += max(3, int(wmax * rng.uniform(0.58, 0.70) / 3))

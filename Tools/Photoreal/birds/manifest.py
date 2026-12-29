@@ -16,8 +16,21 @@ from scanlib import SCANS  # noqa: E402
 FWS = "flight feathers of the open wing: U.S. Fish & Wildlife Service Feather Atlas scans (https://www.fws.gov/lab/featheratlas/), US government work, public domain: "
 FEATHERS = dict(gyrfalcon="GYRF, SNOW", gannet="NOGA", kittiwake="BLKI", puffin="ATPU", raven="CORA", seaeagle="BAEA")
 FROM = dict(gyrfalcon=["gyr"], gannet=["gull"], kittiwake=["gull"], puffin=["puffin"], guillemot=["murre"], raven=["raven"], eider=["eider"], sea_eagle=["wteagle"], seaeagle=["wteagle"], herring=["herring"], cod=["cod"])
-NOTE = dict(gannet="No scan of a gannet with an open licence exists: this is a herring gull scan re-shaped (new neck, long bill, new face) and re-coloured.", kittiwake="Herring gull scan re-shaped and re-coloured; bill and legs made here.",
-            guillemot="Bill, eyes and legs made here.", raven="Legs and eyes made here.", eider="Legs and eyes made here; the female's plumage is painted here on the drake's body.", puffin="Legs and eyes made here.", gyrfalcon="Eyes and cere made here.")
+# birds built round a CC0 profile photograph (profile.py, photobirds.py): the outline is traced and lofted, the picture is the skin
+INAT = "https://www.inaturalist.org/observations/"
+PHOTO = {"gannet_standing": [289306534, "gannet"], "gannet_sitting": [289306534, "gannet"], "kittiwake_standing": [361237044], "kittiwake_sitting": [178149320], "kittiwake_on_nest": [178149320], "raven_standing": [415381325],
+         "eider_female_standing": ["eider_f_whole"], "eider_female_swimming": ["eider_f_whole"], "eider_male_standing": ["eider_male"], "eider_male_swimming": ["eider_male"], "guillemot_standing": ["guillemot"], "guillemot_row": ["guillemot"],
+         "sea_eagle_perched": ["sea_eagle"], "Gannet": ["gannet"], "gannet_body": ["gannet"], "Kittiwake": [361237044], "kittiwake_body": [361237044], "Raven": [415381325], "SeaEagle": ["sea_eagle"], "Gyrfalcon": ["gyr"], "gyrfalcon_perched": ["gyr"]}
+CROWNED = ("gyrfalcon_perched", "eider_male", "guillemot", "sea_eagle_perched")                                    # scanned body, photographed head
+NOTE = dict(gannet="No scan of a gannet with an open licence exists.", guillemot="Legs and eyes made here.", raven="Legs, tail and eyes made here.", eider="Legs and eyes made here.", kittiwake="Legs, wing tips, tail and eyes made here; the nest is laid stem by stem here.",
+            puffin="Legs and eyes made here.", gyrfalcon="Eyes, feet and jesses made here.")
+
+
+def photos(n):
+    from profile import HEADS
+    return [INAT + str(q) if isinstance(q, int) else HEADS[q].url for q in PHOTO.get(n, [])]
+
+
 FOL = "Up to three slots per bird: *_plumage and *_parts opaque, *_feathers masked and two-sided (alpha in BaseColor A, cut 0.4). OpenGL normals (flip green), ORM. The glb brings its textures. M_VillageSurface clamps roughness at 0.75 and is one-sided: use a new master. Nanite on."
 FISH = "Opaque, one slot. Needs roughness down to 0.25 (wet skin), so not M_VillageSurface as it is."
 SKN = "Skeletal import of LOD0-2 (today only LOD0/1 of the falcon). Two slots: *_plumage (gyrfalcon_outfit) masked and two-sided with T_*_Trans as transmission mask; *_head opaque with the T_*_Head textures. Same 19 bones for every bird."
@@ -28,13 +41,18 @@ REPL = {"gyrfalcon_perched": "Data/Hunt/gyrfalcon_perched.glb", "herring_body": 
 def src(n, flying=False):
     k = n.lower()
     key = next((q for q in ("gyrfalcon", "gannet", "kittiwake", "puffin", "guillemot", "raven", "eider", "sea_eagle", "seaeagle", "herring", "cod") if q in k))
-    names = list(FROM[key]) + (["nest"] if "nest" in k else [])
-    if n in ("herring_hero", "herring_body"):
-        names = ["herring_live"]
-    t = "3D scan " + "; ".join(f"\"{SCANS[q][1]}\" by {SCANS[q][2]}, https://sketchfab.com/3d-models/{SCANS[q][0]}, {SCANS[q][3]}" for q in names) + "; cleaned, re-posed, re-meshed and re-textured here."
+    names = ["herring_live"] if n in ("herring_hero", "herring_body") else list(FROM[key])
+    ph = photos(n)
+    if key in ("gannet", "kittiwake", "raven") or ph and not n.startswith(CROWNED) and n not in ("SeaEagle", "Gyrfalcon"):
+        names = []
+    t = []
+    if names:
+        t.append("3D scan " + "; ".join(f"\"{SCANS[q][1]}\" by {SCANS[q][2]}, https://sketchfab.com/3d-models/{SCANS[q][0]}, {SCANS[q][3]}" for q in names) + "; cleaned, re-posed, re-meshed and re-textured here.")
+    if ph:
+        t.append(("Head" if n.startswith(CROWNED) or flying else "Shape and skin") + " made here from CC0 profile photographs on iNaturalist: " + ", ".join(ph) + ".")
     if flying and key in FEATHERS:
-        t += " Head and body skin from that scan; " + FWS + FEATHERS[key] + "; wing and tail geometry made here."
-    return t + (" " + NOTE[key] if key in NOTE else "")
+        t.append("Body, wing and tail geometry made here; " + FWS + FEATHERS[key] + ".")
+    return " ".join(t) + (" " + NOTE[key] if key in NOTE else "")
 
 
 def glb(p):
@@ -80,7 +98,7 @@ for c, (n, _) in SN.SKINNED.items():
 used = sorted({q for q in SCANS if any(SCANS[q][0] in e["source"] for e in R.values())})
 json.dump(dict(domain="birds and fish", frame="Metres, facing +X in Blender. Flying birds as the files they replace, wings pivot at the shoulder. Standing birds: origin on the ground between the feet; swimming: origin on the water line, the body reaches below it; "
                "sea_eagle_perched: origin where the feet hold the branch, the branch is part of the file and reaches 0.34 m below; hanging fish at the knot; lying fish on the ground, the b versions on their other side.",
-               rebuild="Tools/Photoreal/birds: scanmain.py all <name> (scans -> static birds and fish), birds.py fly <name> and gyr.py flying (open wings, grafted head and skin), compose.py flock gannet|kittiwake, then ship.py static, ship.py skinned and bl.py --cpu checkall.py -- fbx_job.json, manifest.py (needs numpy, scipy, opencv, numba)",
-               credits=[f"\"{SCANS[q][1]}\" by {SCANS[q][2]}, https://sketchfab.com/3d-models/{SCANS[q][0]}, {SCANS[q][3]}; fetched from the open Objaverse mirror; changed here" for q in used] + ["U.S. Fish & Wildlife Service Feather Atlas, public domain"],
+               rebuild="Tools/Photoreal/birds: scanmain.py all <name> (scans and photographs -> static birds and fish), birds.py fly <name> and gyr.py flying (open wings, grafted head and skin), compose.py flock gannet|kittiwake, then ship.py static, ship.py skinned and bl.py --cpu checkall.py -- fbx_job.json, manifest.py (needs numpy, scipy, opencv, numba)",
+               credits=[f"\"{SCANS[q][1]}\" by {SCANS[q][2]}, https://sketchfab.com/3d-models/{SCANS[q][0]}, {SCANS[q][3]}; fetched from the open Objaverse mirror; changed here" for q in used] + [f"photograph {u} (CC0)" for u in sorted({u.rstrip(".,") for e in R.values() for u in e["source"].split() if u.startswith(INAT)})] + ["U.S. Fish & Wildlife Service Feather Atlas, public domain"],
                files=R), open(os.path.join(OUT, "MANIFEST_birds.json"), "w"), indent=1)
 print(len(R), "files", used)

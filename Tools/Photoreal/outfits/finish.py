@@ -35,7 +35,38 @@ a = [q for q in a if not q.startswith("--")]
 CLOTH = ("wadmal", "quilt", "linen", "apron", "felt", "nal", "yarn", "band")
 
 
-def material(name, tex, masked, fuzz=0.0):
+def detail_nodes(nt, b, nm, col, rough):
+    """Thread-scale tiling maps (details.py) over the atlas, as the game's material must do it: second UV in metres, picked by the vertex colour "detail"."""
+    f = os.path.join(CACHE, "geo", "details.json")
+    if not os.path.exists(f):
+        return
+    L, new = nt.links.new, nt.nodes.new
+    uv = new("ShaderNodeUVMap"); uv.uv_map = "metric"
+    vc = new("ShaderNodeVertexColor"); vc.layer_name = "detail"
+    sp = new("ShaderNodeSeparateColor"); L(vc.outputs[0], sp.inputs[0])
+    geo = new("ShaderNodeNewGeometry")
+    no, color, ro = nm.outputs[0], col, rough
+    for ch, (k, d) in enumerate(json.load(open(f)).items()):
+        mp = new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / d["tile_metres"],) * 3; L(uv.outputs[0], mp.inputs[0])
+        tn, tt = new("ShaderNodeTexImage"), new("ShaderNodeTexImage")
+        for t, q in ((tn, "normal"), (tt, "tone")):
+            t.image = bpy.data.images.load(os.path.join(OUT, "textures", d[q]), check_existing=True); t.image.colorspace_settings.name = "Non-Color"; L(mp.outputs[0], t.inputs[0])
+        dn = new("ShaderNodeNormalMap"); dn.uv_map = "metric"; L(tn.outputs[0], dn.inputs["Color"])
+        m = sp.outputs[ch]
+        sb = new("ShaderNodeVectorMath"); sb.operation = "SUBTRACT"; L(dn.outputs[0], sb.inputs[0]); L(geo.outputs["Normal"], sb.inputs[1])
+        sc = new("ShaderNodeVectorMath"); sc.operation = "SCALE"; L(sb.outputs[0], sc.inputs[0]); L(m, sc.inputs["Scale"])
+        ad = new("ShaderNodeVectorMath"); ad.operation = "ADD"; L(no, ad.inputs[0]); L(sc.outputs[0], ad.inputs[1])
+        nz = new("ShaderNodeVectorMath"); nz.operation = "NORMALIZE"; L(ad.outputs[0], nz.inputs[0]); no = nz.outputs[0]
+        ts = new("ShaderNodeSeparateColor"); L(tt.outputs[0], ts.inputs[0])
+        x2 = new("ShaderNodeMath"); x2.operation = "MULTIPLY"; x2.inputs[1].default_value = 2.0; L(ts.outputs[0], x2.inputs[0])
+        mx = new("ShaderNodeMix"); mx.data_type = "FLOAT"; mx.inputs[2].default_value = 1.0; L(m, mx.inputs[0]); L(x2.outputs[0], mx.inputs[3])
+        cm = new("ShaderNodeVectorMath"); cm.operation = "SCALE"; L(color, cm.inputs[0]); L(mx.outputs[0], cm.inputs["Scale"]); color = cm.outputs[0]
+        r1 = new("ShaderNodeMath"); r1.operation = "SUBTRACT"; r1.inputs[1].default_value = 0.5; L(ts.outputs[1], r1.inputs[0])
+        r2 = new("ShaderNodeMath"); r2.operation = "MULTIPLY_ADD"; L(r1.outputs[0], r2.inputs[0]); L(m, r2.inputs[1]); L(ro, r2.inputs[2]); ro = r2.outputs[0]
+    L(no, b.inputs["Normal"]); L(color, b.inputs["Base Color"]); L(ro, b.inputs["Roughness"])
+
+
+def material(name, tex, masked, fuzz=0.0, detail=False):
     m = bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree
@@ -66,11 +97,13 @@ def material(name, tex, masked, fuzz=0.0):
     b.inputs["Specular IOR Level"].default_value = 0.4
     if fuzz:                                                            # the haze of loose fibres on wool
         b.inputs["Sheen Weight"].default_value = fuzz; b.inputs["Sheen Roughness"].default_value = 0.45; b.inputs["Sheen Tint"].default_value = (0.75, 0.70, 0.62, 1)
+    if detail:
+        detail_nodes(nt, b, nm, c.outputs["Color"], s.outputs[1])
     m.use_backface_culling = False
     return m
 
 
-def outfit(cid, rig, lod=0, mats=None, tex=None, keys=True, clip=None):
+def outfit(cid, rig, lod=0, mats=None, tex=None, keys=True, clip=None, detail=False):
     """tex: folder of the maps (default the shipped 4096 ones); keys: add the pose shapes; clip: bake that pose's shape in."""
     pre, nm = ('', cid + '_outfit') if lod == 0 else (f'l{lod}_', f'{cid}_outfit_LOD{lod}')
     q = np.load(os.path.join(CACHE, "geo", cid + "_low.npz"))
@@ -93,7 +126,7 @@ def outfit(cid, rig, lod=0, mats=None, tex=None, keys=True, clip=None):
     me.uv_layers.new(name="atlas").data.foreach_set("uv", uv.astype("f4").ravel())
     me.uv_layers.new(name="metric").data.foreach_set("uv", uv2.astype("f4").ravel())       # metres on the cloth: for tiling detail maps
     tex = os.path.join(tex or os.path.join(OUT, "textures"), cid + "_outfit")
-    mats = mats or [material(cid + "_outfit", tex, False), material(cid + "_outfit_cloth", tex, False, 0.22)] + ([material(cid + "_outfit_masked", tex, True)] if pj["masked"] else [])
+    mats = mats or [material(cid + "_outfit", tex, False, detail=detail), material(cid + "_outfit_cloth", tex, False, 0.22, detail)] + ([material(cid + "_outfit_masked", tex, True)] if pj["masked"] else [])
     me.materials.append(mats[0]); me.materials.append(mats[1])
     slot = np.isin(part, [i for i, m in enumerate(meta) if m["mat"] in CLOTH]).astype("i4")
     mk = [i for i, m in enumerate(meta) if m["name"] in pj["masked"]]
@@ -392,6 +425,13 @@ for cid in (a if __name__ == "__main__" else []):          # importable: the joi
         for k_ in ("_hair", "_beard"):
             if cid + k_ in bpy.data.objects:
                 print("   ", k_[1:], "cards through the cloth:", through(cid, bpy.data.objects[cid + k_]), "faces removed", flush=True)
+        o = outfit(cid, rig, detail=True)[0]                            # for shoot.py: the real body with its own shaders, the shipped maps, all shapes
+        for i_ in bpy.data.images:
+            if i_.filepath.startswith("//"):
+                i_.filepath = os.path.normpath(bpy.path.abspath(i_.filepath))
+        os.makedirs(os.path.join(CACHE, "dressed"), exist_ok=True)
+        bpy.data.libraries.write(os.path.join(CACHE, "dressed", cid + ".blend"), set(bpy.data.objects), path_remap="ABSOLUTE", compress=False)
+        bpy.data.objects.remove(o)
         plain_materials(cid)
         print("[finish]", cid, "dressed on the finished body; skin groups removed:", HIDE_GROUPS(names), "under_cap" if hats else "", flush=True)
         o, x, F, mats = outfit(cid, rig, keys=False)
@@ -410,6 +450,8 @@ for cid in (a if __name__ == "__main__" else []):          # importable: the joi
     os.makedirs(os.path.dirname(dp), exist_ok=True)
     pose(rig, B, "bind", 0); bpy.context.view_layer.update()
     bpy.ops.export_scene.gltf(filepath=dp, export_format="GLB", export_animations=False, export_rest_position_armature=True, export_image_format="WEBP", export_image_quality=92)
+    if "--glb" not in sys.argv:
+        continue
     t8 = os.path.join(CACHE, "tex8")
     t8 = t8 if os.path.exists(os.path.join(t8, cid + "_outfit_Normal.png")) else None
     m8 = None

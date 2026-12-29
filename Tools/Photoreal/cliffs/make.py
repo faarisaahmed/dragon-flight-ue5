@@ -62,7 +62,9 @@ class Build:
 
     def rock(self, K, lo, hi, h, tris, look, box=None, keep=1):
         t = time.time()
-        P, Q = X.contour(K.S, lo, hi, h, log=lambda *a: None)
+        g = max(3.2 * h, .1)
+        S, lost = X.supported(K.S, lo, hi, g, min((1.5 if K.prism else 2.1) * g, .38 if K.prism else .5)) if K.zmin > -2.1 or K.foot or K.prism or K.fall else (K.S, 0)
+        P, Q = X.contour(S, lo, hi, h, log=lambda *a: None)
         F = X.tris(P, Q)
         P, F, nc = X.biggest(P, F, keep)
         n0 = len(F)
@@ -80,7 +82,7 @@ class Build:
         M["tint"], M["wet"], M["mat"], M["lab"] = c[M["src"]], w[M["src"]], K.kset[tf], lab
         self.parts.append(M)
         self.K = K
-        print(f"  {self.name}: rock {n0 / 1e6:.2f} M -> {len(F) / 1e6:.2f} M tris, {nc - keep} loose bits dropped, {time.time() - t:.0f} s", flush=True)
+        print(f"  {self.name}: rock {n0 / 1e6:.2f} M -> {len(F) / 1e6:.2f} M tris, {lost:.0f} m3 without support and {nc - keep} loose bits dropped, {time.time() - t:.0f} s", flush=True)
 
     def sod(self, K, k, green=.5, kind=None, dens=1., **q):
         S = sod.ledge(K, k, seed=self.rng.uniform(0, 50), **q)

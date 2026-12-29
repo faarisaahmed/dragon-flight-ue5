@@ -7,6 +7,8 @@ from numba import njit, prange
 from scipy.ndimage import gaussian_filter, gaussian_filter1d
 sm = MK.sm; nrm = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
 
+ORD = lambda A, B, C, D: ((A, B, C), (A, C, D))
+
 
 @njit(parallel=True, cache=True)
 def _tri(F, o, h, P, out):
@@ -39,6 +41,9 @@ class Head:
         d = gaussian_filter(d.reshape(n), 1.1); s.F = np.concatenate([d[..., None], np.stack(np.gradient(d, h), -1)], -1).astype("f4"); s.o, s.h = o, h
     def sdf(s, P):
         s.field(); q = P.reshape(-1, 3); o = np.empty((len(q), 4), "f4"); _tri(s.F, s.o, s.h, q.astype("f8"), o); o = o.reshape(P.shape[:-1] + (4,)); return o[..., 0], nrm(o[..., 1:])
+    def onear(s, Q, beard):
+        """strands that would hang on the ear or its lobe (short ones only: long hair may be combed over the top of it)"""
+        y, z = (Q[..., 1] - s.ear[1] + .002) / .021, (Q[..., 2] - s.ear[2] + .004) / (.040 if beard else .032); h = (np.hypot(y, z) < 1) & (np.abs(Q[..., 0]) > .060); return h[:, 1:].any(1) if beard else h[:, 1:].mean(1) > .55
     def on_back(s, dz, out):
         """point on the midline at the back of the head, dz above the eyes, out metres off the skin"""
         p = np.array([0., s.back + .03, s.eye[2] + dz])
@@ -69,11 +74,11 @@ def resample(P, seg, cut=None, s=1.4):
 def cards(H, G_, kind, width, rng, roll=.25, taper=.8, cup=0., vlen=None, flat=None):
     """strips along the strands; width in metres; vlen = strand length (m) for the part of the atlas cell to use"""
     m, k, _ = G_.shape; tan = nrm(np.gradient(G_, axis=1)); g = H.sdf(G_)[1] if flat is None else np.broadcast_to(flat, G_.shape); g = nrm(gaussian_filter1d(g, 1.0, axis=1, mode="nearest")); side = nrm(np.cross(tan, g) + 1e-7); side = nrm(gaussian_filter1d(side, 1.0, axis=1, mode="nearest")); up = nrm(np.cross(side, tan)); a = rng.normal(0, roll, m)[:, None, None]; side = nrm(side * np.cos(a) + up * np.sin(a)); up = nrm(np.cross(side, tan)); t = np.linspace(0, 1, k)
-    w = np.broadcast_to(np.asarray(width, float), (m,))[:, None] * (.55 + .45 * np.minimum(1, t * 5))[None] * (1 - (1 - taper) * t ** 1.5)[None]; cols = [-.5, 0, .5] if cup else [-.5, .5]; P = np.stack([G_ + side * (w * c)[..., None] + (up * (w * cup * (.25 - c * c))[..., None] if cup else 0) for c in cols], 2); r, cs = AT.KIND[kind]; c0 = rng.choice(list(cs), m); fl = rng.random(m) < .5
+    w = np.broadcast_to(np.asarray(width, float), (m,))[:, None] * (.45 + .55 * sm(0, .30, t))[None] * (1 - (1 - taper) * t ** 1.5)[None]; cols = [-.5, 0, .5] if cup else [-.5, .5]; P = np.stack([G_ + side * (w * c)[..., None] + (up * (w * cup * (.25 - c * c))[..., None] if cup else 0) for c in cols], 2); r, cs = AT.KIND[kind]; c0 = rng.choice(list(cs), m); fl = rng.random(m) < .5
     u = np.stack([np.where(fl, c0 + 1 - (c + .5), c0 + (c + .5)) for c in cols], 1) / AT.NC; u = (u - (c0[:, None] + .5) / AT.NC) * .97 + (c0[:, None] + .5) / AT.NC; full = AT.LEN[kind]; vm = np.clip((np.asarray(vlen) if vlen is not None else np.full(m, full)) / full, .45, 1.); v0 = 1 - vm; v = (v0[:, None] * 0 + .003) + (.990 * t[None]) * 1.0; v = 1 - (r + v) / 2; nc = len(cols); idx = np.arange(m * k * nc).reshape(m, k, nc); T = []
     UV = np.stack([np.broadcast_to(u[:, None, :], (m, k, nc)), np.broadcast_to(v[:, :, None], (m, k, nc))], -1).reshape(-1, 2)
     for i in range(k - 1):
-        for j in range(nc - 1): A, B, C, D = idx[:, i, j], idx[:, i, j + 1], idx[:, i + 1, j + 1], idx[:, i + 1, j]; T += [np.stack([A, B, C], 1), np.stack([A, C, D], 1)]
+        for j in range(nc - 1): A, B, C, D = idx[:, i, j], idx[:, i, j + 1], idx[:, i + 1, j + 1], idx[:, i + 1, j]; T += [np.stack(ORD(A, B, C, D)[0], 1), np.stack(ORD(A, B, C, D)[1], 1)]
     vn = nrm(g[:, :, None] * .85 + up[:, :, None] * .30 * np.sign((up * g).sum(-1))[:, :, None, None] + side[:, :, None] * np.array(cols)[None, None, :, None] * .8); return P.reshape(-1, 3), np.concatenate(T), UV, vn.reshape(-1, 3)
 
 
@@ -103,7 +108,7 @@ def flow_hair(S, H, g):
     return {"crop": crop, "bowl": crop, "swept": swept, "long": long}.get(st, tied)
 
 
-def set_gather(S, H, g): H.gather = H.on_back(g.get("tie", -.048), g.get("tieoff", .013)) + np.array([g.get("tiex", 0.), 0, 0])
+def set_gather(S, H, g): H.gather = H.on_back(g.get("tie", -.048), g.get("tieoff", .0070)) + np.array([g.get("tiex", 0.), 0, 0])
 def scalp_dir(S, H): g = S.get("groom", {}).get("hair", {}); set_gather(S, H, g); f = flow_hair(S, H, g); return lambda p, q: f(p, 0.)
 
 
@@ -136,33 +141,35 @@ def layers(H, B, p, nn, q, L, flow, spec, rng, cut=None, wmax=.015, edge=None, *
     o = rng.random(len(p)); a = 0.
     for sh, kind, off, wd, seg, lk, lf, rl in spec:
         s = (o >= a) & (o < a + sh); a += sh
-        if edge is not None and kind == "dense": layer(H, B, p, nn, q, L, flow, s & (edge < .8), "medium", off * .8, wd * .55, seg, lk, lf, rl * 1.5, rng, cut, wmax, kw); s = s & (edge >= .8)      # thin strips where the hair begins
+        if edge is not None and kind == "dense": layer(H, B, p, nn, q, L, flow, s & (edge < .8), "medium", off * .8, wd * .62, seg, lk, lf, rl * 1.5, rng, cut, wmax, kw); s = s & (edge >= .8)      # thin strips where the hair begins
         layer(H, B, p, nn, q, L, flow, s, kind, off, wd, seg, lk, lf, rl, rng, cut, wmax, kw)
 
 
 def layer(H, B, p, nn, q, L, flow, s, kind, off, wd, seg, lk, lf, rl, rng, cut, wmax, kw):
         if not s.any(): return
-        P = grow(H, p[s], nn[s], L[s] * lk, (lambda f, i: lambda x, t: f(x, t, i))(flow, s) if flow.__code__.co_argcount == 3 else flow, off, rng=rng, lift=lf, **kw); Q, e = resample(P, seg, cut); ok = e > .006; Q, e, r = Q[ok], e[ok], q[s][ok][:, 2]; w_ = np.minimum(np.minimum(wd * np.clip(e / .035, .45, 1.1), wmax), .30 * e) * rng.uniform(.8, 1.15, len(e)); sh = (e < .017) if kind in ("beard", "beardmed") else np.zeros(len(e), bool)
-        for m_, kd in ((~sh, kind), (sh, "finebeard")):
-            if m_.any(): B.add(cards(H, Q[m_], kd, w_[m_] * (1.25 if kd == "finebeard" else 1), rng, roll=rl, vlen=e[m_]), r[m_])
+        P = grow(H, p[s], nn[s], L[s] * lk, (lambda f, i: lambda x, t: f(x, t, i))(flow, s) if flow.__code__.co_argcount == 3 else flow, off, rng=rng, lift=lf, **kw); Q, e = resample(P, seg, cut); ok = e > .006; ok &= ~H.onear(Q, kind.startswith(("beard", "fineb"))); Q, e, r = Q[ok], e[ok], q[s][ok][:, 2]; w_ = np.minimum(np.minimum(wd * np.clip(e / .035, .45, 1.1), wmax), .30 * e) * rng.uniform(.8, 1.15, len(e))
+        lim = {"beard": .026, "beardmed": .026, "dense": .042, "medium": .042}.get(kind, 0); sh = e < lim          # short hair gets strips on which every hair is drawn at its true thickness
+        if sh.any(): kd = "beardshort" if kind[0] == "b" else "short"; B.add(cards(H, Q[sh], kd, (np.clip(.55 * e[sh], .0035, .0078) if kind[0] == "b" else np.clip(.34 * e[sh], .0040, .0090)) * rng.uniform(.8, 1.15, sh.sum()), rng, roll=rl, vlen=e[sh], taper=1.), r[sh])
+        if (~sh).any(): B.add(cards(H, Q[~sh], kind, w_[~sh], rng, roll=rl, vlen=e[~sh]), r[~sh])
+
 
 
 def hairline(H, B, S, g, rng, flow, n=230, L=(.006, .026)):
     """single fine hairs of uneven length along the whole edge of the hair, so that it thins out instead of ending"""
-    ed = lambda x, y, z: MK.hairf(x, y, z, S, 2.6) * (1 - MK.hairf(x, y, z, S, .8)) + 1e-9; p, nn, q, d, _ = H.roots(rng, ed, n); P = grow(H, p, nn, rng.uniform(*L, len(p)), flow, .0012, k=12, rng=rng, lift=.35, grav=.1, sway=.35, hug=.3); Q, e = resample(P, 3); B.add(cards(H, Q, "fine", rng.uniform(.0022, .0040, len(e)), rng, roll=.5, taper=1.), q[:, 2])
+    ed = lambda x, y, z: MK.hairf(x, y, z, S, 2.6) * (1 - MK.hairf(x, y, z, S, .8)) + 1e-9; p, nn, q, d, _ = H.roots(rng, ed, n); P = grow(H, p, nn, rng.uniform(*L, len(p)), flow, .0012, k=12, rng=rng, lift=.35, grav=.1, sway=.35, hug=.3); Q, e = resample(P, 3); B.add(cards(H, Q, "finebeard", rng.uniform(.0026, .0046, len(e)), rng, roll=.5, taper=1.), q[:, 2])
 
 
 def hair(H, S, g, rng):
-    B = Bag(); st = g.get("style", "crop"); L0 = g.get("len", .05); n = g.get("cards", 700); set_gather(S, H, g); flow = flow_hair(S, H, g); e, top = H.eye, H.top; so = g.get("side_only", 0.); wx = np.array(g.get("wind", [.35, .25, .1])); thin = g.get("thin", 0.); dens = lambda x, y, z: MK.hairf(x, y, z, S) * (1 - so * sm(1.722, 1.752, z)) * (1 - thin * sm(1.745, 1.765, z) * sm(.10, .06, np.hypot(x, y - .02) + .03)) * (1 + .8 * MK.hairf(x, y, z, S) * (1 - MK.hairf(x, y, z - .016, S)) * (y < -.05)) * (1 + 1.6 * np.exp(-(np.hypot(x - g.get("whorl", .008), y - .044) / .024) ** 2) * (z > 1.75)) + 1e-9; p, nn, q, d, _ = H.roots(rng, dens, n); V_ = g.get("vol", 1.)
+    B = Bag(); st = g.get("style", "crop"); L0 = g.get("len", .05); n = g.get("cards", 700); set_gather(S, H, g); flow = flow_hair(S, H, g); e, top = H.eye, H.top; so = g.get("side_only", 0.); wx = np.array(g.get("wind", [.35, .25, .1])); thin = g.get("thin", 0.); dens = lambda x, y, z: MK.hairf(x, y, z, S) * (1 - so * sm(1.722, 1.752, z)) * (1 - thin * sm(1.745, 1.765, z) * sm(.10, .06, np.hypot(x, y - .02) + .03)) * (1 + 1.5 * MK.hairf(x, y, z, S) * (1 - MK.hairf(x, y, z - .016, S)) * (y < -.05)) * (1 + 1.6 * np.exp(-(np.hypot(x - g.get("whorl", .008), y - .044) / .024) ** 2) * (z > 1.75)) + 1e-9; p, nn, q, d, _ = H.roots(rng, dens, n); V_ = g.get("vol", 1.)
     ql = q[:, 2]; j = rng.uniform(.80, 1.15, len(p)); kw = dict(stiff=g.get("stiff", .80), sway=g.get("sway", .12))
     if st in ("crop", "bowl"):
         L = L0 * j * np.interp(ql, [1.56, 1.59, 1.64, 1.69, 1.72], [.26, .32, .50, .82, 1.]) * (.6 + .4 * np.clip(d, 0, 1)); cut = None
         if st == "bowl": L = np.full(len(p), .155) * j; jz = rng.normal(0, .0045, len(p)); zf, zs, zb = e[2] + g.get("fringe_z", .024), e[2] + g.get("side_z", -.012), e[2] + g.get("back_z", -.048); cut = lambda Q: Q[..., 2] < np.interp(Q[..., 1] - e[1], [.02, .06, .10, .15], [zf, zs, zs, zb]) + np.random.default_rng(1).normal(0, .005, (len(Q), 1))
-        layers(H, B, p, nn, q, L, flow, ((.36, "dense", .0022 * V_, .0115, 4, .92, .30, .12), (.32, "dense", .0055 * V_, .0098, 5, 1.0, .42, .22), (.24, "medium", .0088 * V_, .0090, 5, 1.08, .52, .35), (.08, "wisp", .0115 * V_, .0085, 6, 1.25, .62, .5)), rng, cut, edge=d, grav=g.get("grav", .35), hug=.25, **kw)
+        layers(H, B, p, nn, q, L, flow, ((.32, "dense", .0016 * V_, .0082, 4, .92, .22, .15), (.30, "dense", .0040 * V_, .0074, 5, 1.0, .32, .28), (.28, "medium", .0065 * V_, .0068, 5, 1.08, .42, .42), (.10, "wisp", .0085 * V_, .0065, 5, 1.22, .55, .6)), rng, cut, edge=d, grav=g.get("grav", .35), hug=.25, **kw)
     elif st in ("swept", "long"):
-        cz = g.get("cut_z", -.115); r_ = np.random.default_rng(2); L = np.minimum(L0 * j, .30); cut = lambda Q: Q[..., 2] < e[2] + cz + r_.normal(0, .010, (len(Q), 1)); layers(H, B, p, nn, q, L, flow, ((.36, "dense", .0032 * V_, .0160, 8, .95, .30, .10), (.34, "dense", .0078 * V_, .0145, 9, 1., .40, .16), (.22, "medium", .0115 * V_, .0125, 9, 1.05, .45, .26), (.08, "wisp", .0145 * V_, .011, 9, 1.12, .55, .5)), rng, cut, edge=d, wmax=.017, grav=g.get("grav", .55), hug=.45, **kw)
+        cz = g.get("cut_z", -.115); r_ = np.random.default_rng(2); L = np.minimum(L0 * j, .30); cut = lambda Q: Q[..., 2] < e[2] + cz + r_.normal(0, .010, (len(Q), 1)); layers(H, B, p, nn, q, L, flow, ((.32, "dense", .0018 * V_, .0105, 7, .95, .20, .12), (.30, "dense", .0046 * V_, .0098, 8, 1., .28, .20), (.28, "medium", .0074 * V_, .0085, 8, 1.05, .34, .32), (.10, "wisp", .0098 * V_, .0078, 8, 1.10, .45, .55)), rng, cut, edge=d, wmax=.011, grav=g.get("grav", .55), hug=.45, **kw)
     else:
-        ga = H.gather; L = np.linalg.norm(ga - p, axis=1) * 1.55 + .03; layers(H, B, p, nn, q, L, flow, ((.44, "dense", .0030 * V_, .0165, 9, 1., .25, .06), (.34, "dense", .0062 * V_, .0150, 9, 1., .30, .10), (.17, "medium", .0088 * V_, .0125, 9, 1., .35, .16), (.05, "wisp", .0105 * V_, .0100, 9, 1., .45, .3)), rng, None, edge=d, wmax=.017, k=40, grav=0., hug=.75, stop=ga, stiff=.72, sway=.05)
+        ga = H.gather; L = np.linalg.norm(ga - p, axis=1) * 1.55 + .03; layers(H, B, p, nn, q, L, flow, ((.40, "dense", .0018 * V_, .0110, 8, 1., .16, .08), (.30, "dense", .0040 * V_, .0100, 8, 1., .20, .14), (.22, "medium", .0060 * V_, .0085, 8, 1., .24, .22), (.08, "wisp", .0078 * V_, .0075, 8, 1., .32, .4)), rng, None, edge=d, wmax=.0115, k=40, grav=0., hug=.75, stop=ga, stiff=.72, sway=.05)
         if st == "plait": plait(H, B, S, g, rng)
         if st == "bun": bun(H, B, S, g, rng)
         if st == "tied": tail(H, B, S, g, rng)
@@ -178,12 +185,12 @@ def beard(H, S, g, rng):
     def length(q): x, y, z = q.T; sx = np.abs(x); c = sm(.052, .018, sx) * sm(1.592, 1.572, z); l = L0 * (La + (1 - La) * c) * (.45 + .55 * sm(1.530, 1.555, z)); e_ = BF(x, y, z + .014) * .5 + BF(x, y, z + .007) * .5; return l * (.22 + .78 * e_)
     if not only:
         p, nn, q, d, _ = H.roots(rng, dens, n); L = length(q) * rng.uniform(.75, 1.15, len(p)); fl = flow_beard(q, rng); f3 = lambda P, t, i: nrm(flow_beard(q[i])(P, t) + np.array([wx, .10 * wx, 0]) * t + .16 * np.stack([np.sin(P[:, 2] * 70 + P[:, 0] * 40), 0 * P[:, 0], 0 * P[:, 0]], 1) * g.get("curl", .4)); tail_ = BF(q[:, 0], q[:, 1], q[:, 2] + .009) ; ok = rng.random(len(p)) < .25 + .75 * tail_; p, nn, q, L = p[ok], nn[ok], q[ok], L[ok]
-        layers(H, B, p, nn, q, L, f3, ((.36, "beard", .0014, .0088, 4, .85, .30, .15), (.32, "beard", .0036, .0082, 5, 1., .42, .25), (.24, "beardmed", .0058, .0076, 5, 1.08, .50, .4), (.08, "beardwisp", .0072, .0075, 5, 1.22, .6, .6)), rng, None, wmax=.0095, grav=.30, hug=.12, stiff=.80, sway=.22 * (.5 + g.get("curl", .4)), rise=.022)
+        layers(H, B, p, nn, q, L, f3, ((.30, "beard", .0012, .0072, 4, .85, .30, .20), (.28, "beard", .0034, .0068, 5, 1., .42, .35), (.30, "beardmed", .0056, .0068, 5, 1.08, .50, .5), (.12, "beardwisp", .0072, .0068, 5, 1.20, .6, .7)), rng, None, wmax=.0095, grav=.30, hug=.12, stiff=.80, sway=.22 * (.5 + g.get("curl", .4)), rise=.022)
         # the edge towards the cheek and under the jaw: single short hairs, denser towards the beard
-        ed = lambda x, y, z: BF(x, y, z) * (1 - .75 * BF(x, y, z + .011)) * (1 - moust(x, y, z)) + .22 * BF(x, y, z) * chk + 1e-9; p, nn, q, d, _ = H.roots(rng, ed, int(n * .85)); L = rng.uniform(.005, .012, len(p)) * (1 + 6 * L0) ; f = flow_beard(q); P = grow(H, p, nn, L, f, .0016, k=10, rng=rng, lift=.4, grav=.2, hug=.2, sway=.4); Q, e = resample(P, 2); B.add(cards(H, Q, "finebeard", rng.uniform(.0030, .0048, len(e)), rng, roll=.5, taper=1.))
+        ed = lambda x, y, z: BF(x, y, z) * (1 - .75 * BF(x, y, z + .011)) * (1 - moust(x, y, z)) + .22 * BF(x, y, z) * chk + 1e-9; p, nn, q, d, _ = H.roots(rng, ed, int(n * .85)); L = rng.uniform(.005, .012, len(p)) * (1 + 6 * L0) ; f = flow_beard(q); P = grow(H, p, nn, L, f, .0016, k=10, rng=rng, lift=.4, grav=.2, hug=.2, sway=.4); Q, e = resample(P, 2); k_ = ~H.onear(Q, True); Q, e = Q[k_], e[k_]; B.add(cards(H, Q, "finebeard", rng.uniform(.0030, .0048, len(e)), rng, roll=.5, taper=1.))
     if must:
         mo = lambda x, y, z: BF(x, y, z) * moust(x, y, z) + 1e-9; m = int(g.get("must_cards", 150)); p, nn, q, _, _ = H.roots(rng, mo, m); sx = np.abs(q[:, 0]); L = np.minimum(.011 + .50 * max(L0, .035) * must * sm(.001, .024, sx), .062) * rng.uniform(.78, 1.12, len(p)); f3 = lambda P, t, i: flow_beard(q[i], np.random.default_rng(4))(P, t)
-        layers(H, B, p, nn, q, L, f3, ((.42, "beard", .0012, .0072, 6, .92, .30, .15), (.36, "beardmed", .0030, .0068, 6, 1., .36, .25), (.22, "finebeard", .0045, .0050, 5, 1.08, .45, .5)), rng, None, wmax=.0078, grav=.35, hug=.10, stiff=.78, sway=.16, rise=.012)
+        layers(H, B, p, nn, q, L, f3, ((.40, "beard", .0010, .0058, 5, .92, .28, .2), (.40, "beardmed", .0026, .0056, 5, 1., .34, .32), (.20, "beardwisp", .0040, .0055, 5, 1.08, .42, .5)), rng, None, wmax=.0078, grav=.35, hug=.10, stiff=.78, sway=.16, rise=.012)
     return B
 
 
@@ -214,7 +221,7 @@ def tube(B, C, rad, rng, along, n=6, kind="rope", core=.86, wmul=1.32, squash=No
         if squash is not None: dr, fa = squash; v = v - dr * ((v * dr).sum(1, keepdims=True)) * (1 - fa)
         return C + v
     P = np.stack([ring(np.full(k, 2 * np.pi * j / m), rad * core) for j in range(m)], 1); NN = nrm(P - C[:, None]); idx = np.arange(k * m).reshape(k, m); T = []
-    for j in range(m): A_, B_, C_, D_ = idx[:-1, j], idx[:-1, (j + 1) % m], idx[1:, (j + 1) % m], idx[1:, j]; T += [np.stack([A_, B_, C_], 1), np.stack([A_, C_, D_], 1)]
+    for j in range(m): A_, B_, C_, D_ = idx[:-1, j], idx[:-1, (j + 1) % m], idx[1:, (j + 1) % m], idx[1:, j]; T += [np.stack(ORD(A_, B_, C_, D_)[0], 1), np.stack(ORD(A_, B_, C_, D_)[1], 1)]
     for e, o in ((0, 1), (k - 1, -1)): T.append(np.array([[idx[e, 0], idx[e, j + 1], idx[e, j]][::o] for j in range(1, m - 1)]))
     r_, cs = AT.KIND["solid"]; c0 = rng.choice(list(cs)); uu = (c0 + .04 + .92 * np.abs(((np.arange(m) / m * 2 + .3) % 2) - 1)) / AT.NC; vv = 1 - (r_ + .02 + .96 * np.abs(((s / .09 + rng.random()) % 2) - 1)) / 2; B.add((P.reshape(-1, 3), np.concatenate(T), np.stack([np.broadcast_to(uu[None], (k, m)), np.broadcast_to(vv[:, None], (k, m))], -1).reshape(-1, 2), NN.reshape(-1, 3)), None, np.repeat(along, m))
     r_, cs = AT.KIND[kind]
@@ -222,7 +229,7 @@ def tube(B, C, rad, rng, along, n=6, kind="rope", core=.86, wmul=1.32, squash=No
         th = 2 * np.pi * j / n + .30 * s / .03 * .35; hw = np.pi / n * wmul; rr = rad * (1.0 + .04 * rng.normal() + .03 * np.sin(s / .013 + j * 2)); Vs, N = [], []
         for c in (-1, 0, 1): x = ring(th + c * hw, rr * (1 - .035 * abs(c))); Vs.append(x); N.append(nrm(x - C))
         c0 = rng.choice(list(cs)); v = 1 - (r_ + .03 + .90 * np.abs(((s / .085 + rng.random() * 2) % 2) - 1)) / 2; P = np.stack(Vs, 1); NN = np.stack(N, 1); uu = (c0 + .5 + np.array([-.47, 0, .47])) / AT.NC; UV = np.stack([np.broadcast_to(uu, (k, 3)), np.broadcast_to(v[:, None], (k, 3))], -1); idx = np.arange(k * 3).reshape(k, 3); T = []
-        for q in (0, 1): A_, B_, C_, D_ = idx[:-1, q], idx[:-1, q + 1], idx[1:, q + 1], idx[1:, q]; T += [np.stack([A_, B_, C_], 1), np.stack([A_, C_, D_], 1)]
+        for q in (0, 1): A_, B_, C_, D_ = idx[:-1, q], idx[:-1, q + 1], idx[1:, q + 1], idx[1:, q]; T += [np.stack(ORD(A_, B_, C_, D_)[0], 1), np.stack(ORD(A_, B_, C_, D_)[1], 1)]
         B.add((P.reshape(-1, 3), np.concatenate(T), UV.reshape(-1, 2), NN.reshape(-1, 3)), None, np.repeat(along, 3))
 
 
@@ -264,10 +271,14 @@ def run(cid):
         if k in g or k in ("brows", "lashes"):
             r = f(H, S, g.get(k, {}), rng).out()
             if r: [o.__setitem__(f"{k}_{q}", v) for q, v in r.items()]; print("[groom]", cid, k, "tris", len(r["T"]))
-    np.savez_compressed(K.CACHE + f"/out/{cid}_hair.npz", **o); AT.colour(cid, S, "hair"); old = S.get("age", 0) >= .8
+    np.savez(K.CACHE + f"/out/{cid}_hair.npz", **o)
+    if not os.environ.get("NOCOL"): colours(cid, S)
+
+
+def colours(cid, S):
+    g = S.get("groom", {}); AT.colour(cid, S, "hair"); old = S.get("age", 0) >= .8
     if "beard" in g: AT.colour(cid, S, "beard", g["beard"].get("color"), g["beard"].get("grey", S.get("grey", 0)))
     AT.colour(cid, S, "lashes", g.get("lashes", {}).get("color", [.62, .56, .48] if old else [x * .55 for x in S["hair"]]), .5 if old else 0); AT.colour(cid, S, "brows", g.get("brows", {}).get("color", [x * .88 for x in S["hair"]]), g.get("brows", {}).get("grey", S.get("grey", 0) * .8))
-
 
 if __name__ == "__main__":
     for c in (K.IDS if sys.argv[1] == "all" else sys.argv[1].split(",")): run(c)

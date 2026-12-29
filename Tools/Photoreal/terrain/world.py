@@ -76,6 +76,20 @@ def tool(path, *a):
     return m.main(*a)
 
 
+def leaps(y, g, k, e, most=62.0):
+    """a tall drop comes down in leaps: parted where it is gentlest (the back of a bench), a cell of chute between two"""
+    if y[k] - y[e] < 7:
+        return []
+    if y[k] - y[e] <= most or e - k < 4:
+        return [(k, e)]
+    m = np.arange(k + 1, e)
+    ok = m[(y[k] - y[m] > 14) & (y[m] - y[e] > 14)]
+    if not len(ok):
+        return [(k, e)]
+    c = int(ok[np.argmin(g[ok])])
+    return leaps(y, g, k, c, most) + leaps(y, g, min(c + 1, e), e, most)
+
+
 def water():
     W = json.load(open(OLD("World.json")))
     old = C.read_r16(OLD("Heightmap_8129.r16"))
@@ -146,10 +160,10 @@ def water():
                     e = k
                     while e + 1 < len(q) and g[e + 1] > 0.6:
                         e += 1
-                    if y[k] - y[e] >= 7:
-                        dv = np.array([x[e] - x[k], z[e] - z[k]]); dv = dv / max(np.hypot(*dv), 1e-6)
-                        falls.append(dict(x=round(float(x[k]), 1), z=round(float(z[k]), 1), x1=round(float(x[e]), 1), z1=round(float(z[e]), 1), top=round(float(y[k]), 1), bottom=round(float(y[e]), 1),
-                                          w=round(float(ww[k]), 1), dx=round(float(dv[0]), 2), dz=round(float(dv[1]), 2), run=int(e - k), k=int(k)))
+                    for k_, e_ in leaps(y, g, k, e):
+                        dv = np.array([x[e_] - x[k_], z[e_] - z[k_]]); dv = dv / max(np.hypot(*dv), 1e-6)
+                        falls.append(dict(x=round(float(x[k_]), 1), z=round(float(z[k_]), 1), x1=round(float(x[e_]), 1), z1=round(float(z[e_]), 1), top=round(float(y[k_]), 1), bottom=round(float(y[e_]), 1),
+                                          w=round(float(ww[k_]), 1), dx=round(float(dv[0]), 2), dz=round(float(dv[1]), 2), run=int(e_ - k_), k=int(k_)))
                     k = e + 1
                 else:
                     k += 1
@@ -184,7 +198,7 @@ def water():
     json.dump(J, open(p, "w"), separators=(",", ":"), ensure_ascii=False)
     print("path way points", steep[0], "too steep to walk (34 degrees):", steep[1], "->", steep[2], f" largest change of height {worst:.0f} m")
     np.save(os.path.join(C.CACHE, "flow_ha.npy"), flow)
-    print(total, "streams,", joined, "of them join another;", len(keepers), "kept", len(falls), "falls", sum(len(r["pts"]) for r in keepers), "points")
+    print(total, "streams,", joined, "of them join another;", len(keepers), "kept", len(falls), "falls, tallest", max((f["top"] - f["bottom"] for f in falls), default=0), sum(len(r["pts"]) for r in keepers), "points")
     ice(H)
     tool("lakes")
     # the old "lakes" list is square water bodies for the builder's water-plugin path: rewrite it from the lakes the new land holds

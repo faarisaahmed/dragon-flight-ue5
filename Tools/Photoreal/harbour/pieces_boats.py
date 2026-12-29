@@ -89,44 +89,63 @@ def deck(g, hu, rng, xa, xb, z, wood=HW, t=.035, col=(.6, .95)):
         y += w
 
 
-def squaresail(g, rng, x0, zy, W_, D_, belly=1.15, n=(210, 150)):
-    """Wool sail full of wind: cloths sewn edge to edge, madder cloths between undyed, bolt rope, reef points, creases drawn to the corners."""
-    u, v = np.meshgrid(np.linspace(-1, 1, n[0]), np.linspace(0, 1, n[1]), indexing="ij")
-    cu = np.clip(1 - np.abs(u) ** 2.3, 0, 1)
-    b = belly * cu ** .8 * np.sin(np.pi * np.clip(v * .93 + .02, 0, 1)) ** .75 * (.82 + .30 * v)
-    y = u * W_ / 2 * (1 - .035 * np.sin(np.pi * v)) * (1 - .02 * v)
-    rob = 16                                                              # held to the yard at the robands: scallops between
-    z = zy - .10 - v * D_ - .030 * np.abs(np.sin((u + 1) / 2 * rob * np.pi)) * np.exp(-v / .02) + .42 * np.exp(-(1 - v) / .30) * cu * .9 * v
-    x = x0 + .10 + b - .22 * v * (1 - cu)
-    q = np.stack([y * .55, z * .55, 0 * y], -1)
-    x = x + .07 * NZ(q, 1.0, 3) * cu + .018 * NZ(q * 4, 1.0, 2) * cu ** .5
-    for cy, cz, s in ((-1, 1, 1), (1, 1, 1), (-1, 0, .6), (1, 0, .6)):          # tension creases out of the corners
-        dy, dz = (u - cy) * W_ / 2, (v - cz) * D_
-        r = np.hypot(dy, dz) + 1e-6; a = np.arctan2(np.abs(dz), np.abs(dy))
-        x = x + s * .035 * np.sin(a * 17 + 1.5 * NZ(q * .8 + cy * 5, 1.0, 1)) * np.exp(-r / 1.5) * np.clip(r / .3, 0, 1)
-    cw = .62                                                              # one loom's width of cloth
-    k = np.floor((y + W_ / 2) / cw).astype(int)
-    sm = np.abs(((y + W_ / 2) / cw + .5) % 1 - .5) * cw
-    P = np.stack([x + .004 * np.exp(-(sm / .012) ** 2), y, z], -1)
-    pale = np.array([1.0, .93, .80]); mad = np.array([.60, .185, .115])
-    tone = 1 + .05 * np.sin(k * 12.9)
-    c = np.where((k % 2 == 1)[..., None], mad, pale) * tone[..., None]
-    n1, n2 = NZ(q * 1.2 + 11, 1.0, 4), NZ(q * [7, 1.1, 1] + 21, 1.0, 3)
-    c = c * (1 - .16 * np.clip(.3 + n1, 0, 1)[..., None] * np.array([.7, .9, 1.0])) * (1 - .10 * np.clip(n2, 0, 1))[..., None]
-    c = c * (1 - .30 * np.exp(-(sm / .007) ** 2))[..., None]
-    c = c * (1 - .38 * smooth(v, .72, 1.0) * np.clip(.55 + .8 * n1, 0, 1))[..., None]                        # tar and smoke off the hull
-    for vb in (.62, .76):                                                    # reef bands
-        c = c * (1 - .16 * (np.abs(v - vb) < .009))[..., None]
-    H.shell(g, "HB_Sail", P, .004, np.stack([y, z], -1) / .45, np.clip(c, 0, 1), col2=np.clip(c * .92, 0, 1))
-    for vb in (.62, .76):
+def squaresail(g, rng, x0, zy, W_, D_, belly=1.15, plain=False):
+    """Wool sail full of wind: loom-wide cloths sewn edge over edge, each its own dye lot, leech and foot roped, two rows of reef points, patches,
+    creases drawn into the corners and a slack belly between them. -> outline grid like before (u, v, 3)"""
+    cw = .66; nc = int(round(W_ / cw)); cw = W_ / nc; ph = rng.random() * 50
+
+    def surf(u, v):
+        cu = np.clip(1 - np.abs(u) ** 2.3, 0, 1)
+        b = belly * cu ** .8 * np.sin(np.pi * np.clip(v * .90 + .03, 0, 1)) ** .75 * (.80 + .36 * v)
+        y = u * W_ / 2 * (1 - .045 * np.sin(np.pi * v)) * (1 - .02 * v)
+        rob = 16                                                              # held to the yard at the robands: scallops between
+        z = zy - .10 - v * D_ - .035 * np.abs(np.sin((u + 1) / 2 * rob * np.pi)) * np.exp(-v / .02) + .46 * np.exp(-(1 - v) / .30) * cu * .9 * v
+        x = x0 + .10 + b - .22 * v * (1 - cu)
+        q = np.stack([y * .55, z * .55, 0 * y + ph], -1)
+        x = x + .11 * NZ(q, 1.0, 3) * cu + .030 * NZ(q * [3.2, 1.6, 1], 1.0, 3) * cu ** .5
+        t = np.clip(1 - np.abs(v - .08) / .5, 0, 1); x = x + .022 * np.sin(u * W_ * 3.1 + 2 * NZ(q * 1.4, 1.0, 1)) * t * cu ** .3                  # hanging folds under the yard
+        for cy, cz, s_ in ((-1, 1, 1), (1, 1, 1), (-1, 0, .7), (1, 0, .7)):                                                            # tension creases out of the corners
+            dy, dz = (u - cy) * W_ / 2, (v - cz) * D_; r = np.hypot(dy, dz) + 1e-6; a = np.arctan2(np.abs(dz), np.abs(dy))
+            cr = np.sin(a * 15 + 2.2 * NZ(q * .8 + cy * 5, 1.0, 2)); x = x + s_ * .060 * (cr - .5 * cr ** 2) * np.exp(-r / 1.7) * np.clip(r / .35, 0, 1)
+        k = ((u + 1) / 2 * nc); sm = np.abs(k - np.round(k)) * cw                                                                       # the double cloth of a seam is stiff, the single beside it puckers
+        x = x + .006 * np.exp(-(sm / .05) ** 2) * NZ(np.stack([z * 9, np.round(k) * 3.7, 0 * z], -1), 1.0, 2) - .010 * np.exp(-(sm / .02) ** 2)
+        return np.stack([x, y, z], -1)
+    pale, mad = np.array([.74, .64, .48]), np.array([.40, .135, .085]); nv = 210; m = 15
+    for k in range(nc):
+        lot = rng.normal(0, .07); warm = rng.normal(0, .05); base = (pale if (plain or k % 2) else mad) * (1 + lot) * np.array([1 + warm, 1, 1 - warm]); ov = .016 / W_ * 2
+        u = np.linspace(-1 + 2 * k / nc - (ov if k else 0), -1 + 2 * (k + 1) / nc, m); v = np.linspace(0, 1, nv); U, V = np.meshgrid(u, v, indexing="ij"); P = surf(U, V); P[0, :, 0] += .005; P[1, :, 0] += .003
+        q = P[..., [1, 2]] @ np.array([[1, 0, 0], [0, 1, 0]]) + [0, 0, ph]; n1, n2, n3 = NZ(q * .7 + 11, 1.0, 4), NZ(q * [6, .8, 1] + 21 + k, 1.0, 3), NZ(q * 3.1 + 5, 1.0, 3)
+        c = base * np.ones(P.shape)
+        sun = (.16 * smooth(V, .75, .0) + .10 * n1)[..., None]; c = c * (1 - sun) + (c @ np.array([.4, .4, .2]))[..., None] * np.array([1.18, 1.08, .92]) * sun                # bleached toward the head
+        c = c * (1 - .15 * np.clip(n2, 0, 1) - .09 * np.clip(n3, 0, 1))[..., None]
+        wet = (smooth(V + .10 * n1, .80, 1.0) * .55)[..., None]; c = c * (1 - wet * np.array([.55, .62, .70]))                              # foot: spray, tar and hands
+        salt = (smooth(V + .06 * n3, .66, .74) * smooth(V + .06 * n3, .84, .76) * np.clip(.2 + n2, 0, 1) * .5)[..., None]; c = c * (1 - salt) + np.array([.72, .69, .62]) * salt
+        mould = (np.clip(NZ(q * 9 + 40, 1.0, 2) - .55, 0, 1) * np.clip(.3 + n1, 0, 1) * 2.2)[..., None]; c = c * (1 - np.clip(mould, 0, .55))
+        for vb in (.30, .42):                                                 # reef bands: a doubled strip
+            c = c * np.where(np.abs(V - vb) < .010, .82, 1.0)[..., None]
+        e = np.minimum(U - u[0], u[-1] - U) * W_ / 2; c = c * (1 - .30 * np.exp(-(np.abs(e - .008) / .0045) ** 2))[..., None]
+        uv = np.stack([(U - u[0]) * W_ / 2 + k * .37, V * D_ + k * 1.9], -1) / st.tile("HB_Sail")
+        H.shell(g, "HB_Sail", P, .004, uv, np.clip(c, .02, 1), col2=np.clip(c * .93, .02, 1))
+        t = np.arange(.01, .99, .035 / D_)[None]; A = surf(np.full(t.shape, u[0] + ov * .5), t)[0] + [.0065, 0, 0]; s_ = np.array([0, .007, .010])           # the seam's own stitches, both faces
+        if k:
+            for dx in (0, -.013):
+                H.bars(g, "Wadmal", A + [dx, 0, 0] - s_, A + [dx, 0, 0] + s_, .0011, 3, col=np.array([.62, .54, .42]))
+    for i in range(6 if plain else 5):                                          # patches
+        uc, vc = rng.uniform(-.75, .75), rng.uniform(.25, .9); a, b = rng.uniform(.10, .24, 2); U, V = np.meshgrid(uc + np.linspace(-a, a, 9) / W_ * 2, vc + np.linspace(-b, b, 11) / D_, indexing="ij"); P = surf(U, V) + [.0085, 0, 0]
+        c = pale * rng.uniform(.6, 1.1) * np.array([1, rng.uniform(.88, 1), rng.uniform(.75, 1)]); e = np.maximum(np.abs(np.linspace(-1, 1, 9))[:, None], np.abs(np.linspace(-1, 1, 11))[None])
+        H.shell(g, "HB_Sail", P, .003, np.stack([(U - uc) * W_ / 2 + i, (V - vc) * D_], -1) / st.tile("HB_Sail"), np.clip(c * (1 - .35 * (e > .92))[..., None], 0, 1))
+    n = (210, 150); U, V = np.meshgrid(np.linspace(-1, 1, n[0]), np.linspace(0, 1, n[1]), indexing="ij"); P = surf(U, V)
+    for vb in (.30, .42):
         j = int(vb * (n[1] - 1))
         for i in np.linspace(6, n[0] - 7, 21).astype(int):
             p = P[i, j]
-            for s in (-1, 1):
-                L_ = rng.uniform(.28, .4)
-                st.rope(g, H.spline([p, p + [s * .035, 0, -.02], p + [s * .05 + rng.normal(0, .01), rng.normal(0, .03), -L_ * .6], p + [s * .04, rng.normal(0, .05), -L_]], .05), .011, HEMP, 5, (.62, .55, .44))
+            for s_ in (-1, 1):
+                L_ = rng.uniform(.28, .44); sw = rng.normal(0, .06)
+                st.rope(g, H.spline([p, p + [s_ * .035, 0, -.02], p + [s_ * .05 + rng.normal(0, .01), sw * .5, -L_ * .6], p + [s_ * .04, sw, -L_]], .05), .011, HEMP, 5, (.62, .55, .44))
     for e in (P[0], P[-1], P[:, 0], P[:, -1]):
-        st.rope(g, e[::2] + [.004, 0, 0], .030, HEMP, 7, (.62, .55, .44))
+        st.rope(g, e[::2] + [.004, 0, 0], .034, TROPE, 7, (1, .95, .9))
+    for e in (P[0], P[-1]):                                                     # marling that holds the leech to its rope
+        a = e[::3]; H.bars(g, HEMP, a + [.020, -.016, 0], a + [-.016, .016, .018], .0022, 3, col=np.array([.62, .55, .44]))
     return P
 
 
@@ -245,7 +264,7 @@ def knarr(rng, cargo):
     xq = .86
     B.log(g, (xq, 0, zy), (xq, -4.85, zy), .17, .165, rng, HW, checks=4, col=tint(rng, .7, .9), taper=.42, nc=18)
     B.log(g, (xq, 0, zy), (xq, 4.85, zy), .17, .165, rng, HW, checks=4, col=tint(rng, .7, .9), taper=.42, nc=18)
-    P = squaresail(g, rng, xq, zy, 9.2, 6.6)
+    P = squaresail(g, rng, xq, zy, 9.2, 6.6, plain=cargo != "net")
     a0 = np.linspace(-4.5, 4.5, 17)
     for y in a0:
         a = np.linspace(0, 6.283 * 2, 24)

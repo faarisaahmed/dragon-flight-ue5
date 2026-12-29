@@ -136,6 +136,7 @@ def fjords(sea, base, pins, seed, cell):
             fear[a, b] = max(fear[a, b], min(v, 160))
     fear = ndimage.maximum_filter(fear, int(160 / cell) | 1)
     fear = G(fear, 60 / cell)
+    high = np.array([(y * CELL / cell, c * CELL / cell, v) for y, c, r, v, k in pins if v > 90 and k not in SOFT]).reshape(-1, 3)
     out = []
     for y, x in zip(J, I):
         g0 = geo[y, x]
@@ -166,6 +167,12 @@ def fjords(sea, base, pins, seed, cell):
             if len(path) * cell > 350 and here < 0.62 * best:                        # over the watershed and down to the next shore: far enough
                 break
         path = np.array(path)
+        if len(high):                                                                # a place far above the floor: the headwall stands before it
+            far = np.hypot(path[:, None, 0] - high[None, :, 0], path[:, None, 1] - high[None, :, 1]) * cell
+            hit = (far < 70 + 0.55 * np.maximum(high[None, :, 2] - 90, 0)) & (high[None, :, 2] > 90 + 0.05 * cell * np.arange(len(path))[:, None])
+            hit = np.nonzero(hit.any(1))[0]
+            if len(hit):
+                path = path[:max(hit[0], 1)]
         if len(path) * cell < 260:
             continue
         path = np.column_stack([ndimage.gaussian_filter1d(path[:, k], 2.5, mode="nearest") for k in (0, 1)])
@@ -284,6 +291,34 @@ def bumps(h, old, pins, sea, sizes):
     return h.astype(np.float32)
 
 
+def reach(old, pins, sea):
+    """the height of the places round about, carried outwards nearest first, and the distance to the nearest"""
+    W = np.zeros(old.shape, np.float32)
+    for y, c, r, v, k in pins:
+        a, b = int(np.clip(round(y), 0, W.shape[0] - 1)), int(np.clip(round(c), 0, W.shape[1] - 1))
+        if v > 0.3 and old[a, b] > 0.3 and not sea[a, b]:
+            W[a, b] = 0.12 if k in SOFT else 1.0
+    if not W.any():
+        return None
+    V, got = np.zeros(old.shape, np.float32), np.zeros(old.shape, np.float32)
+    for sg in (2, 5, 12, 30, 75, 200):
+        w = G(W, sg); k = np.clip(w * 2 * np.pi * sg * sg / 0.8, 0, 1) * (1 - got)
+        V += G(old * W, sg) / np.maximum(w, 1e-9) * k; got += k
+    return np.where(got > 1e-3, V / np.maximum(got, 1e-3), old).astype(np.float32), (ndimage.distance_transform_edt(W == 0) * CELL).astype(np.float32)
+
+
+def tame(a, b, R):
+    """a = the ground before it was drawn to the places, b = after: nothing is lifted above them, nothing sunk below them, by more than the lie of the land"""
+    if R is None:
+        return b
+    V, d = R
+    m = G(a, 5)                                                                 # judged on the broad shape: the ground's own ribs and hollows ride on untouched
+    add = (b - a).astype(np.float32); w = np.maximum(np.abs(G(add, 2)), 1e-3)
+    f = np.where(add > 0, (V + 6 + 0.16 * d - m) / w, (m - V + 6 + 0.16 * d) / w)
+    f = G(np.clip(f, 0, 1), 3)
+    return (a + add * f).astype(np.float32)
+
+
 def exact(h, old, pins, sea, jag, org=(0, 0)):
     """the last metres: today's ground inside every footprint; the difference (small by now) fades out over a distance that suits its size"""
     sh = h.shape
@@ -373,7 +408,8 @@ def evolve(t, comp, H8, big, P, land8, log=print):
     lowland = np.minimum(5 + inland * 0.12, 45) * np.clip(1 + 0.45 * fbm(sh, 1400, seed + 4, 3), 0.35, 1.9)
     base = B0.softmax(c5, lowland, 10.0) + blank * moor
     # today's towns and roads in the survey are smoothed out by build.compose already
-    base = base + sheet(base, old, pins, sea, 800.0, 12)
+    R_ = reach(old, pins, sea)
+    base = tame(base, base + sheet(base, old, pins, sea, 800.0, 12), R_)
     base = np.where(sea, 0, np.maximum(base, 1.0)).astype(np.float32)
     lim = 1.25 * float(np.percentile(old[~sea], 99.9)) + 80                               # the peaks keep about the height the game knows
     if base.max() > lim:
@@ -415,6 +451,7 @@ def evolve(t, comp, H8, big, P, land8, log=print):
     h, floor = valleys(h, sk, lines, c, seed + 51)
     Kk = (hk_ * (1 - 0.8 * wk) * (1 + 1.6 * bl) * np.exp(0.5 * fbm_on(h.shape, 700, seed + 14, 3, c))).astype(np.float32)
     flat_k = np.ones(Pile.N, np.float32)
+    Rk = None if R_ is None else (D(R_[0]), D(R_[1]))
     for it in range(12):
         _, rec, acc, topo = route(h, sk, seed + 100 + it, 1.0)
         a_ = h
@@ -431,15 +468,17 @@ def evolve(t, comp, H8, big, P, land8, log=print):
         u_ = LD.eikonal(np.where(src & ~sk, g_, BIG).astype(np.float32), mv, sk, c)
         h = np.where(sk | src, h, np.minimum(h, pile.height(np.minimum(u_, 5e3), tk, 0.0))).astype(np.float32)
         if it in (4, 9):
-            h = np.where(sk, 0, np.maximum(h + D(sheet(upto(h, k, sh), old, pins, sea, 420.0, 12)), 0.5)).astype(np.float32)
+            h = np.where(sk, 0, np.maximum(tame(h, h + D(sheet(upto(h, k, sh), old, pins, sea, 420.0, 12)), Rk), 0.5)).astype(np.float32)
     H1 = base + upto(np.where(wk > 0.3, h - b0, G(h - b0, 0.9)), k, sh, 3)
     lap(log, 'valleys', H1)                                                   # the survey's own small relief rides on
     cutd = np.clip((base - H1) / 12.0, 0, 1)
     knob = np.maximum(fbm(sh, 230, seed + 40, 5), -0.5) * 2.4 + np.abs(fbm(sh, 80, seed + 41, 4)) * 2.0
     H1 = H1 + knob * np.clip(blank + 0.7 * G(cutd, 5) + 0.35, 0, 1) * sm(4, 60, inland) * hold
     H1 = np.where(sea, 0, np.maximum(H1, 0.5)).astype(np.float32)
+    was = H1
     H1 = np.where(sea, 0, np.maximum(H1 + sheet(H1, old, pins, sea, 260.0, 9), 0.5)).astype(np.float32)
     H1 = bumps(H1, old, pins, sea, (17, 9))
+    H1 = tame(was, H1, R_)
     log(f"  {len(lines)} fjord valleys, {100 * float((cutd > 0.5)[~sea].mean()):.0f}% of the ground cut, {100 * float((blank > 0.5)[~sea].mean()):.0f}% without survey, top {H1.max():.0f}")
     lap(log, 'sheets', H1)
     # -- 4 the steps of the pile, then rills at 11 and 5.5 m
@@ -468,13 +507,16 @@ def evolve(t, comp, H8, big, P, land8, log=print):
             hk = LD.spl_strata(hk, rec, topo, sk, acc, (kk * K_ * sl_).astype(np.float32), tk, pile.K, Pile.Z0, 0.50, c, 1.0)
             hk = groove(a_, hk, c, 0.60, 7.0)
         H1 = np.where(sea, 0, np.maximum(H1 + (upto(hk - b_, k, sh) if k > 1 else hk - b_), 0.5)).astype(np.float32)
-    H1 = bumps(H1, old, pins, sea, (17, 9, 5, 2.8))
+    was = H1
+    H1 = tame(was, bumps(H1, old, pins, sea, (17, 9, 5, 2.8)), R_)
     H1 = screes(H1, sea, fbm(sh, 130, seed + 19, 3), hold)
     lap(log, 'rills', H1)
     # -- 5 the places
     left = np.array([abs(old[int(round(y)), int(round(c))] - H1[int(round(y)), int(round(c))]) for y, c, r, v, k in pins if k not in SOFT and v > .3] or [0])
     log(f"  places: still {np.median(left):.1f} m off (median), 95% within {np.percentile(left, 95):.1f}, worst {left.max():.0f}, before the last touch")
+    was = H1
     H1, core = exact(H1, old, pins, sea, jag, (j0, i0))
+    H1 = np.where(core > 0, H1, tame(was, H1, R_)).astype(np.float32)
     old_ = np.where(core > 0, H1, old)
     # -- 6 water: every stream reaches the sea, lakes stay where the ice dug them, small pits are cut through
     free = 1 - np.clip(G(core, 0.8) * 1.6, 0, 1) * (core > 0)
@@ -504,6 +546,14 @@ def evolve(t, comp, H8, big, P, land8, log=print):
     off = np.maximum(-sd, 0)
     floor_ = np.maximum(np.minimum(old, -0.4), -(1.5 + 0.85 * off + 8 * sm(20, 120, off)))
     floor_ = np.where(old > 0, np.clip(-0.35 * off, -6, -0.4), np.where(off < 500, floor_, old))
+    # chimneys and slots between two houses at different heights: closed (an open gully further off stays)
+    by = ndimage.distance_transform_edt(core <= 0) * CELL < 75
+    for q in (5, 3):
+        cl = ndimage.grey_closing(np.where(sea, -4, H1), (q, q))
+        a_ = by & ~sea & (core <= 0) & (cl - H1 > (5.0 if q == 5 else 3.0))
+        H1 = np.where(a_, cl - 1.0, H1).astype(np.float32)
+        soft = ndimage.maximum_filter(a_, 3) & ~sea & (core <= 0)
+        H1 = np.where(soft, G(H1, 0.8), H1).astype(np.float32)
     H1 = np.where(core > 0, old_, H1)
     H1 = np.where(sea & mine, floor_, np.where(sea, old, H1)).astype(np.float32)
     return H1, dict(sd=sd, sea=sea, wall=near_wall, ex=ex, core=core, acc=ha, tilt=pile.tilt, rise=rise, lake=lake, old=old, mine=mine)

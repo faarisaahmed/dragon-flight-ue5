@@ -190,9 +190,9 @@ def netrack_a(rng):
             lash(g, (x * .45 + t[0] * z / 3.1 * .5, y, z + (.03 if y > 0 else 0)), (0, 1, 0), (0, 0, 1), .05, rng, turns=6, d=.014, r2=.072)
     # nets
     X0 = .115
-    N.hung(g, (X0, -5.7, 3.02), (X0, -3.25, 3.03), rng, drop=2.5, rail=.05, ground=0, open_=.11, bar=.075)
+    N.hung(g, (X0, -5.7, 3.02), (X0, -3.25, 3.03), rng, drop=2.0, rail=.05, ground=0, open_=.075, bar=.075, tie=.80, swag=.45)
     N.hung(g, (X0, -2.75, 3.03), (X0, -.45, 3.04), rng, drop=1.05, over=.8, rail=.05, kind="old", open_=.11, bar=.07)
-    N.hung(g, (X0, .35, 3.06), (X0, 2.75, 3.08), rng, drop=2.35, rail=.05, ground=0, open_=.10, bar=.08, kind="old")
+    N.hung(g, (X0, .35, 3.06), (X0, 2.75, 3.08), rng, drop=1.7, rail=.05, ground=0, open_=.07, bar=.08, kind="old", tie=.62, swag=.55)
     N.hung(g, (X0, 3.3, 3.08), (X0, 5.6, 3.09), rng, drop=1.3, over=1.05, rail=.05, open_=.11, bar=.075)
     N.hung(g, (X0, -5.6, 1.55), (X0, -4.0, 1.55), rng, drop=.7, over=.62, rail=.05, kind="pale", open_=.10, bar=.045)
     N.hung(g, (X0, 3.5, 1.60), (X0, 5.2, 1.60), rng, drop=.75, over=.7, rail=.05, kind="pale", open_=.11, bar=.05)
@@ -376,12 +376,16 @@ def cauldron(g, c, R_, rng, H_=None, t=.010, sooty=1.0, bail=True, tar=None):
     out[0] = (.001, out[0][1]); inn[-1] = (.001, inn[-1][1])
     c = np.asarray(c, float)
 
+    edge = lambda P: smooth((P[..., 2] - c[2]) / H_ + .10 * NZ(P * 5 / R_ * .5, 1.0, 3), .40, .08) * sooty  # noqa: E731
+
     def col(P):
-        z = (P[..., 2] - c[2]) / H_
-        k = np.clip(1 - .72 * sooty * smooth(z, .30, -.35) * (.8 + .4 * NZ(P * 4, 1.0, 3)), .12, 1)
-        rust = np.clip(.5 + .8 * NZ(P * 7 + 9, 1.0, 3), 0, 1) * smooth(z, -.2, .3)
-        return np.clip(k[..., None] * (1 - rust[..., None] * np.array([0, .28, .42])), 0, 1)
-    lathe(g, IRON, c, out + inn, 64, col=col, wob=.0035)
+        rust = np.clip(.5 + .8 * NZ(P * 7 + 9, 1.0, 3), 0, 1)
+        return np.clip((1 - .84 * edge(P))[..., None] * (1 - rust[..., None] * np.array([0, .24, .36])), 0, 1)
+    ib = next(k_ for k_, q_ in enumerate(out) if q_[1] > H_ * .05)                                               # sooted crust below the belt, bare and rusty iron above
+    if sooty > .5:
+        lathe(g, "HB_SootIron", c, out[:ib + 1], 72, col=lambda P: np.clip(.80 + .25 * NZ(P * 6, 1.0, 2), .4, 1)[..., None] * np.ones(3), wob=.0045); lathe(g, IRON, c, out[ib:] + inn, 72, col=col, wob=.0035)
+    else:
+        lathe(g, IRON, c, out + inn, 72, col=col, wob=.0035)
     z = c[2] + H_ * .10
     n = 34
     q = np.arange(n) / n * 6.283
@@ -398,10 +402,22 @@ def cauldron(g, c, R_, rng, H_=None, t=.010, sooty=1.0, bail=True, tar=None):
         zz = c[2] + H_ * tar
         a = np.linspace(0, 6.2832, 60)
         P = np.stack([c[0] + r_[:, None] * np.cos(a), c[1] + r_[:, None] * np.sin(a), zz + .006 * NZ(np.stack(np.broadcast_arrays(r_[:, None] * 5 * np.cos(a), r_[:, None] * 5 * np.sin(a), 0 * a), -1), 1.0, 2) + np.array([0, 0, 0, 0, .004, .02])[:, None]], -1)
-        st.sheet(g, "ST_Water", P, P[..., :2], (.5, .32, .2), out=(0, 0, 1))
+        st.sheet(g, "HB_Tar", P, P[..., :2] / .5, 1.0, out=(0, 0, 1))
+        def side(a, s0, s1, k=14):                                              # down the outside of the pot from the lip
+            pf = np.array([(R_ * 1.036 + .002, H_ * .386)] + [(r_ + .003, z_) for r_, z_ in out[::-1]]); l = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pf, axis=0), axis=1))]); t = np.linspace(s0, s1, k); r_, z_ = np.interp(t, l, pf[:, 0]), np.interp(t, l, pf[:, 1])
+            aa = a + .02 * np.cumsum(rng.normal(0, .5, k)); p = c + np.column_stack([np.cos(aa) * r_, np.sin(aa) * r_, z_]); Tn = np.gradient(np.column_stack([r_, z_]), axis=0); n_ = norm(np.column_stack([np.cos(aa) * -Tn[:, 1], np.sin(aa) * -Tn[:, 1], Tn[:, 0]])); return p, n_ * np.where((n_ * np.column_stack([np.cos(aa), np.sin(aa), 0 * aa + .2])).sum(1) < 0, -1, 1)[:, None]
+        for a_ in np.concatenate([rng.normal(-.85, .32, 13), rng.normal(2.2, .2, 5), rng.random(5) * 6.283]):
+            p, n_ = side(a_, 0, rng.uniform(.18, .9) * R_ * .8); tarrun(g, p, n_, rng.uniform(.018, .060), rng)
 
 
-def embers(g, c, R_, rng, n=60, h=.05, mat="HB_Coals", size=(.03, .075)):
+def tarrun(g, p, n, w, rng, mat="HB_Tar"):
+    """a run of tar on a surface: points p, normals n; a flat bead that thins out and ends in a drop"""
+    k = len(p); t = np.linspace(0, 1, k); T_ = norm(np.gradient(p, axis=0)); S_ = np.cross(n, T_); W_ = w * np.interp(t, [0, .15, .5, .86, .95, 1], [1.25, 1.0, .62, .48, .72, .16]) * (1 + .22 * NZ(np.column_stack([t * 6, 0 * t + rng.random() * 90, 0 * t]), 1.0, 2)); h = W_ * np.interp(t, [0, .8, .95, 1], [.10, .20, .36, .1])
+    a = np.linspace(0, np.pi, 9); P = p[:, None] + S_[:, None] * (np.cos(a)[None] * W_[:, None] / 2)[..., None] + n[:, None] * (np.sin(a)[None] * h[:, None] - .0015)[..., None]; N_ = norm(S_[:, None] * (np.cos(a)[None, :, None] * .35) + n[:, None] * (np.sin(a) + .12)[None, :, None])
+    st.sheet(g, mat, P, np.stack([np.broadcast_to(np.cos(a) * w / 2, P.shape[:2]), np.broadcast_to((t * np.linalg.norm(np.diff(p, axis=0), axis=1).sum())[:, None], P.shape[:2])], -1) / .5 + rng.random(2), 1.0, out=N_)
+
+
+def embers(g, c, R_, rng, n=60, h=.05, mat="HB_Embers", size=(.03, .075)):
     """a bed of broken charcoal"""
     c = np.asarray(c, float)
     for i in range(n):
@@ -444,18 +460,34 @@ def fireplace(g, c, R_, rng, w=(.24, .34), n=None, soot=.35, ash=True, wood=5, c
                 k.p[m] = q
             g.join(k)
         a += (s * .98) / R_
-    if ash:
-        rr = np.linspace(0, 1, 9)[:, None] * (R_ + .02); th = np.linspace(0, 6.2832, 37)[None]
-        P = np.stack([c[0] + rr * np.cos(th), c[1] + rr * np.sin(th), c[2] + .035 * (1 - (rr / R_) ** 2) + .012 * H.nz(rr * np.cos(th) * 9, rr * np.sin(th) * 9) + .008], -1)
-        st.sheet(g, "AshCharcoal", P, P[..., :2], .9, out=(0, 0, 1))
+    if ash:                                                                      # the bed: a photo-scanned patch of charcoal and ash, dished, its rim under the stones
+        import scankit
+        k = scankit.geo("charbed"); s_ = 2 * (R_ + .04) / .87; M = rotz(rng.random() * 6.28); q = k.moved(M, (0, 0, 0)); m = "HB_RealFire"
+        P, N_, uv, cl, tr, w1 = q.p[m][0]; P = np.array(P, float); r = np.hypot(P[:, 0], P[:, 1]); P[:, 2] = (P[:, 2] - np.median(P[:, 2])) * .75 + .045 * (1 - (r / .43) ** 2) - .03 * smooth(r, .36, .43)
+        P = P * [s_, s_, 1.0] + c + [0, 0, .012]; gy = np.clip(.5 + 1.1 * NZ(P * 3.1 + 5, 1.0, 3) + .5 * (1 - r / .4), 0, 1)[:, None] * .55
+        g.add(m, P, tr, uv, np.clip(1 * (1 - gy) + gy * np.array([1.0, .98, .95]), 0, 1), None)
+        n = 170; a_ = rng.random(n) * 6.283; rr = R_ * .92 * np.sqrt(rng.random(n))                       # white ash in flakes and crumbs
+        for x, y in zip(np.cos(a_) * rr, np.sin(a_) * rr):
+            lump(g, c + [x, y, .045 * (1 - (np.hypot(x, y) / R_) ** 2) + .012], rng.uniform(.008, .028), rng, "AshCharcoal", rng.uniform(.8, 1.0), flat=.45)
     if coals:
-        embers(g, c + [0, 0, .03], R_ * .55, rng, coals)
+        embers(g, c + [0, 0, .055], R_ * .46, rng, int(coals * 1.3), mat="HB_Embers")
     for i in range(wood):
         q = i / max(wood, 1) * 6.283 + rng.normal(0, .25)
-        o = np.array([np.cos(q), np.sin(q), 0])
-        L = rng.uniform(.8, 1.15) * R_
-        p0, p1 = c + o * .06 + Z3 * rng.uniform(.10, .16), c + o * L + Z3 * rng.uniform(.03, .10)
-        billet(g, p0, p1, rng.uniform(.06, .085), rng, char=True)
+        o = np.array([np.cos(q), np.sin(q), 0]); L = rng.uniform(.80, 1.08) * R_
+        burnt(g, rng, c + o * .05 + Z3 * rng.uniform(.11, .18), c + o * L + Z3 * rng.uniform(.07, .11), rng.uniform(.032, .044))
+
+
+def burnt(g, rng, a, b, r):
+    """a billet burning from its end a: bark and wood at b, alligatored char at a, grey ash skin between"""
+    a, b = np.asarray(a, float), np.asarray(b, float); k = Geo(); TP.split_wood(k, rng, a, b - a, r, col=(.86, .82, .76)); D = (b - a) / np.linalg.norm(b - a); L = np.linalg.norm(b - a); m = "HB_RealWood"
+    P, N_, uv, cl, tr, w1 = k.p[m][0]; P = np.array(P, float); t = (P - a) @ D / L; ax = a + D * (t * L)[:, None]
+    z = smooth(t + .13 * NZ(P * 14 + 3, 1.0, 2), .86, .66)
+    cr = np.abs(NZ(np.column_stack([t * L * 34, (P - ax) @ norm(np.cross(D, Z3)) * 22, (P - ax)[:, 2] * 22]), 1.0, 1))
+    P = ax + (P - ax) * (1 - z * (.16 + .16 * np.clip(1 - cr * 3, 0, 1)) - .30 * smooth(t, .14, .0))[:, None]
+    ash = z * smooth(NZ(P * 17 + 9, 1.0, 3), .25, .75) * .15
+    c1 = np.asarray(cl) * (1 - z)[:, None] + z[:, None] * np.array([.032, .031, .031]); c1 = c1 * (1 - ash[:, None]) + ash[:, None]
+    c1 = c1 * (1 - .5 * np.exp(-((z - .35) / .22) ** 2) * (z > .02))[:, None] ** [.7, 1, 1.25]                 # scorched brown where the fire is heading
+    g.add(m, P, tr, uv, np.clip(c1, 0, 1), None)
 
 
 def billet(g, a, b, d, rng, char=False, mat=LB, bark=True):
@@ -496,8 +528,11 @@ def tarboiler_a(rng):
     # stirring pole across the rim, dipper
     B.log(g, (-.35, -.1, .60), (.95, -1.32, 1.62), .05, .046, rng, HW, checks=1, col=tint(rng, .4, .6), taper=.1)
     for (x, y, r, h), top in zip(((2.35, .35, .30, .78), (3.0, -.55, .30, .80), (3.72, .30, .33, .84)), ("head", "head", "open")):
-        H.cask(g, At((x, y, 0), (np.cos(x), np.sin(x), 0)), rng, r=r, h=h, top=top, col=(.32, .55), mat=H.HT if y < 0 else HW, liquid=("ST_Water", .80, (.5, .32, .2)))
-    # drips of tar down the open cask and a ladle on the head of one
+        H.cask(g, At((x, y, 0), (np.cos(x), np.sin(x), 0)), rng, r=r, h=h, top=top, col=(.32, .55), mat=H.HT if y < 0 else HW, liquid=("HB_Tar", .80, 1.0))
+        for i in range(16 if top == "open" else 5):
+            a = rng.random() * 6.283 if top == "open" else rng.normal(-1.2, .4); t = np.linspace(0, rng.uniform(.12, .62) * h, 12); b = r * (1 - .055 + .10 * np.sin(np.pi * np.clip(1 - t / h, 0, 1))) + .0035; hoop = sum(np.exp(-((1 - t / h - z_) / .018) ** 2) for z_ in (.05, .13, .30, .70, .87, .95)) * .011; aa = a + .015 * np.cumsum(rng.normal(0, 1, 12)); rr = b + hoop
+            tarrun(g, np.column_stack([x + np.cos(aa) * rr, y + np.sin(aa) * rr, h - t + .001]), np.column_stack([np.cos(aa), np.sin(aa), 0 * aa]), rng.uniform(.012, .035), rng)
+    GR.patch(g, rng, (3.3, .1), .62, .50, "HB_Tar", .012, res=.03, tufts=10) if False else None
     B.log(g, (2.2, .30, .80), (2.86, .55, .835), .03, .028, rng, HW, checks=0, col=tint(rng, .3, .45))
     lathe(g, HW, (2.14, .275, .765), [(.001, 0), (.05, .004), (.068, .03), (.07, .065), (.062, .066), (.058, .035), (.04, .014), (.001, .010)], 24, col=(.35, .3, .25), wob=.002)
     TP_split(g, rng, (-1.9 + .95, 1.0), 13)
@@ -640,7 +675,7 @@ def slingframe_a(rng):
     k = Geo()
     s = H.Sim(thick=.03, pad=.006)
     c = tip - d * .30 + [0, 0, .10]
-    N.heap(k, c, .30, .20, rng, n=(48, 30), bar=.10, r=.0026, floats=0, stones=0, line=False, core=True, kind="old", squash=(1.0, 1.15), floor=(lambda q: c[2] - .04 + .55 * ((q[..., 0] - c[0]) ** 2 + (q[..., 1] - c[1]) ** 2), c[0] - 1, c[0] + 1, c[1] - 1, c[1] + 1))
+    N.heap(k, c, .30, .20, rng, n=(72, 44), bar=.065, r=.0019, floats=0, stones=0, line=True, core=False, kind="old", squash=(1.0, 1.15), floor=(lambda q: c[2] - .04 + .55 * ((q[..., 0] - c[0]) ** 2 + (q[..., 1] - c[1]) ** 2), c[0] - 1, c[0] + 1, c[1] - 1, c[1] + 1))
     g.join(k)
     u, w = np.meshgrid(np.linspace(-.36, .36, 21), np.linspace(-.40, .40, 23), indexing="ij")
     P = np.stack([c[0] + u, c[1] + w, c[2] - .055 + .55 * (u ** 2 + w ** 2) + .012 * NZ(np.stack([u * 5, w * 5, 0 * u], -1), 1.0, 2)], -1)
@@ -695,7 +730,7 @@ def stickchart_a(rng):
         for y in (-W_ / 2 - .13, W_ / 2 + .13):
             lash(g, (.0, y, z), (0, 0, 1), (0, 1, 0), .052, rng, turns=5, d=.012, r2=.042)
     # the skin, stretched: scalloped between its lacings
-    nu, nv = 350, 238
+    nu, nv = 200, 136
     u, v = np.meshgrid(np.linspace(0, 1, nu), np.linspace(0, 1, nv), indexing="ij")
     ly, lz = 17, 12
     sc = lambda t, n: .022 * np.sin(np.pi * ((t * n) % 1)) ** .8  # noqa: E731
@@ -706,34 +741,9 @@ def stickchart_a(rng):
     q = np.stack([y * 1.6, z * 1.6, 0 * y], -1)
     x = .055 + ten + .012 * np.sin(np.pi * u) * np.sin(np.pi * v) + .005 * NZ(q, 1.0, 3)
     P = np.stack([x, y, z], -1)
-    # drawing
     Y = lambda X_: X_ * S  # noqa: E731
     Zz = lambda Y_: z0 + H_ * .5 - (Y_ - 4600.0) * S  # noqa: E731
-    ink = np.zeros_like(y)
-    jit = NZ(np.stack([y * 60, z * 60, 0 * y], -1), 1.0, 2)
-    drag = np.clip(.72 + .5 * NZ(np.stack([y * 25, z * 25, 0 * y + 4], -1), 1.0, 3), .45, 1)
-    for nme, (cx, cy, r) in ISLES.items():
-        dy, dz = y - Y(cx), z - Zz(cy)
-        a = np.arctan2(dz, dy)
-        seed = zlib.crc32(nme.encode()) % 97
-        rad = r * S * 1.25 * (1 + .28 * NZ(np.stack([np.cos(a) * 1.4 + seed, np.sin(a) * 1.4, 0 * a], -1), 1.0, 3) + .05 * jit)
-        d = np.hypot(dy, dz * 1.12)
-        ink = np.maximum(ink, np.exp(-((d - rad) / .0078) ** 2))
-        ink = np.maximum(ink, .8 * (d < rad) * smooth((dz * .8 + dy * .6) % .026, .017, .021) * smooth((dz * .8 + dy * .6) % .026, .0245, .021))      # hatched land
-    # tracks between the isles, a sounding line of dots, a compass-less rim
-    names = list(ISLES)
-    for a_, b_ in (("vardey", "lundr"), ("lundr", "hagey"), ("lundr", "mavastakkr"), ("mavastakkr", "varpa"), ("hagey", "saetrey"), ("saetrey", "lyngey"), ("varpa", "ketill"), ("vardey", "skarfasker"), ("skarfasker", "kaupangr")):
-        A, C = [np.array([Y(ISLES[k][0]), Zz(ISLES[k][1])]) for k in (a_, b_)]
-        t = np.clip(((y - A[0]) * (C - A)[0] + (z - A[1]) * (C - A)[1]) / ((C - A) @ (C - A)), 0, 1)
-        d = np.hypot(y - A[0] - t * (C - A)[0], z - A[1] - t * (C - A)[1] - .02 * np.sin(np.pi * t))
-        L_ = np.hypot(*(C - A))
-        ink = np.maximum(ink, np.exp(-(d / .0052) ** 2) * ((t * L_ / .022) % 1 < .55))
-    rim = np.minimum(du * W_, dv * H_)
-    ink = np.maximum(ink, .95 * np.exp(-((rim - .085) / .0055) ** 2)) * drag
-    skin = np.array([.98, .86, .66]) * (1 - .20 * smooth(rim, .10, .0))[..., None] * (1 + .10 * NZ(q * 1.2 + 3, 1.0, 3))[..., None]
-    smoke = np.clip(.5 + .7 * NZ(q * .7 + 40, 1.0, 3), 0, 1) * .16
-    col = np.clip(skin * (1 - smoke[..., None] * [.7, .9, 1]) * (1 - .93 * ink[..., None]), .02, 1)
-    H.shell(g, "HB_Skin", P, .004, np.stack([y, z], -1), col, col2=np.array([.70, .6, .46]))
+    H.shell(g, "HB_Chart", P, .004, np.stack([y / W_ + .5, (z - z0) / H_], -1), 1.0, col2=np.array([.70, .6, .46]))                        # the drawing itself is a picture: mats2.py chart
     nx = np.array([1.0, 0, 0])
     k = (np.arange(ly + 1)) / ly
     for v_, zf in ((0, z0 - .12), (1, z0 + H_ + .12)):
@@ -802,17 +812,13 @@ def hide_a(rng):
         cy, ch, r = rng.uniform(-1.0, 1.0), rng.uniform(.3, 1.6), rng.choice([.012, .018, .03, .07])
         sc = np.maximum(sc, rng.uniform(.4, 1) * smooth(np.hypot((y - cy) * rng.uniform(.8, 1.3), h - ch) * (1 + .8 * NZ(q * 9 + i, 1.0, 3)), r, r * .3))
     hair = hair * (1 - .88 * sc)[..., None]
-    H.shell(g, "HB_Skin", P, .0055, np.stack([y, h], -1), np.clip(hair, .03, 1), col2=np.clip(np.array([.95, .82, .64]) * (1 - .25 * wetz)[..., None], 0, 1))
+    H.shell(g, "HB_Skin", P, .0055, np.stack([y, h], -1), np.clip(hair * .7, .03, 1), col2=np.clip(np.array([.95, .82, .64]) * (1 - .25 * wetz)[..., None], 0, 1))
     # the hair itself: short, laid from the backbone outward and down, clotted where it is wet
-    n = 52000; i, j = rng.random(n) * (nu - 1.01), rng.random(n) * (nv - 1.01); i0, j0 = i.astype(int), j.astype(int)
-    fi, fj = (i - i0)[:, None], (j - j0)[:, None]
-    lerp = lambda A: (A[i0, j0] * (1 - fi) + A[i0 + 1, j0] * fi) * (1 - fj) + (A[i0, j0 + 1] * (1 - fi) + A[i0 + 1, j0 + 1] * fi) * fj  # noqa: E731
-    p, hc = lerp(P), lerp(hair); yy = p[:, 1]
-    fl = np.stack([0 * yy, np.tanh(yy * 5) * .8 + .5 * NZ(p * 2.2, 1.0, 2), -.75 + .3 * NZ(p * 2.6 + 9, 1.0, 2)], 1) + rng.normal(0, .16, (n, 3)); fl = fl - nx * (fl @ nx)[:, None]
-    k0 = len(g.p.get("HB_Fleece", [])); L_ = rng.uniform(.018, .040, n)
-    p = p + nx * .0062
-    H.bars(g, "HB_Fleece", p - nx * .002, p + norm(fl) * L_[:, None] + nx * rng.uniform(.0005, .0045, n)[:, None], rng.uniform(.0007, .0017, n), 3, col=np.clip(hc * rng.uniform(.75, 1.35, (n, 1)), .02, 1), segs=1)
-    q_ = list(g.p["HB_Fleece"][k0]); q_[1] = norm(np.asarray(q_[1], float) * .30 + nx * .9).astype("f4"); g.p["HB_Fleece"][k0] = tuple(q_)
+    import furs
+    cl = np.clip(.5 + .8 * NZ(np.stack([y * 16, h * 5, 0 * y], -1), 1.0, 2), 0, 1); e0 = np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0]) @ nx
+    lay = lambda p, N_: np.stack([0 * p[:, 1], np.tanh(p[:, 1] * 5) * .8 + .5 * NZ(p * 2.2, 1.0, 2), -.75 + .3 * NZ(p * 2.6 + 9, 1.0, 2)], 1)  # noqa: E731
+    furs.coat(g, rng, P + nx * .006, np.clip(hair * 1.15, .02, 1), 11000, L=.052, W=.034, lay=lay, s=1 if e0 > 0 else -1, dens=1 - .8 * sc, uv=np.stack([y + .3 * h * np.sign(y), h], -1))
+    furs.coat(g, rng, P + nx * .007, np.clip(hair * .66, .02, 1), 3800, L=.060, W=.014, lay=lay, s=1 if e0 > 0 else -1, lift=(.06, .16), dens=cl * wetz)
     # lacing through slits, uneven, to the poles
     for sd, n in (("t", 13), ("b", 13), ("l", 9), ("r", 9)):
         i = np.linspace(4, (nu if sd in "tb" else nv) - 5, n).astype(int)

@@ -185,6 +185,7 @@ bpy.ops.object.mode_set(mode="OBJECT")
 uv = np.zeros(nf * 6, np.float32)
 me.uv_layers.active.data.foreach_get("uv", uv)
 uv = uv.reshape(-1, 2).astype(float)
+uv *= min(1.0, 0.998 / uv.max())                                  # the packer runs over the edge when there are thousands of crumbs
 g = F.ravel()
 key = np.concatenate([g[:, None], np.round(uv * 1e6).astype(np.int64)], 1)
 _, i, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)

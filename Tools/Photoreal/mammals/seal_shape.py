@@ -80,7 +80,7 @@ def seal(x, y0, z, p):
             q = w - mz + .0012 * s * vn(x * 60, y * 60, 0., 4); k = ss(m[17] - .012 * s, m[17] + .020 * s, u); d += .0040 * s * k * (1 - ss(-.004 * s, .0015 * s, q)); d += k * .0062 * s * gauss(q, .0021 * s); d += .0022 * s * ss(m[17] - .03 * s, m[17], u) * gauss(q + .1 * (u - m[17]), .006 * s) * (1 - k)
         # nostrils and philtrum
         if u > nos[0, 0] - .05 * s:
-            n = chain(u, y, w, nos); d = smax(d, -n, .0052 * s); d += .0026 * s * gauss(y, .0018 * s) * ss(-.004 * s, .004 * s, w - mou[-2, 1]) * ss(nos[0, 0] - .010 * s, nos[0, 0] + .004 * s, u) * (1 - ss(nos[1, 2] - .002 * s, nos[1, 2] + .012 * s, w)); d += -.00030 * s * (vn(x * 420 / s, y * 420 / s, z * 420 / s, 9)) * (1 - ss(.004 * s, .016 * s, n)) * ss(.0, .003 * s, n) * .5
+            n = chain(u, y, w, nos); d = smax(d, -n, .0052 * s); d += .0026 * s * gauss(y, .0018 * s) * ss(-.004 * s, .004 * s, w - mou[-2, 1]) * ss(nos[0, 0] - .010 * s, nos[0, 0] + .004 * s, u) * (1 - ss(nos[1, 2] - .002 * s, nos[1, 2] + .012 * s, w)); d += -.00016 * s * (vn(x * 420 / s, y * 420 / s, z * 420 / s, 9)) * (1 - ss(.004 * s, .016 * s, n)) * ss(.0, .003 * s, n) * .5
         # ear hole
         er = math.sqrt((u - m[28]) ** 2 + (w - m[29]) ** 2)
         if er < .02 * s: d += .0055 * s * gauss(er, .0032 * s) - .0012 * s * gauss(er - .006 * s, .003 * s)
@@ -143,7 +143,7 @@ def make(kind, pose='splay'):
     pd, ch, al = [np.array(F_[k], float) * mm for k in ('pad', 'chin', 'alar')]; m = np.zeros(40); tip = HEAD[kind][0]; t2 = HEAD[kind][1]; m[37:40] = g * tip[0] / 1e3 - .0175 * s, g * (t2[1] + t2[2]) / 2e3, g * 1.08 * t2[3] / 1e3; m[:4] = hx, hz, s, dict(bull=.006, cow=.004, pup=.0025)[kind]
     if kind == 'bull': m[4:8] = .0125, .30, hx - .035, .036
     elif kind == 'cow': m[4:8] = .0055, .26, hx - .055, .052
-    else: m[4:8] = .0022, .10, hx - .03, .030
+    else: m[4:8] = .0011, .12, hx - .04, .040
     m[9] = 1.; m[10:16] = pd; m[16] = ch[0]; m[17] = F_['corner'] * g; m[18:22] = ch[2], ch[3], ch[4], ch[5]; m[22:28] = al; m[28], m[29] = F_['ear'][0] * mm, F_['ear'][1] * mm; m[30] = R; m[31] = fu; m[33], m[34] = D[..., 0].min() - .06 * fu, D[..., 0].max() + .06 * fu; m[35] = by * .45; m[36] = by * .85
     nos = np.array(F_['nos'], float) * mm
     for k in nos: # put the slits on the surface, looking along -x and a little outward

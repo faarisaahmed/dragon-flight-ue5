@@ -8,7 +8,7 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.join(os.path.dirname(HERE), "timber"))
+sys.path.insert(0, os.path.join(HERE, "lib"))
 sys.path.insert(0, HERE)
 import tb as B  # noqa: E402
 import st  # noqa: E402
@@ -53,12 +53,18 @@ def nz(a, b=0.0, c=0.0, o=2):
     return NZ(np.stack(np.broadcast_arrays(np.asarray(a, float), b, c), -1), 1.0, o)
 
 
-SP, LB, DW, TAR, EG, IRON, HEMP, TROPE = "SilverPine", "TB_OldLog", "Driftwood", "TarredPine", "TB_LogEnd", "HammeredIron", "HempRope", "TarredRope"
-HT, HW = "HB_HullTar", "HB_HullWorn"
+SP, LB, DW, TAR, EG, IRON, HEMP, TROPE = "SilverPine", "HB_OldLog", "Driftwood", "TarredPine", "HB_LogEnd", "HammeredIron", "HempRope", "TarredRope"
+HT, HW, HG = "HB_PlankTar", "HB_PlankWorn", "HB_PlankGrey"
+if "HB_PlankWorn" not in st.MAN:                                               # TEMPORARY until the planks are made
+    HT, HW, HG = "HB_HullTar", "HB_HullWorn", "HB_HullWorn"
+if "HB_OldLog" not in st.MAN:
+    LB = B.LB = TP.LB = T.LB = "TB_OldLog"
+EGS = ("HB_LogEnd", "HB_LogEndB", "HB_LogEndC")
+SMALL_K = {}
 _h = os.path.join(st.MATDIR, "MANIFEST_harbour.json")
 if os.path.exists(_h):
     st.MAN.update(json.load(open(_h))["sets"])
-OWN = dict(ST_GreyFieldstone="HB_GreyStone", ST_Trodden="HB_Trodden", ST_TurfMossy="HB_TurfMossy", ST_TurfCrumb="HB_TurfCrumb", ST_Water="HB_Water")
+OWN = dict(EndGrain="HB_LogEndC", ST_GreyFieldstone="HB_GreyStone", ST_Trodden="HB_Trodden", ST_TurfMossy="HB_TurfMossy", ST_TurfCrumb="HB_TurfCrumb", ST_Water="HB_Water")
 for _o, _n in OWN.items():
     if _n in st.MAN:
         st.MAN[_o] = st.MAN[_n]
@@ -70,9 +76,9 @@ def _mat(name, _old=st._mat):
     if name.startswith("pl_"):
         return _old(name)
     r = SMALL.get(name, st.RES.get(name, "_2K"))
-    if not os.path.exists(os.path.join(st.MATDIR, name, f"T_{name}_BaseColor{r}.jpg")):
+    if not any(os.path.exists(os.path.join(st.MATDIR, name, f"T_{name}_BaseColor{r}{e}")) for e in (".jpg", ".png")):
         r = ""
-    return f"../Materials/{name}/", f"T_{name}_BaseColor{r}.jpg", f"T_{name}_Normal{r}.jpg", f"T_{name}_ORM{r}.jpg", None, name in TWO or name in ("BirchBark", "HeatherThatch")
+    return f"../Materials/{name}/", f"T_{name}_BaseColor{r}" + (".png" if st.MAN.get(name, {}).get("masked") else ".jpg"), f"T_{name}_Normal{r}.jpg", f"T_{name}_ORM{r}.jpg", None, name in TWO or name in ("BirchBark", "HeatherThatch")
 
 
 st._mat = _mat
@@ -281,7 +287,7 @@ def sweep(g, mat, C, S, Bn, prof, col=1.0, close=True, caps=True, uoff=(0, 0), n
                 F = F[:, ::-1]
             pp = np.vstack([pr[e], pr[e].mean(0)])
             cm = capmat or mat
-            uv = (.5 + (pp - pp.mean(0)) / .45 * .9) if cm in (EG, "EndGrain") else pp / tl + uoff
+            uv = (.5 + (pp - pp.mean(0)) / .45 * .9) if cm in EGS + (EG, "EndGrain", "HB_LogCut") else pp / tl + uoff
             g.add(cm, q, F, uv, np.vstack([CC[e], CC[e].mean(0)]) * .85, np.repeat(o[None], m + 1, 0))
     return P
 

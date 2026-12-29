@@ -27,7 +27,7 @@ def relief(ks, uv_m):
 
 class Rock:
     """flows: dicts bottom-up: set, top (contact height), kind ('lava' | 'tuff'), panels, gain, wob."""
-    def __init__(self, rings, shear, flows, seed, dip=(0., 0.), win=None, warp=(.45, .10), extra=None, foot=1.0, zmin=-4., cut=None, topfn=None, closed=False, prism=None, fall=None, master=None):
+    def __init__(self, rings, shear, flows, seed, dip=(0., 0.), win=None, warp=(.45, .10), extra=None, foot=1.0, zmin=-4., cut=None, topfn=None, closed=False, prism=None, fall=None, master=None, rough=.55):
         self.O, self.f, self.seed, self.dip, self.win, self.warp = X.Outline(rings, shear), flows, seed, dip, win, warp
         self.N = Noise(seed)
         self.wl = X.T(np.array([1 / 9., 1 / 9., 1 / 26.]))        # joints are straight: the warp hardly changes along z
@@ -53,7 +53,8 @@ class Rock:
             g.append(self.contact(k, gx, gy, g))
         self.fall, self.glo, self.gst, self.gn = None, lo, st, n
         self.smooth = g
-        rough = [h + relief("Ledge", torch.stack([gx, gy], 1) + 3.3 * k) * .55 for k, h in enumerate(g)]
+        self.rough = rough
+        rough = [h + relief("Ledge", torch.stack([gx, gy], 1) + 3.3 * k) * self.rough for k, h in enumerate(g)]
         self.C = X.Contacts(lo, st, torch.stack(rough).view(len(flows), *n.tolist()))
         self.Cs = X.Contacts(lo, st, torch.stack(g).view(len(flows), *n.tolist()))
         if fall:
@@ -83,7 +84,7 @@ class Rock:
         """Signed distance to what is left standing (warped points), with the scan's relief on the broken faces."""
         z = q[:, 2]
         if rough:
-            z = z - relief("Ledge", q[:, :2] + 3.3 * (len(self.f) - 1)) * .55
+            z = z - relief("Ledge", q[:, :2] + 3.3 * (len(self.f) - 1)) * self.rough
         e, c = self.fall(q[:, 0], q[:, 1], z)
         if not rough:
             return e[:, 0]

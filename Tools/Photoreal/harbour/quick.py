@@ -8,9 +8,8 @@ import hb as H
 from sim import CACHE
 PR = os.path.join(H.st.ROOT if hasattr(H.st, "ROOT") else os.path.dirname(os.path.dirname(os.path.dirname(HERE))), "Data", "Photoreal")
 so = os.path.join(CACHE, "rast.dylib"); src = os.path.join(HERE, "rast.c")
-if not os.path.exists(so) or os.path.getmtime(so) < os.path.getmtime(src):
-    subprocess.check_call(["clang", "-O3", "-ffast-math", "-mcpu=apple-m1", "-shared", "-o", so, src])
-L = ctypes.CDLL(so)
+import cc
+L = ctypes.CDLL(cc.build(so, src))
 p = lambda a: a.ctypes.data_as(ctypes.c_void_p)  # noqa: E731
 norm = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)  # noqa: E731
 lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4)  # noqa: E731
@@ -26,6 +25,27 @@ def tex(path, size=1024):
 
 
 def load(name):
+    if name.startswith("scan="):                                              # a raw scan, fitted to about its own size
+        import scans
+        J = dict(images=[], textures=[]); q = []
+        for i, (P, F, uv, c, n, vc) in enumerate(scans.get(name[5:])):
+            m = dict(name=f"s{i}", pbrMetallicRoughness={}, doubleSided=True)
+            for im, k in ((c, "c"), (n, "n")):
+                if im is not None:
+                    f = os.path.join(CACHE, "scans", f"_{name[5:]}{i}{k}.jpg"); im.save(f, quality=90); J["images"].append(dict(uri=f)); J["textures"].append(dict(source=len(J["images"]) - 1))
+                    if k == "c":
+                        m["pbrMetallicRoughness"]["baseColorTexture"] = dict(index=len(J["textures"]) - 1)
+            q.append((name, m, P, H.st.vnormals(P, F), uv, vc if c is None else None, F))
+        return J, q, "/"
+    if name.startswith("real="):                                              # things of scankit.py side by side
+        import scankit
+        g = H.st.Geo(); x = 0
+        for k in name[5:].split(","):
+            q = scankit.geo(k); a, b = q.bounds(); g.join(q.moved(np.eye(3), (x - a[0], 0, 0))); x += (b - a)[0] * 1.15
+        os.makedirs(os.path.join(PR, "_cache", "harbour", "draft"), exist_ok=True)
+        name = os.path.join(PR, "_cache", "harbour", "draft", "real.glb"); H.write("real", g, os.path.dirname(name))
+    if name.endswith(".glb"):
+        f = name; raw = open(f, "rb").read(); n = int.from_bytes(raw[12:16], "little"); return json.loads(raw[20:20 + n]), H.read_glb(f)[2], os.path.dirname(f)
     for d in ("Village", "Hunt"):
         f = os.path.join(PR, d, name + ".glb")
         if os.path.exists(f):
@@ -36,7 +56,8 @@ def load(name):
 
 
 def shot(name, view, W, Hh, ss=2):
-    J, prims, base = load(name)
+    J, prims, base = load(name); name = os.path.basename(name).replace(".glb", "")
+    base = os.path.join(PR, "Village") if "/draft" in base else base
     img = lambda i: os.path.normpath(os.path.join(base, J["images"][J["textures"][i]["source"]]["uri"]))  # noqa: E731
     P, N, U, C, T, M, o = [], [], [], [], [], [], 0
     mats = []
@@ -68,7 +89,12 @@ def shot(name, view, W, Hh, ss=2):
     a_ = P[T[:-2]]; fc = np.cross(a_[:, 1] - a_[:, 0], a_[:, 2] - a_[:, 0]); away = ((a_[:, 0] - eye) * fc).sum(1) > 0
     two = np.array([bool(m.get("doubleSided")) for m in mats])[M[:-2]]
     ff = np.nonzero(two | ~away)[0]; bf = np.nonzero(~two & away)[0]
-    Tf = np.ascontiguousarray(T[ff]); L.vis(p(S), p(Tf), len(Tf), w, h, p(Z), p(I), p(B), 0); I = np.where(I >= 0, ff[np.maximum(I, 0)], -1).astype("i4")
+    cut = [m.get("alphaMode") == "MASK" for m in mats]; aa = np.full(len(T) - 2, -1, "i4"); A_ = np.zeros(1, "f4"); aw = np.array([1], "i4"); ah = aw.copy()
+    for j, m in enumerate(mats):                                              # one cut-out picture per file is enough here
+        if cut[j]:
+            q_ = tex(img(m["pbrMetallicRoughness"]["baseColorTexture"]["index"])); A_ = np.ascontiguousarray(q_[..., 3]); ah, aw = np.array([q_.shape[0]], "i4"), np.array([q_.shape[1]], "i4"); aa[M[:-2] == j] = 0
+    Uc = np.ascontiguousarray(U.astype("f4")); af = np.ascontiguousarray(aa[ff])
+    Tf = np.ascontiguousarray(T[ff]); L.visa(p(S), p(Tf), len(Tf), w, h, p(Z), p(I), p(B), 0, p(Uc), p(af), p(A_), p(aw), p(ah)); I = np.where(I >= 0, ff[np.maximum(I, 0)], -1).astype("i4")
     Zb = np.zeros(w * h, "f4"); Ib = np.full(w * h, -1, "i4"); Bb = np.zeros((w * h, 2), "f4"); Tb = np.ascontiguousarray(T[bf]); L.vis(p(S), p(Tb), len(Tb), w, h, p(Zb), p(Ib), p(Bb), 0)
     wrong = (Ib >= 0) & (1 / np.maximum(Zb, 1e-9) < 1 / np.maximum(Z, 1e-9) - rad * .002)              # an inside seen from outside: a hole or a reversed face
     # ground analytically
@@ -110,11 +136,11 @@ def shot(name, view, W, Hh, ss=2):
     X_[gr] = (eye + ray * tg[:, None])[gr]; Nn[gr] = [0, 0, 1]; al[gr] = [.20, .21, .15]
     X_[gr] = np.clip(X_[gr], ctr - rad * 30, ctr + rad * 30)
     # light: sky directions + soft sun
-    k = 22; rng = np.random.default_rng(1); ga = np.arange(k) * 2.39996
+    k = int(os.environ.get('QK', 12)); rng = np.random.default_rng(1); ga = np.arange(k) * 2.39996
     cz = np.sqrt((np.arange(k) + .5) / k); D = np.stack([np.cos(ga) * np.sqrt(1 - cz ** 2), np.sin(ga) * np.sqrt(1 - cz ** 2), cz], 1)      # cosine-weighted to the ground
     D = np.vstack([D, norm(np.array([[.55, -.62, .60]]) + rng.normal(0, .012, (4, 3)))]); Wt = np.r_[np.full(k, 1.0 / k), np.full(4, .30)]
-    ok = hit | gr; X, Nq = X_[ok], Nn[ok]; E = np.zeros(len(X)); R0 = 1400; bias = rad * .006
-    Tm = np.ascontiguousarray(T[:-2]); X, Nq, D, ctr = X.astype('f4'), Nq.astype('f4'), D.astype('f4'), ctr.astype('f4')
+    ok = hit | gr; X, Nq = X_[ok], Nn[ok]; E = np.zeros(len(X)); R0 = 900; bias = rad * .006
+    Tm = np.ascontiguousarray(T[:-2][aa < 0]); X, Nq, D, ctr = X.astype('f4'), Nq.astype('f4'), D.astype('f4'), ctr.astype('f4')
     for d, wt in zip(D, Wt):
         rx = norm(np.cross(d, [0.01, .02, 1])).astype('f4'); ry = np.cross(d, rx).astype('f4'); sc = R0 / 2 / (rad * 1.02)
         tr = lambda Q: np.stack([(Q - ctr) @ rx * sc + R0 / 2, (Q - ctr) @ ry * sc + R0 / 2, (Q - ctr) @ d + 4 * rad, 0 * Q[:, 0]], 1).astype('f4')  # noqa: E731
@@ -130,14 +156,14 @@ def shot(name, view, W, Hh, ss=2):
 
 
 if __name__ == "__main__":
-    a = sys.argv[1:]; opt = dict(cols=3, w=640); out = a.pop(0); it = []
+    a = sys.argv[1:]; opt = dict(cols=3, w=640, ss=2); out = a.pop(0); it = []
     while a:
         x = a.pop(0)
         if x[:2] == "--":
             opt[x[2:]] = int(a.pop(0))
         else:
             it.append(x)
-    W = opt["w"]; Hh = W * 3 // 4; ims = [shot(*(x.split(":") + [None])[:2], W, Hh) for x in it]
+    W = opt["w"]; Hh = W * 3 // 4; ims = [shot(*(x.split(":") + [None])[:2], W, Hh, opt['ss']) for x in it]
     c = min(opt["cols"], len(ims)); S = Image.new("RGB", (W * c, Hh * -(-len(ims) // c)))
     for i, m in enumerate(ims):
         S.paste(m, (i % c * W, i // c * Hh))

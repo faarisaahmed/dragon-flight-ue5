@@ -115,7 +115,7 @@ def ridge_sods(g, rng, S, line, F, w=.30, h=.055, seed=0, tall=1.6, wide=1.0, en
     j = np.abs(((s + .06 * nz(np.column_stack([s, 0 * s + 3]), .8, 1)) / .55) % 1 - .5)[:, None]                      # one sod ends, the next begins
     Z = z(q) + h * (1 - np.abs(u[None]) ** 5 * 1.35) - .030 * np.exp(-((.5 - j) / .045) ** 2)
     P2, N2, _ = T.sod_sheet(g, rng, np.concatenate([q, Z[..., None]], -1), F=F, d=.04, amp=.6)
-    T.grow(g, rng, P2, F, 1.5, L=1.15, wide=wide, tall=tall, flowers=.6)
+    T.grow(g, rng, P2, F, .85, L=1.15, wide=wide, tall=tall, flowers=.6)
     for e, sg in ((0, -1), (-1, 1)):                                      # what hangs down from it hides the step
         E = P2[:, e]
         o = norm((P2[:, e] - P2[:, 6])[:, :2])

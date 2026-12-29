@@ -58,11 +58,11 @@ def fields(P, N, mk):
     fl = .0030 + .0020 * S(.05, .015, u) + .0090 * S(.012, -.018, u) + .026 * S(-.006, -.045, u) * S(.040, .004, w) ; fl = np.where(w > .012, np.minimum(fl, .0042 + .018 * S(-.020, -.060, u)), fl); k = np.where(hd, S(-.10, -.055, u), 0.); L = L * (1 - k) + fl * k; lift = lift * (1 - k) + (10 + 24 * S(-.005, -.055, u)) * k
     e = mk[:, 6]; on = (e > .10) & hd; ax = Q.wdir(p, p[11][1]); inner = on & (mk[:, 7] > .0004) & (e < .62); L = np.where(on, np.where(inner, .0045 + .017 * S(.62, .12, e), .0045), L); D = np.where(on[:, None], ax * np.stack([1 + 0 * u, sy, 1 + 0 * u], 1), D); lift = np.where(on, np.where(inner, 24, 10), lift); L = np.where(on & ~inner & (np.abs(edge(P)) > .80), .0055, L)
     ld = np.where(mk[:, 1] > -.004, np.maximum(mk[:, 0], 0), .1); L = np.minimum(L, .0020 + ld * .35); L = np.minimum(L, .0022 + np.maximum(mk[:, 2] - .004, 0) * .4 + (u < .03)); L = np.where(hd & (u > COR), np.minimum(L, .0026 + np.abs(mk[:, 3]) * .5), L)
-    on, t, tg, c = tail(P); r = nrm(P - c); out = nrm(c - CURL); o = (r * out).sum(1); d = nrm(tg * .95 + r * .60 + out * .20); LT = (.054 + .012 * S(-.3, .8, o)) * (1 - .30 * S(.80, 1, t)) * (.72 + .28 * S(0, .12, t)); D = np.where(on[:, None], d, D); L = np.where(on, LT, L); lift = np.where(on, 40 + 14 * S(-.2, .8, o), lift); return D, L, lift
+    on, t, tg, c = tail(P); r = nrm(P - c); out = nrm(c - CURL); o = (r * out).sum(1); d = nrm(tg * .95 + r * (.60 + .55 * S(-.1, -.8, o))[:, None] + out * .20); LT = (.072 - .006 * S(-.3, .8, o)) * (1 - .30 * S(.80, 1, t)) * (.72 + .28 * S(0, .12, t)); D = np.where(on[:, None], d, D); L = np.where(on, LT, L); lift = np.where(on, 40 + 14 * S(-.2, .8, o), lift); return D, L, lift
 
 
 def nofur(P, N, mk):
-    mk = unit(mk); u = mk[:, 4]; hd = mk[:, 11] < .19; mzl = hd & (u > .012); ear = hd & (mk[:, 6] > .16) & (mk[:, 6] < .98) & (np.abs(edge(P)) < .86) & ~((mk[:, 7] > .0004) & (mk[:, 6] < .55)) ; brow = hd & (mk[:, 5] > .006) & (u > -.020); lid = (mk[:, 0] < .0045) & (mk[:, 1] > -.004) & hd; mouth = hd & (np.abs(mk[:, 3]) < .004) & (u > COR - .004); inside = hd & (u > .0) & (np.abs(P[:, 1]) < .015 * KS) & (np.abs(mk[:, 3]) < .012); sole = (P[:, 2] < .011) & (N[:, 2] < -.3); return mzl | ear | brow | lid | mouth | inside | sole
+    mk = unit(mk); u = mk[:, 4]; hd = mk[:, 11] < .19; mzl = hd & (u > .012); ear = hd & (mk[:, 6] > .16) & (mk[:, 6] < .98) & (np.abs(edge(P)) < .86) & ~((mk[:, 7] > .0004) & (mk[:, 6] < .55)) ; brow = hd & (mk[:, 5] > .006) & (u > -.020); lid = (mk[:, 0] < .0045) & (mk[:, 1] > -.004) & hd; mouth = hd & (np.abs(mk[:, 3]) < .004) & (u > COR - .004); inside = hd & (u > .0) & (np.abs(P[:, 1]) < .0195 * KS) & (np.abs(mk[:, 3]) < .012); sole = (P[:, 2] < .011) & (N[:, 2] < -.3); return mzl | ear | brow | lid | mouth | inside | sole
 
 
 def edge(P):
@@ -81,8 +81,8 @@ def classes(P, N, mk):
     lg = S(.24, .17, z); K(7, np.clip(lg * (.10 + .3 * n1), 0, .4)); K(1, np.clip(lg * (.18 - .4 * n2), 0, .4))
     on, t, tg, c = tail(P); o = (nrm(P - c) * nrm(c - CURL)).sum(1) + .25 * n2; K(3, on * 1.); K(2, on * S(.35, -.35, o) * .75 * S(.02, .2, t)); K(0, on * S(-.4, .1, o) * S(.6, .1, o) * .5)
     if hd.any():
-        h = hd * 1.; back = S(-.055, -.125, u + .020 * n2); f = h * (1 - back); K(6, f); K(1, f * S(-.020, -.062, u + .014 * n2 + .30 * np.minimum(w + .010, 0)) * (.35 + .5 * S(.030, .0, w))); K(5, f * np.clip(.92 * S(-.012, .058, u + .010 * n2) + .42 * S(-.045, .004, u + .012 * n2) * (w < .008), 0, .96)); K(5, h * S(.10, .30, mk[:, 6]) * .97)
-        sp = np.exp(-((np.maximum(mk[:, 0], 0) - .0095) / .0045) ** 2) * (mk[:, 1] > -.004) * S(.012, -.012, u); K(6, h * sp * .55); br = np.exp(-(((u - .000) / .011) ** 2 + ((w - .023) / .006) ** 2)); K(1, h * br * .45); K(5, h * S(.012, .003, np.abs(P[:, 1]) + .004 * n2) * S(.015, .035, w) * S(.0, -.05, u) * .55); K(6, h * S(-.030, -.055, w + .006 * n2) * S(-.02, -.06, u) * .4)
+        h = hd * 1.; back = S(-.055, -.125, u + .020 * n2); f = h * (1 - back); K(6, f); K(1, f * S(-.066, -.092, u + .012 * n2) * .8); K(5, f * np.clip(S(-.074, -.030, u + .014 * n2 + .20 * np.minimum(w + .030, 0)) * (.93 - .45 * S(.010, .030, w + .005 * n2) * S(.030, .004, u)), 0, .96)); K(5, h * S(.10, .30, mk[:, 6]) * .97)
+        sp = np.exp(-((np.maximum(mk[:, 0], 0) - .0095) / .0045) ** 2) * (mk[:, 1] > -.004) * S(.012, -.012, u); K(6, h * sp * .55); br = np.exp(-(((u - .000) / .011) ** 2 + ((w - .023) / .006) ** 2)); K(1, h * br * .22); K(5, h * S(.012, .003, np.abs(P[:, 1]) + .004 * n2) * S(.015, .035, w) * S(.0, -.05, u) * .55); K(6, h * S(-.030, -.055, w + .006 * n2) * S(-.02, -.06, u) * .4)
     return np.maximum(W, 0)
 
 
@@ -106,19 +106,20 @@ def ladder(w, rng):
 
 
 def card(P, N, mk, L, W, rng):
-    n = len(P); w = classes(P + rng.normal(0, .010, (n, 3)) * np.minimum(1, L / .03)[:, None], N, mk); row = ladder(w, rng); L = L * (1 + .10 * noise(P, .03, 7, 2)); return row, L, W, dict(fly=.03, roll=np.interp(L, [.01, .05], [6, 13]), bend=.62, droop=.04, hug=np.interp(L, [.01, .06], [.10, .20]), curl=.10, nmix=.12, round_=.20)
+    n = len(P); fz = (mk[:, 11] < .19 * KS) * S(-.110, -.070, mk[:, 4]); w = classes(P + rng.normal(0, .010, (n, 3)) * (np.minimum(1, L / .03) * (1 - .75 * fz))[:, None], N, mk); W = W * (1 - .35 * fz); row = ladder(w, rng); L = L * (1 + .10 * noise(P, .03, 7, 2)); return row, L, W, dict(fly=.03, roll=np.interp(L, [.01, .05], [6, 13]), bend=.62, droop=.04, hug=np.interp(L, [.01, .06], [.10, .20]), curl=.10, nmix=.12, round_=.20)
 
 
 def eye_tex(): return eye_disc(384, (.024, .0125, .0070), (.006, .004, .003), (.30, .30, 2.), np.random.default_rng(5), sclera=(.055, .035, .025), rad=.66)
 
 
 def paint(P, N, mk, col, rough, hs, H):
+    over, hw = Q.slit(P, mk, p)
     mk = unit(mk)
-    u, w = mk[:, 4], mk[:, 5]; hd = mk[:, 11] < .19; mix = lambda c, k: col * (1 - k[:, None]) + np.array(c) * k[:, None]; n = noise(P, .0016, 31, 1); s = .8; fz = hd * (mk[:, 6] < .1); salt = S(.62, .92, H['fine']) * fz * S(.055, .0, u); col = mix((.33, .30, .25), salt * .45); pep = S(.42, .12, H['fine']) * fz * S(.0, -.05, u); col = mix((.05, .044, .038), pep * .5); rough = rough + .12 * hd
+    u, w = mk[:, 4], mk[:, 5]; hd = mk[:, 11] < .19; mix = lambda c, k: col * (1 - k[:, None]) + np.array(c) * k[:, None]; n = noise(P, .0016, 31, 1); s = .8; fz = hd * (mk[:, 6] < .1); salt = S(.62, .92, H['fine']) * fz * S(.055, .0, u); col = mix((.33, .30, .25), salt * .30); pep = S(.42, .12, H['fine']) * fz * S(.0, -.05, u); col = mix((.05, .044, .038), pep * .5); rough = rough + .12 * hd
     ld = mk[:, 0]; near = (mk[:, 1] > -.002) & hd; rim = S(.0026, .0008, ld) * near; col = mix((.012, .010, .0095), rim); rough = rough * (1 - rim) + .16 * rim; hs = hs * (1 - rim)
     # nose leather: cobbled, moist
     q = np.linalg.norm(np.stack([(u - .0865) / 1.05, np.abs(P[:, 1]) / KS * .86, (w + .0085) * 1.05], 1), axis=1); nose = S(.0148, .0128, q + .0006 * n) * hd * (u > .076); a, b, _ = cells(P, .0013, 5).T; col = mix((.013, .0115, .011), nose); rough = rough * (1 - nose) + (.30 + .10 * a) * nose; hs = hs * (1 - nose); hole = S(.0004, -.0010, mk[:, 2]) * hd; col = mix((.002, .0015, .0015), hole)
-    lip = np.exp(-(mk[:, 3] / .0020) ** 2) * hd * S(COR - .004, COR + .002, u); col = mix((.012, .010, .0095), lip * .95); rough = rough * (1 - lip) + .28 * lip; hs = hs * (1 - lip); ins = hd & (u > .0) & (np.abs(P[:, 1]) < .0165 * KS) & (np.abs(mk[:, 3] - .0015) < .0085) & (np.abs(N @ nrm(p[3][2])) > .25) & (u < .080); up = ins & (np.abs(P[:, 1]) < .0145 * KS); col[up] = (.16, .055, .050); rough[up] = .30; hs = np.where(up, 0, hs)
+    lip = np.exp(-(mk[:, 3] / .0020) ** 2) * hd * S(COR - .004, COR + .002, u); col = mix((.012, .010, .0095), lip * .95); rough = rough * (1 - lip) + .28 * lip; hs = hs * (1 - lip); ins = hd & (u > -.004) & (np.abs(P[:, 1]) < hw + .0025) & (np.abs(over) < .0080) & (u < .081); up = ins & (np.abs(P[:, 1]) < hw + .0004) & (u < .0775); col[up] = np.array([.21, .075, .068]) * (.75 + .5 * noise(P[up], .004, 8, 2))[:, None].clip(.6, 1.3); rough[up] = .30; hs = np.where(up, 0, hs)
     inn = hd & (mk[:, 6] > .05) & (mk[:, 7] > 0); k = S(.0, .0012, mk[:, 7]) * inn * S(.92, .6, np.abs(edge(P))); col = mix((.075, .058, .050), k * .75); hs = hs * (1 - .5 * k)
     pad = (P[:, 2] < .013) & (N[:, 2] < -.45); col[pad] = (.030, .026, .024); rough[pad] = .75; hs = np.where(pad, .2, hs); return col, rough, hs
 
@@ -132,10 +133,10 @@ def parts(rng, lod):
         m = np.array([1, sg, 1]); o.append((tuck(p, PT.eyeball(Q.world(p, E[0]) * m, Q.wdir(p, E[3]) * m, (0, 0, 1), p[14][4], PT.PATCH['eye'], *s, bulge=.05)), 'head'))
         if lod < 2:
             def T(u, y, dz, L, r, lean=0, b='head', sg=sg): a = np.array([[u, y, mz(u) + .0030 + dz], [u + lean * .6, y, mz(u) + .0030 + dz + L * .6], [u + lean, y + .0004, mz(u) + .0030 + dz + L]]); o.append((PT.tube(head2w(a) * [1, sg, 1], [r * KS, r * .72 * KS, r * .12 * KS], PT.PATCH['tooth'], 7 if lod == 0 else 4), b))
-            T(.0640, .0095, .0046, -.0095, .0022, -.0015); T(.0680, .0082, -.0050, .0084, .0020, -.0010, 'jaw')
+            T(.0650, .0106, .0050, -.0128, .0024, -.0018); T(.0700, .0096, -.0052, .0110, .0022, -.0012, 'jaw')
             if lod == 0:
-                for i, y in enumerate((.0014, .0038, .0062)): T(.0712 - .0011 * i, y, .0042, -.0036, .0013); T(.0700 - .0010 * i, y * .9, -.0045, .0034, .0011, 0, 'jaw')
-                for i, x in enumerate((.055, .046, .036, .025, .014)): T(x, .0106 + .0005 * i, .0044, -.0042 - .0006 * i, .0023 + .0004 * i); T(x + .004, .0098 + .0005 * i, -.0046, .0038 + .0005 * i, .0021 + .0004 * i, 0, 'jaw')
+                for i, y in enumerate((.0014, .0038, .0062)): T(.0742 - .0011 * i, y * 1.25, .0042, -.0050, .0015); T(.0730 - .0010 * i, y * 1.15, -.0045, .0048, .0013, 0, 'jaw')
+                for i, x in enumerate((.055, .046, .036, .025, .014)): T(x, .0116 + .0005 * i, .0050, -.0068 - .0007 * i, .0024 + .0003 * i); T(x + .004, .0106 + .0005 * i, -.0050, .0060 + .0006 * i, .0022 + .0003 * i, 0, 'jaw')
             for toe, b in ((J['toe_f_l'], 'toe_f_'), (J['toe_h_l'], 'toe_h_')):
                 for a, c in ((.004, -.0188), (.0185, -.0067), (.0185, .0067), (.004, .0188)):
                     q = np.array([toe[0] + a + .0185, toe[1] + c * 1.05, .0100]); d = nrm(np.array([1, c * 6, 0.])); o.append((PT.tube(np.array([q - d * .003, q + d * .004 + [0, 0, .0004], q + d * .0085 + [0, 0, -.0020], q + d * .0115 + [0, 0, -.0060]]) * m, [.0022, .0020, .0013, .0003], PT.PATCH['horn'], 7 if lod == 0 else 4, squash=1.25), b + ('l' if sg > 0 else 'r')))
@@ -144,13 +145,13 @@ def parts(rng, lod):
             for i in range(20):
                 a = i % 5; b = i // 5; q0 = np.array([.066 - .008 * a, .0245, -.0165 - .0045 * b]); W0 = project(Q.quad, head2w(q0)[None], p, 10, maxd=.02)[0]; L = r2.uniform(.026, .050); d = nrm(np.array([-.45 - .12 * a, .95, -.10 - .14 * b]) + r2.normal(0, .08, 3)); t = np.linspace(0, 1, 6)[:, None]; pts = W0 + t * L * d + t ** 2 * L * np.array([-.15, 0, -.22]); o.append((PT.tube(pts * m, .00020 * (1 - t[:, 0]) ** .8 + .00005, PT.PATCH['black'], 3), 'head'))
             for i in range(3): W0 = project(Q.quad, head2w([.004 + .002 * i, .024 + .003 * i, .024])[None], p, 10, maxd=.02)[0]; t = np.linspace(0, 1, 5)[:, None]; o.append((PT.tube((W0 + t * .012 * np.array([.35, .45, .8]) + t ** 2 * .006 * np.array([-1, .3, 0])) * m, .00013 * (1 - t[:, 0]) ** .8 + .00004, PT.PATCH['black'], 3), 'head'))
-    if lod < 2: u = np.linspace(.006, .062, 6); a = np.stack([u, 0 * u, np.array([mz(k) for k in u]) - .0010], 1); o.append((PT.tube(head2w(a), [.0102, .0114, .0114, .0105, .0087, .0046], PT.PATCH['tongue'], 10, squash=.24), 'jaw'))
+    if lod < 2: u = np.linspace(.006, .062, 6); a = np.stack([u, 0 * u, np.array([mz(k) for k in u]) - .0016], 1); o.append((PT.tube(head2w(a), [.0090, .0100, .0100, .0094, .0080, .0044], PT.PATCH['tongue'], 12, squash=.36), 'jaw'))
     return o
 
 
 def fix_weights(v, mk, W, names):
-    mk = unit(mk)
-    u, w = mk[:, 4], mk[:, 5]; hd = np.where(mk[:, 11] < .2, S(-.100, -.055, u), 0.); I = names.index; below = S(.0008, -.0008, mk[:, 3] - .0034 * np.clip(1 - (np.abs(v[:, 1]) / .0185 / KS) ** 2, 0, 1)); fr = S(COR - .012, COR + .006, u) * below; cor = S(-.050, -.008, u) * S(-.030, -.056, w) * (u <= COR + .006); j = np.clip(np.maximum(fr, cor), 0, 1); T = np.zeros_like(W); T[:, I('jaw')] = j; T[:, I('head')] = 1 - j; K = W.copy(); K[:, [I('jaw'), I('ear_l'), I('ear_r')]] = 0; K /= np.maximum(K.sum(1, keepdims=True), 1e-6); W = K * (1 - hd)[:, None] + T * hd[:, None]; e = np.where(mk[:, 11] < .2, S(.02, .30, mk[:, 6]), 0.); E = np.zeros_like(W); E[v[:, 1] > 0, I('ear_l')] = 1; E[v[:, 1] <= 0, I('ear_r')] = 1; return W * (1 - e[:, None]) + E * e[:, None]
+    B = v - .0022 * nrm(grad(Q.quad, v, p, .0006)); over = Q.slit(B, Q.marks(B, p), p)[0]; mk = unit(mk) # which lip: by the flesh behind the vertex
+    u, w = mk[:, 4], mk[:, 5]; hd = S(-.105, -.045, u) * S(.185, .125, mk[:, 11]); I = names.index; below = (over < 0) * 1.; fr = S(COR - .012, COR + .006, u) * below + 0; cor = S(-.050, -.008, u) * S(-.030, -.056, w) * (u <= COR + .006); j = np.clip(np.maximum(fr, cor), 0, 1); T = np.zeros_like(W); T[:, I('jaw')] = j; T[:, I('head')] = 1 - j; K = W.copy(); K[:, [I('jaw'), I('ear_l'), I('ear_r')]] = 0; K /= np.maximum(K.sum(1, keepdims=True), 1e-6); W = K * (1 - hd)[:, None] + T * hd[:, None]; e = np.where(mk[:, 11] < .2, S(.02, .30, mk[:, 6]), 0.); E = np.zeros_like(W); E[v[:, 1] > 0, I('ear_l')] = 1; E[v[:, 1] <= 0, I('ear_r')] = 1; return W * (1 - e[:, None]) + E * e[:, None]
 
 
 def pose(r, name):

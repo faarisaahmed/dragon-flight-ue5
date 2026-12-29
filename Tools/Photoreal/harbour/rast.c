@@ -18,3 +18,11 @@ void vis(const float*S,const int*T,int NT,int W,int H,float*Z,int*I,float*B,int 
 void dep(const float*S,const int*T,int NT,int W,int H,float*Z){
  RAS(W,H,NT,{float z=u*a[2]+v*b[2]+w*c[2];int k=y*W+x;if(z>Z[k])Z[k]=z;})
 }
+
+// the same with a cut-out: uv per vertex, alpha picture of A x A2, only for triangles whose flag is set
+void visa(const float*S,const int*T,int NT,int W,int H,float*Z,int*I,float*B,int first,const float*UV,const int*al,const float*A,const int*aw,const int*ah){
+ RAS(W,H,NT,{float z=u*a[2]+v*b[2]+w*c[2];int k=y*W+x;if(z>Z[k]){float ua=u*a[2]/z,vb=v*b[2]/z,wc=1-ua-vb;int o=al[t];
+  if(o>=0){float tu=ua*UV[2*q[0]]+vb*UV[2*q[1]]+wc*UV[2*q[2]],tv=ua*UV[2*q[0]+1]+vb*UV[2*q[1]+1]+wc*UV[2*q[2]+1];int ww=aw[0],hh=ah[0];
+   int ix=((int)floorf(tu*ww)%ww+ww)%ww,iy=((int)floorf((1-tv)*hh)%hh+hh)%hh;if(A[o+iy*ww+ix]<.35f)continue;}
+  Z[k]=z;I[k]=t+first;B[2*k]=ua;B[2*k+1]=vb;}})
+}

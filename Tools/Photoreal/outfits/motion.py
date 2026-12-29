@@ -42,7 +42,8 @@ from PIL import Image
 for f in fr:
     c, _, k = f.partition(":")
     S = B.skinmats(B.clip_loc(c, int(k or 0)))
-    P, X = lbs(S, B.W, B.co), lbs(S, W, x)
+    sk = {k: (q[f"sh_{k}"] if "sh_" + k in getattr(q, "files", q) else 0) for k in ("sit", "cower", "kneel_tend")}.get(c, 0)
+    P, X = lbs(S, B.W, B.co), lbs(S, W, x + sk)
     cen = 0.5 * (P.min(0) + P.max(0))
     p = os.path.join(CACHE, "_m.png")
     look([(P, skin, np.tile([0.95, 0.35, 0.75], (len(P), 1))), (X, F, C[vp])], p, views=(-35, 145), cen=cen, span=2.0, size=(420, 560))

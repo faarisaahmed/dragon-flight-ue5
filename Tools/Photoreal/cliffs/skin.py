@@ -219,7 +219,7 @@ def paint(K, P, F, info, look):
     L = dict(dict(tone=1., mauve=.35, pale=.35, ochre=.3, guano=.25, wet=.5, green=.35, tide=True, orange=.4, gold=.45, sheltered=0.), **look)
     N, S = fast.vnormals(P, F), K.N
     x, y, z, f, u, pid = P[:, 0], P[:, 1], P[:, 2], info["f"], info["u"], info["pid"]
-    one = torch.ones_like(z)
+    zd = z if L["tide"] else z + 14.          # height above the splash: on land everything is above it
     fb = lambda sx, sy, sz, o, s, off=0.: S.fbm(torch.stack([x * sx + off, y * sy, z * sz], 1), o, s) * 2     # about -1..1
     h1 = torch.frac(torch.sin(pid.float() * 12.9898 + f.float() * 3.1) * 43758.5453)
     h2 = torch.frac(torch.sin(pid.float() * 78.233 + f.float() * 1.7) * 24634.6345)
@@ -255,10 +255,10 @@ def paint(K, P, F, info, look):
     run = ab * ss(5.5, .3, info["top"] - z) * ss(-.1, .7, S.fbm(torch.stack([x * .9, y * .9, z * .06], 1), 3, 211) * 2 + .2)
     c = mix(c, (T([.118, .072, .054]) * (1 + .25 * fine)[:, None]), run * .55 * (~tuff).float())
     # algae and moss in wet corners and on small sills
-    moss = ss(.25, .8, N[:, 2] * .7 + mid * .5 + .3 * wet - .35 * cv + (L["green"] - .5)) * ss(6., 11., z + 2 * mid) * (.45 + .55 * L["green"])
+    moss = ss(.25, .8, N[:, 2] * .7 + mid * .5 + .3 * wet - .35 * cv + (L["green"] - .5)) * ss(6., 11., zd + 2 * mid) * (.45 + .55 * L["green"])
     c = mix(c, T([.052, .068, .022]) * (1 + .5 * fine + .3 * mid)[:, None], moss * .75)
     # lichen: grey-yellow on the dry upper rock, orange where spray and birds feed it
-    dry = (1 - wet) * ss(5., 10., z + 3 * mid)
+    dry = (1 - wet) * ss(5., 10., zd + 3 * mid)
     c = mix(c, T([.225, .222, .160]).expand_as(c), dry * ss(.30, 1.05, fb(.5, .5, .4, 5, 212) + .3 * N[:, 2] + .25 * cv) * .55 * L["pale"] * 1.6)
     org = ss(.45, .95, fb(.35, .35, .3, 5, 213) + .25 * cv + .15 * N[:, 2]) * ss(3.5, 6., z + mid) * ss(22., 9., z + 6 * slow)
     c = mix(c, T([.30, .165, .040]).expand_as(c), org * L["orange"] * .75)
@@ -269,11 +269,11 @@ def paint(K, P, F, info, look):
     pu = ss(.10, .6, fb(.055, .055, .05, 4, 223, 11.) + .3 * (h2 - .5)) * (1 - .6 * wet)
     c = mix(c, T([.098, .066, .062]) * (1 + .25 * fine + .2 * mid)[:, None], pu * (.25 + .6 * L["mauve"]))
     # thin grass and moss creeping down out of the ledges in broken streaks
-    gs = ss(.18, .70, S.fbm(torch.stack([x * .55 + .3 * mid, y * .55, z * .06], 1), 4, 224) * 2 + .30 * ss(7., .5, info["top"] - z) + .35 * N[:, 2] + .4 * fine - .1) * ss(9., 14., z)
+    gs = ss(.18, .70, S.fbm(torch.stack([x * .55 + .3 * mid, y * .55, z * .06], 1), 4, 224) * 2 + .30 * ss(7., .5, info["top"] - z) + .35 * N[:, 2] + .4 * fine - .1) * ss(9., 14., zd)
     c = mix(c, T([.088, .092, .030]) * (1 + .4 * fine)[:, None], gs * .7 * L["green"] * 1.4)
     # birds: white on sills and in runs below them
     if L["guano"] > 0:
-        zone = ss(-.1, .5, fb(.06, .06, .09, 3, 214, 7.) + (L["guano"] - .5)) * ss(9., 15., z + 3 * mid)
+        zone = ss(-.1, .5, fb(.06, .06, .09, 3, 214, 7.) + (L["guano"] - .5)) * ss(9., 15., zd + 3 * mid)
         sill = ss(.35, .8, N[:, 2])
         runs = ss(.30, .75, S.fbm(torch.stack([x * 1.7, y * 1.7, z * .16], 1), 4, 215) * 2 + .4 * ss(2.8, .2, info["top"] - z)) * ss(.55, .2, N[:, 2])
         spk = ss(.52, .8, S.fbm(torch.stack([x * 4.2, y * 4.2, z * 2.2], 1), 2, 225) * 2 + .25 * cv) * .8

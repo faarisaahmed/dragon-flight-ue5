@@ -432,6 +432,14 @@ def shakes(g, at, w, L, t, rng, mat=TP, tip="round", col=None, nu=5, nv=5, curl=
     s = np.linspace(0, 1, m)[None, :, None] * L[:, None, None] * 2
     uv = np.stack(np.broadcast_arrays((np.array([0, 1])[None, None] * .012) / tl + of[:, 0, None, None], s / tl + of[:, 1, None, None]), -1)
     g.add(mat, R.reshape(-1, 3), ix, uv.reshape(-1, 2), np.repeat(c[:, None] * .78, m * 2, 1).reshape(-1, 3))
+    j = max(0, nv - 1 - max(1, nv // 2))                                   # the underside of the lower half: seen from below the eaves, between the rows
+    bo = (top - N[:, None, None] * (np.broadcast_to(th, z.shape) + .001)[..., None])[:, :, [j, nv - 1]]
+    gt = st.grid_tris(nu, 2)
+    b0 = bo[0].reshape(-1, 3)
+    if np.cross(b0[gt[0, 1]] - b0[gt[0, 0]], b0[gt[0, 2]] - b0[gt[0, 0]]) @ N[0] > 0:
+        gt = gt[:, ::-1]
+    uv = np.stack([x / tl + of[:, None, None, 0], d / tl + of[:, None, None, 1]], -1)[:, :, [j, nv - 1]]
+    g.add(mat, bo.reshape(-1, 3), (gt[None] + np.arange(n)[:, None, None] * nu * 2).reshape(-1, 3), uv.reshape(-1, 2), np.repeat(c[:, None] * .62, nu * 2, 1).reshape(-1, 3))
     return top
 
 
@@ -486,7 +494,7 @@ COARSE = 1.0                                                        # big halls:
 INSIDE = None                                                       # set by tparts.Roof.shelter: says what stands indoors
 
 
-def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.150, .112, .080), runs=1.0, age=1.0, silver=(.97, .94, .885), green=.6, warm=(.74, .535, .355), low=.55):
+def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.150, .112, .080), runs=1.0, age=1.0, silver=(.97, .94, .885), green=.6, warm=(.76, .485, .285), low=.55):
     """-> paint function over the light base wood (mean .33 linear). shelter(P): 0 open .. 1 dry under the eaves.
     Rain bleaches wood to silver; where it does not reach, the wood stays sunburnt brown with rests of black tar that has run down.
     The two meet in a ragged line of runs; water off the eaves keeps the lowest boards pale; a green film on the north side, damp at the foot."""
@@ -501,7 +509,7 @@ def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.150, .112, .08
         st1 = NZ(h, 17.0, 2)                                             # narrow runs of water and tar, straight down
         st2 = NZ(h, 4.3, 2)
         big = NZ(P, .55, 3)
-        e = .80 - .92 * sh + .17 * fa + .16 * np.clip(N[:, 2], -.6, 1) + .17 * big + .10 * st2 + .17 * runs * st1
+        e = .74 - 1.02 * sh + .17 * fa + .24 * np.clip(N[:, 2], -.7, 1) + .17 * big + .10 * st2 + .17 * runs * st1
         e = np.clip(age * smooth(e, .22, .66), 0, 1)[:, None]            # 1 silver, 0 brown
         t1 = (1 + .13 * st2 + .12 * NZ(P + 21, 1.1, 2) + .07 * st1)[:, None]
         yel = np.clip(NZ(P + 63, .8, 2) + .25, 0, 1)[:, None]            # straw-coloured where the grey is thin

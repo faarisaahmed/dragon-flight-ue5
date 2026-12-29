@@ -31,6 +31,10 @@ def grid_d(D, g, x, y, z):
     return s + e
 
 
+@njit(**J)
+def capS(x, y, z, ax, ay, az, bx, by, bz, ra, rb):
+    """capsule whose radius eases from end to end: a straight taper leaves a crease where the cone meets the balls"""
+    dx = bx - ax; dy = by - ay; dz = bz - az; t = clamp(((x - ax) * dx + (y - ay) * dy + (z - az) * dz) / (dx * dx + dy * dy + dz * dz + 1e-12), 0., 1.); px = x - ax - t * dx; py = y - ay - t * dy; pz = z - az - t * dz; return math.sqrt(px * px + py * py + pz * pz) - (ra + (rb - ra) * t * t * (3 - 2 * t))
 @njit(fastmath=True, cache=True)
 def mouth_z(u, mou):
     if u <= mou[0, 0]: return mou[0, 1]
@@ -60,7 +64,7 @@ def horn_d(u, y, w, HN, m):
 @njit(fastmath=True, cache=True)
 def head_d(u, y, w, p):
     T, tx, SG, HM, HT, htx, EL, E, op, nos, mou, EA, EW, HN, m, D, g = p; d = 9.
-    if len(HT) > 2: d = loft(u, y, w, HT, htx[0], htx[1])
+    if len(HT) > 2: d = loft(u, y, w, HT, htx[0], htx[1]) + .12 * m[5] * ss(htx[0] + .052 * m[5], htx[0] + .006 * m[5], u) # the back of the skull sinks into the neck
     for i in range(len(EL)):
         e = EL[i]
         if abs(u - e[0]) + abs(w - e[2]) > .30: continue
@@ -76,16 +80,16 @@ def quad(x, y0, z, p):
     for i in range(len(SG)):
         q = SG[i]; yy = y if q[9] > 0 else y0
         if d < -.10: break
-        c = cap(x, yy, z, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]); d = smin(d, c, q[8])
+        c = capS(x, yy, z, q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7]); d = smin(d, c, q[8])
     if m[24] > 0: d = smax(d, -z, .0025)
     dx = x - HM[0, 0]; dz = z - HM[0, 2]; u = dx * HM[1, 0] + dz * HM[1, 2]; w = dx * HM[2, 0] + dz * HM[2, 2]; r = math.sqrt(u * u + y * y + w * w)
     if r > m[0]: return d
     h = head_d(u, y, w, p) + .20 * ss(.70 * m[0], m[0], r); d = smin(d, h, m[3]) # faded out before the cut-off, or a step runs round the neck
     # mouth: lip line with an overhanging upper lip; behind it, on the hound, a real slit and a cavity
-    if u > mou[0, 0] - .02 * s:
-        mz = mouth_z(u, mou); q = w - mz + .0007 * s * vn(x * 80, y * 80, 0., 4); k = ss(m[6] - .010 * s, m[6] + .014 * s, u); d += m[7] * k * (1 - ss(-.004 * s, .0014 * s, q)) + k * m[7] * 1.15 * gauss(q, .0019 * s) + .0016 * s * ss(m[6] - .02 * s, m[6], u) * gauss(q + .15 * (u - m[6]), .005 * s) * (1 - k)
+    if u > mou[0, 0] - .02 * s and h < .03 * s: # on the head only, not on the throat behind it
+        mz = mouth_z(u, mou); q = w - mz + .0007 * s * vn(x * 80, y * 80, 0., 4); k = ss(m[6] - .010 * s, m[6] + .014 * s, u) * (1 - ss(.006 * s, .028 * s, h)); d += m[7] * k * (1 - ss(-.004 * s, .0014 * s, q)) + k * m[7] * 1.15 * gauss(q, .0019 * s) + .0016 * s * ss(m[6] - .02 * s, m[6], u) * gauss(q + .15 * (u - m[6]), .005 * s) * (1 - k)
         if m[8] > 0:
-            hw = m[22] * (1 - .60 * ss(m[20], m[21], u)); zc = mz + .0034 * clamp(1 - (y / (hw + .004)) ** 2, 0., 1.); sl = max(abs(w - zc) - m[25], m[6] - u); cv = max((math.sqrt((y / hw) ** 2 + ((w - zc - .0005) / .0060) ** 2) - 1) * .0055, max(m[20] - u, u - m[21])); d = max(d, -min(sl, cv))
+            hw = m[22] * (1 - .25 * ss(m[20], m[21], u)); zc = mz + .0034 * clamp(1 - (y / (hw + .004)) ** 2, 0., 1.); sl = max(abs(w - zc) - m[25], m[6] - u); cv = max((math.sqrt((y / hw) ** 2 + ((w - zc - .0005) / .0060) ** 2) - 1) * .0055, max(m[20] - u, u - m[21])); d = max(d, -min(sl, cv))
     if u > nos[0, 0] - .05 * s and len(nos) > 1:
         n = chain(u, y, w, nos); d = smax(d, -n, m[14]); d += m[19] * gauss(y, .0014 * s) * ss(mou[-1, 1] - .001, mou[-1, 1] + .003 * s, w) * ss(nos[0, 0] - .014 * s, nos[0, 0] + .001 * s, u) * (1 - ss(nos[0, 2] - .001 * s, nos[0, 2] + .006 * s, w))
     eu, ev, ew, er = eye_uv(u, y, w, E); R = m[4]
@@ -99,6 +103,9 @@ def quad(x, y0, z, p):
     return d
 
 
+def slit(P, mk, p):
+    """height over the slit between the lips, half width of the mouth's cavity: the same surface quad() cuts"""
+    m = p[14]; t = np.clip((mk[:, 4] - m[20]) / (m[21] - m[20]), 0, 1); hw = m[22] * (1 - .25 * t * t * (3 - 2 * t)); return mk[:, 3] - .0034 * np.clip(1 - (np.abs(P[:, 1]) / (hw + .004)) ** 2, 0, 1), hw
 @njit(parallel=True, fastmath=True, cache=True)
 def marks(P, p):
     """per point: 0 lid distance, 1 ball distance, 2 nostril distance, 3 height over the mouth line, 4 u, 5 w (head frame), 6 ear share (-1 off the ear), 7 ear depth (+ = open side), 8 horn distance, 9 horn share, 10 ear distance, 11 distance from the head's origin"""
@@ -125,7 +132,7 @@ def pack(trunk, segs, head, grid=None):
     if H.get('rows'): r = np.array(H['rows'], float); r[:, :5] *= hs; HT, hx0, hdx = table(r.tolist(), .0012, .0045 * s)
     else: HT, hx0, hdx = np.zeros((2, 9)), 0., 1.
     EL = np.array([[*np.array(e[:6], float) * hs, *np.radians(e[6:8]), e[8] * hs, e[9] if len(e) > 9 else 1.] for e in H.get('ell', [])], float).reshape(-1, 10); mou = np.array(H['mouth'], float) * hs; R = H['R'] * mm; op = np.array(H['op'], float) * mm; m[4] = R; m[5] = s; m[0] = H.get('reach', 260) * hs; m[3] = H.get('hk', 30) * hs; m[1], m[2] = H.get('noise', (0, .1)); m[6] = H['corner'] * hs; m[7] = H.get('over', 1.4) * mm; m[14] = H.get('nk', 2.) * mm; m[15] = H.get('lidfold', 1.); m[19] = H.get('groove', 1.4) * mm; m[24] = H.get('ground', 1.); m[26] = H.get('lidk', 17.) * mm
-    if 'cav' in H: m[8] = 1; m[20], m[21], m[22] = np.array(H['cav'], float) * hs; m[25] = .00055
+    if 'cav' in H: m[8] = 1; m[20], m[21], m[22] = np.array(H['cav'], float) * hs; m[25] = .0008
     EA = np.zeros((4, 3)); EW = np.zeros((2, 1)); HN = np.zeros((1, 4))
     if 'ear' in H:
         e = H['ear']; ax = nrm(np.array(e['along'], float)); n = np.array(e['open'], float); n = nrm(n - ax * (n @ ax)); EA = np.array([np.array(e['base'], float) * hs, ax, np.cross(n, ax), n]); w = np.array(e['width'], float); from scipy.interpolate import PchipInterpolator; EW = (np.maximum(PchipInterpolator(np.linspace(0, 1, len(w)), w)(np.linspace(0, 1, 60)), .2) * hs)[:, None]; m[9] = e['L'] * hs; m[10] = e.get('thick', 1.5) * mm; m[11] = e['cup'] / hs / 1000 * 1.; m[12] = e.get('bend', 0) * hs; m[17] = e.get('k', 9) * hs

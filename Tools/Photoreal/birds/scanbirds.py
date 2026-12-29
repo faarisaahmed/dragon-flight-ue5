@@ -211,10 +211,13 @@ def gyr_prep():
 
 # ------------------------------------------------------------------------------------------------------------ painting, shared
 def start(name, lines, size=4096, count=4_000_000, sharp=0.75, power=3.0):
+    size = int(os.environ.get("BIRD_SIZE", size))                    # 2048 for a quick look
     s = PREP[name]()
-    cl = s.cloud(count)
-    b = Bake(os.path.join(W, name + "_lo.npz"), size).take(cl, sharp=sharp)
-    b.Q = s.cq[b.I]
+    if callable(lines):
+        lines, count = lines(s), 1_500_000                             # a loft from a photograph: the cloud only says which part lies where
+    cl = s.cloud(count if size > 3000 else count // 3)
+    b = Bake(os.path.join(W, name + "_lo.npz"), size).take(cl, sharp=sharp, Q=s.cq)
+    b.Q = b.Qm if getattr(s, "lofts", None) else s.cq[b.I]
     del cl
     b.L = lin(b.C)
     b.lofts = getattr(s, "lofts", None)
@@ -225,7 +228,7 @@ def start(name, lines, size=4096, count=4_000_000, sharp=0.75, power=3.0):
             b.Q[m] = s.stand
             near_ = ~m & (np.linalg.norm(b.Q - s.stand, axis=1) < 0.05)
             b.L[m] = np.median(b.L[near_], 0)
-    b.flow = Flow(lines, power)
+    b.flow = Flow([np.asarray(l, float) * CM for l in lines], power)      # the lines are drawn in cm
     b.F = b.flow(b.P, b.N)
     b.X = np.cross(b.N, b.F)
     b.name = name
@@ -472,8 +475,12 @@ def gyr_paint():
     cere = cere * (1 - 0.25 * smooth(0, -0.1, tom))[:, None]
     c = mix(c, cere, bill)
     # bare lores: short grey bristly feathers, dark round the eye
-    (eyeL, eyeR), (axL, axR) = eyes(b, "gyr_perched", (6.38, 31.43), (5.75, 31.28), 0.74)
-    axL, axR = unit(axL * [1, 1, 0.35]), unit(axR * [1.6, 1, 0.35])
+    if b.lofts:                                                                       # the photographed head (photobirds.py)
+        (eyeL, eyeR), (axL, axR) = crown_eyes(b)
+        eyeL, eyeR = eyeL + 0.10 * axL, eyeR + 0.10 * axR
+    else:
+        (eyeL, eyeR), (axL, axR) = eyes(b, "gyr_perched", (6.38, 31.43), (5.75, 31.28), 0.74)
+        axL, axR = unit(axL * [1, 1, 0.35]), unit(axR * [1.6, 1, 0.35])
     print('eyes', eyeL, eyeR, axL, axR)
     er = np.minimum(np.linalg.norm(P - eyeL, axis=1), np.linalg.norm(P - eyeR, axis=1))
     c = mix(c, np.array([0.055, 0.052, 0.052]), smooth(0.80, 0.60, er + 0.16 * (n1 - 0.5)) * 0.45)

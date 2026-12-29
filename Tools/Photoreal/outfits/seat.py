@@ -33,11 +33,11 @@ def floor(c, half=0.85, d=0.028):
     return P, np.tile([0, 0, 1.0], (len(P), 1))
 
 
-def fold(B, D, q, hold, pose, frame, under=(), thick=0.007, bend=2e-5, density=0.5, move=64, rest=46, name=""):
+def fold(B, D, q, hold, pose, frame, under=(), thick=0.007, bend=2e-5, density=0.5, move=64, rest=46, name="", start=None, mu=0.35, ground=True):
     """q: garment (bind, W, F, uv, uvv). hold (n) bool: goes with the body. under: [(X0 path fn)] extra colliders f -> (P, N).
     Returns the posed positions and a function giving them along the way."""
     t0 = time.time()
-    la, lb = B.clip_loc("idle", 0), B.clip_loc(pose, frame)
+    la, lb = B.clip_loc("idle", 0) if start is None else start, B.clip_loc(pose, frame)
     memo = {}
 
     def S(f):
@@ -49,7 +49,7 @@ def fold(B, D, q, hold, pose, frame, under=(), thick=0.007, bend=2e-5, density=0
             memo[k] = B.skinmats(between(la, lb, k))
         return memo[k]
     x, W, F = q["bind"], q["W"], q["F"]
-    c = Cloth.worn(lbs(S(0), W, x), F, q["uv"], q["uvv"], np.zeros(len(x), int), thick=thick, bend=bend, density=density, h=0.0095, mu=0.35, self_t=0.007)
+    c = Cloth.worn(lbs(S(0), W, x), F, q["uv"], q["uvv"], np.zeros(len(x), int), thick=thick, bend=bend, density=density, h=0.0095, mu=mu, self_t=0.007)
     ids = np.nonzero(hold)[0]
     c.w[ids] = 0
     c.pins = (ids, lambda f: lbs(S(f), W[ids], x[ids]))
@@ -79,6 +79,43 @@ def fold(B, D, q, hold, pose, frame, under=(), thick=0.007, bend=2e-5, density=0
     return X, along
 
 
+def standing(cid, D, g):
+    """The garments were cut and draped over the body at rest; the game's people stand as the idle clip has them. Here the legs and arms go
+    there under the cloth, which settles once more: skirt first, then the cloak over it. The new bind shape is what stands right in idle."""
+    B, L = D.B, D.B.L
+    main = next(n for n in ("coat", "tunic", "kirtle") if n in g)
+    m = g[main]
+    f = os.path.join(CACHE, "geo", cid + "_stand.npz")
+    key = hashlib.md5(b"4" + m["bind"].round(4).tobytes() + (g["cloak"]["bind"].round(4).tobytes() if "cloak" in g else b"")).hexdigest()
+    old = np.load(f) if os.path.exists(f) else None
+    have = {k: old[k] for k in old.files} if old is not None and str(old["key"]) == key else {}
+    S1, a = B.skinmats(B.clip_loc("idle", 0)), B.drape_loc(D.k)
+    along = None
+    if "main" not in have:
+        hold = (m["bind"][:, 2] > L["waist_z"] - 0.024) | (arms(B, m["W"]) > 0.25)
+        coat = main == "coat"
+        X, along = fold(B, D, m, hold, "idle", 0, start=a, move=36, rest=60, thick=0.010 if coat else 0.0085, bend=7e-5 if coat else 1.6e-5, density=0.9 if coat else 0.45, name=main)
+        have["main"] = X.astype("f4")
+        if "cloak" in g:
+            q = g["cloak"]; fur = cid == "islander_oldman"
+            n0 = B.H("neck_01")
+            hc = (np.linalg.norm(q["bind"] - n0, axis=1) < 0.12) | ((q["bind"][:, 1] < n0[1] - 0.02) & (np.abs(q["bind"][:, 0]) < 0.07))
+            Xc, _ = fold(B, D, q, hc, "idle", 0, under=[along], start=a, move=40, rest=130, mu=0.5, thick=0.013 if fur else 0.008, bend=2.6e-4 if fur else 9e-5, density=2.0 if fur else 0.55, name="cloak")
+            have["cloak"] = Xc.astype("f4")
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        np.savez_compressed(f, key=key, **{k: v for k, v in have.items() if k != "key"})
+    b0 = m["bind"].copy()
+    m["bind"] = unlbs(S1, m["W"], have["main"].astype(float))
+    if "cloak" in g:
+        g["cloak"]["bind"] = unlbs(S1, g["cloak"]["W"], have["cloak"].astype(float))
+    t = cKDTree(b0)
+    for n in ("jerkin", "mail", "apron"):                        # the skirts of what is worn over it go along
+        if n in g:
+            d, i = t.query(g[n]["bind"], k=6)
+            w = 1 / (d + 0.004); w /= w.sum(1, keepdims=True)
+            g[n]["bind"] = g[n]["bind"] + np.einsum("nk,nkd->nd", w, (m["bind"] - b0)[i]) * np.clip((L["waist_z"] - 0.03 - g[n]["bind"][:, 2]) / 0.05, 0, 1)[:, None]
+
+
 def arms(B, W):
     a = [i for b, i in B.bi.items() if b.startswith(("upperarm", "lowerarm", "hand", "index", "middle", "ring", "pinky", "thumb"))]
     return W[:, a].sum(1)
@@ -89,7 +126,7 @@ def seated(cid, D, g, K, poses=POSES):
     main = next(n for n in ("coat", "tunic", "kirtle") if n in g)
     m = g[main]
     f = os.path.join(CACHE, "geo", cid + "_seat.npz")
-    key = hashlib.md5(b"3" + m["bind"].round(4).tobytes() + m["W"].round(3).tobytes() + (g["cloak"]["bind"].round(4).tobytes() if "cloak" in g else b"")).hexdigest()
+    key = hashlib.md5(b"5" + m["bind"].round(4).tobytes() + m["W"].round(3).tobytes() + (g["cloak"]["bind"].round(4).tobytes() if "cloak" in g else b"")).hexdigest()
     old = np.load(f) if os.path.exists(f) else None
     have = {k: old[k] for k in old.files} if old is not None and str(old["key"]) == key else {}
     save = {"key": key}

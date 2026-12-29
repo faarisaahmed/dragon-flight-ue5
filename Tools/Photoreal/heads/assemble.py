@@ -20,7 +20,7 @@ def skin(cid, part):
     m, nt, b = mat(f"{cid}_skin_{part}"); p = K.TEX + f"/{cid}_skin_{part}_"; L = nt.links.new
     c = tex(nt, p + "BaseColor.jpg"); n = tex(nt, p + "Normal.png", True); o = tex(nt, p + "ORM.jpg", True); s = nt.nodes.new("ShaderNodeSeparateColor"); L(o.outputs[0], s.inputs[0])
     nm = nt.nodes.new("ShaderNodeNormalMap"); nm.uv_map = "UVMap"; L(n.outputs[0], nm.inputs[1]); L(nm.outputs[0], b.inputs["Normal"]); L(c.outputs[0], b.inputs["Base Color"]); L(s.outputs[1], b.inputs["Roughness"])
-    b.subsurface_method = "RANDOM_WALK_SKIN"; b.inputs["Subsurface Weight"].default_value = 1; b.inputs["Subsurface Radius"].default_value = (1, .37, .19); b.inputs["Subsurface Scale"].default_value = .0013; b.inputs["Subsurface Anisotropy"].default_value = .8; b.inputs["IOR"].default_value = 1.4
+    b.subsurface_method = "RANDOM_WALK_SKIN"; b.inputs["Subsurface Weight"].default_value = 1; b.inputs["Subsurface Radius"].default_value = (1, .37, .19); sc = tex(nt, p + "Scatter.jpg" if os.path.exists(p + "Scatter.jpg") else p + "ORM.jpg", True); ss = nt.nodes.new("ShaderNodeSeparateColor"); L(sc.outputs[0], ss.inputs[0]); sm_ = nt.nodes.new("ShaderNodeMapRange"); sm_.inputs["To Min"].default_value = .00015; sm_.inputs["To Max"].default_value = .0013; L(ss.outputs[0], sm_.inputs["Value"]); L(sm_.outputs[0], b.inputs["Subsurface Scale"]); b.inputs["Subsurface Anisotropy"].default_value = .8; b.inputs["IOR"].default_value = 1.4
     # specular dimmed in pores and creases (occlusion channel)
     mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = .3; mr.inputs["To Min"].default_value = .15; mr.inputs["To Max"].default_value = .62; L(s.outputs[0], mr.inputs["Value"]); L(mr.outputs[0], b.inputs["Specular IOR Level"]); cw = nt.nodes.new("ShaderNodeMath"); cw.operation = "MULTIPLY"; cw.inputs[1].default_value = .16; L(mr.outputs[0], cw.inputs[0]); L(cw.outputs[0], b.inputs["Coat Weight"]); b.inputs["Coat Roughness"].default_value = .30; b.inputs["Coat IOR"].default_value = 1.4; L(nm.outputs[0], b.inputs["Coat Normal"]); return m
 
@@ -58,7 +58,7 @@ def run(cid):
     # eyes
     me_, nt, b = mat(f"{cid}_eye"); c = tex(nt, K.TEX + f"/{cid}_eye_BaseColor.png"); n = tex(nt, K.TEX + f"/{cid}_eye_Normal.png", True); nm = nt.nodes.new("ShaderNodeNormalMap"); nt.links.new(n.outputs[0], nm.inputs[1]); nt.links.new(nm.outputs[0], b.inputs["Normal"]); nt.links.new(c.outputs[0], b.inputs["Base Color"])
     b.inputs["Roughness"].default_value = .55; b.inputs["Specular IOR Level"].default_value = .15; b.inputs["Subsurface Weight"].default_value = .3; b.inputs["Subsurface Radius"].default_value = (1, .5, .3); b.inputs["Subsurface Scale"].default_value = .0008
-    mc, mt = wet(f"{cid}_cornea", .022, 1.376, K.TEX + f"/{cid}_eye_Normal.png"), wet(f"{cid}_tearline", .04, 1.336); acc = {k: [[], [], [], 0] for k in range(1)}; Vs, Ts, Us, Ms, n0 = [], [], [], [], 0; P = D["P"]; ds = np.radians(S.get("squint", .6))
+    mc, mt = wet(f"{cid}_cornea", .022, 1.45, K.TEX + f"/{cid}_eye_Normal.png"), wet(f"{cid}_tearline", .03, 1.5); acc = {k: [[], [], [], 0] for k in range(1)}; Vs, Ts, Us, Ms, n0 = [], [], [], [], 0; P = D["P"]; ds = np.radians(S.get("squint", .6))
     for i, sd in enumerate((1, -1)):
         q = EY.meshes(D["eyec"][i], float(D["eyer"][i]), P[D[f"rim{i}"]], D[f"up{i}"], sd, sd * ds * -1)
         for k, s in (("ball", 0), ("caruncle", 0), ("cornea", 1), ("tear", 2)): v, t, u = q[k]; Vs.append(v); Ts.append(t + n0); Us.append(u); Ms.append(np.full(len(t), s)); n0 += len(v)

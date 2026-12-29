@@ -177,11 +177,12 @@ class Bake:
         self.t = unit(T - self.n * (T * self.n).sum(1, keepdims=True))
         self.sg = np.sign((np.cross(self.n, self.t) * B).sum(1))
 
-    def take(self, cloud, k=5, sharp=0.55):
+    def take(self, cloud, k=5, sharp=0.55, Q=None):
         """Scan colour and scan normal at every texel."""
         P, N, C = cloud
         tr = cKDTree(P)
         self.I = np.zeros(len(self.P), np.int64)
+        self.Qm = None if Q is None else np.zeros((len(self.P), 3), np.float32)
         o_c, o_n, o_d = np.zeros((len(self.P), 3), np.float32), np.zeros((len(self.P), 3), np.float32), np.zeros(len(self.P), np.float32)
         for s in range(0, len(self.P), 1500000):
             e = slice(s, s + 1500000)
@@ -190,6 +191,10 @@ class Bake:
             n = N[i]
             w = 1 / np.maximum(d, 2e-5) ** 2 * np.clip((n * self.N[e][:, None]).sum(-1) + 0.15, 0.002, 1) ** 2
             w = (w / w.sum(1, keepdims=True)).astype(np.float32)
+            if Q is not None:                                        # place in the photograph (or on the scan), smoothly between the samples of the same picture
+                q = Q[i]
+                k_ = w * (np.floor_divide(q[..., 0], 100) == np.floor_divide(q[:, :1, 0], 100)) * (np.abs(q[..., 1] - q[:, :1, 1]) < 0.7)
+                self.Qm[e] = (q * k_[..., None]).sum(1) / np.maximum(k_.sum(1), 1e-9)[:, None]
             o_c[e], o_n[e], o_d[e] = (C[i] * w[..., None]).sum(1), (n * w[..., None]).sum(1), d[:, 0]
         o_n = unit(o_n)
         bad = (o_n * self.N).sum(1) < 0.1

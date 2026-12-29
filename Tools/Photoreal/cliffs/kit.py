@@ -315,7 +315,7 @@ def columns(b, ring, top, zc, size, seed, h, tris, bend=None, apron=9., jit=.42,
     """Regular columns from below the sea to zc under a hackly upper flow (entablature) to `top`. Columns in front of the face are broken
     off lower and lower: a causeway."""
     rng = np.random.default_rng(seed)
-    fl = [dict(set="Dark", top=zc, tone=1.05, mauve=.15, back=0.), dict(set="Rib", top=top, tone=.95, mauve=.2, back=-.5, gain=1.15, panels=dict(width=(.7, 2.2), tall=(.8, 3.), depth=.5, quiet=.2))]
+    fl = [dict(set="Dark", top=zc, tone=1.05, mauve=.15, back=0.), dict(set=k.pop("cover_set", "Block"), top=top, tone=.95, mauve=.2, back=-.4, gain=.85, panels=dict(width=(.45, 1.5), tall=(.6, 2.4), depth=.45, quiet=.15, broken=.3))]
     out = np.array(ring, float)
     m = X.clean(X.ragged(out, rng, (3., 8.), (.4, 1.8), keep=k.get("keep")))
     O = X.Outline([m], [np.zeros_like(m)])
@@ -427,7 +427,7 @@ def ground(b, K, xr, yr, zf, turf, inside=None, step=.12, scree="Scree", dark=Fa
     N = fast.vnormals(P, F)
     fb = lambda s_, o, salt: K.N.fbm(P * s_, o, salt) * 2
     gr = T([.066, .061, .055] if dark else [.088, .078, .066]) * (1 + .3 * fb(.5, 4, 94) + .15 * fb(2.5, 3, 95))[:, None]
-    gn = T([.050, .072, .021]) * (1 + .3 * fb(.6, 4, 96))[:, None] * .7 + T([.098, .088, .040]) * .3
+    gn = T([.046, .058, .018]) * (1 + .3 * fb(.6, 4, 96))[:, None] * .7 + T([.098, .088, .040]) * .3
     w = tf[F.long()].mean(1) + .12 * fb(1.5, 3, 97)[F[:, 0].long()]
     c = gr * (1 - tf[:, None]) + gn * tf[:, None]
     b.parts.append(dict(P=P, N=N, UV=P[:, :2] + 1., F=F, tint=c.clamp(.01, .5), wet=torch.zeros(len(P), device=DEV), mat=torch.where(w > .5, NAMES.index("Turf"), NAMES.index(scree))))
@@ -439,12 +439,28 @@ def ground(b, K, xr, yr, zf, turf, inside=None, step=.12, scree="Scree", dark=Fa
 def platform(b, ring, tops, back, seed, h, tris, dip=(.0, .02), foot=0., look=None, plants=True):
     rng = np.random.default_rng(seed)
     sets = ["Ledge", "Block", "Ledge", "Jointed", "Ledge", "Block"]
-    fl = [dict(set=sets[i % 6], top=z, tone=rng.uniform(.9, 1.1), mauve=rng.uniform(0, .5), back=0. if i == 0 else back[i - 1], wob=.18, gain=.8, panels=dict(width=(.8, 3.), tall=(3., 9.), depth=.5, quiet=.3, broken=0., under=0.)) for i, z in enumerate(tops)]
+    fl = [dict(set=sets[i % 6], top=z, tone=rng.uniform(.9, 1.1), mauve=rng.uniform(0, .5), back=0. if i == 0 else back[i - 1], wob=.14, gain=.55, panels=dict(width=(.8, 3.), tall=(3., 9.), depth=.4, quiet=.3, broken=0., under=0.)) for i, z in enumerate(tops)]
     a0 = np.array(ring, float)
     m = X.clean(X.ragged(a0, rng, (2.5, 7.), (.5, 2.4), keep=lambda p, q: p[1] > a0[:, 1].max() - .1 and q[1] > a0[:, 1].max() - .1))
     yb = a0[:, 1].max()
     rings, sh = R.stackup(m, fl, rng, lean=(.02, .25), jit=.9, fine=(1.2, 3.6), fstep=(.2, .8), back=yb, dirs=R.landward(np.ptp(a0[:, 0]), yb, .6))
-    K = R.Rock(rings, sh, fl, seed, dip=dip, warp=(.35, .05), foot=foot, zmin=-2.2, closed=True)
+
+    def pave(x, y, d, base, r, K):
+        # a pavement of joint blocks: most stand level, the sea has plucked some out, mostly along the edges of the steps
+        h, e = np.full(len(x), -9.), np.full(len(x), 9.)
+        for k in range(len(fl)):
+            z0 = torch.zeros(len(x), device=DEV)
+            dk = K.O(T(x), T(y), z0, torch.full((len(x),), k, device=DEV))[0].cpu().numpy()
+            i = ((T(x) - K.glo[0]) / K.gst).clamp(0, K.gn[0] - 1).long() * int(K.gn[1]) + ((T(y) - K.glo[1]) / K.gst).clamp(0, K.gn[1] - 1).long()
+            q = dk < 0
+            h[q] = K.smooth[k].cpu().numpy()[i.cpu().numpy()][q]
+            e = np.where(q, -dk, e)
+        n = _n(K, x, y, .11, 5)
+        p_ = np.clip(.16 + .75 * n + .35 * np.exp(-e / 1.2), .04, .85)
+        dr = np.where(r.random(len(x)) < p_, .14 + .45 * r.random(len(x)) ** 1.6, 0.)
+        lift = np.where(dr == 0, (r.random(len(x)) - .5) * .07, 0)
+        return np.where(h > -8, h - dr + lift, 200.)
+    K = R.Rock(rings, sh, fl, seed, dip=dip, warp=(.30, .03), foot=foot, zmin=-2.2, closed=True, rough=.30, fall=dict(size=1.9, jit=.95, top=pave))
     # pools: hollows worn along the joints of the upper steps, water standing in them
     x, y = torch.meshgrid(T(K.glo[0] + np.arange(K.gn[0]) * K.gst), T(K.glo[1] + np.arange(K.gn[1]) * K.gst), indexing="ij")
     x, y = x.reshape(-1), y.reshape(-1)
@@ -595,7 +611,7 @@ def talus(b, top, W, D, seed, n, lobes=2, grass=.4, tide=False, gully=0.):
     W1 = 2 * max((np.abs(ax) + 1.5 + at / .73 / .65).max(), W0 * .36 + top * .55 / .5 if lobes > 1 else 0) + 3
     pat = lambda x, y: (K.N.fbm(V(x * .12, y * .09, 4.), 4, 503) * 2)
     turf = lambda x, y: ss(.25, .5, pat(x, y) + (grass - .5)) * ss(.4, 2., zf(x, y))
-    ground(b, K, (-W1 / 2, W1 / 2), (-D, 1.4), zf, turf, inside=lambda x, y: zf(x, y) > -.7, step=.15, dark=True)
+    ground(b, K, (-W1 / 2, W1 / 2), (-D, 1.4), zf, turf, inside=lambda x, y: zf(x, y) > -.7, step=.15 if W1 < 40 else .20, dark=True)
     it = []
     xs = rng.uniform(-W1 / 2, W1 / 2, n * 12)
     ys = -D * rng.random(n * 12) ** .85
@@ -618,7 +634,7 @@ def talus(b, top, W, D, seed, n, lobes=2, grass=.4, tide=False, gully=0.):
             continue
         grid.setdefault(c, []).append((x, y, s))
         kind = rng.choice(list("DEK"), p=[.4, .3, .3]) if s < .6 else rng.choice(list("KCAB"), p=[.80, .08, .06, .06])
-        it.append((kind, int(rng.integers(7)), 12000 if s > 1.7 else 3000 if s > .95 else 700 if s > .42 else 220, (x, y, z), s, rotm(rng, .45), np.array([1, rng.uniform(.75, 1.15), rng.uniform(.6, 1.)]), rng.uniform(.18, .38)))
+        it.append((kind, int(rng.integers(7)), 12000 if s > 2.0 else 3000 if s > 1.15 else 700 if s > .60 else 220, (x, y, z), s, rotm(rng, .45), np.array([1, rng.uniform(.75, 1.15), rng.uniform(.6, 1.)]), rng.uniform(.18, .38)))
         k += 1
         if k >= n:
             break
@@ -831,11 +847,11 @@ def _b(name, doc, **k):
 
 _b("boulder_angular_a", "0.9 m block", seed=701, size=(.95, .75, .6), tris=60_000, scale=.35)
 _b("boulder_angular_b", "1.6 m slab", seed=715, size=(1.7, 1.2, .75), tris=90_000, scale=.45, tex="Ledge")
-_b("boulder_angular_c", "3 m block, moss on top", seed=722, size=(3.1, 2.3, 2.0), tris=200_000, scale=.55, tex="Block", moss=True, look=dict(green=.55))
-_b("boulder_angular_d", "4.8 m, the size of a hut", seed=738, size=(4.9, 3.6, 3.1), tris=320_000, scale=.65, tex="Ledge", moss=True, look=dict(green=.55, pale=.6))
-_b("boulder_split_a", "2 m, opened by frost", seed=744, size=(2.2, 1.6, 1.4), tris=150_000, scale=.5, cuts=[((1, .25, .08), .1, .16, (.0, .05, -.06))])
-_b("boulder_split_b", "3.4 m, split and slid apart", seed=759, size=(3.5, 2.4, 2.1), tris=220_000, scale=.6, tex="Block", cuts=[((.9, .5, -.15), -.2, .32, (.05, -.12, -.16))])
-_b("boulder_split_c", "4.4 m, a slab fallen from the face of a block", seed=766, size=(4.4, 2.6, 2.6), tris=260_000, scale=.65, tex="Ledge", cuts=[((.2, 1, .12), .35, .28, (.18, .0, -.22))], moss=True)
+_b("boulder_angular_c", "3 m block, moss on top", seed=722, size=(3.1, 2.3, 2.0), tris=200_000, scale=1.0, rough=0.8, moss=True, look=dict(green=.55))
+_b("boulder_angular_d", "4.8 m, the size of a hut", seed=738, size=(4.9, 3.6, 3.1), tris=320_000, scale=1.25, rough=0.8, moss=True, look=dict(green=.55, pale=.3))
+_b("boulder_split_a", "2 m, opened by frost", seed=744, size=(2.2, 1.6, 1.4), tris=150_000, scale=0.7, rough=0.55, cuts=[((1, .25, .08), .1, .16, (.0, .05, -.06))])
+_b("boulder_split_b", "3.4 m, split and slid apart", seed=759, size=(3.5, 2.4, 2.1), tris=220_000, scale=1.1, rough=0.8, cuts=[((.9, .5, -.15), -.2, .32, (.05, -.12, -.16))])
+_b("boulder_split_c", "4.4 m, a slab fallen from the face of a block", seed=766, size=(4.4, 2.6, 2.6), tris=260_000, scale=1.25, rough=0.8, cuts=[((.2, 1, .12), .35, .28, (.18, .0, -.22))], moss=True)
 _b("boulder_sea_a", "1 m, sea-worn", seed=771, size=(1.1, .85, .65), tris=50_000, round_=1., scale=.5, look=dict(tide=True))
 _b("boulder_sea_b", "2 m, sea-worn", seed=783, size=(2.2, 1.7, 1.25), tris=90_000, round_=1., scale=.6, look=dict(tide=True))
 _b("boulder_sea_c", "3.6 m, sea-worn", seed=794, size=(3.7, 2.7, 2.2), tris=160_000, round_=1., scale=.7, look=dict(tide=True))

@@ -12,7 +12,7 @@ def twine(kind):
     return dict(bark=(HEMP, (.36, .235, .150)), old=(HEMP, (.46, .40, .33)), pale=(HEMP, (.80, .74, .62)), tar=(TROPE, (.75, .72, .70)))[kind]
 
 
-def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark", rail=.045, ground=None, tie=.30, foot=True, side=1, over=0.0, floats=0, wind=0.0, steps=260, caps=(), lift=(), hang=.05, bunch=.8):
+def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark", rail=.045, ground=None, tie=.30, foot=True, side=1, over=0.0, floats=0, wind=0.0, steps=260, caps=(), lift=(), hang=.05, bunch=.8, swag=0.0):
     """A net hung by its head line under (or thrown over: over = how much of it falls on the far side) the rail a-b.
     open_ small = bunched into folds the way nets are gathered to dry."""
     a, b = np.asarray(a, float), np.asarray(b, float)
@@ -51,8 +51,13 @@ def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark
         P[row] = a + ax * U[row][:, None] + q * (.012 * np.sin(U[row] * 9))[:, None] - Z3 * (rail + hang * .3 + sg)[:, None]
     if ground is not None:
         P[:, 2] = np.maximum(P[:, 2], ground + .004 + .02 * rng.random(len(P)))
+    if swag and not over:                                                       # caught up on the rail at a few places only: the head line hangs in loops between them
+        pin = np.unique([int(np.argmin(np.abs(U[row] - L * (i + rng.uniform(-.16, .16) * (0 < i < Lt)) / Lt))) for i in range(Lt + 1)]); pin = np.unique(np.concatenate([pin, np.clip(pin + 1, 0, nw - 1)])); fixed[:] = False; fixed[row[pin]] = True
+        d_ = np.abs(U[row][:, None] - U[row][pin][None]).min(1); P[row, 2] -= np.sqrt(np.clip(d_, 0, None)) * swag * .5
     net.put(s, P, fixed)
     bot = net.k[:, -1]
+    if swag and not over:
+        s.link(row[1:], row[:-1], L * (1 + swag) / nw, 1e-6)
     if foot:                                                                # the foot line keeps the lower edge together
         s.link(bot[1:], bot[:-1], L / nw * 1.02, 1e-6)
     top0 = net.k[:, 0]
@@ -84,6 +89,20 @@ def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark
     return net, x
 
 
+def mass(g, c, rx, ry, h, rng, col, layers=5, res=.018, base=0.0, open_top=False):
+    """the body of a piled net: folds over folds of net cloth on a dark core, slumped at the foot"""
+    c = np.asarray(c, float); n = max(26, int(2.6 * max(rx, ry) / res)); a = np.linspace(-1.30, 1.30, n); u, v = np.meshgrid(a, a, indexing="ij"); col = np.asarray(col, float); t = st.tile("HB_NetCloth"); sd = rng.random() * 70
+    q = np.stack([u * rx * 9 + sd, v * ry * 9, 0 * u], -1); big = .20 * NZ(q * .45, 1.0, 2)
+    for k in range(-1, layers):
+        o = np.array([0, 0, 11.3 * k]); wx, wy = NZ(q * .7 + o, 1.0, 2), NZ(q * .7 + o + 40, 1.0, 2)
+        f = np.abs(NZ(q * [1, 1, 1] + np.stack([wx, wy, 0 * wx], -1) * 1.1 + o, 1.0, 1)); f = 1 - np.clip(f * 3.2, 0, 1)                                    # sharp-backed folds
+        d = np.hypot(u, v) * (1.06 - .035 * k) * (1 + big + .10 * NZ(q * 1.6 + o, 1.0, 1)); z = h * np.sqrt(np.clip(1 - d ** 2.4, 0, 1)) * (.80 + .035 * k) + (.012 + .055 * h) * f * smooth(d, 1.15, .75) + .006 * k + .010 * NZ(q * 3 + o, 1.0, 1)
+        z = np.maximum(z, .004 + .002 * k) - .03 * smooth(d, 1.02, 1.16); P = np.stack([c[0] + u * rx + .02 * wx, c[1] + v * ry + .02 * wy, c[2] + z + base], -1); cc = np.clip(col * (.62 + .30 * f + .10 * NZ(q * 2 + o + 5, 1.0, 2) - .25 * smooth(z, h * .5, 0))[..., None] * 2.1, 0, 1)
+        m = "HB_NetCloth" if k >= 0 else "Wadmal"
+        st.sheet(g, m, P, np.stack([u * rx * (1 + .3 * wx * .2) + z * .8 + .11 * k + wx * .03, v * ry + z * .8 + .07 * k + wy * .03], -1) / st.tile(m), cc if k >= 0 else np.clip(col * .28, 0, 1), out=(0, 0, 1))
+        e = g.p[m][-1]; kp = (d.ravel() < 1.08) & (z.ravel() > -.004); tt = e[4][kp[e[4]].all(1)]; j = np.unique(tt); r = np.zeros(len(e[0]), int); r[j] = np.arange(len(j)); g.p[m][-1] = tuple(x[j] for x in e[:4]) + (r[tt], None)
+
+
 def heap(g, c, R0, h, rng, n=(84, 58), bar=.046, r=.0012, kind="bark", floats=8, stones=5, line=True, squash=(1, 1), steps=170, floor=None, core=True, tail=None):
     """A net thrown down in a pile, its head line with wooden floats and foot line with stone sinkers wandering through it."""
     c = np.asarray(c, float)
@@ -98,6 +117,7 @@ def heap(g, c, R0, h, rng, n=(84, 58), bar=.046, r=.0012, kind="bark", floats=8,
     rad = R0 * .85 * np.clip(np.abs(.95 * np.sin(V * np.pi * 5 + ang * .3 + fy)), .05, 1) ** .6
     lay = (V + .12 * fx) * 1.0
     dome = np.sqrt(np.clip(1 - (rad / (R0 * 1.08)) ** 2, .03, 1))
+    r = r * .85
     P = np.stack([c[0] + np.cos(ang) * rad * squash[0] + .30 * R0 * fx, c[1] + np.sin(ang) * rad * squash[1] + .30 * R0 * fy, c[2] + .02 + h * 1.5 * dome * np.clip(.25 + .75 * lay, .05, 1.2) + .02 * rng.random(len(U))], 1)
     s = Sim(thick=.022, pad=.004, mu_ground=1.2)
     if floor:
@@ -112,11 +132,8 @@ def heap(g, c, R0, h, rng, n=(84, 58), bar=.046, r=.0012, kind="bark", floats=8,
     mat, col = twine(kind)
     H.net_mesh(g, net, x, r, rng, mat, col, segs=3, curl=.20)
     if core:
-        a = np.linspace(0, 2 * np.pi, 27); t = np.linspace(0, 1, 9)
-        rr = (R0 * .30 * np.array(squash)[None] + h * .47 * np.sin(t * np.pi / 2)[::-1][:, None])
-        Q = np.stack([c[0] + np.cos(a)[None] * (np.sin((1 - t) * np.pi / 2) * (R0 * .28 * squash[0] + h * .46))[:, None], c[1] + np.sin(a)[None] * (np.sin((1 - t) * np.pi / 2) * h * .46)[:, None], c[2] + h * .06 + (np.sin(t * np.pi / 2) * h * .46)[:, None] * np.ones(27)], -1)
-        Q += .012 * NZ(Q, 14.0, 2)[..., None]
-        st.sheet(g, mat, Q, Q[..., :2] * 14, np.array(col) * .45, away=c)
+        q_ = x[x[:, 2] > c[2] + h * .1]; q_ = q_ if len(q_) > 20 else x; m_ = q_.mean(0); hh = np.quantile(x[:, 2], .90) - c[2]; ex = np.quantile(np.abs(x[:, 0] - m_[0]), .82), np.quantile(np.abs(x[:, 1] - m_[1]), .82)
+        mass(g, (m_[0], m_[1], c[2]), ex[0] * 1.02, ex[1] * 1.02, hh * .90, rng, np.asarray(col) * .72)
     lm, lc = (TROPE, (1, .92, .85)) if kind != "pale" else (HEMP, (.8, .74, .62))
     out = dict(net=net, x=x)
     if line:
@@ -131,6 +148,26 @@ def heap(g, c, R0, h, rng, n=(84, 58), bar=.046, r=.0012, kind="bark", floats=8,
         for i in np.linspace(4, n[0] - 5, stones).astype(int) if stones else ():
             sinker(g, x[k[i]] + Z3 * .012, rng, .034)
     return out
+
+
+def plait(g, pts, up, w, rng, n=5, d=.007, mat=None, col=(.62, .54, .42)):
+    """a flat band plaited of n cords"""
+    q = H.spline(pts, .008); T_ = norm(np.gradient(q, axis=0)); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]); up = np.asarray(up, float); up = np.broadcast_to(up, q.shape) if up.ndim == 1 else np.stack([np.interp(np.linspace(0, 1, len(q)), np.linspace(0, 1, len(up)), up[:, k]) for k in range(3)], 1); S_ = norm(np.cross(up, T_)); N_ = np.cross(T_, S_); p = w * 2.2
+    for i in range(n):
+        f = (s / p + i / n) % 1; tri = 1 - 4 * np.abs(f - .5); y = np.sin(np.pi / 2 * tri) * (w - d) / 2; z = np.sin(2 * np.pi * (f * (n - 1) / 1 + .25)) * d * .38
+        st.rope(g, q + S_ * y[:, None] + N_ * z[:, None], d, mat or HEMP, 6, np.asarray(col) * rng.uniform(.82, 1.05))
+
+
+def withyband(g, pts, r, rng, col, tail=.12, closed=True):
+    """two withies twisted round one another and tucked in: a hoop, a hinge, a tie"""
+    q = H.spline(pts, .012); T_ = norm(np.gradient(q, axis=0)); a = np.cross(T_, [.3, .2, .93]); a = norm(a); b = np.cross(T_, a); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(q, axis=0), axis=1))]); w = s / (r * 13) * 6.283
+    for i in range(2):
+        c = q + (a * np.cos(w + i * np.pi)[:, None] + b * np.sin(w + i * np.pi)[:, None]) * r * .92; e = c[-1] + (T_[-1] * .7 + norm(rng.normal(size=3)) * .5) * tail * rng.uniform(.5, 1); c = np.vstack([c, (c[-1] + e) / 2 + rng.normal(0, .005, 3), e])
+        st.tube(g, LB_(), c, r * np.linspace(1.12, .75, len(c)) * (1 + .06 * np.sin(np.arange(len(c)) * .8 + i)), 8, H.withy(rng, *col), cap=True, uoff=rng.random(), tmat="HB_LogEndC", wob=.05)
+
+
+def LB_():
+    return H.B.LB
 
 
 def float_(g, p, t, rng, L=None, w=None, mat=None):
@@ -154,11 +191,12 @@ def sinker(g, p, rng, r=.035, mat=None):
     lo, hi = k.bounds()
     k = k.moved(np.eye(3), np.asarray(p, float) - (np.array(lo) + hi) / 2)
     g.join(k)
-    e = (np.array(hi) - lo) / 2
-    a = np.linspace(0, 2 * np.pi, 17)
-    for o in (0, 1):
-        q = np.stack([0 * a, np.cos(a) * e[1] * 1.03, np.sin(a) * e[2] * 1.05], 1) if not o else np.stack([np.cos(a) * e[0] * 1.03, 0 * a, np.sin(a) * e[2] * 1.05], 1)
-        st.rope(g, q + p, .0035, TROPE, 5, (1, .92, .85))
+    e = (np.array(hi) - lo) / 2; V = np.vstack([v[0] for q_ in k.p.values() for v in q_]) - p
+    a = np.linspace(0, 2 * np.pi, 41)
+    for o in (0, 1):                                                          # the line lies on the stone
+        ax = rng.normal(0, .12); h = [np.cos(ax + o * 1.57), np.sin(ax + o * 1.57), 0]; n = np.array([-h[1], h[0], 0]); w = V[np.abs(V @ n) < .30 * e.max()]
+        D = np.cos(a)[:, None] * h + np.sin(a)[:, None] * Z3; w = w if len(w) > 9 else V; ca = (w @ D.T) / np.maximum(np.linalg.norm(w, axis=1)[:, None], 1e-6); rr = np.where(ca > .90, w @ D.T, 0).max(0); rr = np.where(rr > 0, rr, e.min()); rr = (np.roll(rr[:-1], 1) + rr[:-1] * 2 + np.roll(rr[:-1], -1)) / 4; rr = np.append(rr, rr[0])
+        st.rope(g, D * (rr + .0012)[:, None] + p, .0036, TROPE, 5, (1, .92, .85))
 
 
 def furl(g, a, b, r, rng, bar=.06, tw=.0014, kind="bark", ties=.55, nw=None, sag=.0, turns=1.6, under=None, strands=10):

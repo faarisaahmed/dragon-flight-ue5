@@ -98,6 +98,7 @@ def cover(H, cell, X, Z, ha, sd, scree=None, forest=None, volc=0.0, moor=0.0, ic
     w["Snow"] = snow
     left = left * (1 - snow)
     wet = np.clip(sm(3, 22, ha) * (1 - sm(0.25, 0.6, s)) + sm(0.02, 0.09, -curv) * 0.5 * (1 - sm(0.3, 0.7, s)), 0, 1)
+    wet = np.maximum(wet, sm(4, 16, ha) * sm(0.65, 1.0, s)).astype(np.float32)                  # the rock a stream falls down: black and dripping, moss at the edges
     fo = 0.0 if forest is None else 0.85 * sm(0.15, 0.95, forest + 0.20 * n3 + 0.16 * n4) * sm(0.02, 0.15, forest)
     w["Forest"] = left * fo
     left = left - w["Forest"]

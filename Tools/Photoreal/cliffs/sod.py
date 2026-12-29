@@ -45,7 +45,7 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
     if last:
         a = torch.full_like(x, 99.)
         if skirt:
-            xr = max(r[:, 0].max() for r in K.O.rings), min(r[:, 0].min() for r in K.O.rings)
+            xr = K.O.rings[-1][:, 0].max(), K.O.rings[-1][:, 0].min()
             b = torch.maximum(b, torch.minimum(y - ys_back + 3., torch.minimum(xr[0] - x, x - xr[1]) - 1.5 - .75 * (y - ys_back + 1.).clamp(min=0) + .4 * torch.sin(y * 1.3)))          # the land joins on behind
     else:
         up = k + 1
@@ -202,7 +202,7 @@ def dress(K, S, green=.5):
     P, N = S["P"], fast.vnormals(S["P"], S["F"])
     fb = lambda s, o, salt: K.N.fbm(P * s, o, salt) * 2
     l = (S["lush"] + (green - .5) + .25 * fb(.9, 3, 320))[:, None].clamp(0, 1)
-    lush, straw, brown = T([.058, .079, .024]), T([.100, .090, .042]), T([.056, .044, .025])
+    lush, straw, brown = T([.050, .062, .019]), T([.086, .075, .033]), T([.050, .040, .022])
     c = straw * (1 - l) + lush * l
     w = ss(.35, .9, fb(.35, 4, 321))[:, None]
     c = c * (1 - .6 * w) + brown * .6 * w
@@ -265,14 +265,14 @@ def plants(K, S, rng, kind="ledge", dens=1.):
     wind = lambda j: rng.normal() * 22
     free = lambda j: rng.uniform(0, 360)
     add(pick((rim > -.05) & (rim < .45), 20 * dens, .33, True), ["PL_fescue_edge_1m_a", "PL_fescue_edge_1m_b", "PL_fescue_edge_1m_c"], lambda j: yo[j] + rng.normal() * 12, (.75, 1.1), .3)
-    if kind == "cap":
-        add(pick((rim > .8), 1.4 * dens, .95), ["PL_fescue_drift_b", "PL_fescue_mid_drift_b", "PL_fescue_drift_b"], wind, (.9, 1.2), .2)
-        add(pick((rim > .3), 1.5 * dens, .7), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.9, 1.35), .4)
-        add(pick((rim > 1.) & (S["lush"].cpu().numpy() < .45), .16 * dens, 1.4), ["PL_tussock_dry_a", "PL_tussock_dry_b", "PL_tussock_dry_c"], wind, (.6, .95), .6)
-    else:
-        add(pick((rim > .9) & (S["back"].cpu().numpy() > .7), 1.1 * dens, 1.0), ["PL_fescue_drift_b", "PL_fescue_mid_drift_b"], wind, (.7, .95), .15)
-        add(pick((rim > .25), 7. * dens, .34), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.75, 1.35), .4)
-        add(pick((rim > .6), .10 * dens, 1.6), ["PL_tussock_dry_a", "PL_tussock_dry_b", "PL_tussock_dry_c"], wind, (.5, .8), .7)
+    # a carpet of half-long fescue over everything, thin only where it is grazed or trodden; long clumps and dry tussocks stand in it
+    back, lush = S["back"].cpu().numpy(), S["lush"].cpu().numpy()
+    cap = kind == "cap"
+    dr = ["PL_fescue_mid_drift_a", "PL_fescue_mid_drift_b", "PL_fescue_drift_b", "PL_fescue_mid_drift_b"]
+    add(pick((rim > (.75 if cap else .5)) & (back > .35) & (thick > .22), 4.5 * dens, 1.12 if cap else .92, True), dr, wind, (.85, 1.15) if cap else (.65, .9), .12)
+    add(pick((rim > .25), (1.0 if cap else 3.2) * dens, .7 if cap else .45), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.8, 1.3), .4)
+    add(pick((rim > .8) & (lush < .5), .14 * dens, 1.4), ["PL_tussock_dry_a", "PL_tussock_dry_b", "PL_tussock_dry_c"], wind, (.5, .9), .6)
+    if not cap:
         add(pick((rim > .5), .05 * dens, 2.), ["PL_angelica_leaves_a"], free, (.7, 1.), .8)
     pat = K.N.fbm(S["P"] * T([.35, .35, .35]), 3, 330).cpu().numpy()
     add(pick((rim > .1) & (rim < 5.) & (pat > .08), 1.3 * dens, .42), ["PL_thrift_b", "PL_thrift_b", "PL_thrift_seed_a", "PL_thrift_a"], free, (.8, 1.25), .4, .01)

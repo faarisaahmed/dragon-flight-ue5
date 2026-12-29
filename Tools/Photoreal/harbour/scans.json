@@ -1,0 +1,177 @@
+{
+ "hvalabein": {
+  "uid": "098ff5efcb3c46c596a074c8ba40594c",
+  "title": "Hvalabein, Whale bone",
+  "maker": "Faroe Islands National Museum",
+  "licence": "CC0 Public Domain",
+  "page": "https://sketchfab.com/3d-models/098ff5efcb3c46c596a074c8ba40594c"
+ },
+ "vert_a": {
+  "uid": "402c493bcfdb46179fe0cc22511e0fe2",
+  "title": "Whale Vertebra",
+  "maker": "Innovation Studio",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/402c493bcfdb46179fe0cc22511e0fe2"
+ },
+ "vert_b": {
+  "uid": "3b4cb1034e644825a79435d70a7c686f",
+  "title": "Whale vertebra (Scaniverse)",
+  "maker": "Emm",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/3b4cb1034e644825a79435d70a7c686f"
+ },
+ "bones_ground": {
+  "uid": "075c98009e9645b78274a4a1974822f8",
+  "title": "Scan of Whale bones with lichen and ground cover",
+  "maker": "sterlingcrispin",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/075c98009e9645b78274a4a1974822f8"
+ },
+ "mussel": {
+  "uid": "9e5d8d32a838428e9e9cf35f25fa0ba4",
+  "title": "Blue Mussel Shell - Mytilus edulis",
+  "maker": "scotdiver",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/9e5d8d32a838428e9e9cf35f25fa0ba4"
+ },
+ "modiolus": {
+  "uid": "bbb26ba78ae64d4484889c53064c048b",
+  "title": "Bivalve: Modiolus thomsoni (PRI 63370)",
+  "maker": "Digital Atlas of Ancient Life",
+  "licence": "CC0 Public Domain",
+  "page": "https://sketchfab.com/3d-models/bbb26ba78ae64d4484889c53064c048b"
+ },
+ "patella": {
+  "uid": "8a4fa265227e46489bca9739d71e8542",
+  "title": "Gastropod: Patella sp. (PRI 76781)",
+  "maker": "Digital Atlas of Ancient Life",
+  "licence": "CC0 Public Domain",
+  "page": "https://sketchfab.com/3d-models/8a4fa265227e46489bca9739d71e8542"
+ },
+ "cockle": {
+  "uid": "f7c760e4f9e24abea2065964721b2e76",
+  "title": "Common cockle",
+  "maker": "vlands3d",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/f7c760e4f9e24abea2065964721b2e76"
+ },
+ "chop": {
+  "uid": "a8196d4889464ab7b5dfdbae60cfd708",
+  "title": "Wood chopping trunk base",
+  "maker": "matousekfoto",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/a8196d4889464ab7b5dfdbae60cfd708"
+ },
+ "chop_med": {
+  "uid": "75964706f24d4883ac434fa615478288",
+  "title": "RBI15o Wp 219 Sp 19 Medieval chopping block",
+  "maker": "wontonanimalchin",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/75964706f24d4883ac434fa615478288"
+ },
+ "woodstack": {
+  "uid": "003b7bc7b771476dafcf24b8b2a2ddaa",
+  "title": "Small wood stack",
+  "maker": "matousekfoto",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/003b7bc7b771476dafcf24b8b2a2ddaa"
+ },
+ "campfire": {
+  "uid": "43744e5495e345b1be0277e2ea78fb46",
+  "title": "Natural campfire in grass",
+  "maker": "matousekfoto",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/43744e5495e345b1be0277e2ea78fb46"
+ },
+ "split_axe": {
+  "uid": "9029eefca486450fbb3de9896b418c36",
+  "title": "Firewood chopped with an axe",
+  "maker": "Second Studio",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/9029eefca486450fbb3de9896b418c36"
+ },
+ "birchwood": {
+  "uid": "1066cc5b342c4226a41f3221ce91f130",
+  "title": "Birch firewood",
+  "maker": "Second Studio",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/1066cc5b342c4226a41f3221ce91f130"
+ },
+ "charlog": {
+  "uid": "8a4c5bd6e8344414883699e57dfe5d6f",
+  "title": "Chared Drift Log",
+  "maker": "Jorgen Nelson",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/8a4c5bd6e8344414883699e57dfe5d6f"
+ },
+ "woodcrate": {
+  "uid": "ad621c248bc649bf817a0bf17348f722",
+  "title": "Firewood in crate",
+  "maker": "matousekfoto",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/ad621c248bc649bf817a0bf17348f722"
+ },
+ "peat": {
+  "uid": "770ba235be3a4ac1ab785d4c6bed66ec",
+  "title": "Peat Turf",
+  "maker": "EDUROCK – EDUCATIONAL VIRTUAL ROCK COLLECTION",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/770ba235be3a4ac1ab785d4c6bed66ec"
+ },
+ "coal": {
+  "uid": "c8d2447cc0ed4539aa13dc633596f387",
+  "title": "Coal",
+  "maker": "EDUROCK – EDUCATIONAL VIRTUAL ROCK COLLECTION",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/c8d2447cc0ed4539aa13dc633596f387"
+ },
+ "quern": {
+  "uid": "2fad714c01424d1f9c5ea2a4cc77fe96",
+  "title": "Moycullen Quern Stone",
+  "maker": "Galway3D_DH_AGe",
+  "licence": "CC0 Public Domain",
+  "page": "https://sketchfab.com/3d-models/2fad714c01424d1f9c5ea2a4cc77fe96"
+ },
+ "compost": {
+  "uid": "92ad3ad846644addaffef42a1dd3555b",
+  "title": "Photogrammetric compost heap",
+  "maker": "andrewfrueh",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/92ad3ad846644addaffef42a1dd3555b"
+ },
+ "mudcracked": {
+  "uid": "e78e91b2ca494e419c05c3384c0a5b17",
+  "title": "Dried mud with small plants",
+  "maker": "3dhdscan",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/e78e91b2ca494e419c05c3384c0a5b17"
+ },
+ "fourareen": {
+  "uid": "ce4d6915e1d041459e08f2d8da521e86",
+  "title": "\"Venus\", a Shetland fourareen",
+  "maker": "Scottish Maritime Museum",
+  "licence": "CC0 Public Domain",
+  "page": "https://sketchfab.com/3d-models/ce4d6915e1d041459e08f2d8da521e86"
+ },
+ "horn": {
+  "uid": "138d12e4b6324b75b6170dc5ffec94fe",
+  "title": "Róg krowi z Dębna",
+  "maker": "Marek Schiller",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/138d12e4b6324b75b6170dc5ffec94fe"
+ },
+ "buoy": {
+  "uid": "e5ab93af2343400ea3f95380861f3efe",
+  "title": "Old Fishnet Buoy",
+  "maker": "Moshe Caine",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/e5ab93af2343400ea3f95380861f3efe"
+ },
+ "barnacles": {
+  "uid": "f1851fa3a2884722b52ef252f44fd457",
+  "title": "Barnacles at Wilder Ranch",
+  "maker": "Abby Crawford",
+  "licence": "CC Attribution",
+  "page": "https://sketchfab.com/3d-models/f1851fa3a2884722b52ef252f44fd457"
+ }
+}

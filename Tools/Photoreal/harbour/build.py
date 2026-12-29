@@ -9,6 +9,7 @@ import numpy as np
 import hb as H
 
 REG = {}
+D = H.os.path.join(H.st.PR, "_cache", "harbour", "draft")
 for m in ("pieces_boats", "pieces_harbour", "pieces_camp", "pieces_dress"):
     try:
         REG.update(importlib.import_module(m).REG)
@@ -16,12 +17,13 @@ for m in ("pieces_boats", "pieces_harbour", "pieces_camp", "pieces_dress"):
         if e.name != m:
             raise
 if __name__ == "__main__":
-    want = []
+    want, draft = [], "--draft" in sys.argv                                    # --draft: into the cache, for quick.py
+    sys.argv = [a for a in sys.argv if a != "--draft"]
     for a in sys.argv[1:]:
         want += list(REG) if a == "all" else [k for k, v in REG.items() if v[1] == a] or [a]
     for n in want:
         t = time.time()
         fn, kind = REG[n]
         g = fn(np.random.default_rng(zlib.crc32(n.encode())))
-        H.write(n, g, H.HUNT if kind == "hunt" else H.VIL)
+        H.write(n, g, D if draft else H.HUNT if kind == "hunt" else H.VIL)
         print(f"     {time.time() - t:.0f} s", flush=True)

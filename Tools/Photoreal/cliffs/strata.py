@@ -295,6 +295,41 @@ def opened(r, w=.45):
     return o
 
 
+# ------------------------------------------------------------------------------------------------ what gravity leaves
+def supported(S, lo, hi, g, r, chunk=2_000_000):
+    """S without the rock that hangs on by less than 2 r: the solid is worn down by r, and only what then still hangs together with the
+    main body, or stands on the ground, is grown back. g: voxel size of the test."""
+    from scipy import ndimage as ndi
+    lo = np.array(lo, float)
+    n = np.ceil((np.array(hi) - lo) / g).astype(int) + 1
+    N, olo = int(np.prod(n)), T(lo)
+    v = np.empty(N, bool)
+    for s in range(0, N, chunk):
+        k = torch.arange(s, min(N, s + chunk), device=DEV)
+        v[s:s + chunk] = (S(torch.stack([k // int(n[1] * n[2]), (k // int(n[2])) % int(n[1]), k % int(n[2])], -1).float() * g + olo) < 0).cpu().numpy()
+    v = v.reshape(n)
+    v[:, :, 0] = v[:, :, 1]
+    core = ndi.distance_transform_edt(np.pad(v, ((0, 0), (0, 0), (3, 0)), mode="edge"))[:, :, 3:] * g > r
+    lb, c = ndi.label(core)
+    if not c:
+        return S, 0
+    ar = np.bincount(lb.ravel())
+    ar[0] = 0
+    ok = np.zeros(c + 1, bool)
+    ok[int(np.argmax(ar))] = True
+    ok[np.unique(lb[:, :, 2])] = True
+    ok[0] = False
+    keep = ndi.distance_transform_edt(~ok[lb]) * g <= 1.8 * r + 1.2 * g
+    lost = float((v & ~keep).sum()) * g ** 3
+    K_ = torch.tensor(keep.reshape(-1), device=DEV)
+    n_ = T(n, torch.long)
+
+    def f(p):
+        i = torch.minimum(((p - olo) / g + .5).long().clamp(min=0), n_ - 1)
+        return torch.where(K_[i[:, 0] * n_[1] * n_[2] + i[:, 1] * n_[2] + i[:, 2]], S(p), .5)
+    return f, lost
+
+
 # ------------------------------------------------------------------------------------------------ dual contouring
 def contour(S, lo, hi, h, block=8, grow=1, log=print, chunk=2_000_000):
     """S(p) < 0 is rock; it may jump. Returns verts, quads (outward), numpy."""

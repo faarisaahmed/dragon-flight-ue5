@@ -705,14 +705,14 @@ ALL = dict(kittiwake=KITTI, gannet=GANNET, puffin=PUFFIN, guillemot=GUILLE, rave
 
 # the scanned bird behind each flying one (graft.py): line = points down the standing bird's middle, xs = the same places on the flying body, cm
 for sp_, g_ in dict(
-    raven=dict(donor="raven_standing", line=[(21, 0, 33), (15, 0, 30), (11, 0, 27.5), (4, 0, 25), (-4, 0, 22), (-13, 0, 18), (-24, 0, 13), (-32, 0, 11)], xs=[21, 14, 10, 2, -6, -14, -24, -31],
-               head=dict(near=(21.9, -1.1, 33.6), at=(21.0, 1.4), a=5.6, tilt=28, pitch=0, reach=4.6)),
+    raven=dict(donor="raven_standing", line=[(7.3, -.9, 31.1), (3.1, -.9, 30.1), (-.3, 0, 27.9), (-2.3, 0, 24), (-5.6, 0, 21.4), (-18.6, 0, 18.6), (-31, 0, 21), (-43.6, 0, 23)], xs=[21, 17, 13, 8, 3, -10, -21, -31], share=lambda x, a: smooth(7, 12, x),
+               head=dict(near=(6.0, -1.27, 33.26), at=(21.0, 1.4), a=5.4, tilt=28, pitch=10, reach=4.6, scale=0.92)),
     puffin=dict(donor="puffin_standing", line=[(4.5, 0, 21), (2.2, 0, 17.5), (1.2, 0, 14), (-0.5, 0, 11), (-3, 0, 8), (-6, 0, 6.5), (-9, 0, 6)], xs=[10, 7, 4.5, 1, -4, -8, -12], share=lambda x, a: 1 - smooth(95, 75, a) * smooth(1.5, -1.5, x),
                 head=dict(near=(5.3, -1.3, 21.3), at=(10.15, 1.42), a=2.5, tilt=30, pitch=4, tris=6000)),
-    kittiwake=dict(donor="kittiwake_standing", line=[(14, 1.2, 19), (10, .6, 16.5), (7, 0, 13), (2, 0, 11), (-5, 0, 10), (-11, 0, 8), (-17, 0, 6)], xs=[12, 9, 6, 1, -6, -12, -19], share=lambda x, a: smooth(-10, -6, x) * (1 - smooth(125, 100, a) * smooth(8.5, 5.0, x)),
-                   head=dict(near=(14.8, 2.2, 20), at=(12.25, 1.95), a=3.1, tilt=28, pitch=6, tris=6000)),
-    gannet=dict(donor="gannet_standing", line=[(31, 2, 45), (25, .5, 43), (21, 0, 38), (17, 0, 30), (10, 0, 22), (0, 0, 19), (-15, 0, 16), (-30, 0, 12), (-44, 0, 9)], xs=[32, 26, 21, 15, 8, -2, -16, -28, -37], share=lambda x, a: smooth(-15, -9, x), fade=(9, 25, 3.2),
-                head=dict(near=(32, 2.5, 45.2), at=(32.55, 1.75), a=6.4, tilt=34, pitch=13)),
+    kittiwake=dict(donor="kittiwake_standing", line=[(-1.7, 2.4, 24.5), (-4, 1.5, 24.6), (-5, 1.1, 22.2), (-5.2, .7, 19.6), (-6.1, .1, 17.3), (-8.9, 0, 12.8), (-15, 0, 7.9), (-24.3, 0, 3.3)], xs=[12.8, 10.5, 8.5, 6.5, 4, 0, -7, -19], share=lambda x, a: smooth(6.0, 8.6, x),
+                   head=dict(near=(-2.85, 1.9, 25.1), at=(12.25, 1.95), a=3.1, tilt=28, pitch=10, tris=6000)),
+    gannet=dict(donor="gannet_standing", line=[(7.5, -1.1, 44.1), (3.1, -2.4, 43.6), (.7, -2.5, 39.5), (0, -.8, 35.1), (.2, 0, 30.4), (-5, 0, 23), (-18.1, 0, 18.6), (-32.2, 0, 20.3)], xs=[33, 28, 24, 20, 16, 8, -8, -30], share=lambda x, a: smooth(12, 18, x), fade=(9, 25, 3.2),
+                head=dict(near=(9.3, -.6, 43.9), at=(32.55, 1.75), a=6.4, tilt=34, pitch=16)),
     sea_eagle=dict(donor="sea_eagle_perched", line=[(15, 0, 54), (10, 0, 49), (7, 0, 42), (4, 0, 32), (0, 0, 20), (-6, 0, 9), (-14, 0, -2), (-20, 0, -14)], xs=[34, 27, 20, 9, -3, -14, -25, -36],
                    head=dict(near=(15.2, -0.1, 55), at=(34.0, 4.4), a=8.0, tilt=28, pitch=0, tris=9000))).items():
     ALL[sp_]["graft"] = g_

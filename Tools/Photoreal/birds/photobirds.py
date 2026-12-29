@@ -1,9 +1,15 @@
 """Birds whose shape and plumage come from CC0 photographs taken square from the side (profile.py): whole ones (kittiwake, gannet, raven, eider duck), and the heads of the scanned
 guillemot and eider drake, whose mounts have glass gull's eyes, swollen bills and faded skin. Run through scanmain.py like the rest."""
+import json
+import os
+
 import avian as A
 import plume
 from profile import HEADS, detail, join_loft, ring_at
 from scanbake import lin, lum, mix, noise, smooth, srgb, unit
+from scipy.spatial import cKDTree
+
+from avian import CACHE
 from scanbirds import CM, OPT, PAINT, PREP, barbs, eye_pair, hard, loose, ship, start, tiles, vane, webbed_feet
 from scanlib import Scan, euler, np
 
@@ -85,10 +91,10 @@ class Photo:
         rows, Qs, dens = (np.concatenate(x[::-1]) for x in (rows, Qs, dens))          # head first
         if len(self.hs) > 1:                                                    # the two photographs' forms run into each other
             k = len(self.hs[1].V)
-            for _ in range(40):
+            for _ in range(110):
                 z = rows.copy()
                 z[1:-1] = (rows[:-2] + 2 * rows[1:-1] + rows[2:]) / 4
-                e = np.exp(-((np.arange(len(rows)) - k) / 26.0) ** 2)[:, None, None]
+                e = np.exp(-((np.arange(len(rows)) - k) / 34.0) ** 2)[:, None, None]
                 rows = rows * (1 - e) + z * e
         V, uv, F, w = mesh_grid(rows, dens, y1=0.93 if self.thighs else 1.0)
         n, m = rows.shape[:2]
@@ -146,10 +152,17 @@ def quills(pt, sh, H, sets):
         pt_ = q.get("point", 1.5)
         prof = np.clip(v / 0.10, 0, 1) ** 0.6 * np.clip(1 - np.clip((v - 0.30) / 0.70, 0, 1) ** pt_, 0, 1) ** q.get("blunt", 0.7)
         wd = 0.42 * w / h
-        im = plume.feather(h - 4, (w - 4) / (h - 4), prof * wd * q.get("lead", 0.62), prof * wd * 1.15, plume.flat(np.asarray(q["col"]) * 1.0, root=np.asarray(q.get("root_col", q["col"]))), 170, cx=0.40, slope=0.75, tsep=1.0, ragged=0.0, splits=0.0,
+        im = plume.feather(h - 4, (w - 4) / (h - 4), prof * wd * q.get("lead", 0.62) * 1.10, prof * wd * 1.15 * 1.10, plume.flat(np.asarray(q["col"]) * 1.0, root=np.asarray(q.get("root_col", q["col"]))), 170, cx=0.40, slope=0.75, tsep=1.0, ragged=0.0, splits=0.0,
                            shaft_w=0.007, shaft_c=q.get("shaft", np.asarray(q["col"]) * 0.7), seed=q.get("seed", 3), tone=0.12)
+        X = (np.arange(w - 4) + 0.5 - 0.40 * (w - 4))[None] / (h - 4)                # a closed vane: a clean edge, not a comb of barbs
+        vv = (np.arange(h - 4) + 0.5) / (h - 4)
+        e = np.interp(vv, v, prof * wd)[:, None]
+        notch = 1 - 0.35 * np.exp(-((vv - 0.62) / 0.006) ** 2)[:, None] * (X > 0)
+        im[..., 3] = np.clip(np.minimum(X + e * q.get("lead", 0.62), e * 1.15 * notch - X) * (h - 4) + 0.5, 0, 1)
+        rim = np.clip(np.minimum(X + e * q.get("lead", 0.62), e * 1.15 - X) / np.maximum(e, 1e-4) / 0.22, 0, 1)      # worn, paler edges and a dark middle
+        im[..., :3] *= (1.0 + q.get("edge", 0.45) * (1 - rim) ** 2 - 0.12 * rim * (X > 0))[..., None]
         if "spot" in q:                                                          # the small white tips of a kittiwake's inner primaries
-            m = smooth(0.955, 0.975, 1 - np.arange(h - 4)[:, None] / (h - 4))[..., None] * 1.0
+            m = smooth(0.955, 0.975, np.arange(h - 4)[:, None] / (h - 4))[..., None] * 1.0
             im[..., :3] = im[..., :3] * (1 - m) + q["spot"] * m
         L = np.linalg.norm(H.world(q["tip"][0]) - H.world(q["root"][0]))
         pt.cv.paste(x + 2, y + 2, im, q.get("rough", 0.52), L / h)
@@ -193,6 +206,10 @@ def colours(b, sp):
             g = b.blur(L * m, mm) / np.maximum(b.blur(m, mm), 1e-3)
             r = ref or np.median(g[m > 0.5])
             c = c * (1 + m * (np.clip(r / np.maximum(g, 1e-4), 0.5, o.get("lift", 2.5)) ** am - 1))[:, None]
+        if "even2" in o:                                                         # what is left of the shade, at a smaller scale
+            L = lum(c)
+            g = b.blur(L * m, o["even2"][0]) / np.maximum(b.blur(m, o["even2"][0]), 1e-3)
+            c = c * (1 + m * (np.clip(np.percentile(g[m > 0.5], 70) / np.maximum(g, 1e-4), 0.7, 3.0) ** o["even2"][1] - 1))[:, None]
         if "hue" in o:
             y = lum(c)[:, None]
             keep = o["hue"](b, H) if callable(o["hue"]) else o["hue"]
@@ -203,17 +220,27 @@ def colours(b, sp):
 
 def paint_photo(self):
     sp = self.paint
-    b = start(self.name, [np.array([(0, 0, 0), (1, 0, 0.0)])], sharp=0.35)
-    rows = PREP[self.name]().rows
-    lines = [rows[::10, j] for j in range(0, rows.shape[1], 20)]
-    from scanbake import Flow
-    b.flow = Flow(lines, 3.0)
-    b.F = b.flow(b.P, b.N)
-    b.X = np.cross(b.N, b.F)
+    b = start(self.name, lambda s: [s.rows[::10, j] / CM for j in range(0, s.rows.shape[1], 20)], sharp=0.35)
     c, bare = colours(b, sp)
     n1, n2, n3 = noise(b.P, 0.004, 21, 3), noise(b.P, 0.0007, 22, 2), noise(b.P, 0.02, 23, 3)
+    L0 = lum(c)
     if "tone" in sp:
         c = sp["tone"](b, c, bare, n1, n3)
+    if len(b.lofts) > 1:                                                         # where the two photographs meet they agree on the light
+        P1, P2 = b.P[b.K == 1][::400], b.P[b.K == 2][::400]
+        d1, d2 = (np.full(len(b.P), 9.0, np.float32) for _ in range(2))
+        near = np.linalg.norm(b.P - P2[np.argmin(cKDTree(P1).query(P2)[0])], axis=1) < 0.14
+        d1[near & (b.K == 1)] = cKDTree(P2).query(b.P[near & (b.K == 1)])[0]
+        d2[near & (b.K == 2)] = cKDTree(P1).query(b.P[near & (b.K == 2)])[0]
+        e = np.minimum(d1, d2)
+        mid = (np.median(c[d1 < 0.012], 0) + 2 * np.median(c[d2 < 0.012], 0)) / 3
+        lo = np.zeros_like(c)
+        for i in (1, 2):                                                         # each side by itself
+            m = (b.K == i).astype(np.float32)
+            w = np.maximum(b.blur(m, 6), 1e-3)
+            lo += np.stack([b.blur(c[:, k] * m, 6) / w for k in range(3)], 1) * m[:, None]
+        c = mix(c, lo, smooth(0.007, 0.001, e))
+        c = c * (1 + (np.clip(mid / np.maximum(lo, 1e-3), 0.4, 3.0) - 1) * smooth(0.075, 0.010, e)[:, None])
     L = lum(c)
     fine = detail(b, np.ones(len(L), bool), L, 1.1)
     broad = detail(b, np.ones(len(L), bool), L, 4.0)
@@ -222,13 +249,27 @@ def paint_photo(self):
     c = c * (1 + sp.get("ink", 0.07) * h * pl)[:, None]
     r0, r1 = sp.get("rough", (0.62, 0.36))
     rough = (r0 + 0.05 * h) * pl + bare * (r1 + 0.16 * n2)
-    height = pl * (0.045 * h + sp.get("rel", 0.10) * fine + sp.get("rel2", 0.12) * broad) + bare * (0.035 * n2 + 0.04 * fine)
-    height = height + getattr(b, "extra", 0.0)
+    height = pl * (sp.get("hair", 0.045) * h + sp.get("rel", 0.10) * fine + sp.get("rel2", 0.12) * broad) + bare * (0.035 * n2 + 0.04 * fine)
+    for q in sp.get("feathers", ()):                                             # single feathers where the photograph has none left to show
+        g = np.clip(q["w"](b, L0), 0, 1).astype(np.float32) * pl
+        T = tiles(b, q["L"], mask=g > 0.05, seed=q.get("seed", 3), asp=q.get("asp", 0.72), gap=q.get("gap", 0.40), tip=q.get("tip", 0.55))
+        hv, step, shaft, under = vane(b, T, spread=q.get("spread", 0.55))
+        k = (T["i"] >= 0) * g
+        one = np.random.default_rng(5).random(int(T["i"].max()) + 2)[T["i"]]
+        fringe = smooth(0.13, 0.02, T["e"])
+        if q.get("own"):                                                         # back and belly, which the picture only shows edge on: every feather in one colour of its own
+            on = T["i"] >= 0
+            cnt = np.maximum(np.bincount(T["i"][on]), 1)
+            mc = np.stack([np.bincount(T["i"][on], c[on, a]) / cnt for a in range(3)], 1).astype(np.float32)
+            c = mix(c, mc[np.maximum(T["i"], 0)], k * q["own"])
+        c = c * (1 + k * (q.get("fringe", 0.12) * fringe - q.get("under", 0.30) * under - 0.05 * shaft + q.get("vary", 0.08) * (one - 0.5) * 2 + q.get("ink", 0.10) * hv))[:, None]
+        rough = rough + k * (q.get("dull", 0.10) * fringe - q.get("gloss", 0.0) * smooth(0.1, 0.4, T["e"]) * (0.6 + 0.4 * hv) + q.get("sheen", 0.0) * (one - 0.5) * 2)
+        height = height * (1 - 0.6 * k) + k * (q.get("rel", 0.16) * step + 0.03 * shaft + 0.05 * hv)
     rgb = srgb(c)
     fe = None
     if "loose" in sp:
         n, ln, w = sp["loose"]
-        fe = loose(b, rgb, w(b, c) * pl, n, lambda q: np.full(len(q), ln), asp=0.32, lift=(0.0, 0.06), gap=ln * 0.4, fluff=0.95)
+        fe = loose(b, rgb, w(b, c) * pl, n, lambda q: np.full(len(q), ln), asp=0.32, lift=sp.get("lift_", (0.0, 0.06)), gap=ln * 0.4, fluff=0.95)
 
     def parts(pt, sh):
         H = b.lofts[-1]
@@ -243,6 +284,10 @@ def paint_photo(self):
             an = [B.world(p, y) / CM for p, y in f["ankle"]]
             webbed_feet(pt, sh, an, *f["a"], leg_to=[(a[0] + d[0], a[1] + d[1], 0) for a, d in zip(an, f["to"])], **f["k"])
     ship(b, self.name, sp["plum"], rgb, rough, height, fe, hard(parts))
+    x0 = float(np.mean([b.lofts[0].world(p, y)[0] for p, y in sp["feet"]["ankle"]])) if "feet" in sp else float(b.lofts[0].V[..., 0].mean())
+    j = os.path.join(CACHE, "origin.json")                                       # ship.py sets the bird over its feet (or its middle)
+    o = json.load(open(j)) if os.path.exists(j) else {}
+    json.dump({**o, self.name: round(x0, 4)}, open(j, "w"))
 
 
 # ================================================================================================================ kittiwake
@@ -250,51 +295,49 @@ BLACK, WHITE = (0.115, 0.115, 0.12), (0.89, 0.89, 0.885)
 KITTI_EYE = dict(a=(0.43, (0.075, 0.05, 0.038), 0.55, (0.34, 0.07, 0.035), (0.42, 0.38, 0.37)), k=dict(opens=(50, 44, 50), reach=1.10, sink=0.30, rim_share=0.22), out=0.17)
 
 
-def kitti_tone(belly, edges=0.0):
+def kitti_tone(belly):
     def f(b, c, bare, n1, n3):
         d, lo, hi, y0 = belly                                                    # the white belly the near wing hid from the camera
         m = smooth(lo, hi, b.N @ unit(np.asarray(d, float)[None])[0] - 0.10 * (n1 - 0.5)) * smooth(y0 + 0.016, y0 - 0.010, np.abs(b.P[:, 1]) + 0.006 * (n1 - 0.5)) * (1 - bare)
         L = lum(c)
         w = np.median(c[(L > 0.6) & (bare < 0.1)], 0) * 0.97
+        g = smooth(0.62, 0.50, b.blur(L, 2.5)) * (1 - bare)                      # the back is the grey of a wet slate, not of paper
+        c = c * (1 - 0.26 * g)[:, None]
         c = mix(c, w * (0.95 + 0.10 * n1)[:, None], m * smooth(0.66, 0.50, L))
-        if edges:                                                                # the scapulars and coverts the small picture has lost
-            g = smooth(0.52, 0.42, b.blur(lum(c), 3)) * (1 - bare)
-            T = tiles(b, lambda q: np.interp(q[:, 0], [-0.2, 0.0], [0.030, 0.021]), mask=g > 0.3, seed=3, asp=0.72, gap=0.40)
-            h, step, shaft, under = vane(b, T)
-            k = (T["i"] >= 0) * g
-            r_ = np.random.default_rng(5).random(int(T["i"].max()) + 2)[T["i"]]
-            fringe = smooth(0.14, 0.02, T["e"]) * k
-            c = c * (1 + edges * (0.9 * fringe - 1.6 * under * k - 0.3 * shaft * k + 0.5 * (r_ - 0.5) * k))[:, None]
-            b.extra = 0.12 * step * k + 0.03 * shaft * k
         return np.clip(c, 0.02, 0.80)
     return f
 
 
-Photo("kittiwake_standing", [("kitti_stand", dict(turn=22, dent=0.06, eye_r=0.5))], lift=2.9, plum="kittiwake", eye=KITTI_EYE, tone=kitti_tone(((0.75, 0, -0.65), 0.45, 0.70, 0.036), 0.16), rel=0.04, rel2=0.06,
+Photo("kittiwake_standing", [("kitti_stand", dict(turn=22, dent=0.06, eye_r=0.5))], lift=2.9, plum="kittiwake", eye=KITTI_EYE, tone=kitti_tone(((0.75, 0, -0.65), 0.45, 0.70, 0.036)), hair=0.12, ink=0.11, barb=0.0004, rel=0.04, rel2=0.06,
+      feathers=[dict(w=lambda b, L: smooth(0.52, 0.42, b.blur(L, 3)), L=lambda q: np.interp(q[:, 0], [-0.2, -0.08, 0.0], [0.040, 0.030, 0.019]), fringe=0.10, under=0.28, vary=0.05, ink=0.06, rel=0.14)],
       each=[dict(white=0.72, pct=88, wb=70, even=(26, 0.30, None))],
       loose=(70, 0.013, lambda b, c: smooth(0.5, 0.7, lum(c)) * (b.P[:, 2] < 0.2) * smooth(0.2, 0.5, -b.N[:, 2])),
       feet=dict(ankle=[((800, 965), 2.3), ((770, 975), -2.3)], a=(0.040, (0.085, 0.08, 0.078)), to=[(0.4, 0.2), (-0.3, -0.1)], k=dict(webcol=(0.075, 0.07, 0.07), r=0.0021, hind=0, clawlen=0.007)),
-      quills=[dict(root=[(420, 1000), (400, 1010)], tip=[(170, 1172), (170, 1172)], yr=(-1.4, 1.4), yt=(-2.6, 2.6), n=9, width=2.3, col=WHITE, up=(-0.55, 0, 0.8), point=5.0, blunt=0.5, stack=0.03, rough=0.62),
-              dict(root=[(420, 930), (370, 975)], tip=[(35, 1118), (160, 1100)], yr=(2.2, 2.6), yt=(-0.9, 1.1), n=5, width=1.7, col=BLACK, root_col=(0.42, 0.44, 0.47), up=(-0.55, 0.25, 0.8), mirror=True, point=1.8, stack=0.09, spot=0.80)])
+      quills=[dict(root=[(420, 1000), (400, 1010)], tip=[(170, 1172), (170, 1172)], yr=(-1.4, 1.4), yt=(-2.6, 2.6), n=9, width=2.3, edge=0.0, col=WHITE, up=(-0.55, 0, 0.8), point=5.0, blunt=0.5, stack=0.03, rough=0.62),
+              dict(root=[(420, 930), (370, 975)], tip=[(35, 1118), (160, 1100)], yr=(2.2, 2.6), yt=(-0.9, 1.1), n=7, width=2.1, col=BLACK, root_col=(0.42, 0.44, 0.47), up=(-0.55, 0.25, 0.8), mirror=True, point=1.8, stack=0.09, spot=0.80)])
 
-Photo("kittiwake_sitting", [("kitti_sit", dict(turn=-28, dent=0.05, eye_r=0.5))], lift=0.0, squash=2.0, pitch=-3, plum="kittiwake", eye=KITTI_EYE, tone=kitti_tone(((0.35, 0, -0.94), 0.45, 0.75, 0.05)), rel=0.07, rel2=0.12,
+Photo("kittiwake_sitting", [("kitti_sit", dict(turn=-28, dent=0.05, eye_r=0.5))], lift=0.0, squash=2.0, pitch=-3, plum="kittiwake", eye=KITTI_EYE, tone=kitti_tone(((0.35, 0, -0.94), 0.45, 0.75, 0.05)), hair=0.10, ink=0.10, barb=0.0004, rel=0.07, rel2=0.12,
       each=[dict(white=0.72, pct=85, wb=70, even=(26, 0.25, None))],
-      quills=[dict(root=[(520, 640), (520, 640)], tip=[(120, 690), (120, 690)], yr=(-1.8, 1.8), yt=(-3.2, 3.2), n=9, width=2.3, col=WHITE, up=(0.0, 0, 1), point=5.0, blunt=0.5, stack=0.03, rough=0.62),
-              dict(root=[(420, 660), (380, 700)], tip=[(-110, 745), (60, 740)], yr=(2.6, 3.0), yt=(-1.2, 1.4), n=5, width=1.7, col=BLACK, root_col=(0.75, 0.75, 0.75), up=(-0.1, 0.25, 1), mirror=True, point=1.8, stack=0.09, spot=0.80)])
+      quills=[dict(root=[(520, 640), (520, 640)], tip=[(120, 690), (120, 690)], yr=(-1.8, 1.8), yt=(-3.2, 3.2), n=9, width=2.3, edge=0.0, col=WHITE, up=(0.0, 0, 1), point=5.0, blunt=0.5, stack=0.03, rough=0.62),
+              dict(root=[(420, 660), (380, 700)], tip=[(-110, 745), (60, 740)], yr=(2.6, 3.0), yt=(-1.2, 1.4), n=7, width=2.1, col=BLACK, root_col=(0.42, 0.44, 0.47), up=(-0.1, 0.25, 1), mirror=True, point=1.8, stack=0.09, spot=0.80)])
 
 # =================================================================================================================== gannet
 GAN_EYE = dict(a=(0.66, (0.66, 0.72, 0.74), 0.30, (0.20, 0.40, 0.60), (0.05, 0.065, 0.09)), k=dict(opens=(50, 46, 50), reach=1.10, sink=0.3, rim_share=0.40), out=0.16)
-GAN_QUILLS = [dict(root=[(560, 520), (560, 520)], tip=[(150, 560), (150, 560)], yr=(-3.0, 3.0), yt=(-3.4, 3.4), n=11, width=2.6, col=(0.90, 0.90, 0.89), up=(0, 0, 1), roll=0.4, point=1.6, stack=0.03, rough=0.62, shaft=(0.55, 0.5, 0.42)),
-              dict(root=[(640, 480), (590, 520)], tip=[(38, 548), (300, 540)], yr=(6.0, 6.8), yt=(-2.0, 2.6), n=7, width=2.7, col=(0.155, 0.135, 0.125), up=(0, 0.35, 1), mirror=True, point=1.6, stack=0.10, arch=0.8, shaft=(0.10, 0.08, 0.07))]
+GAN_QUILLS = [dict(root=[(600, 540), (600, 540)], tip=[(120, 590), (120, 590)], yr=(-3.0, 3.0), yt=(-2.6, 2.6), n=11, width=2.8, edge=0.0, col=(0.90, 0.90, 0.89), up=(0, 0, 1), roll=0.4, point=2.0, stack=0.03, rough=0.62, shaft=(0.55, 0.5, 0.42)),
+              dict(root=[(700, 470), (610, 530)], tip=[(-60, 560), (330, 545)], yr=(6.4, 6.9), yt=(-2.2, 3.6), n=9, width=3.6, col=(0.155, 0.135, 0.125), up=(0, 0.45, 1), mirror=True, point=1.9, stack=0.12, arch=0.9, shaft=(0.10, 0.08, 0.07))]
 
 
 def gannet_tone(b, c, bare, n1, n3):
-    return np.clip(c, 0.02, 0.80)
+    y = lum(c)
+    k = (b.K == 1) * smooth(0.16, 0.12, b.P[:, 0])                               # the body is white all over: what is grey in the picture is the wing's shade
+    f = 0.68 * (np.clip(y, 0.02, 1) / 0.68) ** (1 - 0.72 * k)
+    return np.clip(c * (f / np.maximum(y, 1e-3))[:, None], 0.02, 0.80)
 
 
 def gannet(name, at, down, yaw, **k):
-    Photo(name, [("gannet_body", dict(dent=0, brow=0)), ("gannet", dict(at=at, pitch=down, yaw=yaw, dent=0.10, end=2.0))], plum="gannet", eye=GAN_EYE, tone=gannet_tone,
-          each=[dict(white=0.70, pct=80, wb=70, even=(40, 0.70, None), hue=0.30, lift=4.0), dict(white=0.70, pct=93, even=(40, 0.25, None))], barb=0.0004, quills=GAN_QUILLS, rel=0.05, rel2=0.10, **k)
+    Photo(name, [("gannet_body", dict(dent=0, brow=0)), ("gannet", dict(at=at, pitch=down, yaw=yaw, dent=0.10))], plum="gannet", eye=GAN_EYE, tone=gannet_tone,
+          each=[dict(white=0.70, pct=80, wb=70, even=(40, 0.70, None), hue=0.30, lift=4.0, even2=(9, 0.55)), dict(white=0.70, pct=93, even=(40, 0.25, None))], barb=0.0005, hair=0.11, ink=0.10, quills=GAN_QUILLS, rel=0.05, rel2=0.10,
+          feathers=[dict(w=lambda b, L: 0.75 * (b.K == 1) * smooth(0.055, -0.03, b.P[:, 0] + 0.02 * noise(b.P, 0.02, 9, 2)) * smooth(0.22, 0.26, b.P[:, 2] - b.P[:, 0] * 0.1 + (0.076 - b.P[:, 2].min()) ), L=lambda q: np.interp(q[:, 0], [-0.3, -0.1, 0.03], [0.075, 0.052, 0.030]), asp=0.62, fringe=0.04, under=0.26, vary=0.05, ink=0.06, rel=0.20)], **k)
 
 
 gannet("gannet_standing", (11.5, 0.0, 10.0), 20, 16, lift=7.6,
@@ -306,24 +349,40 @@ gannet("gannet_sitting", (11.0, 0.0, 6.5), 26, -20, lift=0.0, squash=3.0, pitch=
 def raven_tone(b, c, bare, n1, n3):
     y = lum(c)[:, None]
     c = y + (c - y) * 0.45
-    return np.clip(c * np.array([1.0, 0.99, 1.02]), 0.013, 0.16)
+    c = np.where((b.PQ[:, 1] > 80)[:, None], np.array([0.021, 0.021, 0.024]) * (0.7 + 0.6 * n1)[:, None], c)          # feathered shanks: the picture shows moss there
+    y = lum(c)
+    f = np.where(y > 0.030, 0.030 * (np.maximum(y, 1e-4) / 0.030) ** 0.42, y)       # what shone in the picture is gloss, and gloss is the game's light, not paint
+    f = np.sqrt(f ** 2 + 0.014 ** 2)                                             # the camera saw nothing in the shade: plain black feather there
+    k = np.clip(y / f, 0, 1)[:, None]
+    return np.clip((c / np.maximum(y, 1e-4)[:, None] * k + np.array([0.97, 1.0, 1.10]) * (1 - k)) * f[:, None], 0.013, 0.16)
 
 
-Photo("raven_standing", [("raven_whole", dict(turn=14, dent=0.05, eye_r=0.7))], lift=8.0, plum="raven", tone=raven_tone, thighs=[((960, 560), (872, 745), 3.0, 3.2, 3.3, 0.75), ((900, 560), (800, 745), -3.0, -3.2, 3.3, 0.75)],
-      each=[dict(white=0.055, pct=90, even=(45, 0.35, None))], ink=0.14, rough=(0.52, 0.34), rel=0.13, rel2=0.18,
-      eye=dict(a=(0.62, (0.13, 0.08, 0.055), 0.52, (0.09, 0.088, 0.092), (0.06, 0.058, 0.063)), k=dict(opens=(56, 50, 52), reach=1.08, sink=0.3), out=0.16),
-      loose=(220, 0.022, lambda b, c: smooth(0.1, 0.5, -b.N[:, 2]) * (b.P[:, 0] < 0.05) + 0.5 * (b.P[:, 0] < -0.25)),
+def raven_len(q):
+    return np.interp(q[:, 0], [-0.4, -0.2, -0.05], [0.075, 0.042, 0.026])
+
+
+Photo("raven_standing", [("raven_body", dict(dent=0, brow=0)), ("raven", dict(at=(10.4, 0.0, 3.4), pitch=16, yaw=10, dent=0.05, eye_r=0.7))], lift=8.0, plum="raven", tone=raven_tone, thighs=[((965, 490), (872, 745), 2.3, 3.2, 3.0, 0.75), ((905, 490), (800, 745), -2.3, -3.2, 3.0, 0.75)],
+      each=[dict(white=0.048, pct=93, even=(45, 0.25, None)), dict(white=0.042, pct=95, even=(45, 0.20, None))], ink=0.30, hair=0.13, barb=0.0005, lift_=(0.02, 0.22), rough=(0.52, 0.34), rel=0.025, rel2=0.05,
+      feathers=[dict(w=lambda b, L: (b.K == 1) * (0.45 + 0.55 * smooth(0.036, 0.016, b.blur(L, 3))), L=raven_len, asp=0.60, tip=0.40, fringe=-0.15, under=0.60, vary=0.16, ink=0.55, rel=0.26, gloss=0.14, dull=0.16, sheen=0.10),
+                dict(w=lambda b, L: (b.K == 2) * 0.8 * smooth(0.036, 0.016, b.blur(L, 2)), L=lambda q: np.full(len(q), 0.010), asp=0.42, tip=0.25, fringe=-0.05, under=0.25, vary=0.14, ink=0.60, rel=0.045, gloss=0.08, dull=0.08, sheen=0.08)],
+      eye=dict(a=(0.70, (0.13, 0.08, 0.055), 0.52, (0.09, 0.088, 0.092), (0.06, 0.058, 0.063)), k=dict(opens=(56, 50, 52), reach=1.08, sink=0.3), out=0.16),
+      loose=(950, 0.026, lambda b, c: 0.10 + smooth(-0.2, 0.5, -b.N[:, 2]) * (b.P[:, 0] < 0.085) * (b.PQ[:, 1] > 10 * (b.K == 2)) + 1.5 * (b.PQ[:, 1] > 80) - 0.10 * (b.PQ[:, 1] < 11) * (b.K == 2)),
       feet=dict(ankle=[((872, 735), 3.2), ((800, 735), -3.2)], a=(0.050, (0.105, 0.103, 0.108)), to=[(1.0, 0.0), (0.6, 0.0)], k=dict(claw=(0.06, 0.058, 0.06), r=0.0040, hind=0.78, clawlen=0.017, web=False, spread=(-34, 0, 30), out=8, rough=0.5)),
       quills=[dict(root=[(300, 390), (300, 390)], tip=[(-40, 368), (-40, 368)], yr=(-1.6, 1.6), yt=(-4.6, 4.6), n=10, width=3.2, col=(0.17, 0.17, 0.185), up=(0, 0, 1), roll=0.25, point=4.0, blunt=0.6, stack=0.05, camber=0.12)])
 
 
 # =============================================================================================================== eider duck
 def duck_tone(b, c, bare, n1, n3):
-    return np.clip(c, 0.018, 0.75)
+    y = lum(c)
+    f = np.sqrt(y ** 2 + 0.021 ** 2)
+    k = (y / f)[:, None]
+    return np.clip((c / np.maximum(y, 1e-4)[:, None] * k + np.array([1.30, 0.94, 0.68]) * (1 - k)) * f[:, None], 0.018, 0.75)
 
 
+edge_on = lambda b: smooth(0.50, 0.22, np.abs(b.N[:, 1]))  # noqa: E731  where the photograph, taken from the side, is only stretched
 DUCK_EYE = dict(a=(0.50, (0.10, 0.065, 0.045), 0.5, (0.18, 0.14, 0.11), (0.22, 0.17, 0.13)), k=dict(opens=(46, 42, 50), reach=1.08, sink=0.33), out=0.12)
-DUCK = dict(plum="eider_female", tone=duck_tone, eye=DUCK_EYE, each=[dict(white=0.20, pct=90, even=(50, 0.30, None))], ink=0.10, rel=0.12, rel2=0.16)
+DUCK = dict(plum="eider_female", tone=duck_tone, eye=DUCK_EYE, each=[dict(white=0.24, pct=90, even=(50, 0.40, None))], ink=0.10, rel=0.06, rel2=0.12,
+            feathers=[dict(w=lambda b, L: edge_on(b) * smooth(0.02, -0.03, b.P[:, 0] - 0.4 * np.maximum(b.P[:, 2] - 0.10, 0)), L=lambda q: np.interp(q[:, 0], [-0.4, -0.12, 0.0], [0.050, 0.034, 0.016]), own=0.9, fringe=0.50, under=0.60, vary=0.12, ink=0.12, rel=0.16)])
 Photo("eider_female_swimming", [("eider_f_whole", dict(turn=-12, dent=0.05, eye_r=0.55))], lift=-3.4, **DUCK)
 Photo("eider_female_standing", [("eider_f_whole", dict(turn=18, dent=0.05, eye_r=0.55))], lift=5.0, pitch=-6,
       feet=dict(ankle=[((700, 640), 4.4), ((680, 640), -4.4)], a=(0.066, (0.34, 0.33, 0.24)), to=[(0.8, 0.0), (-0.4, 0.0)], k=dict(webcol=(0.13, 0.13, 0.10), r=0.0046, hind=0.22, clawlen=0.009, flat=1.2)), **DUCK)
@@ -336,6 +395,8 @@ def crowned(name, plane, n, r, key, at, pitch, yaw, sp, end=2.0, soft=4.5, turn=
 
     def prep():
         s = base()
+        if not hasattr(s, "Q"):
+            s.Q = s.V.copy()
         nn = unit(np.asarray(n, float)[None])[0]
         p = np.asarray(plane, float) * CM
         ring = ring_at(s.V, p - nn * 0.003, nn, r * CM, (-0.3, 0, 0) if abs(nn[2]) > 0.7 else (0, 0, 1))
@@ -400,3 +461,7 @@ DRAKE = dict(white=0.70, pct=85, even=(30, 0.45, 0.62), lift=2.2, tone=noblue, f
 crowned("eider_male_standing", (15.0, -2.0, 23.0), (0.12, 0, 1), 6, "eider_male", (24.6, -1.0, 30.6), 6, 6, DRAKE, eye_r=0.55, dent=0.07)
 crowned("eider_male_swimming", (15.6, -2.0, 13.6), (0.12, 0, 1), 6, "eider_male", (25.0, -1.4, 20.8), 8, -8, DRAKE, eye_r=0.55, dent=0.07)
 crowned("guillemot_standing", (8.6, 0.6, 30.6), (0.22, 0, 1), 6, "guillemot", (15.0, -0.8, 37.4), 4, -16, dict(white=0.075, pct=85, even=(40, 0.25, None), fade=3.0), eye_r=0.45, dent=0.06)
+crowned("sea_eagle_perched", (10.0, 0.0, 46.8), (0.30, 0, 1), 10, "sea_eagle", (19.0, 0.8, 53.8), 0, 8, dict(white=0.40, pct=92, wb=75, even=(45, 0.35, None), hue=0.75, fade=4.0, gain=(0.6, 1.9)), soft=6.5, eye_r=0.9, dent=0.05, brow=0.10)
+OPT["sea_eagle_perched"].update(tris=90000, voxel=0.0025, smooth=10, blur=70, dirs=7)
+crowned("gyr_perched", (2.9, -1.0, 26.2), (0.30, 0, 1), 7, "gyr", (8.6, -2.5, 29.1), 0, -13, dict(white=0.70, pct=80, wb=70, even=(40, 0.35, None), hue=0.75, fade=5.0, gain=(0.85, 1.15)), soft=5.0, eye_r=0.74, dent=0.05, brow=0.10)
+OPT["gyr_perched"].update(tris=70000)

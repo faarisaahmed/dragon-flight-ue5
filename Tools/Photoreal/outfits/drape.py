@@ -395,8 +395,17 @@ def cape(D, h=0.0095, width=0.25):
         v = (r - r1) / width
         ax_ = nr + (np.array([0.215, 0.175]) - 0.0) * v[:, None] * [1.0, 0.95]
         return np.stack([c[0] + ax_[:, 0] * np.sin(a), c[1] - ax_[:, 1] * np.cos(a), zn + 0.02 - 0.075 * v - 0.05 * v ** 2 + 0.035 * np.sin(np.pi * np.clip(v, 0, 1))], 1)
+    top = cKDTree(P0[:, :2])
+
+    def pl2(p):                                                      # never starts inside a shoulder: laid down from above
+        q = pl(p)
+        i = top.query_ball_point(q[:, :2], 0.022)
+        zz = np.array([P0[k, 2].max() if len(k) else -9 for k in i])
+        v = np.clip((np.linalg.norm(p, axis=1) - r1) / 0.05, 0, 1)
+        q[:, 2] = np.maximum(q[:, 2], np.where(zz < zn + 0.05, zz + 0.016, -9) * v + q[:, 2] * (1 - v))
+        return q
     g = Garment(h)
-    g.panel("cape", [("hem", out), ("b1", [out[-1], inn[-1]]), ("neck", inn[::-1]), ("b0", [inn[0], out[0]])], pl)
+    g.panel("cape", [("hem", out), ("b1", [out[-1], inn[-1]]), ("neck", inn[::-1]), ("b0", [inn[0], out[0]])], pl2)
     g.sew(("cape", "b1"), ("cape", "b0"))
     g.build()
     f = np.cross(g.X[g.F[:, 1]] - g.X[g.F[:, 0]], g.X[g.F[:, 2]] - g.X[g.F[:, 0]])
@@ -975,6 +984,7 @@ def dress(cid, only=None):
     """only: names of garments to drape afresh; the ones before them come from the last drape."""
     import json
     import headwear as HW
+    import hides
     from body import ROOT
     spec = next(s for s in json.load(open(os.path.join(ROOT, "Tools", "People", "cast.json")))["cast"] if s["id"] == cid)
     items = {}
@@ -1022,8 +1032,7 @@ def dress(cid, only=None):
         g_main, c_main = NS(**q), NS(**r)
     # ---- over it
     if "jerkin" in items and todo("jerkin"):
-        g, c = worn_over(D, "jerkin", g_main, c_main, L["hip_z"] + V.get("jhem", -0.075), None, neck=0.018, off=0.015, grow=(1.0, 1.0), arm=0.012, gores=False, lace=True, smooth=45,
-                         thick=0.010, belt=belt_env(D, wz, room=0.020, hw=0.024, frames=30), bend=6e-4, density=3.0, mu=0.5, k=4000, settle=70)
+        g, c = hides.vest(D, L["hip_z"] + V.get("jhem", -0.075), wz)
         O.add("jerkin", g, c, "torso", thick=0.0045)
     if "mail_shirt" in items and todo("mail"):
         g, c = worn_over(D, "mail", g_main, c_main, L["crotch_z"] + 0.03, 0.17, grow=(1.015, 1.01), smooth=12, thick=0.0085, belt=belt_env(D, wz, room=0.021, hw=0.022, frames=30), bend=4e-5, density=6.0, mu=0.4, k=9000)

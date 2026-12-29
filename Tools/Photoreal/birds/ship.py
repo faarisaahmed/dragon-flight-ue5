@@ -30,10 +30,18 @@ def main():
     what, names = sys.argv[1], sys.argv[2:]
     os.makedirs(OUT, exist_ok=True)
     if what == "static":
+        j = os.path.join(C, "origin.json")
+        org = json.load(open(j)) if os.path.exists(j) else {}
         for n in names or STATIC:
             f, size = STATIC[n]
             if os.path.exists(os.path.join(C, n + ".npz")):
-                glb.write(os.path.join(C, n + ".npz"), os.path.join(OUT, f + ".glb"), size=size)
+                src = os.path.join(C, n + ".npz")
+                if n in org:                                             # over its feet
+                    z = dict(np.load(src))
+                    z["v"] = z["v"] - np.array([org[n], 0, 0], np.float32)
+                    src = os.path.join(C, "zz_ship.npz")
+                    np.savez(src, **z)
+                glb.write(src, os.path.join(OUT, f + ".glb"), size=size)
             else:
                 print("missing", n)
         return

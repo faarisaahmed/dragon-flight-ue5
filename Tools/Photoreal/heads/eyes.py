@@ -19,14 +19,19 @@ def revolve(prof, seg=40, back=None):
     return np.vstack(V), np.array(T), np.vstack(UV)          # faces turned outwards by meshes()
 
 
-def widen(V, r, off=0.):
+def side_depth(e, r, nasal):
+    """depth (mm) of the white e mm beyond 9.5 mm from the axis: towards the temple it falls back to about 9 mm behind the cornea, towards the nose the corner stays only 6 mm behind it"""
+    t = np.where(nasal, 1.1, 5.); return -np.sqrt((r * 1000) ** 2 - 90.25) + 1.24 * t * (1 - np.exp(-e / t))
+
+
+def widen(V, r, off=0., side=1):
     """the ball is 24 mm wide, the opening 28: beyond 8.5 mm from the middle the white runs on sideways, less curved, into the corners. V about the centre, axis -Y"""
-    x, z = np.abs(V[:, 0]) * 1000, V[:, 2] / r; d = np.maximum(x - 8.5, 0); X = x + .27 * d * d; e = np.maximum(X - 9.5, 0); y = np.where(X < 9.5, -np.sqrt(np.maximum((r * 1000) ** 2 - X * X, 0)), -np.sqrt((r * 1000) ** 2 - 90.25) + 1.24 * e + .07 * e * e) / 1000 * np.sqrt(np.maximum(1 - z * z, 0)) - off; w = K.smooth(8.5, 9.8, x) * (V[:, 1] < .0005); o = V.copy(); o[:, 0] = np.sign(V[:, 0]) * np.where(V[:, 1] < .0005, X, x) / 1000; o[:, 1] = V[:, 1] * (1 - w) + y * w; return o
+    x, z = np.abs(V[:, 0]) * 1000, V[:, 2] / r; d = np.maximum(x - 8.5, 0); X = x + .27 * d * d; e = np.maximum(X - 9.5, 0); y = np.where(X < 9.5, -np.sqrt(np.maximum((r * 1000) ** 2 - X * X, 0)), side_depth(e, r, V[:, 0] * side < 0)) / 1000 * np.sqrt(np.maximum(1 - z * z, 0)) - off; w = K.smooth(8.5, 9.8, x) * (V[:, 1] < .0005); o = V.copy(); o[:, 0] = np.sign(V[:, 0]) * np.where(V[:, 1] < .0005, X, x) / 1000; o[:, 1] = V[:, 1] * (1 - w) + y * w; return o
 
 
-def front(u, z, r):
+def front(u, z, r):          # u is positive towards the temple
     """depth of the outermost wet surface at (u, z) from the centre: cornea in the middle, widened white at the sides"""
-    s = np.hypot(u, z); a = shell(np.minimum(s, r * .985), r); x = np.abs(u) * 1000; e = np.maximum(x - 9.5, 0); b = np.where(x < 9.5, -np.sqrt(np.maximum((r * 1000) ** 2 - x * x, 0)), -np.sqrt((r * 1000) ** 2 - 90.25) + 1.24 * e + .07 * e * e) / 1000 * np.sqrt(np.maximum(1 - (z / r) ** 2, 0)); w = K.smooth(8.5, 9.8, x); return a * (1 - w) + b * w
+    s = np.hypot(u, z); a = shell(np.minimum(s, r * .985), r); x = np.abs(u) * 1000; e = np.maximum(x - 9.5, 0); b = np.where(x < 9.5, -np.sqrt(np.maximum((r * 1000) ** 2 - x * x, 0)), side_depth(e, r, np.asarray(u) < 0)) / 1000 * np.sqrt(np.maximum(1 - (z / r) ** 2, 0)); w = K.smooth(8.5, 9.8, x); return a * (1 - w) + b * w
 
 
 def out(c, m):
@@ -44,17 +49,17 @@ def meshes(c, r, rim, up, side, yaw):
     thl = np.arcsin(RI / r); yl = -r * np.cos(thl); pu = 1.75e-3
     ir = [(1e-9, yl + .0008, 0), (pu * .8, yl + .0008, UI * pu / RI * .8), (pu, yl + .0001, UI * pu / RI), (pu * 1.12, yl - .00012, UI * pu / RI * 1.12), (.0031, yl + .00002, UI * .0031 / RI), (.0046, yl + .00014, UI * .0046 / RI), (.0056, yl + .0001, UI * .0056 / RI), (RI, yl + .00002, UI)]
     uvt = lambda t: UI + (.5 - UI) * (t - thl) / (np.radians(100) - thl); sc = [(r * np.sin(t), -r * np.cos(t), uvt(t)) for t in np.r_[np.r_[np.linspace(thl, np.radians(80), 11)[1:], np.radians(92)]]]
-    V, T, uv = revolve(ir + sc, 40); V = widen(V, r); cy, sy = np.cos(yaw), np.sin(yaw); R = np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1.]]); V = V @ R.T + c
-    X = np.r_[np.linspace(1e-9, .0044, 6), np.linspace(.0050, .0074, 8), .0084, .0094, .0104, .0113, .0120]; Vc, Tc, uvc = revolve([(x, float(shell(x, r)), UI * x / RI if x < RI else uvt(np.arcsin(x / r))) for x in X], 40); Vc = widen(Vc, r, .00004) @ R.T + c
+    V, T, uv = revolve(ir + sc, 40); V = widen(V, r, 0., side); cy, sy = np.cos(yaw), np.sin(yaw); R = np.array([[cy, -sy, 0], [sy, cy, 0], [0, 0, 1.]]); V = V @ R.T + c
+    X = np.r_[np.linspace(1e-9, .0044, 6), np.linspace(.0050, .0074, 8), .0084, .0094, .0104, .0113, .0120]; Vc, Tc, uvc = revolve([(x, float(shell(x, r)), UI * x / RI if x < RI else uvt(np.arcsin(x / r))) for x in X], 40); Vc = widen(Vc, r, .00004, side) @ R.T + c
     # meniscus: from the lower lid margin on to the ball
     lo = rim[~up]; o = np.argsort(lo[:, 0]); lo = lo[o]; s = np.r_[0, np.cumsum(np.linalg.norm(np.diff(lo, axis=0), axis=1))]; n = 26; t = np.linspace(.03, .97, n) * s[-1]; q = np.stack([np.interp(t, s, lo[:, i]) for i in range(3)], 1)
     d = q - c; d /= np.linalg.norm(d, axis=1, keepdims=True); tz = np.array([0, 0, 1.]) - d * d[:, 2:3]; tz /= np.linalg.norm(tz, axis=1, keepdims=True); tap = np.sin(np.linspace(.12, np.pi - .12, n)) ** .4; rows = []
-    for a_, h in ((-.0002, .00042), (0, .00031), (.0002, .00018), (.00045, .00008), (.0007, .00002)): v = d + tz * (a_ * tap / r)[:, None]; v /= np.linalg.norm(v, axis=1, keepdims=True); rows.append(c + v * (r + h * tap + .00001)[:, None])
-    Vt = np.vstack(rows); Tt = []; W = np.vstack([np.c_[np.linspace(0, 1, n), np.full(n, i / 4)] for i in range(5)])
-    for i in range(4):
+    for a_, h in ((-.0003, .00062), (-.0001, .00050), (.0001, .00034), (.0003, .00019), (.0005, .00009), (.0008, .00002)): v = d + tz * (a_ * tap / r)[:, None]; v /= np.linalg.norm(v, axis=1, keepdims=True); rows.append(c + v * (r + h * tap + .00001)[:, None])
+    Vt = np.vstack(rows); Tt = []; W = np.vstack([np.c_[np.linspace(0, 1, n), np.full(n, i / 5)] for i in range(6)])
+    for i in range(5):
         for j in range(n - 1): A, B, C_, D = i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j; Tt += [[A, B, C_], [A, C_, D]]
     # caruncle in the inner corner, uv in the unused corner of the eye map
-    ci = rim[np.argmin(rim[:, 0] * side)]; m = 10; th, ph = np.meshgrid(np.linspace(0, np.pi, 7), np.linspace(0, 2 * np.pi, m, endpoint=False), indexing="ij"); Vk = np.stack([np.sin(th) * np.cos(ph) * .0022, np.sin(th) * np.sin(ph) * .0015, np.cos(th) * .0016], -1).reshape(-1, 3) + ci + np.array([side * .0021, -.0012, 0]); Tk = []
+    ci = rim[np.argmin(rim[:, 0] * side)]; m = 10; th, ph = np.meshgrid(np.linspace(0, np.pi, 7), np.linspace(0, 2 * np.pi, m, endpoint=False), indexing="ij"); Vk = np.stack([np.sin(th) * np.cos(ph) * .0022, np.sin(th) * np.sin(ph) * .0015, np.cos(th) * .0016], -1).reshape(-1, 3) + ci + np.array([side * .0019, .0007, 0]); Tk = []
     for i in range(6):
         for j in range(m): k = (j + 1) % m; A, B, C_, D = i * m + j, i * m + k, (i + 1) * m + k, (i + 1) * m + j; Tk += [[A, C_, B], [A, D, C_]]
     uk = np.stack([.03 + .03 * th / np.pi, .03 + .03 * ph / 6.3], -1).reshape(-1, 2)
@@ -84,15 +89,15 @@ def paint(cid, S, n=2048):
     c1 = X_.noise(n, n / 24, rng, 2, 1., 0) if False else gf(rng.standard_normal((n // 8,) * 2), 7); c1 = np.asarray(Image.fromarray((c1 / c1.std()).astype("f4")).resize((n, n), Image.BICUBIC)); hz = np.abs(np.cos(th)); out = K.smooth(1.1, 1.9, R) * hz ** 2; yel = .05 + .22 * age + .12 * out; Sc = np.array([.62, .545, .475]) * np.exp(-yel[..., None] * np.array([.10, .30, .85])) * (1 + .035 * c1[..., None])
     inn = K.smooth(1.25, 1.95, R) * hz ** 1.5; red = inn * (.30 + .30 * S.get("redrim", .5) + .1 * c1) + .05 + .05 * c1.clip(-1, 1)
     # vessels: enter from the corners and from under the lids, wind, fork, fade before the iris
-    P, W, A_ = [], [], []; NB = int(26 + 40 * S.get("redrim", .5)); st = [(rng.choice([0, np.pi]) + rng.normal(0, .5), rng.uniform(1.75, 2.02), rng.uniform(.9, 2.0), rng.uniform(.35, .8), 0) for _ in range(NB)] + [(rng.uniform(-np.pi, np.pi), rng.uniform(1.7, 2.), rng.uniform(.8, 1.4), rng.uniform(.2, .45), 0) for _ in range(16)]
-    while st and len(P) < 900:
+    P, W, A_ = [], [], []; NB = int(60 + 70 * S.get("redrim", .5)); st = [(rng.choice([0, np.pi]) + rng.normal(0, .42), rng.uniform(1.75, 2.02), rng.uniform(1.0, 2.8), rng.uniform(.40, .95), 0) for _ in range(NB)] + [(rng.uniform(-np.pi, np.pi), rng.uniform(1.7, 2.), rng.uniform(.8, 1.4), rng.uniform(.2, .45), 0) for _ in range(16)]
+    while st and len(P) < 1600:
         t, r_, w, L, lev = st.pop(); d = rng.normal(0, .35); pts = []; m = 40; dd = np.cumsum(rng.normal(0, .20, m)) * .6 + d
         for i in range(m):
             r_ -= L / m * np.cos(dd[i]); t += L / m * np.sin(dd[i]) / r_; pts.append((r_, t))
             if lev < 3 and rng.random() < .075: st.append((t, r_, w * .62, L * rng.uniform(.25, .6), lev + 1))
-        p = np.array(pts); P.append(np.c_[(.5 + p[:, 0] * UI * np.cos(p[:, 1])) * n, (.5 - p[:, 0] * UI * np.sin(p[:, 1])) * n]); W.append(w * np.linspace(1, .45, m) * n / 2048 * 1.1); A_.append(np.linspace(1, .15, m) * rng.uniform(.4, 1) * K.smooth(1.05, 1.30, p[:, 0]))
-    ve = np.zeros((n, n), "f4"); X_.strokes(ve, np.array(P), np.array(W), np.array(A_)); ve2 = gf(ve, 5); red = red + ve * .85 + ve2 * .9; Sc = Sc * np.exp(-red[..., None] * np.array([.10, .72, .72]))
-    lim = K.smooth(.90, 1.09, R + .010 * pol(np.tile(wrapn(60, 3)[:1], (NR, 1))))[..., None]; bl = (np.exp(-((R - 1.08) / .10) ** 2) * .20)[..., None]; A = I * (1 - lim) + Sc * lim * (1 - bl * np.array([1, .75, .55]))
+        p = np.array(pts); P.append(np.c_[(.5 + p[:, 0] * UI * np.cos(p[:, 1])) * n, (.5 - p[:, 0] * UI * np.sin(p[:, 1])) * n]); W.append(w * np.linspace(1, .45, m) * n / 2048 * 1.1); A_.append(np.linspace(1, .20, m) * rng.uniform(.45, 1) * K.smooth(1.05, 1.30, p[:, 0]))
+    ve = np.zeros((n, n), "f4"); X_.strokes(ve, np.array(P), np.array(W), np.array(A_)); ve2 = gf(ve, 5); red = red + ve * 1.15 + ve2 * 1.1; Sc = Sc * np.exp(-red[..., None] * np.array([.10, .72, .72]))
+    lim = K.smooth(.88, 1.13, R + .003 * pol(np.tile(wrapn(160, 3)[:1], (NR, 1))))[..., None]; bl = (np.exp(-((R - 1.08) / .10) ** 2) * .20)[..., None]; A = I * (1 - lim) + Sc * lim * (1 - bl * np.array([1, .75, .55]))
     # shade under the lids: distance to the lid edge along the ball, mean of both eyes
     D = np.load(K.CACHE + f"/out/{cid}.npz"); thl = np.arcsin(RI / float(D["eyer"][0])); tt = np.where(R < 1, np.arcsin(np.clip(R * RI / float(D["eyer"][0]), 0, 1)), thl + (q - UI) / (.5 - UI) * (np.radians(100) - thl)); s_ = np.sin(tt); d = np.stack([s_ * np.cos(th), -np.cos(tt), s_ * np.sin(th)], -1); sh = np.zeros((n, n))
     for i in (0, 1):

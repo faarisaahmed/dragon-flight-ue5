@@ -69,7 +69,7 @@ def loft(x, y, z, T, x0, dx):
     """body from side and top outlines. T columns: top z, bottom z, half width, z of the widest point, upper exponent, lower exponent, d(top)/dx, d(bot)/dx, d(w)/dx"""
     zt = lk(T, x, x0, dx, 0); zb = lk(T, x, x0, dx, 1); w = lk(T, x, x0, dx, 2); zw = lk(T, x, x0, dx, 3); q = z - zw; h = max(zt - zw, 1e-4) if q > 0 else max(zw - zb, 1e-4); e = lk(T, x, x0, dx, 4) if q > 0 else lk(T, x, x0, dx, 5); a = abs(y) / w; b = abs(q) / h; r = (a ** e + b ** e) ** (1 / e) + 1e-9
     # distance along the ray, corrected by the gradient of r
-    ga = (a / r) ** (e - 1) / w; gb = (b / r) ** (e - 1) / h; gx = ga * a * lk(T, x, x0, dx, 8) + gb * (b * (lk(T, x, x0, dx, 6) if q > 0 else -lk(T, x, x0, dx, 7))); g = math.sqrt(ga * ga + gb * gb + gx * gx); d = (r - 1) / (g + 1e-9); m = min(w, h); d = max(d, (r - 1) * m) if r < 1 else d
+    ga = (a / r) ** (e - 1) / w; gb = (b / r) ** (e - 1) / h; gx = ga * a * lk(T, x, x0, dx, 8) + gb * (b * (lk(T, x, x0, dx, 6) if q > 0 else -lk(T, x, x0, dx, 7))); g = math.sqrt(ga * ga + gb * gb + gx * gx); d = (r - 1) / (g + 1e-9); m = min(w, h); d = max(d, (r - 1) * m) if r < 1 else max(d, .7 * (r - 1.5) * m) # where an outline runs to a point the gradient alone calls everything near
     q = max(x0 - x, x - (x0 + dx * (len(T) - 1)))
     return max(d, q) if q <= 0 or d <= 0 else math.sqrt(d * d + q * q)
 

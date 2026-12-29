@@ -984,7 +984,7 @@ def turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=
     F = T.Sward(40 + seed, green - .07)
     k = Geo()
     nx = max(12, int((rf.x2 - rf.x1) / .12))
-    x = np.linspace(rf.x1 + .01, rf.x2 - .01, nx)
+    x = np.linspace(rf.x1 + (.055 if ends[0] else .01), rf.x2 - (.055 if ends[1] else .01), nx)          # the sods' ragged ends stay behind the wind boards
     u = np.linspace(-1, 1, 81)
     d = np.abs(u)[None] * (rf.len(x)[:, None] - .045)
     P = np.where((u < 0)[None, :, None], rf.at(x[:, None], d, -1, thick), rf.at(x[:, None], d, 1, thick))
@@ -996,8 +996,8 @@ def turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=
     P[..., 1] += .045 * nz(np.stack([P[..., 0] * .8, np.sign(P[..., 1]), 0 * P[..., 0]], -1), 1.0, 2) * (np.abs(u)[None] ** 4)
     ar = np.linalg.norm(np.cross(P[1:, 1:] - P[:-1, :-1], P[:-1, 1:] - P[1:, :-1]), axis=-1).sum() / 2
     S, N, _ = T.sod_sheet(k, rng, P, F=F, uv="arc", amp=.85, d=float(np.clip(np.sqrt(ar / 45000), .035, .065)))
-    wide = float(np.clip(cover * 12500 * ar / budget, 1.0, 2.1))
-    dens = min(cover, budget * wide / (12500 * ar))
+    wide = float(np.clip(cover * 6300 * ar / budget, 1.0, 2.3))
+    dens = min(cover, budget * wide / (6300 * ar))
     if FAST:
         dens *= .4
     for e, sg in ((0, -1), (-1, 1)):
@@ -1063,7 +1063,7 @@ def sod_wall(g, rng, path, Hw, foot=.42, seed=0, ops=(), res=1.0, batter=.10, si
     footing(g, rng, path, 0)
     Hs = BT.outline(path, Hw, 30 + seed, .035)
     skip = (lambda s, z: np.any([np.abs(np.asarray(s) - c) < w for c, w in ops], 0)) if ops else None
-    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=mossy, skip=skip, seed=seed, res=res * (.34 if path.L > 40 else 1), tufts=(.40 if path.L > 40 else .9) * (.3 if FAST else 1))
+    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=mossy, skip=skip, seed=seed, res=res * (.34 if path.L > 40 else 1), tufts=(.42 if path.L > 40 else .8) * (.3 if FAST else 1))
     X.core(g, X.OnPath(path, -.10, batter), path.L, Hs, rng, back=.08, closed=path.closed, skip=(lambda s: skip(s, 0)) if skip else None)
     return Hs
 

@@ -46,11 +46,11 @@ def noise3(P, seed, scale, octaves=3):
     return o / np.sqrt(14)
 
 
-def bulge(v, r):
+def bulge(v, r, side):
     """how much further out than the ball the wet surface stands in direction v (from the centre of the eye): cornea and the widened white"""
     import eyes as EY
     d = v / np.linalg.norm(v, axis=-1, keepdims=True); lo, hi = np.full(d.shape[:-1], r * .98), np.full(d.shape[:-1], r * 1.32); ok = (d[..., 1] < -.12) & (np.abs(d[..., 2]) < .75)
-    for _ in range(16): m = (lo + hi) / 2; inside = d[..., 1] * m > EY.front(d[..., 0] * m, np.clip(d[..., 2] * m, -r * .98, r * .98), r); lo, hi = np.where(inside, m, lo), np.where(inside, hi, m)
+    for _ in range(16): m = (lo + hi) / 2; inside = d[..., 1] * m > EY.front(d[..., 0] * m * side, np.clip(d[..., 2] * m, -r * .98, r * .98), r); lo, hi = np.where(inside, m, lo), np.where(inside, hi, m)
     return np.where(ok, np.maximum(lo - r, 0), 0)
 
 
@@ -95,7 +95,7 @@ def shape(cid, S):
         for g_ in (up, ~up):                                              # an even arc instead of the kinks of the base mesh
             k_ = g_ | (np.abs(u) > wid * .47); co_ = np.polyfit(u[k_] / wid, z[k_], 6, w=1 + 4 * (np.abs(u[k_]) > wid * .47)); z[g_] = z[g_] * .15 + .85 * np.polyval(co_, u[g_] / wid)
         # ball centre: so that the lid margins keep their mean depth
-        d2 = np.clip((r + .00012) ** 2 - u ** 2 * (1 - .20 * K.smooth(.0075, .0135, np.abs(u))) - z ** 2, 1e-7, None); import eyes as EY; dep = .00018 - EY.front(u, z, r); cy = np.median(p[:, 1] + dep) + es.get("deep", .6) / 1000; c = np.array([cx, cy, zc])
+        d2 = np.clip((r + .00012) ** 2 - u ** 2 * (1 - .20 * K.smooth(.0075, .0135, np.abs(u))) - z ** 2, 1e-7, None); import eyes as EY; dep = .00018 - EY.front(u * side, z, r); cy = np.median(p[:, 1] + dep) + es.get("deep", .6) / 1000; c = np.array([cx, cy, zc])
         q = np.c_[cx + u, cy - dep, zc + z]; q[:, 1] = np.maximum(q[:, 1], cy - dep)
         # corners beyond the ball: keep them just in front of its side
         d = np.linalg.norm(q - c, axis=1); q = c + (q - c) / d[:, None] * d[:, None]
@@ -113,13 +113,19 @@ def shape(cid, S):
         eyes.append(dict(ring1=ri[1], ring0=ri[0], upr=up0, side=nm, c=c, r=r, rim=rim, sock=sock, up=up, w0=abs(xo - xi), h0=top + bot))
     # nothing of the lids may dip into the ball
     for e in eyes:
-        a_ = P - e["c"]; ne = np.nonzero(np.linalg.norm(a_, axis=1) < .017)[0]; rq = e["r"] + .0011 + bulge(a_[ne], e["r"]); k = ne[np.linalg.norm(a_[ne], axis=1) < rq]; k = np.setdiff1d(k, np.r_[e["sock"], e["ring1"]]); v = P[k] - e["c"]; P[k] = e["c"] + v / np.linalg.norm(v, axis=1)[:, None] * (e["r"] + .0011 + bulge(v, e["r"]))[:, None]
+        a_ = P - e["c"]; ne = np.nonzero(np.linalg.norm(a_, axis=1) < .017)[0]; rq = e["r"] + .0011 + bulge(a_[ne], e["r"], 1 if e["side"] == "l" else -1); k = ne[np.linalg.norm(a_[ne], axis=1) < rq]; k = np.setdiff1d(k, np.r_[e["sock"], e["ring1"]]); v = P[k] - e["c"]; P[k] = e["c"] + v / np.linalg.norm(v, axis=1)[:, None] * (e["r"] + .0011 + bulge(v, e["r"], 1 if e["side"] == "l" else -1))[:, None]
     # skin round the lids: positions relaxed in the front view so that no ring overlaps the next; depth from the face as it was, eased into the new lids
     from scipy.interpolate import LinearNDInterpolator; from scipy.sparse.csgraph import dijkstra
     hvm = np.zeros(N, bool); hvm[HV] = True; ek = E[hvm[E].all(1)]; Gr = sp.coo_matrix((np.ones(len(ek)), (ek[:, 0], ek[:, 1])), shape=(N, N)).tocsr()
     for e in eyes:
-        ri = next(q for q in RINGS if q[1][0] in e["ring1"]); c, r = e["c"], e["r"]; dist = dijkstra(Gr, directed=False, indices=ri[0], unweighted=True, min_only=True, limit=12); free = np.nonzero((dist >= 4) & (dist <= 7))[0]; fix = np.nonzero((dist == 3) | (dist == 8))[0]; near = np.nonzero(dist <= 11)[0]; bd = LAP[free][:, free].tocsc(); rh = -(LAP[free][:, fix]); lu = splu(bd); f0 = LinearNDInterpolator(P0[near][:, [0, 2]], P0[near][:, 1])
-        def rel(w): return np.stack([lu.solve(rh @ w[:, k]) for k in range(w.shape[1])], 1)
-        xz = rel(P[fix][:, [0, 2]]); dy = P[fix][:, 1] - f0(P[fix][:, [0, 2]]); dy = np.where(np.isfinite(dy), dy, 0) * (dist[fix] == 3); y = f0(xz) + rel(dy[:, None])[:, 0]; old = P[free].copy(); ok = np.isfinite(y); w = np.interp(dist[free], [4, 5, 6, 7], [1., 1., .75, .4])[:, None]; P[free[ok]] = ((1 - w) * old + w * np.c_[xz[:, 0], y, xz[:, 1]])[ok]
-        free = np.r_[free, ri[2], ri[3]]; a_ = P[free] - c; l = np.linalg.norm(a_, axis=1); rq = r + .00125 + bulge(a_, r); k = l < rq; P[free[k]] = c + (a_ / l[:, None] * rq[:, None])[k]
+        ri = next(q for q in RINGS if q[1][0] in e["ring1"]); c, r = e["c"], e["r"]; dist = dijkstra(Gr, directed=False, indices=ri[0], unweighted=True, min_only=True, limit=13); free = np.nonzero((dist >= 2) & (dist <= 9))[0]; fix = np.nonzero((dist == 1) | (dist == 10))[0]; near = np.nonzero((dist >= 6) & (dist <= 12))[0]; sd = 1. if c[0] > 0 else -1.
+        lu = splu(LAP[free][:, free].tocsc()); rh = -(LAP[free][:, fix]); sq = np.array([1., .5]); b_ = (P[fix][:, [0, 2]] - c[[0, 2]]) / sq; rb = np.linalg.norm(b_, axis=1); rho = np.exp(lu.solve(rh @ np.log(rb))); dv = np.stack([lu.solve(rh @ (b_[:, k] / rb)) for k in (0, 1)], 1); xz = c[[0, 2]] + dv / np.linalg.norm(dv, axis=1, keepdims=True) * rho[:, None] * sq
+        f0 = LinearNDInterpolator(P0[near][:, [0, 2]], P0[near][:, 1]); so = np.argsort(P[ri[0]][:, 0])
+        def skin(xz, old):
+            """depth of the skin at (x, z): the lid lies as a shell on the ball and melts into the face, with a crease where they meet and loose skin above it"""
+            yf = f0(xz); yf = np.where(np.isfinite(yf), yf, old); u, z = xz[:, 0] - c[0], xz[:, 1] - c[2]; upz = z > np.interp(u, P[ri[0]][so, 0] - c[0], P[ri[0]][so, 2] - c[2]); hood = es.get("hood", .4) + es.get("hood_" + e["side"], 0)
+            yf = yf + upz * es.get("sulcus", 2.4) / 1000 * np.exp(-((z - 7.2e-3) / 3.6e-3) ** 2) * np.clip(1.25 - (u / .019) ** 2, 0, 1) - upz * hood / 1000 * np.exp(-((z - 8.5e-3) / 4.5e-3) ** 2) * (.7 + .3 * np.clip(u * sd / .012, -1, 1))
+            q2 = (u / 1.12) ** 2 + z ** 2; R_ = r + .00135; ys = c[1] - np.sqrt(np.maximum(R_ ** 2 - q2, 0)) + 40 * np.maximum(q2 - (.8 * R_) ** 2, 0); d_ = (ys - yf) * 1000; k = .55; y = -k * np.logaddexp(-yf * 1000 / k, -ys * 1000 / k) / 1000; cr = np.where(upz, es.get("crease", .75), .10) * np.clip(1 - (np.abs(u) / .0165) ** 4, 0, 1); return y + cr / 1000 * np.exp(-(d_ / .9) ** 2), yf
+        y, yf = skin(xz, P[free][:, 1]); gap = (P[fix][:, 1] - skin(P[fix][:, [0, 2]], P[fix][:, 1])[0]) * (dist[fix] == 1); f1 = np.nonzero(dist[fix] == 1)[0]; f1 = f1[np.argsort(np.arctan2(P[fix[f1]][:, 2] - c[2], P[fix[f1]][:, 0] - c[0]))]; from scipy.ndimage import gaussian_filter1d; G_ = gap[f1]; print("gap", e["side"], "outer %.1f inner %.1f up %.1f low %.1f" % tuple(1000 * G_[k] for k in (np.argmax((P[fix[f1]][:, 0] - c[0]) * sd), np.argmin((P[fix[f1]][:, 0] - c[0]) * sd), np.argmax(P[fix[f1]][:, 2]), np.argmin(P[fix[f1]][:, 2])))); gap[f1] = gaussian_filter1d(gap[f1], 1.6, mode="wrap"); y = y + lu.solve(rh @ gap); w = np.interp(dist[free], [7, 8, 9], [1., .7, .35]); P[free] = np.c_[xz[:, 0], y * w + (1 - w) * yf, xz[:, 1]]          # gap: the corners of the eye lie deeper than the face, the skin around them sinks with them
+        a_ = P[free] - c; l = np.linalg.norm(a_, axis=1); rq = r + .0009 + bulge(a_, r, sd); k = l < rq; P[free[k]] = c + (a_ / l[:, None] * rq[:, None])[k]
     return P, eyes, D

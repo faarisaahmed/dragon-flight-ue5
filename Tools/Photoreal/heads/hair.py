@@ -2,10 +2,19 @@
 import bpy, numpy as np, common as K
 
 
-def hairmat(cid, name, mat, tex, rough=.42):
-    m, nt, b = mat(f"{cid}_{name}"); L = nt.links.new; c = tex(nt, K.TEX + f"/{cid}_{name}_BaseColor.png"); n = tex(nt, K.TEX + "/hair_atlas_Normal.png", True); c.image.alpha_mode = "CHANNEL_PACKED"; nm = nt.nodes.new("ShaderNodeNormalMap"); nm.inputs[0].default_value = .8; L(n.outputs[0], nm.inputs[1]); L(nm.outputs[0], b.inputs["Normal"]); L(c.outputs[0], b.inputs["Base Color"])
-    b.inputs["Roughness"].default_value = rough; b.inputs["Specular IOR Level"].default_value = .30; b.inputs["Anisotropic"].default_value = .7; b.inputs["Anisotropic Rotation"].default_value = .25; b.inputs["Transmission Weight"].default_value = 0
-    out = nt.nodes["Material Output"]; tr = nt.nodes.new("ShaderNodeBsdfTranslucent"); L(c.outputs[0], tr.inputs[0]); mx = nt.nodes.new("ShaderNodeMixShader"); mx.inputs[0].default_value = .32; L(b.outputs[0], mx.inputs[1]); L(tr.outputs[0], mx.inputs[2]); tp = nt.nodes.new("ShaderNodeBsdfTransparent"); m2 = nt.nodes.new("ShaderNodeMixShader"); gt = nt.nodes.new("ShaderNodeMath"); gt.operation = "GREATER_THAN"; gt.inputs[1].default_value = .33; L(c.outputs[1], gt.inputs[0]); L(gt.outputs[0], m2.inputs[0]); L(tp.outputs[0], m2.inputs[1]); L(mx.outputs[0], m2.inputs[2]); L(m2.outputs[0], out.inputs[0]); return m
+def hairmat(cid, name, mat, tex, rough=.13):
+    """strips shaded as fibres: soft volume light on the custom normals, a pale highlight and a coloured second one along the hair (tangent = v direction of the strip, tilted a little per strand),
+    light through from behind. Unreal: Hair shading model, tangent along v"""
+    m, nt, b = mat(f"{cid}_{name}"); L = nt.links.new; N = nt.nodes.new; nt.nodes.remove(b); c = tex(nt, K.TEX + f"/{cid}_{name}_BaseColor.png"); c.image.alpha_mode = "CHANNEL_PACKED"; ids = tex(nt, K.TEX + "/hair_atlas_IdRootDepthAlpha.png", True); sp = N("ShaderNodeSeparateColor"); L(ids.outputs[0], sp.inputs[0])
+    tg = N("ShaderNodeTangent"); tg.direction_type = "UV_MAP"; tg.uv_map = "UVMap"; ge = N("ShaderNodeNewGeometry"); cr = N("ShaderNodeVectorMath"); cr.operation = "CROSS_PRODUCT"; L(ge.outputs["Normal"], cr.inputs[0]); L(tg.outputs[0], cr.inputs[1]); mr = N("ShaderNodeMapRange"); mr.inputs["To Min"].default_value = -.13; mr.inputs["To Max"].default_value = .13; L(sp.outputs[0], mr.inputs["Value"]); sc = N("ShaderNodeVectorMath"); sc.operation = "SCALE"; L(ge.outputs["Normal"], sc.inputs[0]); L(mr.outputs[0], sc.inputs["Scale"]); ad = N("ShaderNodeVectorMath"); L(cr.outputs[0], ad.inputs[0]); L(sc.outputs[0], ad.inputs[1])
+    def lobe(comp, off, ru, rv, col=None):
+        h = N("ShaderNodeBsdfHair"); h.component = comp; h.inputs["Offset"].default_value = off; h.inputs["RoughnessU"].default_value = ru; h.inputs["RoughnessV"].default_value = rv; L(ad.outputs[0], h.inputs["Tangent"])
+        if col: h.inputs["Color"].default_value = col
+        else: L(c.outputs[0], h.inputs["Color"])
+        return h
+    def mix(f, a, b_): x = N("ShaderNodeMixShader"); x.inputs[0].default_value = f; L(a.outputs[0], x.inputs[1]); L(b_.outputs[0], x.inputs[2]); return x
+    di = N("ShaderNodeBsdfDiffuse"); L(c.outputs[0], di.inputs[0]); tr = N("ShaderNodeBsdfTranslucent"); L(c.outputs[0], tr.inputs[0]); x = mix(.30, di, tr); x = mix(.22, x, lobe("Reflection", -.10, rough * 1.9, 1.)); x = mix(.12, x, lobe("Transmission", 0, rough, .6)); x = mix(.045 if name != "lashes" else .02, x, lobe("Reflection", .06, rough, 1., (1, 1, 1, 1)))
+    out = nt.nodes["Material Output"]; tp = N("ShaderNodeBsdfTransparent"); m2 = N("ShaderNodeMixShader"); al = N("ShaderNodeMapRange"); al.inputs["From Min"].default_value = .12 if name in ("lashes", "brows") else .28; al.inputs["From Max"].default_value = .55 if name in ("lashes", "brows") else .85; L(c.outputs[1], al.inputs["Value"]); L(al.outputs[0], m2.inputs[0]); L(tp.outputs[0], m2.inputs[1]); L(x.outputs[0], m2.inputs[2]); L(m2.outputs[0], out.inputs[0]); return m
 
 
 def attach(cid, S, D, arm, mesh, bind, mat, tex):

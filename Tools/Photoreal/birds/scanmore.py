@@ -242,13 +242,16 @@ def eagle_paint(name="sea_eagle_perched"):
     rough = (0.66 + 0.05 * h) * pl + bill * (0.32 + 0.2 * n2) + feet * (0.45 + 0.2 * n2) + talon * 0.35 * (1 - feet) + branch * (0.82 + 0.1 * n2)
     height = 0.075 * h * pl + 0.05 * n2 * (bill + feet) + 0.14 * n1 * branch
     rgb = srgb(c)
-    w = pl * (np.abs(b.N[:, 1]) + 0.3) * smooth(52, 48, z) * smooth(-22, -10, z) * (1 - white)
+    w = pl * (np.abs(b.N[:, 1]) + 0.3) * smooth(47, 43, z) * smooth(-22, -10, z) * (1 - white)
     fe = loose(b, rgb, w, 420, lambda p: np.interp(p[:, 2], [-0.1, 0.2, 0.5], [0.060, 0.050, 0.030]), asp=0.34, lift=(0.0, 0.07), gap=0.018, fluff=0.85)
     from scanbirds import eye_at
     (cl, nl), (cr, nr) = eye_at(b.P, 14.35, 54.15, 1, 0.9), eye_at(b.P, 16.5, 54.9, -1, 0.9)
-    print('eyes', cl, nl, cr, nr)
+    ey = crown_eyes(b)
 
     def parts(pt, sh):
+        if ey:                                                                   # the photographed head: pale straw eye under a heavy brow
+            (cl_, cr_), (nl_, nr_) = ey
+            return eye_pair(pt, sh, (cl_ + nl_ * 0.12, cr_ + nr_ * 0.12), (nl_, nr_), 0.95, (0.66, 0.50, 0.16), 0.40, (0.42, 0.31, 0.10), (0.46, 0.33, 0.10), opens=(46, 42, 50), tilt=-0.10, reach=1.12, sink=0.3, rim_share=0.26)
         eye_pair(pt, sh, (cl, cr), (nl, nr), 0.86, (0.70, 0.56, 0.20), 0.40, (0.30, 0.24, 0.12), (0.20, 0.17, 0.12), opens=(44, 42, 48), tilt=-0.12, reach=1.10, sink=0.3)
     ship(b, name, "sea_eagle", rgb, rough, height, fe, hard(parts))
 

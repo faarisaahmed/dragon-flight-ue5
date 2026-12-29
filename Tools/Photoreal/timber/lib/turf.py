@@ -61,7 +61,8 @@ def plant(g, name, pos, rng, yaw=None, s=1.0, up=(0, 0, 1), tint=.9):
     take(g, o, tint)
 
 
-def blades(g, rng, r, az, L, W, p0, bend, strips, segs=4, tint=.5, ao=.34, paint=1.0, **k):
+def blades(g, rng, r, az, L, W, p0, bend, strips, segs=4, tint=.5, ao=.34, paint=1.0, lie=None, **k):
+    """lie: normals of the ground they stand on; the blades then take most of their light as the sward does, not each for itself"""
     n = len(r)
     if n == 0:
         return
@@ -69,6 +70,11 @@ def blades(g, rng, r, az, L, W, p0, bend, strips, segs=4, tint=.5, ao=.34, paint
     o = P.Geo()
     k.setdefault("ao0", .3); k.setdefault("aoh", .06)
     P.ribbons(o, "pl_grass", r, f(az), f(L), f(W), f(p0), f(bend), P.U(strips), rng, segs=segs, cols=2, tint=f(tint), **k)
+    if lie is not None:
+        p, nr, uv, c, t = o.p["pl_grass"][0]
+        U = np.repeat(np.asarray(lie, float), len(p) // n, 0)
+        nr = nr * np.where((nr * U).sum(1, keepdims=True) < 0, -1, 1)
+        o.p["pl_grass"][0] = (p, norm(nr * .38 + U * .62).astype("f4"), uv, c, t)
     take(g, o, paint, ao)
 
 
@@ -374,7 +380,7 @@ def sod_sheet(g, rng, Pg, seed=0, F=None, d=.035, amp=1.0, uv=None, weld=None, w
     gr, mo = F.green(P2)[..., None], F.moss(P2)[..., None]
     c = np.array([1.0, .95, .84]) * (1 - gr) + np.array([.74, .88, .52]) * gr
     c = c * (1 - mo) + np.array([.62, .74, .30]) * mo
-    c = c * (.56 + .24 * smooth(F.lump(P0_), .01, .05))[..., None]          # what shows between the blades lies in their shade
+    c = c * (.40 + .20 * smooth(F.lump(P0_), .01, .05))[..., None]          # what shows between the blades lies in their shade
     fl = np.cross(P2[1:, :-1] - P2[:-1, :-1], P2[:-1, 1:] - P2[:-1, :-1])[..., 2].sum() < 0      # the whole sheet decides: one corner can stand upright
     st.sheet(g, "ST_SodMat", P2, uv / t, np.clip(c, 0, 1), flip=fl)
     return P2, N, F
@@ -407,7 +413,7 @@ def grow(g, rng, S, F, dens=1.0, ok=None, L=1.0, wide=1.0, tall=1.0, flowers=1.0
         n = len(p); gr = F.green(p)
         dd = rng.random(n) > gr * .55
         blades(g, rng, p + N * .002, az, rng.uniform(.06, .18, n) * L ** .5, rng.uniform(.0045, .0090, n) * wide, lim - rng.uniform(.03, .55, n), rng.uniform(-.2, .25, n), np.where(dd, rng.choice(DEAD, n), rng.choice(GREEN + OLIVE, n)), 1,
-               tint=rng.uniform(.4, 1, n), ao0=.75, paint=.95)
+               tint=rng.uniform(.4, 1, n), ao0=.86, paint=.92, lie=N)
     p, N = pts(960 / wide)
     p = clumped(rng, p, share=.40, k=11)
     az, lim = heads_(p, N, .55, .45)
@@ -417,7 +423,7 @@ def grow(g, rng, S, F, dens=1.0, ok=None, L=1.0, wide=1.0, tall=1.0, flowers=1.0
     sp = np.where(dd, rng.choice(DEAD, n), np.where(rng.random(n) < .15 + .55 * (1 - gr), rng.choice(OLIVE, n), rng.choice(GREEN, n)))
     ln = L * .165 * rng.gamma(9, 1 / 9, n) * (.62 + .75 * tl) * (1 - .45 * F.moss(p))
     p0 = np.clip(rng.uniform(.05, .85, n), 0, lim - .1)
-    blades(g, rng, p - N * .010, az, ln, wide * .0046 * rng.uniform(.65, 1.4, n), p0, np.minimum(rng.uniform(.5, 1.7, n), lim - p0 - .02), sp, 2, tint=np.clip(.62 + .25 * gr + rng.normal(0, .12, n), 0, 1), daz=rng.normal(0, .4, n), aoh=.05, ao0=.5, power=1.15)
+    blades(g, rng, p - N * .010, az, ln, wide * .0046 * rng.uniform(.65, 1.4, n), p0, np.minimum(rng.uniform(.5, 1.7, n), lim - p0 - .02), sp, 2, tint=np.clip(.62 + .25 * gr + rng.normal(0, .12, n), 0, 1), daz=rng.normal(0, .4, n), aoh=.05, ao0=.66, power=1.15, lie=N)
     # stands of tall grass
     p, N = pts(520 * tall / wide, lambda q: F.tall(q) ** 1.6 * .85)
     p = clumped(rng, p, share=.55, k=16)
@@ -427,7 +433,7 @@ def grow(g, rng, S, F, dens=1.0, ok=None, L=1.0, wide=1.0, tall=1.0, flowers=1.0
         dd = rng.random(n) > .25 + .55 * gr
         p0 = np.clip(rng.uniform(.02, .5, n), 0, lim - .2)
         blades(g, rng, p - N * .012, az, L * rng.gamma(14, .34 / 14, n), wide * .0043 * rng.uniform(.7, 1.3, n), p0, np.minimum(rng.uniform(.5, 1.6, n), lim - p0 + .05), np.where(dd, rng.choice([18, 19, 20, 22, 23], n), rng.choice(GREEN + OLIVE, n)), 4,
-               tint=np.clip(.6 + .3 * gr + rng.normal(0, .12, n), 0, 1), daz=rng.normal(0, .5, n), aoh=.10, ao0=.42)
+               tint=np.clip(.6 + .3 * gr + rng.normal(0, .12, n), 0, 1), daz=rng.normal(0, .5, n), aoh=.10, ao0=.5, lie=N)
         k = rng.random(n) < .075
         seedheads(g, rng, p[k], N[k], (L * .32, L * .60))
     # moss, flowers

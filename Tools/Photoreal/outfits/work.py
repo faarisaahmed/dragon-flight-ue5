@@ -2,7 +2,7 @@
 
   python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/outfits/work.py -- <job folder> [minutes]
 A job is a file <name>.job with one line: `py script.py args...` (numpy, in the venv) or `bl script.py args...` (this Blender). Output goes
-to <name>.log, ending in [job] exit n. It leaves when nothing has come for 15 seconds or the time is up.
+to <name>.log, ending in [job] exit n. It leaves when nothing has come for 75 seconds or the time is up.
 """
 import contextlib
 import glob
@@ -21,7 +21,7 @@ a = sys.argv[sys.argv.index("--") + 1:]
 Q, end = a[0], time.time() + 60 * float(a[1] if len(a) > 1 else 40)
 env = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")} | {"PYTHONWARNINGS": "ignore", "PYTHONUNBUFFERED": "1"}
 idle = time.time()
-while time.time() < end and time.time() - idle < 15:
+while time.time() < end and time.time() - idle < 75:
     js = sorted(glob.glob(os.path.join(Q, "*.job")), key=os.path.getmtime)
     if not js:
         time.sleep(1)

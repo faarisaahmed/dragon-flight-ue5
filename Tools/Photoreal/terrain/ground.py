@@ -112,6 +112,9 @@ def baked(key):
     big = ndimage.gaussian_filter(c, (0.45 * k, 0.45 * k, 0), mode="wrap")                 # no dark or light patch big enough to be counted as the tile repeats
     c = c / np.maximum(big / big.mean((0, 1)), 0.3) ** 0.55
     c = c * (0.45 + 0.55 * np.clip(v / max(v.mean(), 0.05), 0, 1.35))[..., None]              # the shade between the stems and stones, which the shader cannot know from far
+    if key in ("Heath", "Grass", "Mud"):                                                       # once more with the shade in it: heather patches come from the splat, not from the tile
+        big = ndimage.gaussian_filter(c, (0.55 * k, 0.55 * k, 0), mode="wrap")
+        c = c / np.maximum(big / big.mean((0, 1)), 0.3) ** 0.8
     c = np.clip(c * (np.array(target) / c.mean((0, 1))) ** way, 0.002, 0.92)
     lo, hi = np.percentile(h, (0.5, 99.7))
     q = np.clip((h - lo) / (hi - lo), 0, 1)

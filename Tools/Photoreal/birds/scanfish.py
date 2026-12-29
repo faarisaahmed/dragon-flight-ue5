@@ -75,6 +75,31 @@ for _n, (_s, _l, _p, _t) in FISH.items():
     OPT[_n] = dict(tris=_t, dirs=6)
 
 
+def scales(x, y, z, rows=30, along=54):
+    """Herring scales: rows round the body, free edges towards the tail. x, y, z in body lengths. -> place to its edge (0 edge .. 1 root), a number per scale"""
+    o = np.argsort(x)
+    q = np.linspace(-0.47, 0.42, 60)
+    sel = [np.abs(x[o[::20]] - a) < 0.010 for a in q]
+    Y, Z = y[o[::20]], z[o[::20]]
+    mz, hz, hy = (np.array([f(k) if k.any() else 0.02 for k in sel]) for f in (lambda k: (Z[k].max() + Z[k].min()) / 2, lambda k: np.ptp(Z[k]) / 2, lambda k: np.ptp(Y[k]) / 2))
+    a = np.arctan2((z - np.interp(x, q, mz)) / np.interp(x, q, hz), y / np.interp(x, q, hy))
+    u, v = (x + 0.5) * along, a * rows / (2 * np.pi)
+    best, e, idn = np.full(len(x), -1e9), np.zeros(len(x), np.float32), np.zeros(len(x), np.int64)
+    j0 = np.floor(v)
+    for dj in (-1, 0, 1, 2):
+        j = j0 + dj
+        w = (v - j) / 1.05
+        off = 0.5 * np.mod(j, 2)
+        for di in (-1, 0, 1, 2):
+            c = np.floor(u - off) + di + off
+            r = np.sqrt(np.clip((c - u) / 1.25, 0, 9) ** 2 + w ** 2) + np.where(c < u - 0.4, 9, 0)
+            k = (r < 1) & (c + 0.01 * w * 0 > best)
+            best = np.where(k, c, best)
+            e = np.where(k, 1 - r, e)
+            idn = np.where(k, (np.mod(j, rows) * 1009 + np.floor(c)).astype(np.int64), idn)
+    return e, np.random.default_rng(3).random(1 << 16)[idn % (1 << 16)]
+
+
 def fish_paint(name):
     src, length, pose, _ = FISH[name]
     size = 2048 if name != "herring" else 4096
@@ -94,14 +119,26 @@ def fish_paint(name):
         rough = 0.30 + 0.22 * (n3 - 0.3) + 0.10 * n2
         height = 0.03 * n2
     else:
-        c = hue(b.L / ref * 0.60, 1.0)
-        back = smooth(-0.03, 0.055, z)
-        c = c * mix(np.array([[1.0, 1.02, 1.04]]), np.array([0.62, 0.80, 0.92]), back)      # sea-blue back, silver flank
-        rough = 0.27 + 0.12 * n2 + 0.10 * (n1 - 0.5)
-        height = 0.02 * n2
+        v = np.clip(L / ref, 0, 1.4)
+        body = smooth(0.335, 0.30, x) * smooth(-0.43, -0.40, x) * smooth(0.075, 0.066, np.abs(z - 0.004))
+        back = smooth(0.012, 0.034, z + 0.006 * (n1 - 0.5))
+        e, one = scales(x, y, z)
+        edge = smooth(0.16, 0.02, e) * body
+        flank = np.array([0.600, 0.612, 0.615]) * (0.68 + 0.42 * v)[:, None]                 # bright silver: the scan's fish had lain too long and yellowed
+        flank = flank * (1 + (0.34 * (one - 0.5) + 0.22 * (n3 - 0.5)) * body)[:, None]        # every scale mirrors another piece of the sea
+        flank = flank * mix(np.ones(3), np.array([1.05, 0.98, 0.98]), smooth(0.55, 0.75, n3) * smooth(-0.02, 0.01, z))
+        dark = np.array([0.060, 0.118, 0.150]) * (0.55 + 0.75 * v)[:, None] * (1 + 0.45 * (one - 0.5) * body)[:, None]
+        sheen = np.exp(-((z - 0.020) / 0.010) ** 2)[:, None] * body[:, None]
+        c = mix(flank, dark, back) * (1 + sheen * np.array([-0.05, 0.10, 0.14]))
+        c = mix(c, c * mix(np.array([0.80, 0.82, 0.85]), np.array([0.50, 0.52, 0.55]), back), edge * 0.8)
+        head = smooth(0.315, 0.345, x)[:, None]
+        own = hue(b.L / ref * 0.60, 0.45) * mix(np.array([[1.0, 1.02, 1.04]]), np.array([0.55, 0.72, 0.85]), back)
+        c = mix(c, own, np.maximum(head[:, 0], (1 - body) * 0.7))
+        rough = 0.25 + 0.10 * n2 + 0.10 * (n1 - 0.5) + 0.12 * edge + 0.10 * (one - 0.5) * body
+        height = 0.02 * n2 + body * (0.085 * smooth(0.0, 0.10, e) - 0.05 * e)
     fins = np.zeros(len(x), np.float32)
     silver = smooth(0.10, 0.45, L / ref) * (src != "cod") * smooth(0.36, 0.33, np.abs(x))
-    metal = 0.35 * silver if src == "herring_live" else 0.22 * silver            # guanine: the flank mirrors a little
+    metal = 0.45 * silver * (1 - 0.6 * smooth(0.012, 0.034, z)) if src == "herring_live" else 0.22 * silver            # guanine: the flank mirrors a little
     rgb = srgb(np.clip(c, 0.022, 0.80))
     base = os.path.join(W, name)
     b.write(base, rgb, np.clip(rough, 0.14, 0.75), height, metal=metal)

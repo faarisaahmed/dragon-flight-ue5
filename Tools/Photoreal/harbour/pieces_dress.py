@@ -7,6 +7,9 @@ import nets as N
 import pieces_boats as PB
 import pieces_harbour as PH
 from hb import At, B, DW, EG, Geo, HEMP, HW, IRON, LB, NZ, R, SP, T, TP, TROPE, X, Z3, frame, lash, norm, rotz, smooth, st, tint
+import furs
+import grounds as GR
+import scankit
 from pieces_camp import LEA, fleece, fork
 from pieces_harbour import bundle, cauldron, fireplace, fishes, grass, lathe, lump, packing, post, straw, tilt
 
@@ -68,18 +71,20 @@ def herringrack(rng):
 
 
 def peat(rng, l=.30, w=.125, h=.085):
-    """A cut peat, dried: a brick gone slightly bent and hollow, edges crumbled. Box of six sheets."""
-    n = (9, 5, 4); out = []
-    sz = np.array([l, w, h]) / 2 * rng.uniform(.88, 1.10, 3); sd = rng.random() * 60; bend = rng.normal(0, .010); tw = rng.normal(0, .10)
+    """A cut peat, dried: a brick gone bent, twisted and hollow, corners knocked off, splits along its layers. Box of six sheets."""
+    n = (17, 9, 7); out = []
+    sz = np.array([l, w, h]) / 2 * rng.uniform(.80, 1.14, 3); sd = rng.random() * 60; bend = rng.normal(0, .014); tw = rng.normal(0, .16); tp = rng.normal(0, .08, 2); cut = rng.normal(size=3) * [1, .7, .5]; cut = norm(cut); lim = rng.uniform(.80, 1.15)
     for ax in range(3):
         i, j = [k for k in range(3) if k != ax]
         for s in (-1, 1):
             a, b = np.meshgrid(np.linspace(-1, 1, n[i]), np.linspace(-1, 1, n[j]), indexing="ij")
             q = np.zeros(a.shape + (3,)); q[..., i], q[..., j], q[..., ax] = a, b, s
             e = np.sort(np.abs(q), -1)[..., 1]                                      # how near an edge
-            p = q * sz * (1 - .10 * smooth(e, .75, 1.0))[..., None]
-            p = p + norm(q) * ((.0055 * NZ(p * 22 + sd, 1.0, 3) + .0030 * NZ(p * 70 + sd, 1.0, 2) - .006 * smooth(e, .8, 1) * np.clip(NZ(p * 30 + sd + 9, 1.0, 2) + .3, 0, 1)))[..., None]
-            p[..., 1] *= 1 - .07 * (1 - q[..., 0] ** 2) * 1.0; p[..., 2] += bend * (1 - q[..., 0] ** 2)
+            k = q @ cut / 1.3; q = q - cut * np.maximum(0, k - lim)[..., None] * 1.3                          # a corner lost
+            p = q * sz * (1 - .13 * smooth(e, .70, 1.0))[..., None]; p[..., 1] *= 1 + tp[0] * q[..., 0]; p[..., 2] *= 1 + tp[1] * q[..., 0]
+            lay_ = .0035 * np.abs(np.sin(p[..., 2] * 260 + 4 * NZ(p * 14 + sd, 1.0, 1))) * (np.abs(q[..., 2]) < .97)
+            p = p + norm(q) * ((.0085 * NZ(p * 16 + sd, 1.0, 3) + .0045 * NZ(p * 60 + sd, 1.0, 2) - lay_ - .010 * smooth(e, .75, 1) * np.clip(NZ(p * 26 + sd + 9, 1.0, 2) + .35, 0, 1)))[..., None]
+            p[..., 1] *= 1 - .09 * (1 - q[..., 0] ** 2); p[..., 2] += bend * (1 - q[..., 0] ** 2)
             t = tw * q[..., 0]; p = np.stack([p[..., 0], p[..., 1] * np.cos(t) - p[..., 2] * np.sin(t), p[..., 1] * np.sin(t) + p[..., 2] * np.cos(t)], -1)
             nn = np.zeros(3); nn[ax] = s
             out.append((p, q[..., (i, j)] * sz[[i, j]], nn))
@@ -89,12 +94,12 @@ def peat(rng, l=.30, w=.125, h=.085):
 def peatstack(rng):
     """Dried peats: the outside built like a wall, each course leaning the other way, loose ones heaped on top; a creel of them beside."""
     g = Geo()
-    temp = [peat(rng) for _ in range(24)]; fib = []
+    temp = [peat(rng) for _ in range(30)]; fib = []; PF = "HB_PeatFace"
 
     def lay(c, M, v, k=1.0):
-        c = np.asarray(c, float); o = rng.random(2)
-        for p, uv, nn in temp[int(rng.integers(24))]:
-            st.sheet(g, "Peat", p * k @ M.T + c, uv / st.tile("Peat") + o, v * np.array([1.0, .93, .85]), out=M @ nn)
+        c = np.asarray(c, float); o = rng.random(2); M = np.asarray(M) @ rotz(rng.normal(0, .07)); hue = np.array([1.0, rng.uniform(.88, 1.0), rng.uniform(.72, .95)])
+        for p, uv, nn in temp[int(rng.integers(30))]:
+            st.sheet(g, PF, p * k @ M.T + c, uv / st.tile(PF) + o, np.clip(v * .62, .3, 1.1) * hue, out=M @ nn)
         if rng.random() < .35:
             fib.append(c + M @ (np.array([.14 * rng.choice([-1, 1]), 0, .02]) * k))
     L, D, H0 = 2.4, 1.05, 1.12
@@ -105,7 +110,7 @@ def peatstack(rng):
             x = -l / 2 + .05
             while x < l / 2 - .02:
                 v = rng.uniform(1.0, 1.75) * (1 - .25 * (1 - f))
-                lay([x, sy * (d / 2 - .15) + rng.normal(0, .014), z + rng.normal(0, .006)], rotz(np.pi / 2 + rng.normal(0, .06)) @ tilt(np.pi / 2 - ln + rng.normal(0, .06), rng.normal(0, .05)), v)
+                lay([x, sy * (d / 2 - .15) + rng.normal(0, .026), z + rng.normal(0, .010)], rotz(np.pi / 2 + rng.normal(0, .10)) @ tilt(np.pi / 2 - ln + rng.normal(0, .13), rng.normal(0, .07)), v)
                 x += rng.uniform(.088, .102) / np.cos(ln)
         for sx in (-1, 1):
             y = -d / 2 + .10
@@ -116,6 +121,7 @@ def peatstack(rng):
             for _ in range(26):
                 lay([rng.uniform(-l / 2 + .2, l / 2 - .2), rng.uniform(-.18, .18), z], rotz(rng.random() * 6.3), rng.uniform(1, 1.6))
         z += .116; kk += 1
+    B.beam(g, (-L * .40, 0, H0 * .46), (L * .40, 0, H0 * .46), D * .46, H0 * .80, rng, mat="Peat", col=(.10, .09, .08), checks=0)                      # no light through the heap
     for i in range(85):
         x, y = rng.uniform(-.98, .98), rng.normal(0, .17)
         lay([x, np.clip(y, -.34, .34), H0 + .02 + .15 * max(0, 1 - abs(y) / .33) * (1 - abs(x) ** 3 * .6) + rng.uniform(-.02, .03)], rotz(rng.random() * 6.3) @ tilt(rng.normal(0, .35), rng.normal(0, .30)), rng.uniform(1.1, 1.9))
@@ -171,9 +177,8 @@ def creels(rng):
     """A back-creel with its plaited strap, a round basket, one on its side, wrack in the last."""
     g = Geo(); y = (0, 1, 0)
     H.basket(g, At((-.45, .05, 0), y), rng, lambda z: .155 + .085 * z ** .8, .54, n=26, r=.0044, pitch=.0088, open_=((.52, .70),), stake=.006)
-    a = np.linspace(0, 1, 20)
-    q = H.spline([(-.68, -.10, .44), (-.62, -.32, .30), (-.45, -.42, .18), (-.26, -.33, .27), (-.21, -.10, .44)], .02)
-    H.sweep(g, HEMP, q, np.cross(norm(np.gradient(q, axis=0)), norm(np.array([0, -.6, .8]))), np.repeat([norm(np.array([0, -.6, .8]))], len(q), 0), H.rrect(.045, .010, .004), np.array([.60, .52, .42]))
+    q = H.spline([(-.66, -.02, .43), (-.685, -.10, .40), (-.63, -.25, .22), (-.52, -.32, .06), (-.42, -.34, .014), (-.31, -.31, .05), (-.22, -.22, .22), (-.215, -.10, .40), (-.24, -.02, .43)], .02)                    # the breast band, plaited, fallen slack
+    c_ = np.array([-.45, .05, .25]); o_ = q - c_; N.plait(g, q, norm(o_ + [0, 0, .001]), .050, rng, 5, .0125)
     H.basket(g, At((.12, .22, 0), y), rng, lambda z: .20 + .05 * np.sin(z * 2.2), .27, n=26, r=.0046, pitch=.0092, stake=.006, col=(.35, .8))
     k = Geo(); H.basket(k, At((0, 0, 0), y), rng, lambda z: .15 + .07 * z, .40, n=24, r=.0046, pitch=.0092, stake=.006, col=(.5, 1.0))
     g.join(k.moved(rotz(-.5) @ tilt(0, -.17) @ np.array([[0, 0, 1.0], [0, 1, 0], [-1, 0, 0]]), (.18, -.48, .165)))
@@ -206,53 +211,34 @@ def netheap(rng):
     return g
 
 
-def vertebra(rng, s=1.0):
-    """One whale vertebra: spongy discs, a waisted drum, arch, tall spine, flat side blades. Drum along X."""
-    k = Geo()
-    q = H.spline(np.array([(.001, -.105, 0), (.09, -.108, 0), (.150, -.100, 0), (.160, -.085, 0), (.150, -.060, 0), (.132, 0, 0), (.150, .060, 0), (.160, .085, 0), (.150, .100, 0), (.09, .108, 0), (.001, .105, 0)]), .010)[:, :2] * s
-    M = np.array([[0, 0, 1.0], [1, 0, 0], [0, 1, 0]])
-    lathe(k, BONE, (0, 0, 0), q, 48, M=M, col=lambda P: ((.80 + .14 * NZ(P * 12, 1.0, 3)) * (1 - .35 * (np.abs(P[..., 0]) > .092 * s) * np.clip(.6 + NZ(P * 40, 1.0, 2), 0, 1)))[..., None] * np.array([1, .96, .88]), wob=.007 * s, seed=rng.random() * 40)
-
-    def blade(pts, w, t, up):
-        C = H.spline(np.asarray(pts, float) * s, .02); n = len(C); T_ = norm(np.gradient(C, axis=0))
-        Bn = norm(np.asarray(up, float) - T_ * (T_ @ np.asarray(up, float))[:, None]); S = np.cross(Bn, T_)
-        w = np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(w)), w); t = np.interp(np.linspace(0, 1, n), np.linspace(0, 1, len(t)), t)
-        a = np.linspace(0, 6.2832, 15)[:-1]
-        pr = np.stack([np.cos(a)[None] * w[:, None] / 2, np.sin(a)[None] * t[:, None] / 2], -1) * s * (1 + .10 * H.nz(np.arange(n)[:, None] * .4, a * 1.0, rng.random() * 30))[..., None]
-        H.sweep(k, BONE, C, S, Bn, pr, (.84 + .10 * NZ(C * 9, 1.0, 2))[:, None] * np.array([1, .96, .88]), uoff=rng.random(2), capmat=BONE)
-    for sd in (-1, 1):
-        blade([(0, sd * .085, .115), (0, sd * .100, .185), (0, sd * .045, .245), (0, 0, .270)], [.10, .085, .09, .09], [.035, .028, .035, .05], (0, 1, .2))
-        blade([(0, sd * .12, .02), (-.01, sd * .22, .015), (-.03, sd * .33, -.005), (-.045, sd * .385, -.015)], [.15, .105, .15, .085], [.075, .026, .014, .007], (0, 0, 1))
-    blade([(0, 0, .235), (-.02, 0, .34), (-.05, 0, .46), (-.08, 0, .56)], [.16, .115, .15, .10], [.07, .026, .016, .008], (0, 1, 0))
-    return k
-
-
 def rib(rng, L=2.2, bend=1.65, w=.105):
-    k = Geo()
-    n = 64
-    a = np.linspace(0, bend, n)
-    r = L / bend
-    C = np.stack([np.sin(a) * r, (1 - np.cos(a)) * r, .02 * np.sin(a * 5)], 1)
-    T_ = norm(np.gradient(C, axis=0)); Bn = np.repeat([Z3], n, 0); S = np.cross(Bn, T_)
-    t = np.linspace(0, 1, n)
-    ww = w * np.interp(t, [0, .03, .10, .22, .6, .92, 1], [.50, .80, .62, .92, 1.0, .85, .62]); tt = w * np.interp(t, [0, .05, .2, .6, 1], [.52, .60, .46, .30, .20])
-    th = np.linspace(0, 6.2832, 23)[:-1]
-    pr = np.stack([np.cos(th)[None] * ww[:, None] / 2, np.sin(th)[None] * tt[:, None] / 2 * (1 - .15 * np.cos(th))[None]], -1) * (1 + .035 * H.nz(t[:, None] * 14, np.cos(th), np.sin(th)))[..., None]
-    c = (.82 + .13 * H.nz(t[:, None] * 9, np.cos(th) * 1.5, np.sin(th) * 1.5, 3))[..., None] * np.array([1, .96, .88])
-    H.sweep(k, BONE, C, S, Bn, pr, np.clip(c, 0, 1), uoff=rng.random(2), capmat=BONE)
+    """One whale rib: flat blade, knuckled head, the photographed face of a real one wrapped round it."""
+    k = Geo(); n = 110; m = 28
+    t = np.linspace(0, 1, n); a = bend * (t + .10 * np.sin(np.pi * t) * (1 - t)); r = L / bend
+    C = np.stack([np.sin(a) * r, (1 - np.cos(a)) * r, .035 * np.sin(a * 2.2) + .012 * np.sin(a * 5)], 1)
+    T_ = norm(np.gradient(C, axis=0)); tw = np.interp(t, [0, .25, 1], [.5, .1, -.35]); up = np.stack([0 * t, np.sin(tw), np.cos(tw)], 1); Bn = norm(up - T_ * (up * T_).sum(1, keepdims=True)); S = np.cross(Bn, T_)
+    ww = w * np.interp(t, [0, .02, .055, .09, .15, .22, .45, .75, .93, .985, 1], [.30, .62, .78, .60, .70, .92, .96, 1.06, .92, .72, .40]); tt = w * np.interp(t, [0, .02, .055, .10, .2, .5, .9, .985, 1], [.34, .62, .72, .52, .46, .36, .24, .18, .10])
+    th = np.linspace(0, 2 * np.pi, m + 1); c, s_ = np.cos(th), np.sin(th); q = np.stack([t[:, None] * L * 5 + 0 * th, np.cos(th)[None] * 1.4 + 0 * t[:, None], np.sin(th)[None] * 1.4 + 0 * t[:, None] + rng.random() * 40], -1)
+    f = 1 + .055 * NZ(q, 1.0, 3) + .02 * NZ(q * 4, 1.0, 2)
+    P = C[:, None] + S[:, None] * (np.sign(c) * np.abs(c) ** .9 * ww[:, None] / 2 * f)[..., None] + Bn[:, None] * (np.sign(s_) * np.abs(s_) ** .85 * tt[:, None] / 2 * f * (1 - .14 * c))[..., None]; P[:, -1] = P[:, 0]
+    cc = (1 - .30 * smooth(t, .05, .0) - .25 * smooth(t, .95, 1.0))[:, None, None] * (1 + .08 * NZ(q * 1.5, 1.0, 2))[..., None] * np.ones(3); tl = st.tile("HB_RibBone")
+    st.sheet(k, "HB_RibBone", P, np.stack([np.broadcast_to(th / (2 * np.pi), (n, m + 1)), np.broadcast_to((t * L / tl)[:, None] + rng.random() * 5, (n, m + 1))], -1), np.clip(cc, 0, 1), out=P - C[:, None])
+    for e, sg in ((0, -1), (-1, 1)):                                            # spongy broken ends
+        rr = np.linspace(0, 1, 5)[:, None, None]; Q = C[e] + (P[e][None] - C[e]) * rr + T_[e] * sg * (.010 * (1 - rr[..., 0] ** 2) + .003 * NZ(np.repeat(P[e][None], 5, 0) * rr * 90, 1.0, 2))[..., None]
+        st.sheet(k, BONE, Q, (Q @ np.stack([S[e], Bn[e]], 1)) / st.tile(BONE), .55, out=T_[e] * sg)
     return k
 
 
 def whalebone(rng):
-    g = Geo()
-    g.join(rib(rng).moved(rotz(.25) @ tilt(.06, -.01), (-1.05, -.50, .055)))
-    g.join(rib(rng, 1.7, 1.5, .09).moved(rotz(2.6) @ tilt(-.08, -.05), (.95, .62, .05)))
-    g.join(vertebra(rng).moved(rotz(.5) @ tilt(.30, .05), (.30, .02, .150)))
-    g.join(vertebra(rng, .92).moved(rotz(-.6) @ tilt(np.pi / 2 + .25, 0) , (-.42, .36, .15)))
-    g.join(vertebra(rng, .85).moved(rotz(1.9) @ tilt(0, np.pi / 2), (.86, -.42, .085)))
-    grass(g, [(-.8, -.45), (-.2, -.3), (.3, .02), (-.42, .36), (.86, -.42), (.5, .7), (0, .8)], rng, 34, .26)
-    for m in (BONE,):                                                        # green where the ground keeps it damp
-        g.paint(lambda P, N_: 1 - (smooth(P[:, 2], .13, .0) * np.clip(.55 + .8 * NZ(P * 7, 1.0, 3), 0, 1))[:, None] * np.array([.62, .42, .66]), (m,))
+    """Ribs and vertebrae of a stranded whale, brought up from the shore and left in the grass."""
+    g = Geo(); flat = lambda x, y: .008 * NZ(np.stack([x * 2, y * 2, 0 * x], -1), 1.0, 2)  # noqa: E731
+    g.join(rib(rng).moved(rotz(.25) @ tilt(.05, .0), (-1.05, -.52, .030)))
+    g.join(rib(rng, 1.7, 1.45, .088).moved(rotz(2.6) @ tilt(-.06, -.03), (.95, .62, .028)))
+    GR.lying(g, rng, scankit.geo("vert_b"), .34, -.12, flat, rotz(.6) @ tilt(np.pi + .10, .08), 1.0, sink=.10)
+    GR.lying(g, rng, scankit.geo("vert_a"), -.40, .34, flat, rotz(-.7) @ tilt(.22, .10), .92, sink=.16)
+    GR.lying(g, rng, scankit.geo("vert_a"), 1.12, -.36, flat, rotz(1.9) @ tilt(np.pi / 2 - .35, .3), .80, sink=.24)
+    g.paint(lambda P, N_: 1 - (smooth(P[:, 2], .10, .0) * np.clip(.35 + .8 * NZ(P * 7, 1.0, 3), 0, 1))[:, None] * np.array([.55, .42, .62]), ("HB_RealBone", "HB_RibBone"))      # green where the ground keeps it damp
+    grass(g, [(-1.2, -.7), (-.8, -.5), (-.2, -.36), (.3, -.1), (.36, -.3), (-.42, .36), (-.2, .4), (1.1, -.4), (.95, -.3), (.2, .75), (.7, .55), (1.2, .4), (0, .1), (-1.0, .1)], rng, 60, .26)
     return g
 
 
@@ -260,14 +246,11 @@ def quern(rng):
     """Hand-mill on a flat stone, meal round it, a bowl of barley."""
     g = Geo(); S_ = "ST_GreyFieldstone"
     R.slab(g, (0, 0), .78, .70, .16, rng, z=.10, tilt=.0)
-    c1 = lambda P: ((.75 + .16 * NZ(P * 11, 1.0, 3)))[..., None] * np.array([1, .98, .95])  # noqa: E731
-    pr = lambda r, h, e, hole: H.spline(np.array([(hole, 0, 0), (r * .96, 0, 0), (r, e, 0), (r * 1.005, h * .6, 0), (r * .97, h - e, 0), (r * .90, h, 0), (hole * 2.2, h * 1.02, 0), (hole * 1.15, h * .93, 0), (hole, h * .75, 0), (hole, 0, 0)]), .010)[:, :2]  # noqa: E731
-    z0 = .108
-    lathe(g, S_, (0, 0, z0), pr(.245, .105, .014, .012), 60, col=c1, wob=.005)
-    lathe(g, S_, (.004, .002, z0 + .118), pr(.225, .085, .014, .042), 60, col=lambda P: c1(P) * .92, wob=.005, seed=9)
-    z1 = z0 + .118 + .080
-    B.log(g, (.155, .05, z1 - .03), (.163, .055, z1 + .15), .034, .032, rng, HW, checks=0, col=tint(rng, .7, .95), taper=-.2)
-    B.log(g, (-.048, 0, z1 - .010), (.048, 0, z1 - .010), .020, .014, rng, HW, checks=0, col=(.7, .68, .64), nc=8)
+    z0 = .104; q = scankit.geo("quern"); lo, hi = q.bounds(); th = hi[2] - lo[2]
+    H.place(g, q, (0, 0, z0 - lo[2] * 1.15), rotz(.8) @ np.diag([1.02, 1.02, 1.15]), 1.0, (.80, .84, .86))                                # nether stone
+    z1 = z0 + th * 1.15 - .004; H.place(g, q, (.004, .003, z1 - lo[2] * 1.0), rotz(2.5) @ np.diag([-.92, .92, 1.0]), 1.0, (.92, .94, .94)); z1 += th
+    B.log(g, (.150, .062, z1 - .04), (.158, .066, z1 + .15), .032, .030, rng, HW, checks=0, col=tint(rng, .7, .95), taper=-.2)
+    B.log(g, (-.046, 0, z1 - .016), (.046, 0, z1 - .016), .020, .014, rng, HW, checks=0, col=(.7, .68, .64), nc=8)
     a = np.linspace(0, 6.2832, 80)                                              # meal in the seam and on the slab
     rr = np.array([.225, .25, .275, .31, .335])[:, None]
     zz = np.array([.004, .016, .013, .004, -.006])[:, None] + z0
@@ -300,8 +283,8 @@ def cooking(rng):
     kk = Geo(); lathe(kk, IRON, (0, 0, 0), [(.001, 0), (.15, 0), (.155, .008), (.147, .008), (.001, .005)], 40, col=.7, wob=.0015)
     H.bar(kk, [(.14, 0, .005), (.30, 0, .03), (.52, 0, .05), (.60, 0, .05)], .024, .007, rng)
     g.join(kk.moved(rotz(-.9) @ tilt(.03, .10), (.36, -.60, .10)))
-    B.log(g, (-.86, -.42, 0), (-.85, -.42, .36), .30, .29, rng, LB, checks=5, col=tint(rng, .6, .85), nc=30)
-    H.place(g, H.scan("wooden_bowl_01"), (-.84, -.42, .362), rotz(.4), .9, (.60, .74, .88))
+    ck = scankit.geo("chop"); lo_, hi_ = (np.array(v_) for v_ in ck.bounds()); sc_ = .36 / (hi_[2] - .0); g.join(ck.moved(np.eye(3) * sc_, (-.86, -.42, 0)))
+    H.place(g, H.scan("wooden_bowl_01"), (-.84, -.42, .352), rotz(.4), .9, (.60, .74, .88))
     H.place(g, H.scan("wooden_spoon"), (-.72, .52, .012), rotz(1.4), 1.0)
     H.place(g, H.scan("wooden_bucket_01"), (.82, .52, 0), rotz(.7), .95, (.50, .66, .84))
     TP.split_wood(g, rng, (.56, .60, .05), (-.44, .12, .0), .05); TP.split_wood(g, rng, (.50, .72, .05), (-.40, .10, .0), .05); TP.split_wood(g, rng, (.52, .66, .125), (-.42, .08, .0), .045)
@@ -345,14 +328,17 @@ def tools(rng):
         a = np.arcsin(min(foot / L, .9))
         M = np.array([[np.cos(roll), 0, np.sin(roll)], [0, 1, 0], [-np.sin(roll), 0, np.cos(roll)]]) @ np.array([[1, 0, 0], [0, np.cos(a), np.sin(a)], [0, -np.sin(a), np.cos(a)]]) @ rotz(yaw)
         g.join(k.moved(M, (x, -foot - .03, z)))
-    lean(rake(rng), -.62, 1.76, .40, .05)
-    lean(hayfork(rng), -.18, 1.8, .42, -.07, .3)
-    lean(spade(rng), .22, 1.25, .34, .03, .1, z=.01)
-    k = Geo(); PO = O.oar(k, rng, np.eye(3), np.zeros(3)) if False else None
-    k = Geo(); B.log(k, (0, 0, 0), (0, 0, 2.15), .05, .046, rng, LB, checks=1, col=tint(rng, .6, .85), taper=.3, bow=.01); lean(k, .55, 2.15, .46, .10)
+    for x in (-1.12, 1.16):                                                      # a rail to lean on: the piece stands by itself too
+        B.log(g, (x, -.050, -.25), (x + rng.normal(0, .02), -.050, 1.16), .085, .08, rng, LB, checks=2, col=tint(rng, .6, .9), taper=.08); lash(g, (x, -.075, .92), (1, 0, 0), Z3, .036, rng, turns=5, d=.010, r2=.045)
+    B.log(g, (-1.34, -.085, .925), (1.38, -.080, .915), .062, .058, rng, LB, checks=2, col=tint(rng, .6, .9), taper=.15, bow=.006)
+    ft = lambda L: .105 / (1 - .92 / L)  # noqa: E731
+    lean(rake(rng), -.66, 1.76, ft(1.72), .05)
+    lean(hayfork(rng), -.20, 1.8, ft(1.76), -.07, .3)
+    lean(spade(rng), .22, 1.25, ft(1.25), .03, .1, z=.01)
+    k = Geo(); B.log(k, (0, 0, 0), (0, 0, 2.15), .05, .046, rng, LB, checks=1, col=tint(rng, .6, .85), taper=.3, bow=.01); lean(k, .52, 2.15, ft(2.15), .06)
     k = Geo(); B.log(k, (0, 0, 0), (0, 0, 1.45), .034, .032, rng, HW, checks=0, col=tint(rng, .7, .9), nc=12)               # flail
     H.ring(k, (0, 0, 1.47), (0, 1, 0), .022, .005, rng, mat=LEA, col=.95); B.log(k, (.03, 0, 1.44), (.09, -.02, .86), .042, .040, rng, HW, checks=0, col=tint(rng, .6, .8), taper=-.2, nc=12)
-    lean(k, .86, 1.45, .32, -.04)
+    lean(k, .84, 1.45, ft(1.45), -.04)
     H.place(g, H.scan("wooden_bucket_01"), (-1.0, -.30, 0), rotz(.4), 1.0, (.50, .66, .84))
     O.coil(g, (.98, -.34, 0), rng, R0=.13, d=.016, turns=5, layers=3, mat=HEMP, col=(.62, .54, .43))
     X.loose(g, (.40, -.52), .20, rng); X.loose(g, (-.36, -.56), .15, rng)
@@ -372,28 +358,18 @@ def hayrack(rng):
     B.log(g, (-L / 2 - .2, .05, hs[2] + .03), (L / 2 + .2, .05, hs[2] + .05), .06, .056, rng, LB, checks=2, col=tint(rng, .55, .9), taper=.15)
     for h in hs[:2]:
         t = np.linspace(-L / 2, L / 2, 40); st.rope(g, np.stack([t, 0 * t + .04, h - .02 * np.abs(np.sin(t / L * 4 * np.pi))], 1), .012, HEMP, 6, (.62, .54, .43))
-    for lv, h in enumerate(hs):
-        nx = 150
-        x = np.linspace(-L / 2 + .12, L / 2 - .12, nx)
-        v = np.linspace(-1, 1, 23)
-        Xg, V = np.meshgrid(x, v, indexing="ij")
-        full = np.clip(.75 + .75 * NZ(np.stack([x * 1.7, 0 * x + lv * 9, 0 * x], -1), 1.0, 2), .25, 1.15)[:, None] * smooth(np.minimum(x + L / 2, L / 2 - x), .05, .35)[:, None]
-        drop = (.50 + .16 * NZ(np.stack([Xg * 2.5, np.sign(V) * 3 + lv, 0 * V], -1), 1.0, 3)) * (.5 + .5 * full)
-        a = np.abs(V)
-        th = (.055 + .085 * np.sin(np.clip(a * 1.15, 0, 1) * np.pi) ** .8) * full
-        y = .04 + np.sign(V) * (th * (.35 + .65 * smooth(a, 0, .4)) + .012 * H.nz(Xg * 9, V * 5, lv))
-        z = h + .055 * full * (1 - a * 3).clip(0, 1) + .03 - drop * np.clip((a - .12) / .88, 0, 1) + .012 * H.nz(Xg * 8, V * 4, lv + 5)
-        P = np.stack([Xg, y, z], -1)
-        st.sheet(g, "ReedThatch", P, np.stack([Xg * 2, z * 2], -1) / st.tile("ReedThatch"), np.array([.95, .88, .60]), away=(0, .04, h - .25) if False else None, out=np.stack([0 * V, np.sign(V) + (V == 0) * 0, .3 + 0 * V + (a < .2) * 2], -1))
-        o_ = np.stack([0 * V, np.sign(V), .3 + (a < .2) * 2.0], -1)                          # the underside of the hay, in shade
-        st.sheet(g, "ReedThatch", P - np.sign(V)[..., None] * np.array([0, .002, 0]) + np.array([0, 0, .002]), np.stack([Xg * 2, z * 2], -1) / st.tile("ReedThatch"), np.array([.42, .38, .26]), out=-o_)
-        n = 9500
-        i, j = rng.integers(1, nx - 1, n), rng.integers(1, 22, n)
-        p = P[i, j] + np.stack([rng.normal(0, .015, n), np.sign(v[j]) * rng.uniform(-.01, .012, n), rng.normal(0, .01, n)], 1)
-        topn = np.abs(v[j]) < .25
-        az = np.where(rng.random(n) < .5, np.sign(v[j] + 1e-6) * np.pi / 2 + rng.normal(0, .5, n), rng.random(n) * 6.283)
-        p0 = np.where(topn, rng.uniform(1.0, 1.7, n), rng.uniform(1.9, 3.0, n))
-        T.blades(g, rng, p, az, rng.uniform(.10, .34, n), rng.uniform(.0018, .0040, n), p0, rng.uniform(-.2, .9, n), np.where(rng.random(n) < .16, rng.choice(T.GREEN, n), rng.choice(T.DEAD, n)), 3, tint=1.0, ao=1.0)
+    nx, nz = 190, 78; x, w = np.meshgrid(np.linspace(-L / 2 + .06, L / 2 - .06, nx), np.linspace(-1, 1, 2 * nz + 1), indexing="ij"); a = np.abs(w); sd = np.where(w < 0, -1.0, 1.0); s0 = rng.random() * 40
+    q = np.stack([x * 1.5, sd * 3 + s0, 0 * x], -1); end = smooth(np.minimum(x + L / 2, L / 2 - x), .0, .30); ztop = hs[2] + .11 + .045 * NZ(q * .9, 1.0, 2); zb = .30 + .10 * NZ(q * 1.3 + 5, 1.0, 3) + .05 * NZ(q * 6, 1.0, 1) + .35 * (1 - end)
+    z = ztop - (ztop - zb) * np.clip((a - .06) / .94, 0, 1); p3 = np.stack([x * 2.2, z * 2.6, sd * 5 + s0], -1)
+    sag = sum(np.exp(-((z - h + .16) / .15) ** 2) for h in hs)                                                                       # it bellies out under every rail it hangs on
+    th = (.085 + .105 * sag * (.75 + .25 * NZ(p3 * .6, 1.0, 2)) + .045 * NZ(p3 * .9, 1.0, 3) + .018 * NZ(p3 * 4, 1.0, 2)) * (.45 + .55 * end) * np.clip(a / .10, 0, 1) ** .5 * (1 - .45 * smooth(a, .85, 1.0))
+    P = np.stack([x, .04 + sd * th, z], -1); tone = (1 + .16 * NZ(p3 * .8 + 7, 1.0, 3) - .18 * smooth(sag, .5, .1))[..., None]; Nh = norm(np.stack([0 * x, sd * 1.0, .35 + 2.2 * smooth(a, .08, .0)], -1))
+    st.sheet(g, "ReedThatch", P, np.stack([x * 1.6, z * 1.6], -1) / st.tile("ReedThatch"), np.clip(np.array([.80, .70, .46]) * tone, 0, 1), out=Nh)
+    n = 46000; p, Np, uv, ti, tj = furs.on(P, rng, n); ii, jj = (uv[:, 0] * (nx - 1)).astype(int), (uv[:, 1] * 2 * nz).astype(int); Ns = Nh[ii, jj]; tp = a[ii, jj] < .07
+    lk = rng.integers(0, 2600, n); la = rng.normal(0, .42, 2600)[(np.floor(p[:, 0] * 9) * 131 + np.floor(p[:, 2] * 7) * 17 + (Ns[:, 1] > 0) * 977).astype(int) % 2600]                                 # wisps lie together
+    wild = rng.random(n) < .55
+    az = np.sign(Ns[:, 1]) * np.pi / 2 + np.where(wild, rng.uniform(-1.62, 1.62, n), la + rng.normal(0, .35, n)); p0 = np.where(tp, rng.uniform(1.2, 1.75, n), np.where(wild, rng.uniform(1.35, 2.6, n), rng.uniform(2.15, 3.0, n)))
+    T.blades(g, rng, p - Ns * .016, az, rng.uniform(.10, .34, n), rng.uniform(.0016, .0040, n), p0, np.where(wild, rng.uniform(.2, 2.2, n), rng.uniform(-.3, .9, n)), np.where(rng.random(n) < .06, rng.choice(T.GREEN, n), rng.choice(T.DEAD, n)), 4, tint=rng.uniform(.6, 1.0, n), ao=1.0, paint=1.0, ao0=.72, aoh=.10)
     straw(g, rng, (0, 0, 0), 2.4, 500, h=.02)
     grass(g, [(x, 0) for x in np.linspace(-L / 2, L / 2, 5)], rng, 40, .25)
     return g
@@ -445,28 +421,20 @@ def woolline(rng):
             H.bars(g, "Wadmal", A, C, .0019, 3, sag=np.abs(a) * .012 + .006, col=np.clip(np.array(c) * 1.1 * rng.uniform(.8, 1.1, (n, 1)), 0, 1), segs=6, fall=.1, seed=i)
         H.seizing(g, p0 - [0, 0, .06], Z3, .024, .014, .004, rng, mat="Wadmal", col=np.array(c) * .8)
         x += .125
-    for x, c in ((.82, (1, .96, .86)), (1.42, (.62, .54, .46))):                  # fleeces over the line, wool out
-        kk = Geo(); fleece(kk, rng, np.zeros(3), 1.15, .56, 0, c, h=.06, n=12000)
-        p0 = at(x + .10)
-        for m in kk.p:
-            q = []
-            for (P, n, uv, col, tr, w1) in [(v[0], v[1], v[2], v[3], v[4], v[5]) for v in kk.p[m]]:
-                q.append((P, n, uv, col, tr, w1))
-            kk.p[m] = q
+    for x, c, dp in ((.72, (1, .96, .86), .10), (1.42, (.42, .34, .28), -.06)):       # fleeces over the line, wool out, still heavy with water at the lower ends
+        p0 = at(x + .10); ph = rng.random() * 9
 
-        def fold(P):
-            s_, w_, h_ = P[:, 0], P[:, 1], P[:, 2]; r = .02
-            th = np.clip(s_ / r, -np.pi / 2, np.pi / 2); ex = np.abs(s_) - r * np.pi / 2
-            y = np.where(ex > 0, np.sign(s_) * (r + h_ + .02 * np.sin(w_ * 14)), np.sin(th) * (r + h_)); z = np.where(ex > 0, -np.maximum(ex, 0), np.cos(th) * (r + h_))
-            return np.stack([w_, y, z], 1) + p0
-        for m in list(kk.p):
-            for v in kk.p[m]:
-                P = np.asarray(v[0], float); e = 1e-3; Q = fold(P); Nq = norm(fold(P + np.asarray(v[1], float) * e) - Q)
-                tr = v[4]; g.add(m, Q, tr if np.cross(Q[tr[:, 1]] - Q[tr[:, 0]], Q[tr[:, 2]] - Q[tr[:, 0]]).ravel() @ Nq[tr[:, 0]].ravel() > 0 else tr[:, ::-1], v[2], v[3], Nq)
-        u, w = np.meshgrid(np.linspace(-.49, .49, 60), np.linspace(-.19, .19, 16), indexing="ij")
-        H.shell(g, "HB_Skin", fold(np.stack([u, w * (1 - .3 * (np.abs(u) / .49) ** 4), 0 * u - .003], -1).reshape(-1, 3)).reshape(60, 16, 3), .003, np.stack([u, w], -1), .8)
+        def place(s_, w_, h_):
+            s_, w_, h_ = np.broadcast_arrays(np.asarray(s_, float) + dp, np.asarray(w_, float), np.asarray(h_, float)); r = .016
+            th = np.clip(s_ / r, -np.pi / 2, np.pi / 2); ex = np.maximum(np.abs(s_) - r * np.pi / 2, 0); w2 = w_ * (1 - .16 * smooth(ex, .0, .35)) + .012 * np.sin(ex * 9 + ph)
+            wave = (.022 * np.sin(w_ * 15 + ph + 2.2 * ex) + .014 * np.sin(w_ * 31 + 2 * ph)) * smooth(ex, .02, .30) + .030 * smooth(ex, .3, .6) * np.sin(w_ * 6 + ph)
+            y = np.where(ex > 0, np.sign(s_) * (r + h_ + .012 + wave * 1.0 + .010), np.sin(th) * (r + h_)); z = np.where(ex > 0, -ex, np.cos(th) * (r + h_))
+            return np.stack([w2, y, z], -1) + p0
+        furs.pelt(g, rng, place, 1.12, .60, c, wool=.052, h=.024, n=2400, dirt=.45)
+        q = g.p["HB_HairCards"][-1]; low = np.clip((p0[2] - .25 - np.asarray(q[0])[:, 2]) / .35, 0, 1)[:, None]                      # wool hangs: tips drawn down, darker where wet
+        P_ = np.asarray(q[0], float); tip = np.tile(np.array([0, 0, .33, .33, .66, .66, 1, 1]), len(P_) // 8)[:, None]; P_ = P_ + tip ** 1.5 * np.array([0, 0, -.022]); g.p["HB_HairCards"][-1] = (P_.astype("f4"), q[1], q[2], (np.asarray(q[3]) * (1 - .28 * low)).astype("f4"), q[4], q[5])
     H.basket(g, At((.35, .55, 0), (0, 1, 0)), rng, lambda z: .20 + .07 * z, .28, n=26, r=.0046, pitch=.0092, stake=.006)
-    fleece(g, rng, np.array([.35, .55, .20]), .46, .42, .3, (1, .96, .86), h=.10, n=5000)
+    fleece(g, rng, np.array([.35, .55, .20]), .46, .42, .3, (1, .96, .86), h=.10, n=900)
     grass(g, [(-L / 2, 0), (L / 2, 0), (.35, .55)], rng, 34, .24)
     return g
 
@@ -478,16 +446,16 @@ def hurdle(rng):
     for i, xx in enumerate(x):
         d = .038 if i in (0, n - 1) else .028
         B.log(g, (xx, 0, -.16), (xx + rng.normal(0, .01), rng.normal(0, .008), H0 + rng.uniform(.05, .16)), d, d * .95, rng, LB, checks=0, col=H.withy(rng, .5, .85) * .95, taper=.15, nc=9)
-    m = int(H0 / .030); t = np.linspace(-.03, 1.03, n * 5)
-    for j in range(m):
-        z = .05 + j * .030
-        r = .0125 * rng.uniform(.75, 1.2)
-        w = np.cos(np.pi * (t * (n - 1)) + (np.pi if j % 2 else 0)) * (.018 + r) * .9
-        P = np.stack([-W / 2 + t * W, w, z + .008 * NZ(np.stack([t * 6, 0 * t + j * 3, 0 * t], -1), 1.0, 2)], 1)
-        st.tube(g, LB, P, r * np.linspace(1.12, .72, len(t))[:: rng.choice([-1, 1])], 7, H.withy(rng, .45, .95), cap=True, uoff=rng.random(), tmat=EG, wob=.05)
-    for _ in range(26):                                                        # tufts of wool caught in it
-        p = np.array([rng.uniform(-W / 2, W / 2), rng.choice([-1, 1]) * .035, rng.uniform(.2, .75)]); k = 14
-        q = p + rng.normal(0, .010, (k, 3)); H.bars(g, "HB_Fleece", q, q + rng.normal(0, .022, (k, 3)) - [0, 0, .012], .0018, 3, col=.9, segs=3, sag=np.full(k, .008))
+    z = .035; j = 0
+    while z < H0:                                                               # hazel as it grows: thick and thin, butt and tip, some short with a second rod let in beside
+        r = .0098 * np.exp(rng.normal(0, .24)); t0, t1 = (-.045 + rng.normal(0, .012), 1.045 + rng.normal(0, .012)); cuts = [(t0, t1)] if rng.random() < .55 else [(t0, (m_ := rng.uniform(.3, .7)) + .06), (m_ - .07, t1)]
+        for ci, (a0, a1) in enumerate(cuts):
+            t = np.linspace(a0, a1, max(12, int((a1 - a0) * n * 6))); sg = np.pi if j % 2 else 0; w = np.cos(np.pi * (t * (n - 1)) + sg); w = np.sign(w) * np.abs(w) ** .8 * (.016 + r); rr = r * (1 if ci == 0 else rng.uniform(.75, 1.15)); out_ = np.clip(np.maximum(-t, t - 1), 0, None)
+            P = np.stack([-W / 2 + t * W, w + rng.normal(0, .3) * out_ + .003 * NZ(np.stack([t * 9, 0 * t + j * 5, 0 * t], -1), 1.0, 2), z + (.006 if ci else 0) + (.011 * NZ(np.stack([t * 5, 0 * t + j * .9, 0 * t], -1), 1.0, 2)) + rng.normal(0, .4) * out_], 1)
+            st.tube(g, LB, P, rr * np.linspace(1.18, .70, len(t))[:: rng.choice([-1, 1])], 8, H.withy(rng, .35, 1.0), cap=True, uoff=rng.random(), tmat="HB_LogEndC", wob=.07)
+        z += r * 2 * rng.uniform(.86, 1.12); j += 1
+    m = 60; p = np.column_stack([rng.uniform(-W / 2, W / 2, m), rng.choice([-1, 1], m) * .026, rng.uniform(.15, .8, m)]); p = p[rng.integers(0, 16, m) if False else np.arange(m)]; kk = rng.integers(0, 13, m); p = p[kk] + rng.normal(0, .012, (m, 3)) * [1, .2, 1]                       # wool the sheep left in it
+    furs.cards(g, rng, p, np.column_stack([0 * kk, np.sign(p[:, 1]), 0 * kk]), np.column_stack([rng.normal(0, .5, m), 0 * kk, -np.ones(m)]), rng.uniform(.03, .08, m), rng.uniform(.018, .035, m), (1, 2, 3), lift=.5, droop=.6, col=(.92, .87, .77))
     grass(g, [(xx, 0) for xx in x], rng, 20, .13)
     return g
 
@@ -503,10 +471,9 @@ def pengate(rng):
         for s in (-1, 1):
             B.trenail(g, (s * W / 2, -.037, z), (0, -1, 0), rng, .011, .012, mat=HW)
     B.plank(g, (-W / 2 + .06, -.028, .20), (W / 2 - .06, -.028, 1.05), .075, .022, (0, -1, 0), rng, HW, tint(rng, .6, .9), splits=1, wane=.006, ds=.06, endmat=EG)
-    for z in (.30, .98):
-        for o in (0, .014):
-            a = np.linspace(0, 6.2832, 36); q = np.stack([-W / 2 - .075 + np.cos(a) * .165, .01 + np.sin(a) * .088, z + o + .006 * np.sin(a * 2)], 1); st.tube(g, LB, q, .0075, 6, H.withy(rng, .5, .8), cap=False)
-    a = np.linspace(0, 6.2832, 30); H.laid(g, np.stack([W / 2 + .072 + np.cos(a) * .135, .01 + np.sin(a) * .070, 1.135 + .035 * np.cos(a) + .01 * np.sin(a * 3)], 1), .014, HEMP, rng, (.62, .54, .43), sides=9, per=.4)
+    for z in (.30, .98):                                                        # withy hinges: twisted twice round post and stile
+        a = np.linspace(0, 6.2832 * 2.15, 60) + 2.2; tl = .035 * np.cos(a - .5); q = np.stack([-W / 2 - .072 + np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .8 * .150, .01 + np.sign(np.sin(a)) * np.abs(np.sin(a)) ** .9 * .083, z + .030 * (a - 2.2) / 6.283 + tl + .008 * NZ(np.column_stack([a, 0 * a + z, 0 * a]), 1.0, 1)], 1); N.withyband(g, q, .0085, rng, (.45, .75))
+    a = np.linspace(0, 6.2832 * 1.12, 44) - .8; N.withyband(g, np.stack([W / 2 + .072 + np.sign(np.cos(a)) * np.abs(np.cos(a)) ** .8 * .150, .01 + np.sin(a) * .085, 1.13 + .060 * np.cos(a) + .012 * (a + .8)], 1), .010, rng, (.5, .8))
     grass(g, [(-W / 2 - .14, 0), (W / 2 + .14, 0)], rng, 40, .24)
     return g
 
@@ -514,7 +481,7 @@ def pengate(rng):
 def walkway(rng):
     """Split planks on sleepers over soft ground, 4 m along X."""
     g = Geo(); L = 4.2
-    T.mud(g, rng, (0, 0), 1.25, h=.02, seed=int(rng.integers(90)), stretch=(1.75, .85), col=.8)
+    f = GR.patch(g, rng, (0, 0), 2.45, .92, "HB_MudWet", h=.030, col=np.array([1.1, 1.0, .86]), k=.6, tufts=1.5, ragged=1.25)
     for x in np.linspace(-L / 2 + .25, L / 2 - .25, 5):
         B.log(g, (x, -.56, .045), (x + rng.normal(0, .04), .56, .045), .12, .11, rng, LB, checks=2, col=tint(rng, .4, .65))
     y = -.42
@@ -529,113 +496,116 @@ def walkway(rng):
 
 
 def steppingstones(rng):
-    g = Geo()
-    T.mud(g, rng, (0, 0), 1.2, h=.015, seed=int(rng.integers(90)), stretch=(1.9, .75), col=.75)
-    x = -2.0; i = 0
+    """Flat stones sunk in a soft path: only their backs show, mud trodden round them, grass over the rims."""
+    g = Geo(); f = GR.patch(g, rng, (0, 0), 2.45, .82, "HB_MudWet", h=.034, col=np.array([1.12, 1.0, .86]), k=.7, tufts=1.6, ragged=1.3)
+    x = -2.0; i = 0; at_ = []
     while x < 2.1:
-        w = rng.uniform(.42, .60)
-        R.slab(g, (x, (.13 if i % 2 else -.13) + rng.normal(0, .04)), w, w * rng.uniform(.75, .95), .16, rng, z=.075 + rng.normal(0, .008), yaw=rng.random() * 3, tilt=.03)
-        x += rng.uniform(.56, .66); i += 1
-    for _ in range(14):
-        X.loose(g, (rng.uniform(-2, 2), rng.choice([-1, 1]) * rng.uniform(.45, .7)), rng.uniform(.06, .15), rng)
-    grass(g, [(rng.uniform(-2.1, 2.1), rng.choice([-1, 1]) * rng.uniform(.4, .75)) for _ in range(24)], rng, 24, .2)
+        w = rng.uniform(.38, .62); y = (.13 if i % 2 else -.13) + rng.normal(0, .05); z = float(f(x, y))
+        R.slab(g, (x, y), w, w * rng.uniform(.68, .95), .18, rng, z=z + .030 + rng.normal(0, .008), yaw=rng.random() * 3, tilt=.045); at_.append((x, y, w)); x += rng.uniform(.54, .70); i += 1
+    pts = []
+    for (x, y, w) in at_:                                                       # turf and crumbs against the edges
+        for a in rng.random(7) * 6.283:
+            pts.append((x + np.cos(a) * w * .50, y + np.sin(a) * w * .43))
+    for _ in range(30):
+        a, b = rng.uniform(-2.1, 2.1), rng.normal(0, .42); X.loose(g, (a, b), rng.uniform(.03, .11), rng, z=float(f(a, b)), sink=.55)
+    for p in pts[::2]:
+        grass(g, [(p[0], p[1], float(f(*p)))], rng, 16, .045, L=.10)
     return g
 
 
 def dungheap(rng):
-    """Byre dung and old bedding thrown in a heap, steaming earth round it, the fork left in."""
+    """Byre dung and old bedding thrown in a heap, forkful on forkful, straw hanging out of it, the ground round it soaked."""
     g = Geo()
-    T.mud(g, rng, (0, 0), 1.75, h=.03, seed=int(rng.integers(90)), mat="MudStraw", col=np.array([.90, .74, .58]))
-    n = 150
-    x, y = np.meshgrid(np.linspace(-1.3, 1.3, n), np.linspace(-1.1, 1.1, n), indexing="ij")
-    r = np.hypot(x / 1.15, y / .92); r = r * (1 + .10 * H.nz(x * 1.5, y * 1.5, 3, 2))
-    z = .78 * np.clip(1 - r ** 1.6, 0, 1) ** .85 * (1 + .12 * H.nz(x * 2, y * 2, 8, 2)) + (.045 * H.nz(x * 6, y * 6, 0, 3) + .028 * np.abs(H.nz(x * 16, y * 16, 5, 2))) * smooth(r, 1.05, .8) - .08 * smooth(r, .95, 1.1) + .01
-    P = np.stack([x, y, z], -1)
-    c = (.72 + .35 * H.nz(x * 5, y * 5, 2, 3))[..., None] * np.array([1.0, .88, .70])
-    st.sheet(g, "MudStraw", P, np.stack([x, y + z * .7], -1) / st.tile("MudStraw"), np.clip(c, .15, 1), out=(0, 0, 1))
-    from scipy.interpolate import RegularGridInterpolator
-    f = RegularGridInterpolator((x[:, 0], y[0]), z)
-    m = 5200; a = rng.random(m) * 6.283; q = np.sqrt(rng.random(m)); p = np.stack([np.cos(a) * q * 1.12, np.sin(a) * q * .92], 1); pz = f(p)
-    T.blades(g, rng, np.column_stack([p, pz + .004]), rng.random(m) * 6.283, rng.uniform(.05, .22, m), rng.uniform(.0018, .0038, m), rng.uniform(1.0, 1.75, m), rng.uniform(-.2, .8, m), rng.choice(T.DEAD, m), 3, tint=.62, ao=.9, paint=.85)
-    for i in range(46):
-        a, q = rng.random() * 6.283, .95 * np.sqrt(rng.random()); u = np.array([np.cos(a) * q * 1.05, np.sin(a) * q * .85])
-        lump(g, np.array([*u, float(f(u)) + .012]), rng.uniform(.035, .085), rng, "MudStraw", rng.uniform(.45, .8))
+    lobes = [(0, 0, .74, 1.0)] + [(np.cos(a) * r, np.sin(a) * r * .8, rng.uniform(.10, .16) + .55 * (1 - r) ** 1.2, rng.uniform(.26, .42)) for a, r in zip(rng.random(22) * 6.283, rng.uniform(.15, .74, 22))]
+
+    def form(u, v):
+        z = 0 * u
+        for x, y, h, r in lobes:
+            d = np.hypot((u - x) / (r * 1.15), (v - y) / (r * .95)); z = np.maximum(z, h * np.clip(1 - d ** 1.9, 0, 1) ** .8) + (.18 * h * np.clip(1 - d ** 2, 0, 1) if h < .5 else 0)
+        q = np.stack([u, v, 0 * u + 3], -1); b = smooth(z, .02, .15)
+        return z + b * (.040 * NZ(q * 6, 1.0, 3) + .022 * np.abs(NZ(q * 15, 1.0, 2)))
+    wet = lambda u, v, z: (.62 + .55 * smooth(z, .0, .30))[..., None] * (1 + .30 * NZ(np.stack([u * 4, v * 4, z * 4], -1), 1.0, 3))[..., None] * np.array([1, .97, .90])  # noqa: E731
+    GR.patch(g, rng, (0, -.05), 1.75, 1.45, "HB_MudWet", h=.030, col=np.array([1.05, .90, .72]), tufts=1.2)
+    f = GR.patch(g, rng, (0, 0), 1.18, .98, "HB_Muck", h=.035, form=form, res=.013, k=.9, col=1.0, shade=wet, tufts=0, ragged=.8, sink=.10, steep=True)
+    m = 7600; a = rng.random(m) * 6.283; q = np.sqrt(rng.random(m)); cl = rng.integers(0, 260, m); x, y = np.cos(a) * q * 1.14, np.sin(a) * q * .94
+    cx, cy, ct = rng.uniform(-1, 1, 260), rng.uniform(-.8, .8, 260), rng.random(260) * 6.28; tuft = rng.random(m) < .6                 # bedding comes out in wads, laid one way
+    x = np.where(tuft, cx[cl] + rng.normal(0, .045, m), x); y = np.where(tuft, cy[cl] + rng.normal(0, .045, m), y); z = f(x, y); ok = z > -.02
+    x, y, z, tuft, cl = x[ok], y[ok], z[ok], tuft[ok], cl[ok]; m = len(x)
+    T.blades(g, rng, np.column_stack([x, y, z + .002]), np.where(tuft, ct[cl] + rng.normal(0, .35, m), rng.random(m) * 6.283), rng.uniform(.05, .20, m), rng.uniform(.0018, .0036, m), rng.uniform(1.15, 1.75, m), rng.uniform(-.1, .7, m), rng.choice(T.DEAD, m), 3, tint=.62, ao=1.0, paint=1.15)
     k = hayfork(rng, 1.7); g.join(k.moved(tilt(np.pi + .35, .15), (.10, -.55, 2.02)))
-    grass(g, [(np.cos(t) * 1.45, np.sin(t) * 1.25) for t in np.linspace(0, 6.1, 18)], rng, 26, .25)
     return g
 
 
 def mud(rng):
-    """A trodden, puddled patch to lay in a yard or a gateway"""
-    g = Geo()
-    n = 200; Rr = 2.0
-    x, y = np.meshgrid(np.linspace(-1.2, 1.2, n) * Rr, np.linspace(-1.2, 1.2, n) * Rr * .8, indexing="ij")
-    r = np.hypot(x / Rr, y / Rr / .8) + .16 * H.nz(x * .9, y * .9, 4, 3)
-    z = .035 * (1 - smooth(r, .5, 1.0)) - .06 * smooth(r, .85, 1.1) + .020 * H.nz(x * 1.6, y * 1.6, 1, 3) * smooth(r, 1.0, .7) + .006 * H.nz(x * 9, y * 9, 0, 3)
-    for i in range(95):                                                        # feet and hooves
-        a, q = rng.random() * 6.283, .85 * np.sqrt(rng.random()); c = np.array([np.cos(a) * q * Rr, np.sin(a) * q * Rr * .8]); th = rng.normal(.4, .7) + np.pi * (rng.random() < .5); hoof = rng.random() < .6
-        u, v = (x - c[0]) * np.cos(th) + (y - c[1]) * np.sin(th), -(x - c[0]) * np.sin(th) + (y - c[1]) * np.cos(th)
-        d = np.minimum(np.hypot(u / .045, (v - .024) / .020), np.hypot(u / .045, (v + .024) / .020)) if hoof else np.minimum(np.hypot((u - .05) / .085, v / .046), np.hypot((u + .10) / .040, v / .033))
-        z = z - (.030 if hoof else .022) * smooth(d, 1.15, .8) + .010 * np.exp(-((d - 1.4) / .25) ** 2)
-    low = smooth(z, .024, .008) * smooth(r, .85, .6)
-    P = np.stack([x, y, z], -1)
-    st.sheet(g, "ST_Trodden", P, P[..., :2] / st.tile("ST_Trodden"), ((.80 - .42 * low + .08 * H.nz(x * 3, y * 3, 6, 3)))[..., None] * np.array([1, .95, .88]), out=(0, 0, 1))
-    g.p["ST_Trodden"][-1] = (lambda e: tuple(e[:4]) + (e[4][(np.asarray(e[0])[e[4]][:, :, 2].max(1) > -.03)],) + tuple(e[5:]))(g.p["ST_Trodden"][-1])
-    # water stands where it is lowest: a flat sheet just under the ridges, cut to where the mud is below it
-    w = .010; f = np.where((z < w + .003) & (r < .72), 1, 0)
-    t = st.grid_tris(n, n); keep = f.ravel()[t].sum(1) >= 1
-    Q = np.stack([x, y, 0 * x + w], -1).reshape(-1, 3); tt = t[keep]; ix = np.unique(tt); mp = np.zeros(len(Q), int); mp[ix] = np.arange(len(ix)); tt = mp[tt]; Q = Q[ix]
-    if len(tt) and np.cross(Q[tt[0, 1]] - Q[tt[0, 0]], Q[tt[0, 2]] - Q[tt[0, 0]])[2] < 0:
-        tt = tt[:, ::-1]
-    if len(tt):
-        g.add("ST_Water", Q, tt, Q[:, :2], .9, np.repeat([Z3], len(Q), 0))
-    straw(g, rng, (0, 0, .015), 1.5, 260, h=.012)
-    m = 2600; a = rng.random(m) * 6.283; q = rng.uniform(.72, 1.12, m); p = np.stack([np.cos(a) * q * Rr, np.sin(a) * q * Rr * .8, np.full(m, -.012)], 1)
-    T.blades(g, rng, p, rng.random(m) * 6.283, rng.gamma(6, .015, m), rng.uniform(.003, .0055, m), rng.uniform(.1, 1, m), rng.uniform(.4, 1.5, m), np.where(rng.random(m) < .25, rng.choice(T.DEAD, m), rng.choice(T.GREEN, m)), tint=.65)
-    for _ in range(18):
-        X.loose(g, (rng.uniform(-1.5, 1.5), rng.uniform(-1.2, 1.2)), rng.uniform(.04, .11), rng)
+    """A trodden, puddled patch to lay in a yard or a gateway: poached soil, prints that have slumped, water standing where they meet."""
+    g = Geo(); Rx, Ry = 2.0, 1.6; pr = []
+    for i in range(26):                                                         # beasts and people walk in lines: hoof after hoof along a few tracks
+        x, y, th = rng.uniform(-1.6, 1.6), rng.uniform(-1.2, 1.2), rng.normal(.35, .35) + np.pi * (rng.random() < .5); hoof = rng.random() < .62
+        for j in range(int(rng.integers(4, 11))):
+            sd = 1 if j % 2 else -1; st_ = .30 if hoof else .36
+            pr.append((x + np.cos(th) * st_ * j - np.sin(th) * sd * .09 + rng.normal(0, .025), y + np.sin(th) * st_ * j + np.cos(th) * sd * .09 + rng.normal(0, .025), th + rng.normal(0, .16), hoof, rng.uniform(.55, 1.25), rng.uniform(.9, 1.35)))
+
+    def form(u, v):
+        q = np.stack([u, v, 0 * u + 5], -1); w = .010 * NZ(q * 12, 1.0, 2); z = .034 * NZ(q * 1.1, 1.0, 2) + .012 * NZ(q * 3.4, 1.0, 2) + .004 * NZ(q * 18, 1.0, 2)
+        for x, y, th, hoof, dp, big in pr:
+            m = (np.abs(u - x) < .26) & (np.abs(v - y) < .26)
+            if not m.any():
+                continue
+            du, dv = u[m] - x + w[m], v[m] - y + w[m]; a, b = (du * np.cos(th) + dv * np.sin(th)) / big, (-du * np.sin(th) + dv * np.cos(th)) / big
+            d = np.minimum(np.hypot(a / .058, (b - .024) / .022), np.hypot(a / .058, (b + .024) / .022)) if hoof else np.minimum(np.hypot((a - .050) / .090, b / .046), np.hypot((a + .085) / .052, b / .035))
+            z[m] += dp * (-(.030 if hoof else .022) * smooth(d, 1.35, .55) + .011 * np.exp(-((d - 1.55) / .35) ** 2) * (1 + .6 * np.sign(a)))
+        return z
+    f = GR.patch(g, rng, (0, 0), Rx, Ry, "HB_MudWet", h=.045, form=form, res=.0145, k=.55, col=np.array([1.12, 1.0, .86]), tufts=1.0, shade=lambda u, v, z: (.60 + .50 * smooth(z, .004, .045))[..., None])
+    # water: one level, seen only where the mud lies lower, so every puddle ends where the ground rises out of it
+    n = 230; x, y = np.meshgrid(np.linspace(-Rx, Rx, n), np.linspace(-Ry, Ry, n), indexing="ij"); z, d = f(x, y, True); w = float(np.quantile(z[d < .75], .20)); f_ = (z < w + .004) & (d < .80)
+    from scipy.ndimage import label
+    lb, nl = label(f_); bad = np.unique(lb[f_ & (d > .765)]); f_ &= ~np.isin(lb, bad)                    # nothing that would run out over the rim
+    t = st.grid_tris(n, n); t = t[f_.ravel()[t].any(1)]; j = np.unique(t); r = np.zeros(n * n, int); r[j] = np.arange(len(j)); Q = np.stack([x, y, 0 * x + w], -1).reshape(-1, 3)[j]; t = r[t]
+    if np.cross(Q[t[0, 1]] - Q[t[0, 0]], Q[t[0, 2]] - Q[t[0, 0]])[2] < 0:
+        t = t[:, ::-1]
+    g.add("ST_Water", Q, t, Q[:, :2], np.array([.80, .72, .60]), np.repeat([Z3], len(Q), 0))
+    m = 420; q = rng.uniform(-1, 1, (m, 2)) * [Rx * .85, Ry * .85]; zz = np.maximum(f(q[:, 0], q[:, 1]), w)
+    T.blades(g, rng, np.column_stack([q, zz + .002]), rng.random(m) * 6.28, rng.uniform(.05, .22, m), rng.uniform(.0018, .0036, m), rng.uniform(1.45, 1.68, m), rng.uniform(-.05, .3, m), rng.choice(T.DEAD, m), 3, tint=.6, paint=.7)
+    for _ in range(26):
+        a, b = rng.uniform(-1.6, 1.6), rng.uniform(-1.25, 1.25); X.loose(g, (a, b), rng.uniform(.03, .10), rng, z=float(f(a, b)), sink=.55)
     return g
 
 
-def shellgeo(rng, kind):
-    """limpet: a ribbed cone; mussel: a cupped blue drop"""
-    k = Geo()
-    if kind == "limpet":
-        t, a = np.meshgrid(np.linspace(.02, 1, 7), np.linspace(0, 6.2832, 17), indexing="ij"); r = rng.uniform(.016, .026)
-        rr = r * t * (1 + .05 * np.cos(a * 8)) ; P = np.stack([np.cos(a) * rr * 1.18, np.sin(a) * rr, r * .75 * (1 - t ** 1.3)], -1); P[:, -1] = P[:, 0]
-        c = np.array([.92, .84, .70]) * rng.uniform(.55, 1.0) * (1 - .2 * np.cos(a * 8)[..., None] * .5)
-        st.sheet(k, "HB_Shell", P, np.stack([a / 6.28, t * r / .06], -1), np.clip(c, 0, 1), out=(0, 0, 1))
-    else:
-        L = rng.uniform(.045, .070); u, v = np.meshgrid(np.linspace(0, 1, 9), np.linspace(-1, 1, 9), indexing="ij"); wd = .27 * L * np.sin(np.pi * np.clip(u * .93 + .04, 0, 1)) ** .6 * (.6 + .5 * u)
-        P = np.stack([(u - .5) * L, v * wd, .20 * L * np.sqrt(np.clip(1 - v ** 2, 0, 1)) * np.sin(np.pi * np.clip(u * .9 + .06, 0, 1)) ** .7], -1)
-        st.sheet(k, "HB_Shell", P, np.stack([v * wd / .06, u * L / .06], -1), np.array([.20, .22, .33]) * rng.uniform(.7, 1.5), out=(0, 0, 1))
-    return k
-
-
 def midden(rng):
-    """Kitchen heap: limpets, mussels, fishbone, ash and black earth, a broken crock."""
-    g = Geo(); n = 120
-    x, y = np.meshgrid(np.linspace(-1.1, 1.1, n), np.linspace(-.9, .9, n), indexing="ij")
-    r = np.hypot(x / .95, y / .75) * (1 + .12 * H.nz(x * 1.7, y * 1.7, 3, 2))
-    z = .30 * np.clip(1 - r ** 1.7, 0, 1) + (.030 * H.nz(x * 5, y * 5, 0, 3) + .010 * H.nz(x * 18, y * 18, 0, 2)) * smooth(r, 1.1, .8) + .012 - .07 * smooth(r, .95, 1.12)
-    P = np.stack([x, y, z], -1)
-    ash = smooth(H.nz(x * 1.6, y * 1.6, 12, 3), .0, .9)[..., None]
-    st.sheet(g, "ShingleShell", P, P[..., :2] / st.tile("ShingleShell"), np.array([.50, .45, .40]) * (1 - ash) + np.array([.82, .80, .78]) * ash, out=(0, 0, 1))
-    from scipy.interpolate import RegularGridInterpolator
-    f = RegularGridInterpolator((x[:, 0], y[0]), z)
-    kinds = [shellgeo(rng, "limpet") for _ in range(8)] + [shellgeo(rng, "mussel") for _ in range(8)]
-    for i in range(1500):
-        a, q = rng.random() * 6.283, min(1.12, abs(rng.normal(0, .5))); u = np.array([np.cos(a) * q * .95, np.sin(a) * q * .75]); u = np.clip(u, [-1.05, -.85], [1.05, .85])
-        M = rotz(rng.random() * 6.28) @ tilt(rng.normal(0, .5) + np.pi * (rng.random() < .35), rng.normal(0, .5))
-        g.join(kinds[int(rng.integers(16)) if rng.random() < .7 else int(rng.integers(8))].moved(M * rng.uniform(.85, 1.2), (*u, float(f(u)) + .010)))
-    for i in range(26):                                                        # backbones and loose bones
-        a, q = rng.random() * 6.283, .75 * np.sqrt(rng.random()); u = np.array([np.cos(a) * q * .9, np.sin(a) * q * .7]); c = np.array([*u, float(f(u)) + .012]); d = rotz(rng.random() * 6.28) @ np.array([1.0, 0, 0]); w = np.cross(d, Z3)
-        L = rng.uniform(.10, .24); m = 12; t = np.linspace(-.5, .5, m)[:, None]; C = c + d * t * L + Z3 * (.012 * np.sin(t * 5)); 
-        if i < 12:
-            st.tube(g, BONE, C, .0022, 5, .9); A = np.repeat(C, 2, 0); s = np.tile([1, -1], m)[:, None]; H.bars(g, BONE, A, A + (w * s * .75 + d * .55) * (.034 * (1 - np.abs(np.repeat(t, 2, 0)) * .9)) + [0, 0, .004], .0007, 3, col=.95)
+    """Kitchen heap: limpets, mussels, cockles whole and broken, bones, ash and black earth."""
+    g = Geo()
+    form = lambda u, v: .30 * np.clip(1 - (np.hypot(u / .92, v / .72)) ** 1.8, 0, 1) + .020 * NZ(np.stack([u * 4, v * 4, 0 * u], -1), 1.0, 3)  # noqa: E731
+
+    def shade(u, v, z):
+        a = smooth(NZ(np.stack([u * 1.9, v * 1.9, 0 * u + 12], -1), 1.0, 3), .10, .75)[..., None]                             # tipped ash
+        return (1 - a) * np.array([1.0, .96, .90]) + a * np.array([3.4, 3.4, 3.5])
+    f = GR.patch(g, rng, (0, 0), 1.12, .92, "HB_Muck", h=.03, col=.95, form=form, k=.55, res=.016, shade=shade, tufts=1.4, steep=True)
+    # shells lie in drifts, hollow side down more often than not; thousands small, so they are thinned copies
+    names, pr = ("limpet", "mussel", "cockle"), (.55, .36, .09)
+    n = 1150; dr = rng.normal(0, .42, (14, 2)) * [.95, .75]
+    for i in range(n):
+        c = dr[int(rng.integers(14))] + rng.normal(0, .17, 2) if rng.random() < .75 else rng.normal(0, .5, 2) * [1, .8]
+        if np.hypot(c[0] / 1.15, c[1] / .95) > 1:
+            continue
+        k = scankit.geo(names[int(rng.choice(3, p=pr))]); e = 1e-2; gx = float(f(c[0] + e, c[1]) - f(c[0] - e, c[1])) / (2 * e); gy = float(f(c[0], c[1] + e) - f(c[0], c[1] - e)) / (2 * e); up = norm(np.array([-gx, -gy, 1.0]))
+        M = frame(z=up, x=(1, 0, 0)); x_ = norm(np.array([1.0, 0, 0]) - up * up[0]); M = np.stack([x_, np.cross(up, x_), up], 1) @ rotz(rng.random() * 6.28) @ tilt(rng.normal(0, .33) + np.pi * (rng.random() < .42), rng.normal(0, .33))
+        lo, hi = k.bounds(); s_ = rng.uniform(.72, 1.18); wear = rng.uniform(.55, 1.0) * np.array([1, .97, .92]); mid = (lo + hi) / 2
+        if rng.random() < .30:                                                                 # a broken one: only part of it is there
+            v = k.p["HB_RealShell"][0]; q = Geo(); cut_ = rng.normal(size=2); P_ = np.asarray(v[0]); b = P_[v[4]].mean(1)[:, :2] @ norm(cut_); kp = b + .002 * np.sin(b * 0 + P_[v[4]].mean(1)[:, 0] * 900) > rng.uniform(-.006, .006)
+            if kp.sum() < 40:
+                continue
+            q.p["HB_RealShell"] = [(v[0], v[1], v[2], v[3], v[4][kp], v[5])]; k = q
+        H.place(g, k, np.array([c[0], c[1], float(f(c[0], c[1])) + .0045]) - M @ mid * s_, M, s_, wear)
+    for i in range(30):                                                        # backbones, ribs and split long bones
+        a, q = rng.random() * 6.283, .80 * np.sqrt(rng.random()); u = np.array([np.cos(a) * q * .95, np.sin(a) * q * .75]); d = rotz(rng.random() * 6.28) @ np.array([1.0, 0, 0]); w = np.cross(d, Z3)
+        L = rng.uniform(.09, .22); m = 14; t = np.linspace(-.5, .5, m)[:, None]; C = np.append(u, 0) + d * t * L; zz = f(C[:, 0], C[:, 1]); C[:, 2] = np.polyval(np.polyfit(t[:, 0], zz, 1), t[:, 0]) + .35 * max(0, (zz - np.polyval(np.polyfit(t[:, 0], zz, 1), t[:, 0])).max()) + .004 + .012 * L * np.sin(t[:, 0] * 4)
+        if i < 11:
+            st.tube(g, BONE, C, .0022 * (1 + .25 * np.cos(np.arange(m) * np.pi)), 6, .9); A = np.repeat(C, 2, 0); s = np.tile([1, -1], m)[:, None]; H.bars(g, BONE, A, A + (w * s * .75 + d * .55) * (.034 * (1 - np.abs(np.repeat(t, 2, 0)) * .9)) + [0, 0, .003], .0007, 3, col=.95)
         else:
-            st.tube(g, BONE, C[:8], np.interp(np.arange(8), [0, 1, 4, 6, 7], [.0085, .007, .0045, .007, .009]) * rng.uniform(.7, 1.2), 8, rng.uniform(.7, 1), tmat=BONE)
-    m = 700; a = rng.random(m) * 6.283; q = rng.uniform(.9, 1.2, m); T.blades(g, rng, np.stack([np.cos(a) * q * .95, np.sin(a) * q * .75, np.full(m, -.01)], 1), rng.random(m) * 6.283, rng.gamma(7, .02, m), rng.uniform(.003, .0055, m), rng.uniform(.1, .9, m), rng.uniform(.4, 1.4, m), np.where(rng.random(m) < .2, rng.choice(T.DEAD, m), rng.choice(T.GREEN, m)), tint=.8)
+            sc = rng.uniform(.6, 1.15); st.tube(g, BONE, C, np.interp(t[:, 0], [-.5, -.44, -.34, 0, .34, .44, .5], [.0050, .0105, .0068, .0055, .0070, .0115, .0055]) * sc, 9, rng.uniform(.42, .85) * np.array([1, .90, .72]), tmat=BONE, uoff=rng.random())
+    for i in range(60):                                                        # fire-cracked stones, charcoal, a sherd or two
+        a, q = rng.random() * 6.28, 1.05 * np.sqrt(rng.random()); u = (np.cos(a) * q, np.sin(a) * q * .8); z = float(f(*u))
+        X.loose(g, u, rng.uniform(.03, .10), rng, z=z, sink=.35) if i < 26 else lump(g, (*u, z + .004), rng.uniform(.010, .030), rng, "HB_Embers", rng.uniform(.6, 1))
     return g
 
 

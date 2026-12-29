@@ -5,7 +5,17 @@ BASE=dict( # ewe, metres; left side
  scapula=(.17,.06,.53),upperarm=(.245,.085,.405),forearm=(.165,.088,.335),hand=(.185,.082,.185),toe_f=(.187,.082,.068),toe_f_t=(.225,.082,.012),thigh=(-.225,.07,.46),shin=(-.150,.095,.362),foot=(-.281,.085,.213),toe_h=(-.262,.085,.068),toe_h_t=(-.225,.085,.012))
 SEC=np.array([(-.36,.05,.07,.46),(-.32,.10,.12,.455),(-.22,.145,.155,.445),(-.08,.165,.175,.430),(.06,.168,.180,.425),(.18,.150,.175,.435),(.26,.115,.15,.455),(.31,.07,.10,.475)])
 P=dict(ewe=dict(s=1.,head=1.10,trunk=1.,leg=1.,muz=1.,wool=.095),ram=dict(s=1.13,head=1.10,trunk=1.0,leg=.98,muz=1.,wool=.050),lamb=dict(s=.56,head=1.32,trunk=.74,leg=1.18,muz=.80,wool=.021))
+DOWN=None # degrees the head turns nose-down when the animal is sculpted with its mouth in the grass (sheep_make --graze); a thick woolly neck cannot be skinned through that angle
+def down(on): global DOWN; DOWN=dict(ewe=30,ram=30,lamb=34) if on else None
+def tip(v,a): a=np.radians(a); v=np.asarray(v,float); return np.stack([v[...,0]*np.cos(a)+v[...,2]*np.sin(a),v[...,1],-v[...,0]*np.sin(a)+v[...,2]*np.cos(a)],-1)
 def J(kind):
+    o=J0(kind)
+    if not DOWN: return o
+    p=P[kind]; s=p['s']; a=DOWN[kind]; h=o['head'].copy(); L=dict(ewe=.158,ram=.172,lamb=.076)[kind]; t=np.radians((38 if kind!='lamb' else 32)+a); off=tip(np.array([.050,0,-.027])*s*p['head']/1.10,a)
+    n1=o['neck_01']+np.array([.004,0,-.030])*s; hd=np.array([n1[0]+.185*s,0,L*np.sin(t)+.034*s*p['head']/1.10*np.cos(t)-off[2]+.004]); n2=n1*.50+hd*.50+np.array([.004,0,.022])*s
+    for n in ('head_t','jaw','jaw_t'): o[n]=hd+tip(o[n]-h,a)
+    o['neck_01'],o['neck_02'],o['head']=n1,n2,hd; return o
+def J0(kind):
     """joints of one kind: legs keep their place under the trunk, the trunk shrinks about its axis"""
     p=P[kind]; k=p['leg']; o={}
     for n,v in BASE.items():
@@ -21,7 +31,7 @@ def sections(kind):
     p=P[kind]; a=SEC.copy(); a[:,1]*=p['trunk']; a[:,2]*=p['trunk']**.9; a[:,3]+=.44*(p['leg']-1)*.9+(1-p['trunk'])*.045; a*=p['s']; return a
 def head_xf(kind):
     """scan head frame -> world: scale, rotation (nose down), origin"""
-    p=P[kind]; j=J(kind); s=p['head']*p['s']; t=np.radians(38 if kind!='lamb' else 32); R=np.array([[np.cos(t),0,np.sin(t)],[0,1,0],[-np.sin(t),0,np.cos(t)]]); o=j['head']+np.array([.050,0,-.027])*p['s']*p['head']/1.10; return s,R,o
+    p=P[kind]; j=J(kind); s=p['head']*p['s']; g=DOWN[kind] if DOWN else 0; t=np.radians((38 if kind!='lamb' else 32)+g); R=np.array([[np.cos(t),0,np.sin(t)],[0,1,0],[-np.sin(t),0,np.cos(t)]]); o=j['head']+tip(np.array([.050,0,-.027])*p['s']*p['head']/1.10,g); return s,R,o
 def H(kind,q):
     s,R,o=head_xf(kind); q=np.array(q,float); k=P[kind]['muz']; 
     if k!=1: q=q.copy(); q[...,0]=np.where(q[...,0]>0,q[...,0]*k,q[...,0])

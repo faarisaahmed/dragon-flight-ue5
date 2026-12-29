@@ -95,7 +95,7 @@ def rowcol(path, rows=8):
 
 def face_spots(p):
     """eyes, nose and lips keep small triangles"""
-    s = p[14][5]; E = Q.world(p, p[7][0]); N = Q.world(p, p[9][:, :3].mean(0) * [1, 0, 1]); return [(E * [1, sg, 1], .024 * s ** .6, 2.6) for sg in (1, -1)] + [(N, .034 * s, 2.2)]
+    s = p[14][5]; E = Q.world(p, p[7][0]); N = Q.world(p, p[9][:, :3].mean(0) * [1, 0, 1]); return [(E * [1, sg, 1], .024 * s ** .6, 2.6) for sg in (1, -1)] + [(N, .034 * s, 2.2)] + ([(Q.world(p, np.array([u, .020, Q.mouth_z(u, p[10])])) * [1, sg, 1], .020, 1.9) for u in (.012, .046) for sg in (1, -1)] if p[14][8] > 0 else []) # lips that open
 
 
 def skin(S_, size=4096, fast=False, tris=60000, name=None):
@@ -134,20 +134,25 @@ def heat(v, f, bones, names):
     M = coo_matrix((np.concatenate(W), (np.concatenate(I), np.concatenate(J))), (n, n)).tocsr(); M.data = np.maximum(M.data, 1e-3); La = diags(np.asarray(M.sum(1)).ravel()) - M; ar = np.zeros(n); fa = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1) / 6; [np.add.at(ar, f[:, k], fa) for k in range(3)]
     d = np.full((n, len(names)), 9.)
     for j, nm in enumerate(names):
-        a, b = bones[nm][:2]; ab = b - a; t = np.clip((v - a) @ ab / (ab @ ab), 0, 1); d[:, j] = np.linalg.norm(v - a - t[:, None] * ab, axis=1)
+        a, b = bones[nm][:2]; ab = b - a; t = np.clip((v - a) @ ab / (ab @ ab), 0, 1); r = v - a - t[:, None] * ab
+        if nm.startswith(('pelvis', 'spine', 'chest')): # the spine lies near the back: let it reach down through the trunk, or the belly hangs on the legs
+            c = (a + b) / 2; k = (np.abs(v[:, 0] - c[0]) < .035) & (np.abs(v[:, 1]) < .02) & (v[:, 2] > .35 * c[2]); D = .72 * (c[2] - v[k, 2].min()) if k.any() else 0.; r[:, 2] += np.clip(-r[:, 2], 0, D)
+        d[:, j] = np.linalg.norm(r, axis=1)
         if nm.endswith('_l'): d[v[:, 1] < -.004, j] = 9
         if nm.endswith('_r'): d[v[:, 1] > .004, j] = 9
-    m = d.min(1); near = d < m[:, None] * 1.0001; h = ar / np.maximum(m, .004) ** 2; lu = splu((La + diags(h)).tocsc()); X = lu.solve(near / near.sum(1, keepdims=True) * h[:, None]); return limit(np.clip(X, 0, 1))
+    m = d.min(1); near = d < m[:, None] * 1.0001; h = ar / np.maximum(m, .004) ** 2; lu = splu((La + diags(h)).tocsc()); X = lu.solve(near / near.sum(1, keepdims=True) * h[:, None]); return np.clip(X, 0, 1)
 
 
-def limit(W): k = np.argsort(-W, 1)[:, 4:]; W = W.copy(); np.put_along_axis(W, k, 0, 1); W[W < .01] = 0; return W / np.maximum(W.sum(1, keepdims=True), 1e-9)
+def limit(W):
+    """at most four bones; the fifth weight is taken off all of them, so a bone fades out instead of dropping out"""
+    k = np.argsort(-W, 1); q = np.take_along_axis(W, k[:, 4:5], 1); W = np.maximum(W - q, 0); np.put_along_axis(W, k[:, 4:], 0, 1); W[W < .003] = 0; return W / np.maximum(W.sum(1, keepdims=True), 1e-9)
 
 
 class Weights:
     def __init__(s, S_, sk):
         from scipy.spatial import cKDTree
-        v0, inv = np.unique(sk['v'].round(6), axis=0, return_inverse=True); f0 = inv.ravel()[sk['f']]; f0 = f0[(f0[:, 0] != f0[:, 1]) & (f0[:, 1] != f0[:, 2]) & (f0[:, 0] != f0[:, 2])]; v, f = simplify(v0, f0, 22000); s.names = [b for b in S_.bones if b != 'root']; W = heat(v, f, S_.bones, s.names); s.W = limit(S_.fix_weights(v, Q.marks(v, S_.p), W, s.names)); s.t = cKDTree(v)
-    def __call__(s, P): d, i = s.t.query(P, k=4); w = 1 / (d + 1e-5) ** 2; return limit((s.W[i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1))
+        v0, inv = np.unique(sk['v'].round(6), axis=0, return_inverse=True); f0 = inv.ravel()[sk['f']]; f0 = f0[(f0[:, 0] != f0[:, 1]) & (f0[:, 1] != f0[:, 2]) & (f0[:, 0] != f0[:, 2])]; v, f = simplify(v0, f0, 22000); s.names = [b for b in S_.bones if b != 'root']; W = heat(v, f, S_.bones, s.names); s.W = W; s.t = cKDTree(v); s.S = S_
+    def __call__(s, P): d, i = s.t.query(P, k=10); w = np.maximum(1 - d / (d[:, -1:] + 1e-6), 1e-4) ** 2 / (d + 1e-3); P = np.asarray(P, float); return limit(s.S.fix_weights(P, Q.marks(P, s.S.p), (s.W[i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1), s.names)) # lips and ears are decided on the vertex itself, never blended across the gap
 
 
 def rot(ax, deg): ax = nrm(np.array(ax, float)); a = math.radians(deg); K = np.array([[0, -ax[2], ax[1]], [ax[2], 0, -ax[0]], [-ax[1], ax[0], 0]]); return np.eye(3) + math.sin(a) * K + (1 - math.cos(a)) * K @ K

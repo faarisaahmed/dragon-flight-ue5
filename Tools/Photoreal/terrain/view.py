@@ -19,6 +19,9 @@ GR = os.path.join(ROOT, "Data", "Photoreal", "Ground")
 TILE = dict(Rock=("Basalt", 5.0), Scree=("Scree", 5.0), Grass=("Grass", 4.0), Heath=("Heath", 4.0), Bog=("Mud", 4.0), Forest=("Forest", 4.0), Sand=("Sand", 4.0),
             Shingle=("Shingle", 3.5), Boulder=("Boulder", 8.0), Snow=("Snow", 9.0), Peat=("Peat", 3.0))
 
+_L = json.load(open(os.path.join(GR, "layers.json")))
+TILE = {k: (key, float(_L.get(key, {}).get("tile_m", t))) for k, (key, t) in TILE.items()}                # the sizes that ship
+
 
 HAZE = dict(col=(0.5, 0.55, 0.62, 1), d=24000.0)
 
@@ -231,6 +234,8 @@ def land_material(name, d, meta, ground, detail=True):
             flat = t.new("ShaderNodeCombineXYZ"); t.link(sep.outputs[0], flat.inputs[0]); t.link(sep.outputs[1], flat.inputs[1])
             st = t.new("ShaderNodeTexNoise"); st.inputs["Scale"].default_value = 1 / 5.0; st.inputs["Detail"].default_value = 4; t.link(flat.outputs[0], st.inputs["Vector"])
             c = t.mix(t.math("MULTIPLY", t.ramp(st.outputs[0], 0.55, 0.72), 0.5), c, t.mix(1.0, c, (0.52, 0.6, 0.46, 1), blend="MULTIPLY"))
+        if ln in ("Rock", "Scree"):                                                               # black and dripping beside the falls
+            c = t.vec("SCALE", c, scale=t.math("SUBTRACT", 1.0, t.math("MULTIPLY", t.ramp(t.math("ADD", W["wet"], t.math("MULTIPLY", fine, 0.6)), 0.35, 0.8), 0.62)))
         # the layer's own light and dark decide who wins where two meet
         k = t.math("MULTIPLY", W[ln], t.math("POWER", 2.0, t.math("MULTIPLY", t.math("SUBTRACT", t.math("DIVIDE", lum, ml), 1.0), 1.6)))
         k = t.ramp(t.math("ADD", k, t.math("MULTIPLY", t.math("MULTIPLY", t.math("ADD", fine, t.math("SUBTRACT", tus.outputs[0], 0.5)), 1.3), t.math("MULTIPLY", W[ln], t.math("SUBTRACT", 1.0, W[ln])))), 0.10, 0.85)

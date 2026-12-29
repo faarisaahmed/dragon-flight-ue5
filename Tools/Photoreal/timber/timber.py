@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tb as B  # noqa: E402
 from tb import LB, NZ, SP, TP, Z3, norm, smooth, st, tint  # noqa: E402
 import tparts as H  # noqa: E402
+import qem as Q  # noqa: E402
 from tparts import BT, R, T, X, Geo, Path, Roof  # noqa: E402
 
 FAST = bool(os.environ.get("TB_FAST"))
@@ -39,6 +40,9 @@ def stretched(g):
     return r
 
 
+TRIS = float(os.environ.get("TB_TRIS", 1.45e6))
+
+
 def finish(g, name, front, smoke=None, door=None, ridge=None, hearth=None):
     a = {"+x": 0, "+y": -np.pi / 2, "-y": np.pi / 2}[front]
     M = st.rotz(a)
@@ -46,6 +50,13 @@ def finish(g, name, front, smoke=None, door=None, ridge=None, hearth=None):
     for m in B.HALFV:
         if m in g.p:
             g.p[m] = [(p, n, (uv * [1, .5]).astype("f4"), c, t, u1) for p, n, uv, c, t, u1 in g.p[m]]
+    b = g.tris(True)
+    pl = sum(v for m, v in b.items() if m.startswith("pl_"))
+    k = float(np.clip((TRIS - pl) / max(sum(b.values()) - pl, 1), .36, 1))                                 # solid parts are thinned, only as far as the budget asks
+    if k < 1:
+        big = {m: k for m, v in b.items() if not m.startswith("pl_") and v > 9000}
+        Q.thin(g, big)
+        print(name, "thinned", {m: round(g.tris(True)[m] / b[m], 2) for m in big}, flush=True)
     g = g.moved(M, (0, 0, GROUND))
     f = lambda q: None if q is None else [round(float(v), 2) for v in M @ np.asarray(q, float) + [0, 0, GROUND]]  # noqa: E731
     p = os.path.join(OUT, name + ".glb")
@@ -362,7 +373,7 @@ def longhouse_b(name="longhouse_b"):
     lining(wd, np.random.default_rng(71), path, rf)
     hs = [H.hole(x0 - 2.0)]
     H.roof_wood(wd, rng, rf, purlins=2, holes=hs)
-    H.turf_roof(r, rng, rf, thick=.22, seed=8, hold=None, bark=False, budget=.60e6, L=1.15, holes=hs)
+    H.turf_roof(r, rng, rf, thick=.22, seed=8, hold=None, bark=False, budget=.42e6, L=1.15, holes=hs)
     # the timber front, set between the two wall ends
     z0 = .20
     p = Path([(xf - .10, -gy - .15), (xf - .10, gy + .15)])
@@ -565,7 +576,7 @@ def hallhouse_b(name="hallhouse_b"):
     benches(wd, rng, L, cw, z0 - .06, [(1, dx)])
     kc = Geo()
     H.carved_barge(kc, rng, rf, w=.38, t=.06, top=.25, cross=.70, len_=2.4, foot=.9, lift=.16)
-    H.turf_roof(r, rng, rf, thick=.20, seed=9, budget=.60e6, L=1.15, holes=hs)
+    H.turf_roof(r, rng, rf, thick=.20, seed=9, budget=.42e6, L=1.15, holes=hs)
     for x in (-5.0, 5.5):
         H.louvre(r, rng, rf, x, h=.40, lift=.14)
     # porch: its own small house, ridge out of the wall
@@ -754,7 +765,7 @@ def tall_b(name="tall_b"):
         B.beam(wd, (q, -W / 2, z1 - .06), (q, W / 2, z1 - .06), .14, .18, rng, col=(.84, .80, .74), checks=2, ds=.16, ends=(False, False))
     H.hearth(wd, rng, (-1.2, .3), .6, .45, z0 - .02)
     H.barge(wd, rng, rf, w=.25, top=.20, cross=.42, lift=.05)
-    H.turf_roof(r, rng, rf, thick=.17, seed=17, budget=.45e6)
+    H.turf_roof(r, rng, rf, thick=.17, seed=17, budget=.36e6)
     H.ladder(wd, rng, (L / 2 + .92, W / 2 - .62, 0), (L / 2 + .24, W / 2 - .66, He + .55), .46)
     H.woodpile(wd, rng, R.At((-L / 2 + 1.5, -W / 2 - .62, 0), (0, -1, 0)), 2.4, 1.25, .46)
     BT.R.tub(wd, R.At((L / 2 + .60, -1.25, 0), (1, 0, 0)), rng, r=.28, h=.66)
@@ -822,7 +833,7 @@ def shed_a(name="shed_a"):
     H.roof_wood(wd, rng, rf, purlins=2, pr=.075)
     for sg in (-1, 1):
         B.beam(wd, (-hl, sg * (hw + .22), He + .03), (hl + .2, sg * (hw + .22), He + .03), .22, .13, rng, col=tint(rng, .6, .85), checks=3)
-    H.turf_roof(r, rng, rf, thick=.19, seed=22, budget=.45e6, L=1.1)
+    H.turf_roof(r, rng, rf, thick=.19, seed=22, budget=.40e6, L=1.1)
     H.barge(wd, rng, rf, w=.23, top=.20, cross=.0, ends=(False, True))
     z0, dw, dh = .12, 2.50, 1.66
     S = hw + .38
@@ -1013,7 +1024,7 @@ def stickhall_a(name="stickhall_a"):
         pass
     hs = [H.hole(-3.0)]
     H.roof_wood(wd, rng, rf, purlins=4, boards=(.20, .32), pr=.10, holes=hs)
-    H.turf_roof(r, rng, rf, thick=.22, seed=33, budget=.62e6, L=1.25, tall=1.1, holes=hs)
+    H.turf_roof(r, rng, rf, thick=.22, seed=33, budget=.46e6, L=1.25, tall=1.1, holes=hs)
     H.louvre(r, rng, rf, -3.0, h=.42, lift=.15)
     yb, z0 = cy - depth, .12
     dx, dw, dh = 6.6, 1.10, 1.92
@@ -1428,7 +1439,7 @@ def ropewalk_a(name="ropewalk_a"):
         long_beam(wd, rng, (-hl - .15, s * (hw - .1), He), (hl + .15, s * (hw - .1), He), .17, .17, (.7, .95), 6.0, ds=.12)
     H.roof_wood(wd, rng, rf, purlins=1, pr=.065, boards=(.20, .32))
     H.barge(wd, rng, rf, w=.22, top=.18, cross=.0)
-    H.turf_roof(r, rng, rf, thick=.16, seed=45, budget=.60e6, L=1.1)
+    H.turf_roof(r, rng, rf, thick=.16, seed=45, budget=.42e6, L=1.1)
     tx = [-hl + 2.0 + 4.5 * i for i in range(13)]
     for x in tx:
         B.log(wd, (x, 0, -.12), (x, 0, 1.06), .115, .115, rng, LB, up=(0, 1, 0), p=2.5, checks=3, ends=(False, False), nc=16)

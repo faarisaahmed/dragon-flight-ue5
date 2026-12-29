@@ -16,10 +16,8 @@ def lib():
     global _l
     if _l is None:
         s, o = os.path.join(HERE, "sim.c"), os.path.join(CACHE, "sim.dylib")
-        if not os.path.exists(o) or os.path.getmtime(o) < os.path.getmtime(s):
-            subprocess.check_call(["clang", "-O3", "-ffast-math", "-mcpu=apple-m1", "-shared", "-o", o + ".tmp", s])
-            os.replace(o + ".tmp", o)
-        _l = ctypes.CDLL(o)
+        import cc
+        _l = ctypes.CDLL(cc.build(o, s))
     return _l
 
 

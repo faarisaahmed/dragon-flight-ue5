@@ -154,10 +154,11 @@ def hood(D, h=0.0085, settle=40):
     UV, pid = flat_halves(x, F, side_uv)
     w = Cloth.worn(x, F, rest(x, F, 1.012), np.column_stack([x[:, 0], x[:, 2]]), np.zeros(len(x), int), h=h, thick=0.007, bend=1.6e-4, density=1.0, mu=0.6, k=1500)
     _, rim = nbr(F, len(x))
-    ids = np.nonzero(rim & (x[:, 2] > cz - 0.02) & (x[:, 1] < c[1]))[0]                 # the face edge is rolled over a cord and keeps its line
+    # the skull part is moulded and stays; the face edge is rolled over a cord and keeps its line; only the neck part settles into folds
+    ids = np.nonzero((rim & (x[:, 2] > cz - 0.02) & (x[:, 1] < c[1])) | (x[:, 2] > nz + 0.005 + 0.06 * np.clip((c[1] - x[:, 1]) / 0.05, 0, 1)))[0]
     x0 = x[ids].copy(); w.w[ids] = 0; w.pins = (ids, lambda f_: x0)
     still = D.layers_at(D.k)
-    w.run(settle, lambda i_: still, sub=16, sew_speed=50, damp=0.98)
+    w.run(settle, lambda i_: still, sub=16, sew_speed=50, damp=0.95, vmax=1.0)
     print(f"[{B.id}/hood] {len(w.x)} verts {len(F)} tris  z {w.x[:, 2].min():.2f}..{w.x[:, 2].max():.2f}  {time.time() - t0:.0f} s", flush=True)
     return garment(["hood_l", "hood_r"], F, UV, pid, w)
 

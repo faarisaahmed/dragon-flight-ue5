@@ -11,6 +11,9 @@ and harbour (first review). If your step is one of them, an earlier worker alrea
 `check.py` on all of them and re-export where needed. Timber: 13 files still point to the lost ST_Trodden texture; use TB_Trodden.
 
 ## The bar
+- **Approved look (29 December 2026):** the user saw `_review/progress_5_*.jpg`, liked the style overall and singled out the
+  buildings. The stone and turf houses and the log hall (`progress_5_village.jpg`) are the standard: match every other area to
+  their weathering, colour and level of detail. Do not restyle the buildings; only fix faults in them.
 - A stranger shown a studio render of the exported game file beside a real photo of the same thing should hesitate.
 - Judged at two distances: where the player usually is (3-40 m, or 50-500 m for land) and close (0.5-2 m).
 - The usual giveaways, all of which count as failures: smooth or blobby shapes; one tiling texture; stretched UVs; razor-sharp

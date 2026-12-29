@@ -22,7 +22,8 @@ def rast(S, Z, UV, tex, alpha, zb, ti, bb, base):
                 q0 /= iz; q1 /= iz; q2 /= iz
                 if tex:
                     u = q0 * UV[t, 0, 0] + q1 * UV[t, 1, 0] + q2 * UV[t, 2, 0]; v = q0 * UV[t, 0, 1] + q1 * UV[t, 1, 1] + q2 * UV[t, 2, 1]
-                    if alpha[int((1 - v) * th) % th, int(u * tw) % tw] < .33: continue
+                    h = (x * 73856093) ^ (y * 19349663) ^ ((t // 2) * 83492791); h = (h ^ (h >> 13)) * 1274126177 & 0xffffff
+                    if alpha[int((1 - v) * th) % th, int(u * tw) % tw] <= (h / 16777216.) * .92 + .04: continue
                 zb[y, x] = z; ti[y, x] = t + base; bb[y, x, 0] = q0; bb[y, x, 1] = q1; bb[y, x, 2] = q2
 
 
@@ -33,8 +34,8 @@ def cam(tg, az, el, dist, lens, W, H):
 def proj(V, c, W, H): o, r, u, f, k = c; q = V - o; z = q @ f; return np.stack([W / 2 + (q @ r) / z * k, H / 2 - (q @ u) / z * k], -1), z
 
 
-def person(cid, az=-30, dist=.5, dz=-.03, size=(720, 900), el=0, hide=(), clay=False, lens=85, tgt=None):
-    ss = 2; W, H = size[0] * ss, size[1] * ss; D = np.load(K.CACHE + f"/out/{cid}.npz"); T = K.TEX + f"/{cid}_"; im = lambda p: np.asarray(Image.open(p)).astype("f4") / 255; parts = []; V = D["V"]; N = G.vnormals(V, D["T"])
+def person(cid, az=-30, dist=.5, dz=-.03, size=(720, 900), el=0, hide=(), clay=False, lens=85, tgt=None, ss=int(os.environ.get("QSS", 2))):
+    ss = ss; W, H = size[0] * ss, size[1] * ss; D = np.load(K.CACHE + f"/out/{cid}.npz"); T = K.TEX + f"/{cid}_"; im = lambda p: np.asarray(Image.open(p)).astype("f4") / 255; parts = []; V = D["V"]; N = G.vnormals(V, D["T"])
     for m, n in ((0, "skin_head"), (1, "skin_body")):
         s = D["mat"] == m; t = D["T"][s]
         if not os.path.exists(T + n + "_BaseColor.jpg"): parts.append((V[t], N[t], D["uv"][s], np.full((2, 2, 3), .35), None, None, .45)); continue
@@ -67,7 +68,12 @@ def person(cid, az=-30, dist=.5, dz=-.03, size=(720, 900), el=0, hide=(), clay=F
     sh = sh / 16; nl = nm @ key; col = np.zeros_like(A)
     for i, wr in enumerate((.30, .12, .06)): col[:, i] = np.clip((nl + wr) / (1 + wr), 0, 1) ** 1.1 * (sh * .9 + .1 * (i == 0))      # red bleeds round the terminator, as in skin
     sky = .5 + .5 * nm[:, 2]; amb = (np.array([.55, .68, .85]) * sky[:, None] + np.array([.20, .18, .14]) * (1 - sky[:, None])) * .55; hf = key + vd; hf /= np.linalg.norm(hf, axis=1, keepdims=True); ex = 2 / np.maximum(R, .05) ** 4 * .5; spc = np.clip((nm * hf).sum(1), 0, 1) ** ex * (ex + 8) / 25 * .04 * np.clip(nl, 0, 1) * sh; fr = .04 + .3 * (1 - np.clip((nm * vd).sum(1), 0, 1)) ** 5
-    c = A * (amb + col * np.array([2.4, 2.2, 1.95])) + (spc * 2.2 + fr * sky * .5)[:, None]; o = np.full((H, W, 3), .30) * np.array([.9, 1, 1.1]); o[M] = c; o = o.reshape(H // ss, ss, W // ss, ss, 3).mean((1, 3)); o = o * (1 + o / 6) / (1 + o) * 1.35; return Image.fromarray((srgb(np.clip(o, 0, 1)) * 255).clip(0, 255).astype("u1"))
+    c = A * (amb + col * np.array([2.4, 2.2, 1.95])) + (spc * 2.2 + fr * sky * .5)[:, None]
+    if hair.any():                                                        # strands: light along the hair (Kajiya / Marschner lobes), soft shade from the volume normal
+        tr = t[hair]; e1, e2 = P[tr, 1] - P[tr, 0], P[tr, 2] - P[tr, 0]; d1, d2 = U[tr, 1] - U[tr, 0], U[tr, 2] - U[tr, 0]; de = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]; de = np.where(np.abs(de) < 1e-12, 1e-12, de); tn = (e2 * d1[:, :1] - e1 * d2[:, :1]) / de[:, None]; tn /= np.linalg.norm(tn, axis=1, keepdims=True) + 1e-9; vn = n[hair]; v_ = vd[hair]; Ah = A[hair]; shh = sh[hair][:, None]; L_ = np.array([2.4, 2.2, 1.95])
+        sl, sv = tn @ key, (tn * v_).sum(1); th_ = (np.arcsin(np.clip(sl, -1, 1)) + np.arcsin(np.clip(sv, -1, 1))) / 2; g_ = lambda a, b: np.exp(-((th_ - np.radians(a)) / np.radians(b)) ** 2 / 2)[:, None]; cp = (key @ v_.T)[:, None]; dif = np.sqrt(np.clip(1 - sl ** 2, 0, 1))[:, None] * np.clip((vn @ key)[:, None] * .55 + .45, 0, 1)
+        c[hair] = Ah * (np.array([.55, .68, .85]) * (.5 + .5 * vn[:, 2:]) + np.array([.2, .18, .14]) * (.5 - .5 * vn[:, 2:])) * .55 + shh * L_ * (Ah * dif * .75 + .055 * g_(-4, 8) * (.4 + .6 * np.clip((1 + cp) / 2, 0, 1)) + .5 * Ah * g_(6, 14) + .5 * Ah * np.clip(-cp, 0, 1) ** 2 * g_(0, 12))
+    o = np.full((H, W, 3), .30) * np.array([.9, 1, 1.1]); o[M] = c; o = o.reshape(H // ss, ss, W // ss, ss, 3).mean((1, 3)); o = o * (1 + o / 6) / (1 + o) * 1.35; return Image.fromarray((srgb(np.clip(o, 0, 1)) * 255).clip(0, 255).astype("u1"))
 
 
 if __name__ == "__main__":
