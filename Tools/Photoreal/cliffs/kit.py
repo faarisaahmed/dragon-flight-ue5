@@ -645,7 +645,7 @@ def talus(b, top, W, D, seed, n, lobes=2, grass=.4, tide=False, gully=0.):
 @piece
 def talus_fan_a(b, h, t):
     """24 m wide, 11 m high: two cones run together under a gully."""
-    talus(b, 11., 30., 17., 601, 5400, lobes=2, grass=.35, gully=.8)
+    talus(b, 11., 30., 17., 601, 5250, lobes=2, grass=.35, gully=.8)
 
 
 @piece

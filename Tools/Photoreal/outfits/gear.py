@@ -243,20 +243,24 @@ class Kit:
         ton = spline([p - s * bw, p + nn * 0.0035, p + s * (bw + 0.003) + nn * 0.001], 7)
         self.add("tongue", tube(ton, np.linspace(0.0022, 0.0013, 7), 6, caps=True), buckle, rigid=True)
         if tail:
-            q0 = path[(k + 4) % n] + N[k] * (t + 0.001)
+            k5 = (k + 5) % n                                      # drawn up behind the belt, over its top edge, and let fall in front of it
+            q0, nn = path[k5], N[k5]
+            s = unit(np.cross([0, 0, 1.0], nn))
             S = self.surf([n_ for n_ in self.g if n_ in ("coat", "tunic", "kirtle", "jerkin", "mail", "apron")])
             tr = cKDTree(S[0])
-            pts = [q0 + s * 0.004 + up * 0.008 + nn * 0.004, q0 + s * 0.016 + up * 0.002 + nn * 0.0045, q0 + s * 0.022 - up * (w * 0.5 + 0.004) + nn * 0.004]
-            off_ = 0.004
+            pts = [q0 + nn * t * 0.3 + up * (w / 2 - 0.006), q0 + nn * t * 0.35 + up * (w / 2 + 0.002), q0 + nn * (t + 0.0005) + up * (w / 2 + 0.0055), q0 + nn * (2 * t + 0.0018) + up * (w / 2 - 0.001),
+                   q0 + nn * (2 * t + 0.0008) - up * w * 0.25, q0 + nn * (2 * t + 0.0008) - up * (w * 0.5 + 0.002)]
+            off_ = 2 * t + 0.001
             for d in np.linspace(0.25, 1, 5):
-                e = q0 + s * (0.024 + 0.006 * d) - up * (w * 0.5 + tail * d)
+                e = q0 + s * 0.008 * d - up * (w * 0.5 + tail * d)
                 _, j = tr.query(e, k=12)
                 _, j2 = tr.query(e, k=60)
                 off = max(((S[0][j2] - e) @ nn).max() + 0.0065, off_ - 0.0035); off_ = off
                 pts.append(e + nn * max(off, -0.002))
-            pt = spline(pts, 22)
-            tw = np.full(22, w * 0.92); tw[-1] = w * 0.45; tw[-2] = w * 0.8
-            self.add("belt_tail", strap(pt, np.tile(nn, (22, 1)), tw, t), mat, follow=[n_ for n_ in self.g if n_ in ("coat", "tunic", "kirtle", "jerkin", "mail", "apron")])
+            pt = spline(pts, 30)
+            tw = np.full(30, w * 0.92); tw[-1] = w * 0.45; tw[-2] = w * 0.8
+            tt_ = unit(np.gradient(pt, axis=0)); n_t = np.cross(tt_, s); n_t *= np.sign(n_t[-1] @ nn)
+            self.add("belt_tail", strap(pt, unit(n_t), tw, t), mat, follow=[n_ for n_ in self.g if n_ in ("coat", "tunic", "kirtle", "jerkin", "mail", "apron")])
 
     def at_belt(self, deg, out=0.0, dz=0.0):
         """Point on the belt; deg 0 = front, 90 = the wearer's left. Returns point, outward, sideways."""
@@ -1111,7 +1115,7 @@ class Kit:
             ex = np.maximum(r - lim, 0)
             x[:, :2] -= d / np.maximum(r, 1e-6)[:, None] * ((ex - 0.10 * np.minimum(ex, 0.015)) * w)[:, None]   # a trace of the gathers stays
 
-    def shift(self, drop=0.035, slit=0.05, over=None, off=0.0042):
+    def shift(self, drop=0.035, slit=0.05, over=None, off=0.0056):
         """The neck of the linen shift: gathered on a narrow band round the base of the neck, going down inside the garment above it."""
         B, L = self.B, self.L
         P = self.co[~self.arm]; Wp = self.cw[~self.arm]

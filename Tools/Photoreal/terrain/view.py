@@ -404,11 +404,13 @@ def inland(world, cam, hn, meta, reach=5200.0):
         y = ground(x, z)
         w = w * (0.8 + 0.35 * np.convolve(rng.normal(0, 1, len(q) + 4), np.ones(5) / 5, "valid"))
         fall = np.clip((np.abs(np.gradient(y, 2.5)) - 0.20) / 0.75, 0, 1)
+        lp = 7.0 * np.convolve(np.pad(np.clip((np.abs(np.gradient(y, 2.5)) - 0.8) / 0.8, 0, 1), 2, mode="edge"), np.ones(5) / 5, "valid")        # a sheer fall leaps clear of the rock
+        ux, uz = tx / t_, tz / t_
         n = len(V)
         for k in range(len(q)):
             for s_ in (-1, -0.33, 0.33, 1):
                 ax, az = x[k] + nx[k] * s_ * w[k] / 2, z[k] + nz[k] * s_ * w[k] / 2
-                V.append((ax, -az, float(max(ground(np.array([ax]), np.array([az]))[0], y[k])) + (0.22 if abs(s_) < 1 else -0.05) + 0.5 * fall[k]))
+                V.append((ax + ux[k] * lp[k], -(az + uz[k] * lp[k]), float(max(ground(np.array([ax]), np.array([az]))[0], y[k])) + (0.22 if abs(s_) < 1 else -0.05) + 0.5 * fall[k]))
                 white.append(float(fall[k]))
         for k in range(len(q) - 1):
             for i in range(3):

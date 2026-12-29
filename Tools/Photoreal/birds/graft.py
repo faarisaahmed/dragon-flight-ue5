@@ -195,7 +195,7 @@ def later(donor, B, C, sp_X, out, kw):
     x, y, w, h = B.rect
     with open(out + "_head_ctx.pkl", "wb") as f:
         pickle.dump(dict(donor=donor, P=B.P, rect=B.rect, rgb=C.rgb[y:y + h, x:x + w].astype(np.float16), X=sp_X, out=out, kw=kw), f)
-    for s in ("_t0.npz", "_t36.npz", "_t11.npz") + (() if REUSE else ("_lo.npz",)):
+    for s in ("_t0.npz",) + (() if REUSE else ("_t36.npz", "_t11.npz", "_lo.npz")):
         if os.path.exists(out + "_head" + s):
             os.remove(out + "_head" + s)
     print("body done; now: graft.py head", os.path.basename(out), flush=True)
@@ -327,12 +327,13 @@ def head(fl, B, d, sp_X, out, near, at, a, tilt, pitch=0.0, scale=1.0, tris=8000
         np.savez(t0, v=he["v"], uv=he["uv"], f=he["f"])
     need(t2, os.path.join(here, "thin.py"), "--", t0, t1, 0.36, t2, 0.11)
     lods = [he] + [thinned(he, t) for t in (t1, t2)]
-    for t in (t0, t1, t2):
-        os.remove(t)
-    gone = lambda P: dist(P) > 0.75  # noqa: E731
+    if os.path.exists(t0):
+        os.remove(t0)                                                    # t1 and t2 stay for HEAD_REUSE=1
+    gone = dist
+    sink = float(np.clip(np.ptp(he['v'][:, 1]) * 0.10, 0.003, 0.009))                    # m, how deep the ends of the body's cut faces go
     for suf, h_ in ((".npz", lods[0]), ("_lod1.npz", lods[1]), ("_lod2.npz", lods[2]), ("_flock.npz", lods[2])):
         if os.path.exists(out + suf):
-            join_head(out + suf, h_, gone, plum + "_head", base)
+            join_head(out + suf, h_, gone, plum + "_head", base, sink)
 
 
 def thinned(he, path):
@@ -342,13 +343,15 @@ def thinned(he, path):
     return dict(v=z["v"], n=z["n"], uv=z["uv"], f=z["f"], w={k: x[i] for k, x in he["w"].items()})
 
 
-def join_head(path, h, gone, mat, tex):
+def join_head(path, h, gone, mat, tex, sink=0.004):
     z = np.load(path)
     d = {k: z[k] for k in z.files}
     me = json.loads(str(d["meta"]))
     if mat in me["mats"]:
         raise SystemExit("head already on " + path)
-    g = gone(d["v"].astype(float)) & (d["tag"] == 0)
+    e = gone(d["v"].astype(float))
+    g = (e > 0.75) & (d["tag"] == 0)
+    d["v"] = d["v"] - d["n"] * (sink * smooth(0.15, 0.9, e) * (d["tag"] == 0))[:, None].astype(np.float32)      # large faces that cross the cut would stand out of a hollow neck: their far ends go under the head
     f, m = d["f"], d["m"]
     k = ~g[f].all(1)
     f, m = f[k], m[k]

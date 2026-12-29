@@ -20,8 +20,8 @@ FROM = dict(gyrfalcon=["gyr"], gannet=["gull"], kittiwake=["gull"], puffin=["puf
 INAT = "https://www.inaturalist.org/observations/"
 PHOTO = {"gannet_standing": [289306534, "gannet"], "gannet_sitting": [289306534, "gannet"], "kittiwake_standing": [361237044], "kittiwake_sitting": [178149320], "kittiwake_on_nest": [178149320], "raven_standing": [415381325],
          "eider_female_standing": ["eider_f_whole"], "eider_female_swimming": ["eider_f_whole"], "eider_male_standing": ["eider_male"], "eider_male_swimming": ["eider_male"], "guillemot_standing": ["guillemot"], "guillemot_row": ["guillemot"],
-         "sea_eagle_perched": ["sea_eagle"], "Gannet": ["gannet"], "gannet_body": ["gannet"], "Kittiwake": [361237044], "kittiwake_body": [361237044], "Raven": [415381325], "SeaEagle": ["sea_eagle"], "Gyrfalcon": ["gyr"], "gyrfalcon_perched": ["gyr"]}
-CROWNED = ("gyrfalcon_perched", "eider_male", "guillemot", "sea_eagle_perched")                                    # scanned body, photographed head
+         "sea_eagle_perched": ["sea_eagle"], "Gannet": ["gannet"], "gannet_body": ["gannet"], "Kittiwake": [361237044], "kittiwake_body": [361237044], "Raven": [415381325], "SeaEagle": ["sea_eagle"]}
+CROWNED = ("eider_male", "guillemot", "sea_eagle_perched")                                    # scanned body, photographed head
 NOTE = dict(gannet="No scan of a gannet with an open licence exists.", guillemot="Legs and eyes made here.", raven="Legs, tail and eyes made here.", eider="Legs and eyes made here.", kittiwake="Legs, wing tips, tail and eyes made here; the nest is laid stem by stem here.",
             puffin="Legs and eyes made here.", gyrfalcon="Eyes, feet and jesses made here.")
 

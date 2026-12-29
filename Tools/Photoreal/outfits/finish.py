@@ -198,8 +198,6 @@ def HIDE_GROUPS(names):
     g = ["hide_torso", "hide_upperarm", "hide_forearm", "hide_thigh", "hide_foot"]
     if any(n.startswith("wrap_") or n == "hose" for n in names):
         g.append("hide_shin")
-    if "shift" in names:                                               # the shift closes the neck opening
-        g.append("hide_collar")
     return g
 
 
@@ -209,8 +207,8 @@ def torso_limit(cid, B):
     meta = json.loads(str(z["meta"]))
     n0, lo = B.H("neck_01"), 9.0
     for i, m in enumerate(meta):
-        if m["name"] == "shift":
-            return round(float(z[f"{i}.x"][:, 2].max()) - 0.020, 3)
+        if m["name"] == "shift":                                        # its slit and the throat above it are open
+            lo = min(lo, float(z[f"{i}.x"][:, 2].max()) - 0.09)
     for i, m in enumerate(meta):
         if m["name"] in ("coat", "tunic", "kirtle") and f"{i}.rim" in z.files:
             r = z[f"{i}.rim"]

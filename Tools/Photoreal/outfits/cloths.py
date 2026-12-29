@@ -642,10 +642,36 @@ def _curls(U, cell, seed):
 
 
 def m_fleece(p):
-    """The bed of the fleece: what shows between the locks is wool in shade, yolk-yellow towards the skin."""
-    n1, n2 = fbm(p.uv, 0.018, 3, 81), fbm(p.uv * [1, 0.45], 0.0045, 3, 83)
-    a = lin(p.col) * (0.50 + 0.16 * n1 + 0.16 * n2)[..., None] * np.array([1.0, 0.90, 0.72], np.float32)
-    return a, 0.94 + 0 * n1, 0, 0.0022 * n1 + 0.0006 * n2, None
+    """The bed of the sheepskin: the same long wool, drawn hair by hair, deeper and yellower than the coat over it."""
+    a, h = pelt(p, p.col, p.col, length=0.040, width=0.00036, spots=0.0, dens=1.0)
+    n1 = fbm(p.uv, 0.05, 3, 81)
+    return a * ((0.80 + 0.20 * n1)[..., None] * np.array([1.0, 0.95, 0.86], np.float32)), 0.72 + 0 * h, 0, h, None
+
+
+def m_fleececard(p):
+    """Four pieces of long fine wool, combed, with a slow wave; thin at root, sides and tips."""
+    L, W, nk = 0.078, 0.044, 4
+    h, w = p.uv.shape[:2]
+    o, A = affine(p.uv); Ai = np.linalg.inv(A)
+    T = np.ones((h, w, 3)) * lin(p.col) * 0.6; Z = np.zeros((h, w)); Al = np.zeros((h, w))
+    rng = np.random.default_rng(8)
+    B = np.linspace(0, 1, 9)
+    for q in range(nk):
+        n = 420
+        y0 = 0.05 + 0.90 * rng.beta(1.6, 1.6, n); e_ = np.abs(y0 - 0.5) * 2
+        s0 = rng.uniform(0, 0.45, n) * rng.uniform(0, 1, n) + 0.22 * e_ ** 2 * rng.uniform(0, 1, n)
+        ln = np.minimum(rng.uniform(0.45, 0.85, n) * (1 - 0.45 * e_ ** 2), 0.99 - s0)
+        lock = np.floor(y0 * 9 + rng.normal(0, 0.25, n))                                # hairs draw together into soft points
+        tip = (lock + 0.5) / 9 + 0.05 * np.sin(lock * 2.7 + q)
+        t = s0[:, None] + ln[:, None] * B
+        y = y0[:, None] + (tip - y0)[:, None] * 0.55 * np.clip(t, 0, 1) ** 1.8
+        y = y + 0.022 * np.sin(t * 15 + lock[:, None] * 1.9 + q) * t + rng.normal(0, 0.022, n)[:, None] * B ** 2
+        X = (np.stack([t * L, (np.clip(y, 0.02, 0.98) + q) * W], -1) - o) @ Ai.T
+        k = np.argsort(-s0 + rng.normal(0, 0.1, n)); X = X[k]
+        R = np.maximum(0.00017 / p.px, 0.5) * np.array([0.8, 1, 1, 1, 1, 0.9, 0.7, 0.5, 0.2]) * rng.uniform(0.7, 1.2, n)[:, None]
+        c = lin(p.col) * np.exp(rng.normal(0, 0.10, n))[:, None] * (1 + np.array([0.02, 0, -0.06]) * rng.uniform(-1, 1, n)[:, None])
+        _strokes(X, R, c * 0.72, c * 1.12, np.zeros(n), np.full(n, 0.0007 / p.px), T, Z, Al, 0.5)
+    return T.astype(np.float32), 0.66 + 0 * T[..., 0].astype(np.float32), 0, (0.6 * Z * p.px).astype(np.float32), Al.astype(np.float32)
 
 
 def m_iron(p):
@@ -819,7 +845,7 @@ def m_stone(p):
 
 def nalbind(uv, col):
     """Nalbinding (Oslo stitch): every loop leans over the next one, rows a little uneven, thick single yarn, half felted."""
-    rw, lp = 0.0086, 0.0062
+    rw, lp = 0.0062, 0.0046
     slow, mid = fbm(uv, 0.045, 3, 55), fbm(uv, 0.012, 3, 56)
     u, v = uv[..., 0] + 0.0011 * mid, uv[..., 1] + 0.0016 * slow + 0.0006 * mid + 0.0006 * np.sin(2 * np.pi * uv[..., 0] / lp + 4 * slow)
     j = np.floor(v / rw); fv = v / rw - j
@@ -891,40 +917,6 @@ def _hsh(i, k=0.0):
 TUFT = (0.058, 0.032, 6)           # length, width, how many different ones
 
 
-def m_tuft(p):
-    """Staples of a double-coated northern sheep: wavy strands of crimped fibres, wide and soft at the root, twisted to a point.
-    u runs along the lock, v across; TUFT[2] different ones side by side in v."""
-    L, W, nk = TUFT
-    h, w = p.uv.shape[:2]
-    o, A = affine(p.uv); Ai = np.linalg.inv(A)
-    T = np.ones((h, w, 3)) * lin(p.col) * 0.6; Z = np.zeros((h, w)); Al = np.zeros((h, w))
-    rng = np.random.default_rng(12)
-    B = np.linspace(0, 1, 60)
-    for q in range(nk):
-        ns = rng.integers(4, 7)
-        bend, ph, wl = rng.uniform(-0.24, 0.24), rng.uniform(0, TAU), rng.uniform(4.6, 6.4)
-        for pas, sc in ((0, 0.80), (1, 1.0)):                                    # an under layer in shade, then the strands on top
-            for s_ in rng.permutation(ns):
-                y0 = ((s_ + 0.5) / ns - 0.5) * 0.74
-                tip = rng.uniform(0.74, 0.99) if s_ % 2 else rng.uniform(0.60, 0.92)
-                am, p1 = rng.uniform(0.050, 0.085), ph + rng.normal(0, 0.55)
-                m = 84
-                off = rng.normal(0, 1, m); start = rng.uniform(0, 0.30, m) ** 1.0 * (0.4 + pas)
-                fr = rng.normal(0, 0.34, m); tone = np.exp(rng.normal(0, 0.10, m)) * rng.uniform(0.92, 1.07)
-                t = start[:, None] + (tip * rng.uniform(0.86, 1.02, m) - start)[:, None] * B
-                rel = t / tip
-                sp = 0.052 * (1 - 0.90 * np.clip(rel, 0, 1) ** 1.6)              # the strand closes to a point
-                y = y0 * (1 - 0.74 * t ** 1.15) + bend * t ** 2 + am * (0.5 + 0.8 * t) * np.sin(TAU * wl * t + p1 + fr[:, None]) + sp * off[:, None] * 0.80 + 0.010 * np.sin(TAU * 17 * t + off[:, None] * 5)
-                U = np.stack([t * L, (y + 0.5 + q) * W], -1)
-                X = (U - o) @ Ai.T
-                R = np.maximum(0.00011 / p.px, 0.36) * (0.55 + 0.45 * (1 - np.clip(rel, 0, 1) ** 4)) * np.clip((t - start[:, None]) / 0.05 + 0.35, 0, 1)
-                c = lin(p.col) * tone[:, None] * sc
-                edge = np.exp(-(off / 0.8) ** 2)[:, None]
-                yolk = np.array([0.80, 0.70, 0.50], np.float32)
-                _strokes(X, R, c * yolk * (0.75 + 0.25 * edge), c * (0.78 + 0.34 * edge), np.full(m, (0.6 + 0.8 * edge[:, 0]) * (0.4 + pas) * 0.0011 / p.px), np.full(m, 0.0004 / p.px), T, Z, Al, 0.5)
-    return T.astype(np.float32), 0.92 + 0 * T[..., 0].astype(np.float32), 0, (Z * p.px).astype(np.float32), Al.astype(np.float32)
-
-
 def m_furcard(p):
     """Four tufts of short lying hair, two pale and two dark."""
     L, W, nk = 0.026, 0.030, 4
@@ -935,8 +927,9 @@ def m_furcard(p):
     B = np.array([0, 0.33, 0.66, 1.0])
     for q in range(nk):
         n = 230
-        y0 = rng.uniform(0.10, 0.90, n); s0 = rng.uniform(0, 0.55, n) * rng.uniform(0, 1, n); ln = rng.uniform(0.26, 0.52, n)
-        ln = np.minimum(ln, 0.985 - s0) * (1 - 0.35 * np.abs(y0 - 0.5) * 2)
+        y0 = 0.08 + 0.84 * rng.beta(1.7, 1.7, n); e_ = np.abs(y0 - 0.5) * 2                 # thin and short towards its sides: no card shows
+        s0 = np.minimum(rng.uniform(0, 0.55, n) * rng.uniform(0, 1, n) + 0.30 * e_ ** 2 * rng.uniform(0, 1, n), 0.6); ln = rng.uniform(0.26, 0.52, n)
+        ln = np.minimum(ln, 0.985 - s0) * (1 - 0.6 * e_ ** 2)
         an = rng.normal(0, 0.16, n)
         t = s0[:, None] + ln[:, None] * B
         y = y0[:, None] + (an[:, None] * ln[:, None] * B + rng.normal(0, 0.05, n)[:, None] * B ** 2) * L / W
@@ -980,4 +973,4 @@ def m_fray(p):
 
 
 MATS = dict(wadmal=m_wadmal, quilt=m_quilt, linen=m_linen, apron=m_apron, hide=m_hide, leather=m_leather, shoe=m_shoe, sealfur=m_sealfur, fleece=m_fleece,
-            iron=m_iron, bronze=m_bronze, mail=m_mail, felt=m_felt, cord=m_cord, thong=m_thong, horn=m_horn, bone=m_bone, wood=m_wood, stone=m_stone, nal=m_nal, yarn=m_yarn, band=m_band, float=m_float, tuft=m_tuft, furcard=m_furcard, hairs=m_hairs, fray=m_fray)
+            iron=m_iron, bronze=m_bronze, mail=m_mail, felt=m_felt, cord=m_cord, thong=m_thong, horn=m_horn, bone=m_bone, wood=m_wood, stone=m_stone, nal=m_nal, yarn=m_yarn, band=m_band, float=m_float, furcard=m_furcard, fleececard=m_fleececard, hairs=m_hairs, fray=m_fray)

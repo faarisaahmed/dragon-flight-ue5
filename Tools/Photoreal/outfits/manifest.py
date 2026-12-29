@@ -35,7 +35,7 @@ for s in CAST:
             v = q["x"][np.unique(q["F"][live])]
             size = np.ptp(v, axis=0).round(3).tolist()
     tex = {os.path.basename(f): list(Image.open(f).size) for f in sorted(glob.glob(os.path.join(OUT, "textures", c + "_outfit_*.png")))}
-    hide = ["hide_torso", "hide_upperarm", "hide_forearm", "hide_thigh", "hide_foot"] + (["hide_collar"] if "shift" in names else []) + (["hide_shin"] if any(n.startswith("wrap_") or n == "hose" for n in names) else [])
+    hide = ["hide_torso", "hide_upperarm", "hide_forearm", "hide_thigh", "hide_foot"] + (["hide_shin"] if any(n.startswith("wrap_") or n == "hose" for n in names) else [])
     hat = any(n == "cap" or n.startswith(("nal", "kerchief")) for n in names)
     people[c] = dict(file=c + "_outfit.blend", replaces=f"the clothes inside Data/People/{c}_LOD0.glb (and its LODs)", objects=[c + "_outfit", c + "_outfit_LOD1", c + "_outfit_LOD2", "armature " + c],
                      tris=tr, size_m_bind_pose=size, material_slots=[c + "_outfit", c + "_outfit_cloth"] + ([c + "_outfit_masked"] if pj["masked"] else []), textures=tex, texels_per_cm=pj["px_cm"], albedo_mean_linear=pj["albedo_mean"],

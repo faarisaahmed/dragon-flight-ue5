@@ -21,6 +21,7 @@ O = lambda f: os.path.join(C.OUT, f)  # noqa: E731
 OLD = lambda f: os.path.join(C.OLD, f)  # noqa: E731
 
 
+LEAP = 7.0                                                                # metres a sheer fall stands out from the ground, in front of the cliff pieces
 SPRING = 7.0                                                              # hectares a stream needs to be drawn: three or four orders of tributaries
 
 
@@ -31,6 +32,24 @@ def name(t):
 def png16(path, H, dem=None):
     v = np.clip(np.round(H * 32 + 32768), 0, 65535).astype(np.uint16)
     Image.fromarray(v).save(path)
+
+
+def pare(H, keep, most=55.0):
+    """a lone tower well inland, more than 55 m clear of all ground within 90 m, is an accident of the joins, not a mountain: brought down to a tor"""
+    s = H[::2, ::2]
+    yy, xx = np.ogrid[-8:9, -8:9]; r = np.hypot(yy, xx)
+    hi = ndimage.maximum_filter(np.maximum(s, 0), footprint=(r > 7) & (r <= 8.3))
+    top = (s - hi > most) & (ndimage.minimum_filter(s, 25) > 0)                       # sea within 130 m: a stack or a headland, it stays
+    lab, n = ndimage.label(ndimage.maximum_filter(top, 5))
+    H = H.copy()
+    for k, (j, i) in enumerate(ndimage.maximum_position(s, lab, range(1, n + 1)) if n else []):
+        a, b = slice(max(0, 2 * j - 34), 2 * j + 35), slice(max(0, 2 * i - 34), 2 * i + 35)
+        h = H[a, b]; L = float(hi[j, i]) + 0.55 * most
+        soft = np.minimum(h, L + (h - L) * 0.30)
+        free = sm(0, 5, ndimage.distance_transform_edt(~(keep[a, b] > 0.5)).astype(np.float32) - 1)
+        H[a, b] = h + (soft - h) * free
+        print(f"tower at {(2 * i) * CELL - S / 2:.0f},{(2 * j) * CELL - S / 2:.0f}: {s[j, i]:.0f} -> {H[a, b].max():.0f} m")
+    return H
 
 
 def heights():
@@ -49,6 +68,11 @@ def heights():
             done.append(name(t))
         else:
             keep[a:b, c:d] = np.where(big[a:b, c:d] == t["k"], 1, keep[a:b, c:d])
+    H = pare(H, keep)
+    for x, z, r0, r1 in ((246.0, -2060.0, 20.0, 42.0),):                              # Vardvik's sheepfold: its whole yard as today (validate_places: slope across the footprint)
+        j, i = C.ij(x, z); q = int(r1 / CELL) + 2; a, b = slice(int(j) - q, int(j) + q + 2), slice(int(i) - q, int(i) + q + 2)
+        yy, xx = np.ogrid[a, b]; w_ = 1 - sm(r0, r1, np.hypot(yy - j, xx - i) * CELL)
+        H[a, b] = np.where(keep[a, b] > 0, H[a, b], H[a, b] + (old[a, b] - H[a, b]) * w_)
     C.write_r16(O("Heightmap_8129.r16"), H)
     H = C.read_r16(O("Heightmap_8129.r16"))
     png16(O("Heightmap_8129.png"), H)
@@ -90,12 +114,30 @@ def leaps(y, g, k, e, most=62.0):
     return leaps(y, g, k, c, most) + leaps(y, g, min(c + 1, e), e, most)
 
 
+def houses(grow=0.0, n=N):
+    """True on the footprints of the buildings, grown by some metres, on an n x n grid over the world"""
+    import constraints
+    constraints.pins()
+    cell = S / (n - 1)
+    m = np.zeros((n, n), bool)
+    for cx, cz, ux, uz, a, b in constraints.BOX.values():
+        a, b = a + grow, b + grow
+        k = int(np.hypot(a, b) / cell) + 2
+        j, i = int((cz + S / 2) / cell), int((cx + S / 2) / cell)
+        yy, xx = np.mgrid[max(0, j - k):min(n, j + k + 1), max(0, i - k):min(n, i + k + 1)]
+        dx, dz = xx * cell - S / 2 - cx, yy * cell - S / 2 - cz
+        m[yy, xx] |= (np.abs(dx * ux + dz * uz) <= a) & (np.abs(-dx * uz + dz * ux) <= b)
+    return m
+
+
 def water():
     W = json.load(open(OLD("World.json")))
     old = C.read_r16(OLD("Heightmap_8129.r16"))
     H = C.read_r16(O("Heightmap_8129.r16"))
     T, big = tiles(old)
     rivers, falls = [], []
+    yd = houses(7.0); yard = (yd, ndimage.distance_transform_edt(yd, return_distances=False, return_indices=True))
+    built = ndimage.gaussian_filter(houses(9.0).astype(np.float32), 0.7) * 9.0            # streams go round the houses
     joined = total = 0
     flow = np.zeros((N, N), np.float32)
     lakes_m = np.zeros((N, N), bool)
@@ -106,7 +148,7 @@ def water():
         sea = (h <= 0) | ~mine
         if (~sea).sum() * CELL ** 2 < 4e4:
             continue
-        fill, rec, acc, topo = LD.drainage(np.where(sea, np.minimum(h, 0), h), sea)
+        fill, rec, acc, topo = LD.drainage(np.where(sea, np.minimum(h, 0), h + built[a:b, c:d]), sea)
         ha = acc * CELL ** 2 / 1e4
         flow[a:b, c:d] = np.where(sea, flow[a:b, c:d], ha)
         lakes_m[a:b, c:d] |= (fill - h > 0.25) & ~sea
@@ -149,6 +191,14 @@ def water():
             ww = np.clip(0.45 + 0.62 * np.maximum(A[q], 1) ** 0.36, 1.2, 7.5)
             x, z = (ii + c) * CELL - S / 2, (jj + a) * CELL - S / 2
             xs, zs = ndimage.gaussian_filter1d(x, 1.6, mode="nearest"), ndimage.gaussian_filter1d(z, 1.6, mode="nearest")
+            if yard is not None:
+                for _ in range(6):
+                    jy, ix = np.clip(((zs + S / 2) / CELL).round().astype(int), 0, N - 1), np.clip(((xs + S / 2) / CELL).round().astype(int), 0, N - 1)
+                    hit = yard[0][jy, ix]
+                    if not hit.any():
+                        break
+                    ty, tx = yard[1][0][jy, ix], yard[1][1][jy, ix]
+                    xs = np.where(hit, tx * CELL - S / 2, xs); zs = np.where(hit, ty * CELL - S / 2, zs)
             sel = sorted(set(range(0, len(q), 5)) | {len(q) - 1})
             rivers.append((float(A[q].max()), [[round(float(xs[k]), 1), round(float(zs[k]), 1), round(float(y[k]), 1), round(float(ww[k]), 1)] for k in sel]))
             # falls: a drop of 7 m or more, steeper than one in one and a bit
@@ -162,7 +212,8 @@ def water():
                         e += 1
                     for k_, e_ in leaps(y, g, k, e):
                         dv = np.array([x[e_] - x[k_], z[e_] - z[k_]]); dv = dv / max(np.hypot(*dv), 1e-6)
-                        falls.append(dict(x=round(float(x[k_]), 1), z=round(float(z[k_]), 1), x1=round(float(x[e_]), 1), z1=round(float(z[e_]), 1), top=round(float(y[k_]), 1), bottom=round(float(y[e_]), 1),
+                        out_ = LEAP * float(sm(0.8, 1.6, (y[k_] - y[e_]) / max(np.hypot(x[e_] - x[k_], z[e_] - z[k_]), 1.0)))      # it leaps clear of the rock
+                        falls.append(dict(x=round(float(x[k_] + dv[0] * out_ * .6), 1), z=round(float(z[k_] + dv[1] * out_ * .6), 1), x1=round(float(x[e_] + dv[0] * out_), 1), z1=round(float(z[e_] + dv[1] * out_), 1), top=round(float(y[k_]), 1), bottom=round(float(y[e_]), 1),
                                           w=round(float(ww[k_]), 1), dx=round(float(dv[0]), 2), dz=round(float(dv[1]), 2), run=int(e_ - k_), k=int(k_)))
                     k = e + 1
                 else:
@@ -203,6 +254,15 @@ def water():
     tool("lakes")
     # the old "lakes" list is square water bodies for the builder's water-plugin path: rewrite it from the lakes the new land holds
     p = O("World.json"); W = json.load(open(p)); box = []
+    dry, keep_ = houses(4.0, 4033), []
+    for L in W["lakes2"]:                                               # no pool in a village street
+        fl = np.zeros(L["w"] * L["h"], bool); pos, wet = 0, False
+        for r in L["rle"]:
+            fl[pos:pos + r] = wet; pos += r; wet = not wet
+        if not (dry[L["j0"]:L["j0"] + L["h"], L["i0"]:L["i0"] + L["w"]] & fl.reshape(L["h"], L["w"])).any():
+            keep_.append(L)
+    print(len(W["lakes2"]) - len(keep_), "pools among houses left out")
+    W["lakes2"] = keep_
     for L in W["lakes2"]:
         n = max(L["w"], L["h"])
         box.append(dict(level=L["level"], x0=round((L["i0"] + (L["w"] - n) / 2) * L["cell"] - S / 2, 1), z0=round((L["j0"] + (L["h"] - n) / 2) * L["cell"] - S / 2, 1), s=L["cell"], n=n, area=L["area"], depth=L["depth"]))
@@ -265,7 +325,7 @@ def masks():
     for r in W["rivers"]:
         P = [((p[0] + S / 2) / cell, (p[1] + S / 2) / cell) for p in r["pts"]]
         dr.line(P, fill=190, width=1)
-    water_ = np.maximum(lake, np.asarray(im, np.float32) / 255)
+    water_ = np.maximum(lake, np.where(houses(12.0, n), 0, np.asarray(im, np.float32) / 255))
     # forest: today's woods where they still have ground to stand on, creeping up the new sheltered gullies near them
     f = o1[..., 0].astype(np.float32) / 255
     curv = h - G(h, 6)

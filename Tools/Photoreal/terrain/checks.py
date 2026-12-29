@@ -27,6 +27,27 @@ for x, z, r, b, kind in P:
     w = worst.setdefault(k, [0, 0.0, 0])
     w[0] += 1; w[1] = max(w[1], v); w[2] += v > 0.5
 R["pins"] = {k: dict(n=v[0], worst_m=round(v[1], 2), over_half_metre=v[2]) for k, v in sorted(worst.items())}
+# the same on the ground each thing really stands on: a building's own box, the road's width, the spot itself on steep ground (evolve.foot)
+import evolve  # noqa: E402
+so = np.hypot(*np.gradient(old, C.CELL))
+F = {}
+for x, z, r, b, kind in P:
+    if kind in evolve.SOFT:
+        continue
+    j, i = C.ij(x, z); a, c = int(round(j)), int(round(i))
+    q = int(r / C.CELL) + 3
+    yy, xx = np.mgrid[max(0, a - q):min(C.N, a + q + 1), max(0, c - q):min(C.N, c + q + 1)]
+    bx = constraints.BOX.get((round(x, 2), round(z, 2))) if kind == "plot" else None
+    if bx:
+        dx, dz = xx * C.CELL - C.S / 2 - bx[0], yy * C.CELL - C.S / 2 - bx[1]
+        m = (np.abs(dx * bx[2] + dz * bx[3]) <= bx[4]) & (np.abs(-dx * bx[3] + dz * bx[2]) <= bx[5])
+    else:
+        m = np.hypot(yy - j, xx - i) * C.CELL <= evolve.foot(kind, r, so[max(0, a - 1):a + 2, max(0, c - 1):c + 2].max() > 0.55)
+    m &= old[yy, xx] > 0.05
+    v = float(np.abs(new[yy, xx] - old[yy, xx])[m].max()) if m.any() else 0.0
+    k = "site" if kind.startswith("site") else kind
+    w = F.setdefault(k, [0, 0.0, 0]); w[0] += 1; w[1] = max(w[1], v); w[2] += v > 0.5
+R["footprints"] = {k: dict(n=v[0], worst_m=round(v[1], 2), over_half_metre=v[2]) for k, v in sorted(F.items())}
 la, lb = old > 0, new > 0
 da, db = ndimage.distance_transform_edt(~la) * C.CELL, ndimage.distance_transform_edt(la) * C.CELL
 ch = la != lb
@@ -41,6 +62,17 @@ R["lundr_within_140m_worst"] = round(float(np.abs(new - old)[m].max()), 3)
 s = [np.hypot(*np.gradient(q, C.CELL)) for q in (old, new)]
 R["slope_share_over_45deg"] = [round(float((a[l] > 1).mean()), 4) for a, l in zip(s, (la, lb))]
 R["highest_m"] = [round(float(old.max()), 1), round(float(new.max()), 1)]
+f = new - ndimage.gaussian_filter(new, 40 / C.CELL)
+keep = np.load(os.path.join(C.CACHE, "keep.npy")) > 0
+g = lb & (ndimage.gaussian_filter(s[1], 20) < 0.25) & ~keep
+R["gentle_land_relief_std_m"] = round(float(f[g].std()), 2)
+W = json.load(open(os.path.join(C.OUT, "World.json")))
+pt = [np.array([p[:2] for p in r["pts"]]) for r in W["rivers"]]
+R["falls"] = dict(n=len(W["falls"]), tallest=max(q["top"] - q["bottom"] for q in W["falls"]), over_80m=sum(q["top"] - q["bottom"] > 80 for q in W["falls"]))
+end = np.array([p[-1] for p in pt]); allp = np.concatenate(pt); own = np.repeat(np.arange(len(pt)), [len(p) for p in pt])
+from scipy.spatial import cKDTree  # noqa: E402
+tr = cKDTree(allp)
+R["streams"] = dict(n=len(pt), joining=sum(any(own[q] != k for q in tr.query_ball_point(e, 14)) for k, e in enumerate(end)))
 print(json.dumps(R, indent=1))
 V = {}
 D = C.OUT

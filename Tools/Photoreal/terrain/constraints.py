@@ -19,6 +19,9 @@ def num(v):
 BOX = {}                                                 # the true footprint of every building: (x, z) -> (cx, cz, ux, uz, half length, half width)
 
 
+STACKS = []                                             # named rock stacks: (x, z)
+
+
 def pins():
     import places_lib as pl
     W = C.world()
@@ -50,6 +53,8 @@ def pins():
             add(b[0], b[1], 12, 40, "boat")
     for p in json.load(open(os.path.join(C.OLD, "Places.json")))["places"]:
         k = p["kind"]
+        if str(p.get("id", "")).startswith("stack_"):
+            STACKS.append((float(p["x"]), float(p["z"])))
         r = {"perch": 9, "viewpoint": 14, "landmark": 16, "picture_stone": 12, "lair_candidate": 24, "cairn": 14, "story_lair": 34}[k]
         add(p["x"], p["z"], max(r, p["r"] + 6), 16 if k == "perch" else 26, k)          # evolve.py keeps the spot itself (3 m) where that ground is steep
     H = json.load(open(os.path.join(C.OLD, "Hunt.json")))

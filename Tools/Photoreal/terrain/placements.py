@@ -47,6 +47,16 @@ STACKS = ["sea_stack_a", "sea_stack_b", "sea_stack_c", "sea_stack_d", "sea_stack
 D = {k: size(k) for k in WALLS + TURN + BAY + CRAGS + STACKS + ["shore_platform_a", "shore_platform_b", "talus_fan_a", "talus_fan_b", "talus_fan_c", "sea_arch"]}
 
 
+def _falls():
+    """where water comes down a face: points every 5 m along each fall"""
+    from scipy.spatial import cKDTree
+    q = [(f["x"] + (f["x1"] - f["x"]) * t, f["z"] + (f["z1"] - f["z"]) * t) for f in json.load(open(os.path.join(C.OUT, "World.json")))["falls"] for t in np.linspace(0, 1, 6)]
+    return cKDTree(np.array(q or [(1e9, 1e9)]))
+
+
+FALLS = _falls()
+
+
 class Tile:
     def __init__(s, t, H):
         s.t = t
@@ -76,6 +86,9 @@ class Tile:
         if mirror:
             p["mirror"] = 1
         s.out.append(p)
+
+    def falls(s, j, i, r):
+        return FALLS.query((float((i + s.i0) * CELL - S / 2), float((j + s.j0) * CELL - S / 2)))[0] < r
 
     def lines(s, F, L):
         return [q[:, ::-1] for q in contour_generator(z=F).lines(L) if len(q) > 6]
@@ -154,6 +167,8 @@ class Tile:
                 pool = WALLS + CRAGS[:3] if sea_ else (CRAGS[:3] if ht < 27 else WALLS + CRAGS[:2])       # up on the hill: ragged outcrops; whole walls only where the face is tall
                 if t == 0 and convex[x] > 1.75:
                     pool = ["cliff_nose_a"] + WALLS[2:4]
+                elif s.falls(J[x], I[x], 16):                                             # the stream has cut its gully
+                    pool = BAY + BAY + WALLS[2:5]
                 elif t == 0 and convex[x] > 1.0:
                     pool = ["cliff_corner_a"] + WALLS
                 elif convex[x] < -1.0 and t == 0:
@@ -180,6 +195,8 @@ class Tile:
                         break
                 sink += min(down_, 3)
                 push = rng.uniform(-1.0, 6.5) - (1.0 if t else 0) if sea_ else rng.uniform(-3.0, 1.6)                                             # some stand forward, some back
+                if s.falls(J[x], I[x], w / 2 + 5):                                                       # room for the water: the rock stands back, its lip below the stream's
+                    push = rng.uniform(-6.5, -3.5); sink += 2.5
                 yo = rng.normal(0, 0.13 if sea_ else 0.17)
                 oo = (o[0] * np.cos(yo) - o[1] * np.sin(yo), o[1] * np.cos(yo) + o[0] * np.sin(yo))
                 jj, ii = J[x] - oz[x] * (m0 - push) / CELL, I[x] - ox[x] * (m0 - push) / CELL
@@ -260,7 +277,7 @@ class Tile:
                 y, last = 0, None
                 run = []
                 while y < n:
-                    if drop[y] < 5.2 or cov[y] > top[y] - 3 or top[y] < 4:
+                    if drop[y] < 6.5 or cov[y] > top[y] - 3 or top[y] < 4:
                         if run and (len(run) > 1 or run[0][-1] > 8):
                             for r in run: s.crag(*r[:-1]); made += 1
                         run = []; y += 3; continue
@@ -284,6 +301,8 @@ class Tile:
         h = D[p]["top"] * sc
         ok, dn = s.clear(j, i, o, D[p]["w"] * sc, top)
         if not ok:
+            return
+        if s.falls(j, i, D[p]["w"] * sc / 2 + 3):
             return
         push = rng.uniform(0.4, 2.4)
         yo = rng.normal(0, 0.10); oo = (o[0] * np.cos(yo) - o[1] * np.sin(yo), o[1] * np.cos(yo) + o[0] * np.sin(yo))
@@ -330,9 +349,9 @@ def run(t, H):
     for a, T, share, strong in s.pile.flows:
         if lo < a + .5 < hi:
             for q in s.lines(F, a + .5):
-                ni += s.walls(q, None, "wall", 21.0)
+                ni += s.walls(q, None, "wall", 23.0)
     nb = s.bands()
-    s.litter(t["area"] * 260)
+    s.litter(t["area"] * 95)
     sl = np.hypot(*np.gradient(s.H, CELL))
     coast = ndimage.distance_transform_edt(land) * CELL < 500
     st = (sl > 1.43) & land & coast & (s.H > 3)

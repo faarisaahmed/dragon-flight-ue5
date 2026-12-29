@@ -232,13 +232,15 @@ def pins_of(t, P, old):
 
 
 SOFT = ("path",)                                                               # links between nodes: the ground may choose its own way
-SPOT = {"perch": 3.0, "viewpoint": 4.0, "landmark": 5.0, "cairn": 5.0, "boat": 5.0, "beacon": 6.0}      # the thing itself; the ground round it is free
+SPOT = dict(perch=5, viewpoint=8, landmark=9, picture_stone=7, cairn=9, boat=7, beacon=11)       # what stands there needs this much ground on a steep place (m)
 
 
 def foot(k, r, steep):
+    if k in ("road", "river", "camp", "spot", "site:lundr"):                       # the hunt at Lundr: untouched, however steep
+        return r
     if k in SPOT and (steep or k in ("perch", "boat")):
         return SPOT[k]
-    return min(r, 6.0) if steep and r < 17 else r
+    return min(r, 8.0) if steep and r < 17 else r
 
 
 def sheet(h, old, pins, sea, L, step, steep=None):
@@ -315,7 +317,7 @@ def tame(a, b, R):
     m = G(a, 5)                                                                 # judged on the broad shape: the ground's own ribs and hollows ride on untouched
     add = (b - a).astype(np.float32); w = np.maximum(np.abs(G(add, 2)), 1e-3)
     f = np.where(add > 0, (V + 6 + 0.16 * d - m) / w, (m - V + 6 + 0.16 * d) / w)
-    f = G(np.clip(f, 0, 1), 3)
+    f = np.maximum(G(np.clip(f, 0, 1), 3), 1 - sm(8, 34, d))                       # at the place itself the ground always comes to it
     return (a + add * f).astype(np.float32)
 
 
@@ -517,6 +519,20 @@ def evolve(t, comp, H8, big, P, land8, log=print):
     was = H1
     H1, core = exact(H1, old, pins, sea, jag, (j0, i0))
     H1 = np.where(core > 0, H1, tame(was, H1, R_)).astype(np.float32)
+    # the named stacks are rock, standing sheer out of the turf, not cones of it
+    for x_, z_ in set(constraints.STACKS):
+        y, c_ = C.ij(x_, z_); y, c_ = y - j0, c_ - i0
+        if not (0 <= y < sh[0] and 0 <= c_ < sh[1]):
+            continue
+        q = int(150 / CELL); a, b = slice(max(0, int(y) - q), int(y) + q), slice(max(0, int(c_) - q), int(c_) + q)
+        yy, xx = np.ogrid[a, b]; d = np.hypot(yy - y, xx - c_) * CELL
+        w_ = H1[a, b]; ring = (d > 90) & (d < 130) & ~sea[a, b]
+        fl = float(np.percentile(w_[ring], 40)) if ring.sum() > 20 else 6.0
+        v = float(old[int(round(y)), int(round(c_))])
+        side = v - np.maximum(d - 15 * (1 + 0.35 * jag[a, b]), 0) * (2.1 + 0.8 * fbm(sh, 45, seed + 71, 3)[a, b])
+        lowf = np.maximum(fl + 0.10 * (v - fl) * (1 + 0.5 * jag[a, b]), 1.0)
+        near_ = np.where(core[a, b] > 0, 0, sm(1, 14, ndimage.distance_transform_edt(core[a, b] <= 0) * CELL)) * (1 - sm(95, 135, d))
+        H1[a, b] = w_ - np.maximum(w_ - np.maximum(side, lowf), 0) * near_
     old_ = np.where(core > 0, H1, old)
     # -- 6 water: every stream reaches the sea, lakes stay where the ice dug them, small pits are cut through
     free = 1 - np.clip(G(core, 0.8) * 1.6, 0, 1) * (core > 0)

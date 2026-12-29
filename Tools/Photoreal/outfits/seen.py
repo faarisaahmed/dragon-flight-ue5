@@ -80,7 +80,7 @@ def scan(B, parts, frames=FR, views=VIEWS, res=(420, 760), span=2.05, log=None):
     return seen, poke, area
 
 
-def unseen(B, parts, keep=2):
+def unseen(B, parts, keep=3):
     """Per garment the faces to keep: those that are properly seen in some frame and a border of `keep` rings; not what only pokes out."""
     seen, poke, area = scan(B, parts, log="before cutting:")
     o, out = 0, []

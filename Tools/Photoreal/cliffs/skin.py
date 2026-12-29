@@ -274,7 +274,7 @@ def paint(K, P, F, info, look):
     # birds: white on sills and in runs below them
     if L["guano"] > 0:
         zone = ss(-.1, .5, fb(.06, .06, .09, 3, 214, 7.) + (L["guano"] - .5)) * ss(9., 15., zd + 3 * mid)
-        sill = ss(.35, .8, N[:, 2])
+        sill = ss(.35, .8, N[:, 2]) * ss(-.35, .55, mid + .5 * fine) * torch.where(f == len(K.f) - 1, .25, 1.)     # ledges, in blotches; rain keeps the open tops grey
         runs = ss(.30, .75, S.fbm(torch.stack([x * 1.7, y * 1.7, z * .16], 1), 4, 215) * 2 + .4 * ss(2.8, .2, info["top"] - z)) * ss(.55, .2, N[:, 2])
         spk = ss(.52, .8, S.fbm(torch.stack([x * 4.2, y * 4.2, z * 2.2], 1), 2, 225) * 2 + .25 * cv) * .8
         g = zone * (sill * .75 + runs * .75 + spk) * (.7 + .3 * fine)

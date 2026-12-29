@@ -17,7 +17,7 @@ a = sys.argv[sys.argv.index("--") + 1:]
 BUDGET = int(a[a.index("--budget") + 1]) if "--budget" in a else 54000
 if "--budget" in a:
     i = a.index("--budget"); a = a[:i] + a[i + 2:]
-KEEP = dict(roll=0.7, wrap=0.75, shoe=0.55, guard=0.6, cap=0.55, nal=0.45, under=0.3, hose=0.35, shift=0.35, sinker=0.7, float=0.55, belt=0.8, cord=0.62, lace=0.6, horn=0.6)   # share of a gear part's tris that survives
+KEEP = dict(roll=0.7, wrap=0.75, shoe=0.55, guard=0.6, cap=0.55, nal=0.45, under=0.3, hose=0.35, shift=0.7, sinker=0.7, float=0.55, belt=0.8, cord=0.62, lace=0.6, horn=0.6)   # share of a gear part's tris that survives
 
 HEADS = os.path.join(ROOT, "Data", "Photoreal", "_cache", "outfits", "heads")
 
@@ -25,7 +25,7 @@ HEADS = os.path.join(ROOT, "Data", "Photoreal", "_cache", "outfits", "heads")
 def room(cid, names):
     """A dressed person may have 90,000 triangles in LOD0 (README): what the finished body, face and hair (headscan.py) leave, less 1,200."""
     z = np.load(os.path.join(HEADS, cid + ".npz"))
-    gone = ["hide_torso", "hide_upperarm", "hide_forearm", "hide_thigh", "hide_foot"] + (["hide_shin"] if any(n.startswith("wrap_") or n == "hose" for n in names) else []) + (["hide_collar"] if "shift" in names else [])
+    gone = ["hide_torso", "hide_upperarm", "hide_forearm", "hide_thigh", "hide_foot"] + (["hide_shin"] if any(n.startswith("wrap_") or n == "hose" for n in names) else [])
     hats = any(n == "cap" or n.startswith(("nal", "kerchief")) for n in names)
     t = 0
     for k in z.files:
@@ -40,7 +40,7 @@ def room(cid, names):
     return 90000 - 1200 - t
 
 
-SLIM = dict(roll=0.5, garter=0.5, shoe=0.36, cap=0.36, belt=0.55, cord=0.44, mcord=0.45, line=0.55, wrap=0.6, sinker=0.45, float=0.4, horn=0.4, knife=0.6, buckle=0.7, guard=0.45, nal=0.4, lace=0.45)
+SLIM = dict(roll=0.5, garter=0.5, shoe=0.36, cap=0.36, belt=0.55, cord=0.44, mcord=0.45, line=0.55, wrap=0.6, sinker=0.45, float=0.4, horn=0.4, knife=0.6, buckle=0.95, guard=0.45, nal=0.4, lace=0.45)
 
 
 def smooth_rim(x, F, n=5):
@@ -206,7 +206,7 @@ def level(z, meta, info, lod, total=None, slim=0):
             want[i] = max(int(n[i] * r), min(n[i], (24, 16, 10)[lod])); gear += want[i]
         else:
             ar = 0.5 * np.linalg.norm(np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]), axis=1).sum()
-            area[i] = ar * {"breeks": 0.55, "hood": 1.25, "sash": 1.3, "mask": 1.8, "kerchief": 1.4, "aventail": 1.0, "jerkin": 1.0, "cloak": 1.1, "cape": 1.2}.get(m["name"], 1.0)
+            area[i] = ar * {"breeks": 0.55, "hood": 1.5, "sash": 1.3, "mask": 1.8, "kerchief": 2.2, "aventail": 1.0, "jerkin": 1.0, "cloak": 1.1, "cape": 1.2}.get(m["name"], 1.0)
         use.append(i)
     left = max(budget - gear, budget * 0.35) * (0.91 if lod < 2 else 1.0)          # the rest is hems
     for i, ar in area.items():
@@ -233,7 +233,7 @@ def level(z, meta, info, lod, total=None, slim=0):
                             kd.insert(p, k)
                         kd.balance()
                         rm = np.array([k for k in rm if kd.find(x[k])[2] < 0.006], int)
-                    rm = rm.tolist() or None
+                    rm = rm.tolist() if len(rm) and want[i] > 7 * len(rm) else None      # a tight budget must not be spent on the hems
             y, f, u, u2 = read(decimate(mesh_of("m", x, F, uv, met), want[i], rm))
             if m["cloth"]:
                 y = drop_specks(y, f)

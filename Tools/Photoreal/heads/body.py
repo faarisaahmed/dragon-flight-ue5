@@ -92,5 +92,16 @@ def nailfix(cid):
     Image.fromarray(h.clip(0, 255).round().astype("u1")).save(p + "BaseColor.jpg", quality=95, subsampling=0); print("[nails]", cid, round(float(nail.mean() * 100), 2), "%")
 
 
+def calm(cid, k=.45):
+    """evens out the large red patches of the hands on the finished map by the share k; skin lines, pores and spots keep their contrast"""
+    from scipy.ndimage import gaussian_filter
+    from PIL import ImageDraw
+    p = K.TEX + f"/{cid}_skin_body_BaseColor.jpg"; im = Image.open(p); Z = im.width; D = np.load(K.CACHE + f"/out/{cid}.npz"); bn = [str(b) for b in D["bones"]]; hb = [i for i, b in enumerate(bn) if any(q in b for q in ("hand_", "thumb_", "index_", "middle_", "ring_", "pinky_"))]; w = D["W"][:, hb].sum(1); m = (D["mat"] == 1) & (w[D["T"]].min(1) > .6); mk = Image.new("L", (Z, Z)); dr = ImageDraw.Draw(mk); uv = D["uv"][m] * Z; uv[..., 1] = Z - uv[..., 1]
+    for t in uv: dr.polygon([tuple(q) for q in t], fill=255)
+    M = np.asarray(mk) > 0; h = np.asarray(im).astype("f4"); nail = np.asarray(Image.open(p.replace("BaseColor", "Scatter")).resize((Z, Z), Image.BILINEAR))[..., 0] < 70; M &= ~nail; Mf = M.astype("f4"); q = Z // 8; dn = lambda a: np.asarray(Image.fromarray(a).resize((q, q), Image.BOX)); up = lambda a: np.asarray(Image.fromarray(a.astype("f4")).resize((Z, Z), Image.BILINEAR)); e = np.clip(gaussian_filter(Mf, 8) * 2 - 1, 0, 1); L = np.log(h + 4); m8 = dn(Mf)
+    for c in range(3): l8 = dn(L[..., c] * Mf); L[..., c] -= k * e * M * up(gaussian_filter(l8, 2.75) / (gaussian_filter(m8, 2.75) + 1e-3) - gaussian_filter(l8, 17.5) / (gaussian_filter(m8, 17.5) + 1e-3))
+    Image.fromarray(np.where(M[..., None], np.exp(L) - 4, h).clip(0, 255).round().astype("u1")).save(p, quality=95, subsampling=0); print("[calm]", cid, round(float(M.mean() * 100), 1), "%")
+
+
 if __name__ == "__main__":
-    for c in sys.argv[1].split(","): body(c, int(sys.argv[2]) if len(sys.argv) > 2 else 4096); nailfix(c)
+    for c in sys.argv[1].split(","): body(c, int(sys.argv[2]) if len(sys.argv) > 2 else 4096); nailfix(c); calm(c)
