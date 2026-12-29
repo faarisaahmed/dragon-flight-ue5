@@ -44,7 +44,7 @@ def nosed(P, mk):
     u, w = mk[:, 4] - NU / 1e3, mk[:, 5] - NW / 1e3; return np.where(mk[:, 11] < .33, (np.sqrt((np.minimum(u - .012, 0) / .026) ** 2 + (P[:, 1] / .0305) ** 2 + ((w - .003 + .45 * np.minimum(u, 0)) / .0225) ** 2) - 1) * .025, 1.)
 
 
-def nofur(P, N, mk): hd = mk[:, 11] < .32; return ((P[:, 2] < .018) & (N[:, 2] < -.4)) | hd & ((nosed(P, mk) < .0015) | (mk[:, 0] < .021 + .006 * noise(P, .012, 19, 2)) & (mk[:, 1] > -.012) | (np.abs(mk[:, 3]) < .006) & (mk[:, 4] > p[14][6]) | (mk[:, 4] > .135 + .03 * noise(P, .02, 9, 2)))
+def nofur(P, N, mk): hd = mk[:, 11] < .32; return hd & (fields(P, N, mk)[1] < .0080 + .0016 * noise(P, .010, 23, 2)) | ((P[:, 2] < .018) & (N[:, 2] < -.4)) | hd & ((nosed(P, mk) < .0015) | (mk[:, 0] < .021 + .006 * noise(P, .012, 19, 2)) & (mk[:, 1] > -.012) | (np.abs(mk[:, 3]) < .006) & (mk[:, 4] > p[14][6]) | (mk[:, 4] > .135 + .03 * noise(P, .02, 9, 2)))
 
 
 def classes(P, N, mk):
@@ -55,7 +55,7 @@ def classes(P, N, mk):
 i1, i2, i3 = (.74, .665, .52), (.68, .595, .44), (.59, .50, .35); y1, y2 = (.70, .59, .405), (.60, .485, .305); d1, d2 = (.50, .415, .285), (.42, .34, .225)
 ROWCOL = np.array([(.66, .59, .45), (.57, .47, .31), (.42, .345, .235), (.66, .60, .49), (.55, .50, .415), (.60, .515, .37), (.6, .5, .4), (.6, .5, .4)])
 G_ = dict(n=36, w=2.2, n2=50, w2=1.8, len2=.72, clumps=4, pinch=.55, wave=4., waves=1.4, kink=1., tint=.08, deep=.86, root=.92, lmin=.6, lmax=.98, spread=.82, lean=.07)
-ROWS = [dict(G_, stops=[(0, i3), (.4, i2), (1, i1)]), dict(G_, stops=[(0, y2), (.5, y1), (1, i2)]), dict(G_, clumps=2, pinch=.84, wave=6, stops=[(0, d2), (.5, d1), (1, y2)], tint=.14), dict(G_, n=66, w=2.3, clumps=7, pinch=.2, wave=1.2, waves=1., kink=0, lmin=.45, stops=[(0, i2), (1, i1)]), dict(G_, n=66, w=2.3, clumps=7, pinch=.2, wave=1.2, waves=1., kink=0, lmin=.45, stops=[(0, (.50, .455, .375)), (1, (.61, .555, .46))], tint=.18), dict(G_, clumps=2, pinch=.76, stops=[(0, y2), (.4, i3), (1, i2)])]; ROWS += [ROWS[0]] * 2
+ROWS = [dict(G_, stops=[(0, i3), (.4, i2), (1, i1)]), dict(G_, stops=[(0, y2), (.5, y1), (1, i2)]), dict(G_, clumps=2, pinch=.84, wave=6, stops=[(0, d2), (.5, d1), (1, y2)], tint=.14), dict(G_, n=66, w=2.3, clumps=7, pinch=.2, wave=1.2, waves=1., kink=0, lmin=.45, stops=[(0, i2), (1, i1)]), dict(G_, n=66, w=2.3, clumps=7, pinch=.2, wave=1.2, waves=1., kink=0, lmin=.45, stops=[(0, (.56, .505, .415)), (1, (.645, .585, .48))], tint=.10), dict(G_, clumps=2, pinch=.76, stops=[(0, y2), (.4, i3), (1, i2)])]; ROWS += [ROWS[0]] * 2
 
 
 def width(L, P, N, mk): return np.interp(L, [.004, .015, .04, .09], [.007, .013, .024, .034]), np.interp(L, [.004, .015, .04, .09], [2.6, 3.4, 4.6, 5.2])

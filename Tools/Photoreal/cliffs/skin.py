@@ -129,6 +129,8 @@ def charts(K, P, F, side_min=.18):
     ok = (fr > .52) & (n[:, 2].abs() < .80) & ~jump
     if K.prism:
         ok = ok & (tf != K.prism["flow"])
+    if K.fall:              # broken faces behind the front carry the scan by their own plane
+        ok = ok & (K.fell(K.warped((a + b + c) / 3)) < -.12)
     lab = torch.where(ok, tf, lab)
     # what the scan would look like on it: how much a metre of rock is squeezed or drawn out
     q = torch.stack([x, y, z], 1)
@@ -214,7 +216,7 @@ def split(K, P, F, lab, tf, info):
 def paint(K, P, F, info, look):
     """The rock's albedo and wetness at each vertex (linear), before the texture. Everything has a cause: which flow, which
     block, what runs down over it, what grows where the spray and the birds reach."""
-    L = dict(dict(tone=1., mauve=.35, pale=.35, ochre=.3, guano=.25, wet=.5, green=.35, tide=True, orange=.4, sheltered=0.), **look)
+    L = dict(dict(tone=1., mauve=.35, pale=.35, ochre=.3, guano=.25, wet=.5, green=.35, tide=True, orange=.4, gold=.45, sheltered=0.), **look)
     N, S = fast.vnormals(P, F), K.N
     x, y, z, f, u, pid = P[:, 0], P[:, 1], P[:, 2], info["f"], info["u"], info["pid"]
     one = torch.ones_like(z)
@@ -260,12 +262,22 @@ def paint(K, P, F, info, look):
     c = mix(c, T([.225, .222, .160]).expand_as(c), dry * ss(.30, 1.05, fb(.5, .5, .4, 5, 212) + .3 * N[:, 2] + .25 * cv) * .55 * L["pale"] * 1.6)
     org = ss(.45, .95, fb(.35, .35, .3, 5, 213) + .25 * cv + .15 * N[:, 2]) * ss(3.5, 6., z + mid) * ss(22., 9., z + 6 * slow)
     c = mix(c, T([.30, .165, .040]).expand_as(c), org * L["orange"] * .75)
+    # whole faces go gold-brown under crustose lichen, broken up finely by the rock's edges and by what has flaked off
+    gp = ss(-.05, .55, fb(.045, .045, .07, 3, 221, 3.) + (L["gold"] - .5)) * ss(.0, .75, fb(.7, .7, .55, 5, 222) + .45 * cv + .35 * (h1 - .5) + .10)
+    c = mix(c, T([.200, .138, .052]) * (1 + .35 * fine + .2 * mid)[:, None], dry * gp * .62)
+    # and red-purple where the lava is weathered through
+    pu = ss(.10, .6, fb(.055, .055, .05, 4, 223, 11.) + .3 * (h2 - .5)) * (1 - .6 * wet)
+    c = mix(c, T([.098, .066, .062]) * (1 + .25 * fine + .2 * mid)[:, None], pu * (.25 + .6 * L["mauve"]))
+    # thin grass and moss creeping down out of the ledges in broken streaks
+    gs = ss(.18, .70, S.fbm(torch.stack([x * .55 + .3 * mid, y * .55, z * .06], 1), 4, 224) * 2 + .30 * ss(7., .5, info["top"] - z) + .35 * N[:, 2] + .4 * fine - .1) * ss(9., 14., z)
+    c = mix(c, T([.088, .092, .030]) * (1 + .4 * fine)[:, None], gs * .7 * L["green"] * 1.4)
     # birds: white on sills and in runs below them
     if L["guano"] > 0:
         zone = ss(-.1, .5, fb(.06, .06, .09, 3, 214, 7.) + (L["guano"] - .5)) * ss(9., 15., z + 3 * mid)
         sill = ss(.35, .8, N[:, 2])
         runs = ss(.30, .75, S.fbm(torch.stack([x * 1.7, y * 1.7, z * .16], 1), 4, 215) * 2 + .4 * ss(2.8, .2, info["top"] - z)) * ss(.55, .2, N[:, 2])
-        g = zone * (sill * .75 + runs * .75) * (.7 + .3 * fine)
+        spk = ss(.52, .8, S.fbm(torch.stack([x * 4.2, y * 4.2, z * 2.2], 1), 2, 225) * 2 + .25 * cv) * .8
+        g = zone * (sill * .75 + runs * .75 + spk) * (.7 + .3 * fine)
         c = mix(c, T([.46, .45, .41]).expand_as(c), g * min(1., L["guano"] * 1.3))
     w = wet * .75
     if L["tide"]:
@@ -304,6 +316,7 @@ def paint_stone(P, F, N, S, hue, look, wear=.5):
     c = _mix(c, T([.225, .222, .160]).expand_as(c), ss(.2, .9, fb(1.3, 1.3, 1.3, 4, 403) + .5 * N[:, 2]) * .35 * L["pale"])
     c = _mix(c, T([.052, .068, .022]) * (1 + .5 * fine)[:, None], ss(.35, .95, N[:, 2] * .8 + mid * .5 + L["green"] - .5) * .8 * L["green"] * 1.4)
     c = _mix(c, T([.30, .165, .040]).expand_as(c), ss(.5, 1., fb(.8, .8, .8, 4, 404) + .2 * N[:, 2]) * L["orange"])
+    c = _mix(c, T([.195, .135, .055]) * (1 + .3 * fine)[:, None], ss(.25, .85, fb(.5, .5, .5, 4, 405) + .3 * fine) * .45 * L.get("gold", .5) * (hue[:, 1] > .4))
     w = torch.zeros_like(z)
     if L["tide"]:
         c, w = tide(c, w, z, N, fb, mid, fine, L.get("black", 1.), L.get("bare", 1.))

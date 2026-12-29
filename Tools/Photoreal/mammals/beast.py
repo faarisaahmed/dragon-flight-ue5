@@ -93,13 +93,18 @@ def rowcol(path, rows=8):
     return np.array(o)
 
 
+def face_spots(p):
+    """eyes, nose and lips keep small triangles"""
+    s = p[14][5]; E = Q.world(p, p[7][0]); N = Q.world(p, p[9][:, :3].mean(0) * [1, 0, 1]); return [(E * [1, sg, 1], .024 * s ** .6, 2.6) for sg in (1, -1)] + [(N, .034 * s, 2.2)]
+
+
 def skin(S_, size=4096, fast=False, tris=60000, name=None):
-    t0 = time.time(); p = S_.p; name = name or S_.kind; v, f = S_.sculpt(1.35 if fast else 1.); print(name, 'sculpt', len(f), '%.0fs' % (time.time() - t0), flush=True); v, f = simplify(v, f, tris); v = project(Q.quad, v, p, 5); N0 = nrm(grad(Q.quad, v, p, .0008)); s = p[14][5]; closed(v, f); eye_clear(v, f, lambda X: Q.marks(X, p))
+    t0 = time.time(); p = S_.p; name = name or S_.kind; v, f = S_.sculpt(1.35 if fast else 1.); print(name, 'sculpt', len(f), '%.0fs' % (time.time() - t0), flush=True); v, f = simplify(v, f, tris, spots=face_spots(p)); v = project(Q.quad, v, p, 5); N0 = nrm(grad(Q.quad, v, p, .0008)); s = p[14][5]; closed(v, f); eye_clear(v, f, lambda X: Q.marks(X, p))
     def zoom(P): m = Q.marks(P, p); near = np.where(m[:, 11] < .2 * s, 1., 0.); return 1 + near * (.9 * S(-.10 * s, -.03 * s, m[:, 4]) + 1.1 * S(.045 * s, .012 * s, np.where(m[:, 1] < .06, m[:, 0], 1)) + .5 * S(.03 * s, .006 * s, m[:, 2])) + S_.zoom(P, m)
     mi, fu, uv = unwrap(v, f, zoom, size); ch = comp_faces(fu, len(mi)); K = ch.max() + 1; v = v[mi]; f = fu; vn = rast.vnormals(v, f); g = nrm(N0[mi]); vn = np.where((vn * g).sum(1, keepdims=True) > .5, g, vn); A = affine(v, uv, f, ch, K); print('  low', len(f), 'charts', K, '%.0fs' % (time.time() - t0), flush=True)
-    tx = Texels(v, vn, f, uv, size); P = project(Q.quad, tx.P, p, 3, maxd=.003); n = nrm(grad(Q.quad, P, p, .0004)); bad = (n * tx.N).sum(1) < .2; n[bad] = tx.N[bad]; mk = Q.marks(P, p); D, L, lift = S_.fields(P, tx.N, mk); D = tangential(D, tx.N); q = S_.hair; H = {k: hair3(P, D, np.full(len(P), l), np.full(len(P), w), 40 + i, m) for i, (k, l, w, m) in enumerate(q)}
+    tx = Texels(v, vn, f, uv, size); P = project(Q.quad, tx.P, p, 3, maxd=.003); n = nrm(grad(Q.quad, P, p, .0004)); bad = (n * tx.N).sum(1) < .2; n[bad] = tx.N[bad]; mk = Q.marks(P, p); D, L, lift = S_.fields(P, tx.N, mk); D = tangential(D, tx.N); q = S_.hair; ts = tx.size; H = {k: hair3t(P, D, l, w, 40 + i, ts, m) for i, (k, l, w, m) in enumerate(q)}
     W = S_.classes(P, tx.N, mk); RC = rowcol(S_.atlas); own = list(getattr(S_, 'OWN', ())); RC[own] = np.asarray(S_.ROWCOL)[own]; col = W @ RC; a = H['streak']; col = col * (.62 + .55 * a + .22 * H['fine'])[:, None]; rough = .72 - .10 * (a - .5); hs = np.ones(len(P)); col, rough, hs = S_.paint(P, tx.N, mk, col, rough, hs, H); print('  painted', len(P), '%.0fs' % (time.time() - t0), flush=True)
-    e = .0005; side = np.cross(tx.N, D); hg = lambda X: sum(w * .15 * hair3(X, D, np.full(len(P), l), np.full(len(P), w), 40 + i, m) for i, (k, l, w, m) in enumerate(q)); dh = (hg(P + side * e) - hg(P - side * e)) / (2 * e); n = nrm(n - side * (np.clip(dh, -1.2, 1.2) * hs)[:, None])
+    side = np.cross(tx.N, D); hg = lambda X, sg=1: sum(np.maximum(w, 2.3 * ts) * .15 * hair3t(X, D, l, w, 40 + i, ts, m) for i, (k, l, w, m) in enumerate(q)); e = np.maximum(.0005, .8 * ts)[:, None]; dh = (hg(P + side * e) - hg(P - side * e)) / (2 * e[:, 0]); n = nrm(n - side * (np.clip(dh, -1.2, 1.2) * hs)[:, None])
     from seal_build import ao_bake, save
     aos = 1024 if size >= 2048 else 512; ta = Texels(v, vn, f, uv, aos); ao = ao_bake(v, f, vn, ta.P, ta.N); ao_i = np.asarray(Image.fromarray(ta.image(ao, 1., 12)[..., 0]).resize((size // 2, size // 2), Image.BILINEAR)); bc = tx.image(np.clip(col, .003, .85), .1, 24)[..., :3]; ro = tx.image(rough, .6, 24)[..., 0]; nm = tx.image(tx.tangent(n), 0, 24); nm[(nm == 0).all(-1)] = (0, 0, 1)
     PT.paint_strip(bc, ro, S_.eye_tex(), size, **S_.patch); y0 = int(.94 * size); nm[y0:] = (0, 0, 1); ORM = np.stack([np.clip(.15 + .85 * ao_i, 0, 1), ro[::2, ::2], 0 * ao_i], 2); ORM[y0 // 2:, :, 0] = 1; cb = os.path.join(C, name); save(cb + '_BC.jpg', l2s(bc), 94); save(cb + '_NRM.jpg', nm * .5 + .5, 95); save(cb + '_ORM.jpg', ORM, 92); sk = dict(v=v, n=vn, uv=uv, f=f, ch=ch, A=A); np.savez(cb + '_skin.npz', **sk); print('  skin', '%.0fs' % (time.time() - t0), flush=True); return sk

@@ -55,6 +55,14 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
         a = side(K, x, y, torch.maximum(zt, zc) + .9, up)
         if K.f[up].get("kind") == "tuff":
             a = side(K, x, y, zc + .3, up)
+    # blocks gone from the top: their steps are ledges of their own
+    if last and K.fall:
+        w2 = K.warped(torch.stack([x, y, zc], 1))
+        lo_, hi_ = w2.clone(), w2.clone()
+        lo_[:, 2] -= .45; hi_[:, 2] += .9
+        b = torch.minimum(b, -K.fell(lo_, False))
+        c_ = K.fell(hi_, False)
+        a = torch.where(c_ > 0, torch.minimum(a, c_), a)         # blocks still standing beside a broken one are the wall behind it
     if K.cut:
         w3 = K.warped(torch.stack([x, y, zc], 1))
         c3 = K.cut(torch.stack([x, y, zc], 1), w3[:, 0], w3[:, 1], w3[:, 2], K)
@@ -66,6 +74,9 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
     w = as_ + bs
     ztop = gi(K.smooth[n - 1])
     m = ss(-.12, .18, fb(.11, 4, 300) + (cover - .5) * 1.5) * ss(.35, .8, w) * ss(zmin - 1., zmin + 1., zc)
+    if last and K.fall:
+        zv = zc.view(sh).cpu().numpy()
+        m = m * torch.tensor(((ndi.maximum_filter(zv, 3) - ndi.minimum_filter(zv, 3)) < 1.0).astype("f4"), device=DEV).reshape(-1)
     if not last:
         m = m * ss(.6, 1.6, ztop - zc)
     mw = torch.tensor(ndi.gaussian_filter((m * (bs > 0)).view(sh).cpu().numpy(), 1.3 / step), device=DEV).reshape(-1)
@@ -229,9 +240,13 @@ def plants(K, S, rng, kind="ledge", dens=1.):
             ga[:, c] += np.bincount(f[:, a], g[:, c], len(P)) + np.bincount(f[:, b], g[:, c], len(P))
     yo = np.degrees(np.arctan2(-ga[:, 1], -ga[:, 0]))
 
-    def pick(mask, per_m2, gap):
+    # grass grows in patches: thick here, grazed and thin there
+    pt = K.N.fbm(S["P"] * .55, 3, 332).cpu().numpy() * 2 + .8 * K.N.fbm(S["P"] * .13, 2, 333).cpu().numpy() * 2
+    thick = np.clip(.75 + 2.2 * pt, .12, 2.4)
+
+    def pick(mask, per_m2, gap, even=False):
         i = ok[mask[ok]]
-        i = i[rng.random(len(i)) < per_m2 * cell * 3]
+        i = i[rng.random(len(i)) < per_m2 * cell * 3 * (1. if even else thick[i])]
         rng.shuffle(i)
         take, grid = [], {}
         for j in i:
@@ -249,7 +264,7 @@ def plants(K, S, rng, kind="ledge", dens=1.):
             out.append((names[rng.integers(len(names))], *np.round(P[j] - n * sink, 3).tolist(), round(float(yaw(j)), 1), round(float(rng.uniform(*sc)), 3), *np.round(n, 3).tolist()))
     wind = lambda j: rng.normal() * 22
     free = lambda j: rng.uniform(0, 360)
-    add(pick((rim > -.05) & (rim < .45), 20 * dens, .33), ["PL_fescue_edge_1m_a", "PL_fescue_edge_1m_b", "PL_fescue_edge_1m_c"], lambda j: yo[j] + rng.normal() * 12, (.75, 1.1), .3)
+    add(pick((rim > -.05) & (rim < .45), 20 * dens, .33, True), ["PL_fescue_edge_1m_a", "PL_fescue_edge_1m_b", "PL_fescue_edge_1m_c"], lambda j: yo[j] + rng.normal() * 12, (.75, 1.1), .3)
     if kind == "cap":
         add(pick((rim > .8), 1.4 * dens, .95), ["PL_fescue_drift_b", "PL_fescue_mid_drift_b", "PL_fescue_drift_b"], wind, (.9, 1.2), .2)
         add(pick((rim > .3), 1.5 * dens, .7), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.9, 1.35), .4)

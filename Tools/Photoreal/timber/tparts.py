@@ -164,13 +164,13 @@ def log_house(g, rng, L, W, z0, He, roof, h=.235, w=.185, proj=.26, ops=(), x0=0
     for a, b, out, wk in moss_:
         Lg = np.linalg.norm(b - a)
         n = max(3, int(Lg / (.15 * B.COARSE)))
-        st.tube(g, "MudStraw", np.stack([a, (a + b) / 2, b]), np.array([.034, .034, .034]), 6, .38, cap=False)       # the wall is tight: clay and moss in the heart of the joint
+        st.tube(g, "MudStraw", np.stack([a, (a + b) / 2, b]), np.array([.034, .034, .034]), 6, .38)       # the wall is tight: clay and moss in the heart of the joint
         t = np.linspace(0, 1, n)[:, None]
         q = a + (b - a) * t
         nn = NZ(q, 2.2, 3)
         for s in (1, -1):
             r = np.clip(.011 + .010 * nn + .004 * NZ(q * 9, 1.0, 2), .001, .03) * moss
-            st.tube(g, "Moss", q + s * out * (wk * .5 * .69 - .004), r, 5, np.array([.52, .46, .40]) if s < 0 else np.array([.70, .62, .50]), cap=False, wob=.4, seed=rng.random() * 9)
+            st.tube(g, "Moss", q + s * out * (wk * .5 * .69 - .004), r, 5, np.array([.52, .46, .40]) if s < 0 else np.array([.70, .62, .50]), wob=.4, seed=rng.random() * 9)
     return h
 
 
@@ -234,11 +234,11 @@ def board_wall(g, rng, path, z0, top, ops=(), style="stave", w=(.20, .34), t=.04
                 wd = b - s
             if style == "stave":
                 pieces(s + wd / 2, wd - .005, y + rng.normal(0, .005), t * rng.uniform(.9, 1.1), splits)
-                if s > a:                                               # the tongue behind the joint: no daylight through the wall
+                if s > .01:                                             # the tongue behind the joint: no daylight through the wall
                     pieces(s, .075, y - t * .62, .022, 0)
             else:
                 pieces(s + wd / 2, wd - rng.uniform(.012, .035), y + rng.normal(0, .003), t * .8, splits)
-                if s > a:
+                if s > .01:
                     pieces(s + rng.normal(0, .006), rng.uniform(.075, .125), y + t * .78, t * .62, splits * .8)
             s += wd
     if plate:
@@ -442,7 +442,7 @@ def shake_roof(g, rng, rf, w=(.08, .20), L=.52, expo=.18, t=.019, tip="axe", age
     (soot and water streaks below them)."""
     x1, x2 = xr or (rf.x1 - .015, rf.x2 + .015)
     nz, k_ = st.Noise(5100 + seed), Geo()
-    brown, silver = np.array([.50, .375, .27]), np.array([.88, .89, .88])
+    brown, silver = np.array([.50, .375, .27]), np.array([.90, .885, .85])
     n_old = rng.integers(1, 4)
     mend = [(rng.uniform(x1, x2), rng.uniform(.6, 4.0), rng.choice([-1, 1]), rng.uniform(.35, .9)) for _ in range(n_old)]
     for sg in sides:
@@ -489,7 +489,7 @@ def shake_roof(g, rng, rf, w=(.08, .20), L=.52, expo=.18, t=.019, tip="axe", age
             e = np.clip(age + .42 * nz(np.column_stack([xs * .8, dl]), .55, 3) + rng.normal(0, .20, n), 0, 1)[:, None]
             c = brown * rng.uniform(.62, 1.25, (n, 1)) * (1 - e) + silver * rng.uniform(.60, 1.04, (n, 1)) * e
             c = c * (1 + .20 * nz(np.column_stack([xs * 3.2, dl * .22]), 1.0, 2))[:, None]          # water runs
-            c = c * np.clip(1 + rng.normal(0, .04, (n, 3)) * [1, .3, 1.3], .8, 1.2)
+            c = c * (1 + rng.normal(0, .035, (n, 1)) * [1, .1, -1.1])
             for mx, md, ms, mr in mend:
                 q = (np.hypot(xs - mx, (dl - md) * 1.3) < mr) & (ms == sg) & (rng.random(n) < .85)
                 c[q] = np.array([.93, .80, .62]) * rng.uniform(.70, 1.0, (q.sum(), 1))
@@ -627,6 +627,10 @@ def homely(g, rng, at, z=-.05, d=1.15, w=1.7, fish=True, side=1, h=1.95):
         B.plank(g, b(x, 0, -.44), b(x, 0, -.055), .34, .05, at.v(1, 0, 0), rng, SP, (.95, .92, .86), splits=0)
     fleece(g, rng, R.At(b(-side * .1, 0, -.005), at.v(0, 1, 0)))
     R.tub(g, R.At(at(side * (.62), -d + .10, z), at.v(0, 1, 0)), rng, r=.23, h=.55, col=(.9, 1.0))
+    for _ in range(110):                                                 # straw and rushes strewn inside the threshold
+        q, t = at(rng.uniform(-.62, .62), -.12 - rng.gamma(2, .42), z + .012 + rng.random() * .025), rng.random() * 3.14
+        l = np.array([np.cos(t), np.sin(t), rng.normal(0, .05)]) * rng.uniform(.07, .19)
+        st.tube(g, "MudStraw", np.array([q - l, q + l * .1 + [0, 0, .006], q + l]), np.array([.0032, .0036, .0026]), 4, np.array([1, .95, .8]) * rng.uniform(.8, 1.1), cap=False)
     if fish:
         hung_fish(g, rng, R.At(at(0, -d - .15, 0), at.v(0, 1, 0)), 1.3, h, step=(.13, .2))
 
@@ -892,6 +896,26 @@ def bind(g, ca, a, ha, cb, b, hb, rng, turns=4, d=.012, mat="HempRope", col=(.66
         st.rope(g, np.array([p, p + n * d * .8 + dn * l * .4, p + n * d * .6 + dn * l + [0, 0, -.01]]), d * .92, mat, 5, col)
 
 
+def square_lash(g, rng, cp, up, hp, cr, d, rr, turns=4, t=.011, mat="HempRope", col=(.66, .62, .55)):
+    """A square lashing: a rail (centre cr, along d, radius rr) tied across a post (centre cp, along up, half width hp). Each turn goes behind the
+    post, comes forward and down over the rail right beside the post, back under it, and up over the rail on the other side."""
+    cp, cr, up, d = (np.asarray(q, float) for q in (cp, cr, up, d))
+    out = cr - cp - up * ((cr - cp) @ up)
+    Y = float(np.linalg.norm(out)); out = out / Y
+    q, h = [], t * .5
+    for k in range(turns):
+        s, z, o = hp + t * (.7 + k * .98), rr + t * (.55 + k * .95), t * .35 * (k % 2)
+        f = lambda sx, sz: [(sx * s, Y + rr * .72 + h, sz * (rr * .72 + h)), (sx * (s * .98), Y - rr * .35, sz * (rr + h * 1.3))]  # noqa: E731
+        q += [(s, Y + rr + h, -.2 * rr)] + f(1, 1) + [(hp + h + o, 0, z), (hp * .86, -hp * .86 - h, z), (0, -hp - h - o, z), (-hp * .86, -hp * .86 - h, z), (-hp - h - o, 0, z)] + f(-1, 1)[::-1]
+        q += [(-s, Y + rr + h, 0)] + f(-1, -1) + [(-hp - h - o, 0, -z), (-hp * .86, -hp * .86 - h, -z), (0, -hp - h - o, -z), (hp * .86, -hp * .86 - h, -z), (hp + h + o, 0, -z)] + f(1, -1)[::-1]
+    q = np.array(q) + rng.normal(0, t * .05, (len(q), 3))
+    e = np.vstack([2 * q[0] - q[1], q, 2 * q[-1] - q[-2]])
+    u = np.linspace(0, 1, 4, endpoint=False)[:, None]
+    P = np.vstack([.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - w) * u ** 2 + (3 * b - a - 3 * c + w) * u ** 3) for a, b, c, w in zip(e, e[1:], e[2:], e[3:])])
+    M = np.column_stack([d, out, up])
+    st.rope(g, P @ M.T + cp + up * ((cr - cp) @ up), t, mat, 6, np.asarray(col) * rng.uniform(.88, 1.05))
+
+
 def wrap(g, c, ax, r, n, rng, d=.010, mat="HempRope", col=(.72, .64, .52)):
     """n turns laid close round one pole"""
     F = st.frame(x=ax, y=(1, 0, 0) if abs(ax[0]) < .5 else (0, 1, 0))
@@ -972,8 +996,8 @@ def turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=
     P[..., 1] += .045 * nz(np.stack([P[..., 0] * .8, np.sign(P[..., 1]), 0 * P[..., 0]], -1), 1.0, 2) * (np.abs(u)[None] ** 4)
     ar = np.linalg.norm(np.cross(P[1:, 1:] - P[:-1, :-1], P[:-1, 1:] - P[1:, :-1]), axis=-1).sum() / 2
     S, N, _ = T.sod_sheet(k, rng, P, F=F, uv="arc", amp=.85, d=float(np.clip(np.sqrt(ar / 45000), .035, .065)))
-    wide = float(np.clip(cover * 16500 * ar / budget, 1.0, 2.1))
-    dens = min(cover, budget * wide / (16500 * ar))
+    wide = float(np.clip(cover * 12500 * ar / budget, 1.0, 2.1))
+    dens = min(cover, budget * wide / (12500 * ar))
     if FAST:
         dens *= .4
     for e, sg in ((0, -1), (-1, 1)):
@@ -1039,7 +1063,7 @@ def sod_wall(g, rng, path, Hw, foot=.42, seed=0, ops=(), res=1.0, batter=.10, si
     footing(g, rng, path, 0)
     Hs = BT.outline(path, Hw, 30 + seed, .035)
     skip = (lambda s, z: np.any([np.abs(np.asarray(s) - c) < w for c, w in ops], 0)) if ops else None
-    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=mossy, skip=skip, seed=seed, res=res * (.44 if path.L > 40 else 1), tufts=(.40 if path.L > 40 else .9) * (.3 if FAST else 1))
+    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=mossy, skip=skip, seed=seed, res=res * (.34 if path.L > 40 else 1), tufts=(.40 if path.L > 40 else .9) * (.3 if FAST else 1))
     X.core(g, X.OnPath(path, -.10, batter), path.L, Hs, rng, back=.08, closed=path.closed, skip=(lambda s: skip(s, 0)) if skip else None)
     return Hs
 

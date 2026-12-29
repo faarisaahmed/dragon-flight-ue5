@@ -217,6 +217,14 @@ def start(name, lines, size=4096, count=4_000_000, sharp=0.75, power=3.0):
     b.Q = s.cq[b.I]
     del cl
     b.L = lin(b.C)
+    b.lofts = getattr(s, "lofts", None)
+    if b.lofts:                                                     # heads from photographs (profile.py): keep their picture place, and tell the painter of the body it is the neck next to the joint
+        b.K, b.PQ = (b.Q[:, 0] // 100).astype(int), b.Q.copy()
+        if hasattr(s, "stand"):
+            m = b.K > 0
+            b.Q[m] = s.stand
+            near_ = ~m & (np.linalg.norm(b.Q - s.stand, axis=1) < 0.05)
+            b.L[m] = np.median(b.L[near_], 0)
     b.flow = Flow(lines, power)
     b.F = b.flow(b.P, b.N)
     b.X = np.cross(b.N, b.F)
@@ -277,6 +285,8 @@ def eye_pair(pt, sh, c, axis, r, iris, pupil, rim, skin, opens=(58, 42, 46), til
 def ship(b, name, plum, rgb, rough, height, fe=None, hd=None, ao=None, hard_mat="feet", drop=None, metal=None, bump=1.0):
     """Write textures and join body, loose feathers and hard parts."""
     base = os.path.join(W, name)
+    if getattr(b, "lofts", None) and hasattr(b, "over"):
+        rgb, rough, height = b.over(rgb, rough, height)
     L = lin(rgb)
     rgb = srgb(np.clip(L, 0.022, 0.83))
     b.write(base, rgb, np.clip(rough, 0.05, 1), height, ao=ao, metal=metal, bump=bump)
@@ -621,6 +631,12 @@ def eyes(b, name, l, r, rad):
     return (out[0][0], out[1][0]), (out[0][1], out[1][1])
 
 
+def crown_eyes(b):
+    """The eyes of a head from a photograph (profile.py)."""
+    o = [b.lofts[-1].find(b.lofts[-1].eye, sg) for sg in (1, -1)]
+    return [q[0] for q in o], [q[1] for q in o]
+
+
 def on_head(name, base, yaw, pitch, scale, frm):
     """Placement for a bill built in the old flying frame: frm (cm) there lands on base (cm, rest pose), turned with the head."""
     pose = OPT[name].get("pose") or (lambda p: p)
@@ -678,7 +694,8 @@ def eider_paint(name):
     d = (P - np.array([28.0, 0.8, 0])) @ nrm
     hd = P[:, 2] > 25.5
     src, dst = np.nonzero(hd & (d < 0.1))[0], np.nonzero(hd & (d > 0))[0]
-    b.L[dst] = b.L[src[cKDTree(P[src]).query(P[dst] - 2 * d[dst][:, None] * nrm, workers=-1)[1]]]
+    if len(src):
+        b.L[dst] = b.L[src[cKDTree(P[src]).query(P[dst] - 2 * d[dst][:, None] * nrm, workers=-1)[1]]]
     x, y, z = P.T
     L0 = lum(b.L)
     back = (z > 19) & (x < 4) & (L0 > np.percentile(L0[(z > 19) & (x < 4)], 50))
@@ -760,7 +777,7 @@ def eider_paint(name):
     if female:
         w = w * (bar < 0.2) * 0.6
     fe = loose(b, rgb, w, 120, lambda q: ln(q) * 0.7, asp=0.34, lift=(0.0, 0.05), gap=0.006, fluff=0.95)
-    (cl, cr), (nl, nr) = eyes(b, name, (18.2, 32.2), (19.0, 32.1), 0.45)
+    (cl, cr), (nl, nr) = crown_eyes(b) if b.lofts else eyes(b, name, (18.2, 32.2), (19.0, 32.1), 0.45)
 
     def parts(pt, sh):
         if standing:
@@ -844,7 +861,7 @@ def murre_paint(name="guillemot_standing"):
     edge = b.blur(white, 2.5)
     w = smooth(29, 27, z) * smooth(7.5, 6, z) * (z > 5) * (white > 0.8)
     fe = loose(b, rgb, w, 90, lambda q: np.full(len(q), 0.013), asp=0.30, lift=(0.0, 0.05), gap=0.004, fluff=0.95)
-    (cl, cr), (nl, nr) = eyes(b, name, (19.8, 34.5), (17.8, 34.65), 0.42)
+    (cl, cr), (nl, nr) = crown_eyes(b) if b.lofts else eyes(b, name, (19.8, 34.5), (17.8, 34.65), 0.42)
     g0 = murre_pose(np.array([[-0.018, 0.022, 0.048], [-0.018, -0.045, 0.048]])) / CM
     mv = rigid(murre_pose, MB)
     raw = OPT[name]["pose"]
@@ -852,7 +869,8 @@ def murre_paint(name="guillemot_standing"):
     def parts(pt, sh):
         import species as SP
         n0 = len(pt.mesh.v)
-        SP.guille_bill(pt, sh, "head")
+        if not b.lofts:
+            SP.guille_bill(pt, sh, "head")
         OPT[name]["pose"] = None
         f = on_head(name, MB - MD * 1.05, -25, -4, 1.0, (16.9, 0, 0.80))
         OPT[name]["pose"] = raw

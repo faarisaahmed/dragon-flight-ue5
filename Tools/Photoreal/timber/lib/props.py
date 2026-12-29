@@ -228,7 +228,7 @@ def tub(g, at, rng, r=.27, h=.62, belly=.07, staves=15, open_top=True, mat=SP, h
         return r * (1 + belly * np.sin(np.pi * np.clip(t * .9 + .05, 0, 1)) - belly * .5)
     zs = np.linspace(0, h, 9)
     for k in range(staves):
-        a0, a1 = 2 * np.pi * (k + .025) / staves, 2 * np.pi * (k + .975) / staves
+        a0, a1 = 2 * np.pi * (k + .008) / staves, 2 * np.pi * (k + .992) / staves
         a = np.linspace(a0, a1, 4)
         hh = h + rng.normal(0, .006)
         z = zs * hh / h
@@ -249,7 +249,7 @@ def tub(g, at, rng, r=.27, h=.62, belly=.07, staves=15, open_top=True, mat=SP, h
         for zi, fl in ((-1, False), (0, True)):
             q = np.stack([out[zi], inn[zi]], 0)
             st.sheet(g, mat, w(q), np.stack([uv[zi], uv[zi] + .02], 0), c * .8, flip=not fl)
-        for k_, fl in ((0, True), (-1, False)):
+        for k_, fl in ((0, False), (-1, True)):
             sd = np.stack([out[:, k_], inn[:, k_]], 1); st.sheet(g, mat, w(sd), np.stack([uv[:, k_], uv[:, k_] + .02], 1), c * .35, flip=fl)
     for f in hoops:
         a = np.linspace(0, 2 * np.pi, 30)

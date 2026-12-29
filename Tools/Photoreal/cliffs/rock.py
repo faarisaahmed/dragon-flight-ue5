@@ -27,9 +27,10 @@ def relief(ks, uv_m):
 
 class Rock:
     """flows: dicts bottom-up: set, top (contact height), kind ('lava' | 'tuff'), panels, gain, wob."""
-    def __init__(self, rings, shear, flows, seed, dip=(0., 0.), win=None, warp=(.45, .10), extra=None, foot=1.0, zmin=-4., cut=None, topfn=None, closed=False, prism=None):
+    def __init__(self, rings, shear, flows, seed, dip=(0., 0.), win=None, warp=(.45, .10), extra=None, foot=1.0, zmin=-4., cut=None, topfn=None, closed=False, prism=None, fall=None, master=None):
         self.O, self.f, self.seed, self.dip, self.win, self.warp = X.Outline(rings, shear), flows, seed, dip, win, warp
         self.N = Noise(seed)
+        self.wl = X.T(np.array([1 / 9., 1 / 9., 1 / 26.]))        # joints are straight: the warp hardly changes along z
         rng = np.random.default_rng(seed + 5)
         self.off = X.T(rng.uniform(0, 40, (len(flows), 2)))
         self.tops = [q["top"] for q in flows]
@@ -50,15 +51,54 @@ class Rock:
         g = []
         for k in range(len(flows)):
             g.append(self.contact(k, gx, gy, g))
+        self.fall, self.glo, self.gst, self.gn = None, lo, st, n
         self.smooth = g
         rough = [h + relief("Ledge", torch.stack([gx, gy], 1) + 3.3 * k) * .55 for k, h in enumerate(g)]
         self.C = X.Contacts(lo, st, torch.stack(rough).view(len(flows), *n.tolist()))
         self.Cs = X.Contacts(lo, st, torch.stack(g).view(len(flows), *n.tolist()))
-        self.glo, self.gst, self.gn = lo, st, n
+        if fall:
+            self.fallen(fall, master if master is not None else rings[-1], gx, gy)
+
+    def fallen(self, q, ring, gx, gy):
+        """What the frost has taken off the top: upright joint blocks, each broken off at its own height. q['top'](x, y, d, base, r, K) gives the
+        height left standing at a block's site (numpy; 200 = untouched), d = distance in from the outline, base = the top there."""
+        size = q.get("size", 3.)
+        lo, hi = ring.min(0) - 6, ring.max(0) + 6
+        M = X.Outline([ring], [np.zeros_like(ring)])
+
+        def tops(x, y, r):
+            z0 = torch.zeros(len(x), device=DEV)
+            d = -M(X.T(x), X.T(y), z0, z0)[0]
+            i = ((X.T(x) - self.glo[0]) / self.gst).clamp(0, self.gn[0] - 1).long() * int(self.gn[1]) + ((X.T(y) - self.glo[1]) / self.gst).clamp(0, self.gn[1] - 1).long()
+            t = q["top"](x, y, d.cpu().numpy(), self.smooth[-1][i].cpu().numpy(), r, self)
+            return np.full(len(x), -99.), t
+        P = X.Prisms(lo, hi, size, q.get("jit", .85), np.random.default_rng(self.seed + 77), tops)
+        self.fall = P
+        # the same as a plan map, for the turf and the level charts
+        _, c = P(gx, gy, torch.zeros_like(gx))
+        self.untouched = self.smooth[-1]
+        self.smooth = self.smooth[:-1] + [torch.minimum(self.smooth[-1], P.st.view(-1, 4)[c[:, 0], 3])]
+
+    def fell(self, q, rough=True):
+        """Signed distance to what is left standing (warped points), with the scan's relief on the broken faces."""
+        z = q[:, 2]
+        if rough:
+            z = z - relief("Ledge", q[:, :2] + 3.3 * (len(self.f) - 1)) * .55
+        e, c = self.fall(q[:, 0], q[:, 1], z)
+        if not rough:
+            return e[:, 0]
+        v = self.fall.sites[c[:, 1].clamp(min=0)] - self.fall.sites[c[:, 0]]
+        v = torch.where((e[:, 2] < 0)[:, None], v, -v)
+        a = torch.floor((torch.atan2(v[:, 1], v[:, 0]) / (2 * np.pi) + 1) * 12 + .5) % 12 / 12 * 2 * np.pi
+        uv = torch.stack([-q[:, 0] * torch.sin(a) + q[:, 1] * torch.cos(a) + 5.3 * a, q[:, 2] + 2.7 * a], 1)       # as skin.plane_uv
+        f, _ = self.C(q)
+        r = relief(self.kset[f], uv) * self.gain[f]
+        side = (e[:, 0] - e[:, 2]).abs() > 1e-5            # a broken side, not a broken top
+        return e[:, 0] - torch.where(side, r, 0.)
 
     def warped(self, p):
         a, b = self.warp
-        w = torch.stack([self.N.fbm(p / 7., 2, 40 + k) for k in range(3)], -1) * a * 2
+        w = torch.stack([self.N.fbm(p * self.wl, 2, 40 + k) for k in range(3)], -1) * a * 2
         w = w + torch.stack([self.N.fbm(p / 1.3, 1, 50 + k) for k in range(3)], -1) * b * 2
         return p + w
 
@@ -89,14 +129,15 @@ class Rock:
                 e, c = r["P"](x[i] + bx, y[i] + by, z[i])
                 rn = r["P"].rnd[c[:, 0]]
                 # cross joints: each column cut into drums of its own height, a hair out of line
-                sp = r.get("drum", (.5, 1.7))
+                sp = r.get("drum", (1.1, 3.4))
                 h = sp[0] + (sp[1] - sp[0]) * rn[:, 0]
                 t = z[i] / h + rn[:, 1] * 7
                 k = torch.floor(t)
                 dj = torch.minimum(t - k, 1 - t + k) * h
                 jit = torch.frac(torch.sin(k * 12.9 + rn[:, 2] * 80.) * 43758.5)
                 d[i] = e[:, 0]
-                o[i] = .055 * ss(.075, 0., e[:, 1]) + .035 * ss(.05, 0., dj) + (jit - .4) * .05 + .03 * self.N.fbm(torch.stack([x[i], y[i], z[i]], 1) * 1.1, 3, 77)
+                jj = torch.frac(torch.sin(torch.round(t) * 7.13 + rn[:, 3] * 61.) * 24634.6)       # some cross joints gape, most are hairlines
+                o[i] = .055 * ss(.075, 0., e[:, 1]) + .045 * jj ** 3 * ss(.05, 0., dj) + (jit - .4) * .035 + .03 * self.N.fbm(torch.stack([x[i], y[i], z[i]], 1) * 1.1, 3, 77)
                 pid[i] = (c[:, 0] * 8 + k.long() % 8).to(pid.dtype)
         uv = torch.stack([u * self.uscale[f], z], 1) + self.off[f]
         return x, y, z, f, d, u, seg, o, pid, uv, top
@@ -112,6 +153,9 @@ class Rock:
             n = self.N.fbm(V(u * .07, .3, .1), 2, 60)
             s = s + self.foot * torch.exp(-((z - .8).clamp(min=0) / 1.9) ** 2) * (.5 + 2.2 * n).clamp(min=0)
         s = torch.maximum(s, z - top)
+        if self.fall:
+            q = self.warped(p)
+            s = torch.maximum(s, self.fell(q))
         if self.cut:
             s = torch.maximum(s, self.cut(p, x, y, z, self))
         if self.extra:
@@ -125,7 +169,7 @@ def wall_plan(W, depth, rng, gullies=(), face=(5., 13.), step=(.6, 2.6)):
     for g, w, dp in gullies:
         fr += [(g - w / 2, 0.), (g - w * .28, dp), (g + w * .22, dp * .92), (g + w / 2, 0.)]
     fr += [(W / 2, 0.), (W / 2, depth), (-W / 2, depth)]
-    gx = [(g - w / 2 - .01, g + w / 2 + .01) for g, w, dp in gullies]
+    gx = [(g - w / 2 - .01, g + w / 2 + .01) for g, w, dp in gullies if dp > 0]
 
     def keep(a, b):
         if a[1] > depth - 1 and b[1] > depth - 1:

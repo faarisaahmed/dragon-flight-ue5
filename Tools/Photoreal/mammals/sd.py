@@ -136,7 +136,18 @@ def project(f, P, p, it=6, e=.0004, maxd=.006):
     far = np.linalg.norm(P - P0, axis=1) > maxd; P[far] = P0[far]; return P
 
 
-def simplify(v, f, n, agg=5):
+def _blow(P, c, R, g, inv):
+    t = np.linspace(0, 3, 600); m = np.cumsum(1 + (g - 1) * (1 - S(.75, 1.6, t))) * (t[1] - t[0]); m -= m[0]; d = P - c; r = np.linalg.norm(d, axis=1); q = r / R; q = np.where(q < 3, np.interp(q, t, m), q - 3 + m[-1]) if not inv else np.where(q < m[-1], np.interp(q, m, t), q - m[-1] + 3); return c + d * (q * R / np.maximum(r, 1e-9))[:, None]
+def magnify(P, spots, inv=False):
+    """blow the space up round each spot (centre, radius, gain), or shrink it back: a simplifier then keeps more triangles there"""
+    P = np.array(P, 'f8'); X = np.array([q[0] for q in spots], 'f8'); C = []
+    for i, (_, R, g) in enumerate(spots): C.append(X[i].copy()); X = _blow(X, C[-1], R, g, False) # later centres move with the space
+    for i in (range(len(spots)) if not inv else reversed(range(len(spots)))): P = _blow(P, C[i], *spots[i][1:], inv)
+    return P
+
+
+def simplify(v, f, n, agg=5, spots=()):
+    if len(spots): a, b = simplify(magnify(v, spots), f, n, agg); return magnify(a, spots, True), b
     import fast_simplification as fs
     a, b = fs.simplify(v.astype('f4'), f.astype('i4'), target_count=int(n), agg=agg); b = b.astype('i8'); k = (b[:, 0] != b[:, 1]) & (b[:, 1] != b[:, 2]) & (b[:, 0] != b[:, 2]); return a.astype('f8'), b[k]
 
@@ -265,6 +276,7 @@ class Texels:
         vt = np.zeros_like(V); vb = np.zeros_like(V)
         for k in range(3): np.add.at(vt, F[:, k], tg); np.add.at(vb, F[:, k], bt)
         T_ = s.mix(nrm(vt)); s.T = nrm(T_ - (T_ * s.N).sum(1, keepdims=True) * s.N); B_ = s.mix(nrm(vb)); sg = np.sign((np.cross(s.N, s.T) * B_).sum(1, keepdims=True)); s.B = np.cross(s.N, s.T) * sg
+        s.size = np.sqrt(np.linalg.norm(np.cross(e1, e2), axis=1) / np.maximum(np.abs(det), 1e-12))[s.t] / n # metres per texel
     def mix(s, A): return (A[s.F[s.t]] * s.w.reshape(s.w.shape + (1,) * (A.ndim - 1))).sum(1)
     def tangent(s, n): q = np.stack([(n * s.T).sum(1), (n * s.B).sum(1), np.maximum((n * s.N).sum(1), .05)], 1); return nrm(q)
     def image(s, a, fill=0., pad=10):
@@ -287,6 +299,13 @@ def hair3(P, D, L, W, seed, steps=14):
         for k in range(st): q = (k - st / 2) * f; a += vn((P[i, 0] + D[i, 0] * q) * g, (P[i, 1] + D[i, 1] * q) * g, (P[i, 2] + D[i, 2] * q) * g, seed)
         o[i] = .5 + a / st * math.sqrt(L[i] / W[i]) * .55
     return o
+def hair3t(P, D, L, W, seed, T, steps=14, px=2.3):
+    """hair3 for a texture with T metres per texel: a strand is never drawn thinner than px texels (it would break into beads)"""
+    n = len(P); k = np.clip(np.log(px * np.broadcast_to(T, n) / W) / np.log(1.7), 0, 5); a = np.floor(k).astype(int); r = k - a; o = np.zeros(n, 'f4'); D = np.ascontiguousarray(D)
+    for q in range(int(a.max()) + 2):
+        w = np.where(a == q, 1 - r, 0) + np.where(a + 1 == q, r, 0); i = np.nonzero(w > 1e-3)[0]
+        if len(i): u = W * 1.7 ** q; o[i] += (w[i] * (hair3(P[i], D[i], np.full(len(i), max(L, 6 * u)), np.full(len(i), u), seed + 17 * q, steps) - .5)).astype('f4')
+    return .5 + o / np.sqrt(r ** 2 + (1 - r) ** 2) # blending two patterns lowers their contrast
 @njit(parallel=True, fastmath=True, cache=True)
 def noise(P, sc, seed, oct):
     o = np.empty(len(P), np.float32)

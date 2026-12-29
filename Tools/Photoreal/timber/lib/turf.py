@@ -374,7 +374,7 @@ def sod_sheet(g, rng, Pg, seed=0, F=None, d=.035, amp=1.0, uv=None, weld=None, w
     gr, mo = F.green(P2)[..., None], F.moss(P2)[..., None]
     c = np.array([1.0, .95, .84]) * (1 - gr) + np.array([.74, .88, .52]) * gr
     c = c * (1 - mo) + np.array([.62, .74, .30]) * mo
-    c = c * (.84 + .16 * smooth(F.lump(P0_), .01, .05))[..., None]
+    c = c * (.56 + .24 * smooth(F.lump(P0_), .01, .05))[..., None]          # what shows between the blades lies in their shade
     fl = np.cross(P2[1:, :-1] - P2[:-1, :-1], P2[:-1, 1:] - P2[:-1, :-1])[..., 2].sum() < 0      # the whole sheet decides: one corner can stand upright
     st.sheet(g, "ST_SodMat", P2, uv / t, np.clip(c, 0, 1), flip=fl)
     return P2, N, F
@@ -402,14 +402,14 @@ def grow(g, rng, S, F, dens=1.0, ok=None, L=1.0, wide=1.0, tall=1.0, flowers=1.0
         lim = np.pi / 2 + np.arctan(sl / np.maximum(N[:, 2], .2)) * np.cos(az - sa)               # the lean at which a blade lies on the slope
         return az, lim
     if mat:
-        p, N = pts(1250 / wide)
+        p, N = pts(1900 / wide)
         az, lim = heads_(p, N, .5, .8)
         n = len(p); gr = F.green(p)
         dd = rng.random(n) > gr * .55
-        blades(g, rng, p + N * .002, az, rng.uniform(.05, .13, n) * L ** .5, rng.uniform(.0045, .0090, n) * wide, lim - rng.uniform(.03, .55, n), rng.uniform(-.2, .25, n), np.where(dd, rng.choice(DEAD, n), rng.choice(GREEN + OLIVE, n)), 1,
+        blades(g, rng, p + N * .002, az, rng.uniform(.06, .18, n) * L ** .5, rng.uniform(.0045, .0090, n) * wide, lim - rng.uniform(.03, .55, n), rng.uniform(-.2, .25, n), np.where(dd, rng.choice(DEAD, n), rng.choice(GREEN + OLIVE, n)), 1,
                tint=rng.uniform(.4, 1, n), ao0=.75, paint=.95)
     p, N = pts(960 / wide)
-    p = clumped(rng, p, share=.70, k=13)
+    p = clumped(rng, p, share=.40, k=11)
     az, lim = heads_(p, N, .55, .45)
     n = len(p); gr, tl = F.green(p), F.tall(p)
     x = rng.random(n)
@@ -417,16 +417,16 @@ def grow(g, rng, S, F, dens=1.0, ok=None, L=1.0, wide=1.0, tall=1.0, flowers=1.0
     sp = np.where(dd, rng.choice(DEAD, n), np.where(rng.random(n) < .15 + .55 * (1 - gr), rng.choice(OLIVE, n), rng.choice(GREEN, n)))
     ln = L * .165 * rng.gamma(9, 1 / 9, n) * (.62 + .75 * tl) * (1 - .45 * F.moss(p))
     p0 = np.clip(rng.uniform(.05, .85, n), 0, lim - .1)
-    blades(g, rng, p - N * .010, az, ln, wide * .0046 * rng.uniform(.65, 1.4, n), p0, np.minimum(rng.uniform(.5, 1.7, n), lim - p0 - .02), sp, 3, tint=np.clip(.62 + .25 * gr + rng.normal(0, .12, n), 0, 1), daz=rng.normal(0, .4, n), aoh=.05, ao0=.5, power=1.15)
+    blades(g, rng, p - N * .010, az, ln, wide * .0046 * rng.uniform(.65, 1.4, n), p0, np.minimum(rng.uniform(.5, 1.7, n), lim - p0 - .02), sp, 2, tint=np.clip(.62 + .25 * gr + rng.normal(0, .12, n), 0, 1), daz=rng.normal(0, .4, n), aoh=.05, ao0=.5, power=1.15)
     # stands of tall grass
     p, N = pts(520 * tall / wide, lambda q: F.tall(q) ** 1.6 * .85)
-    p = clumped(rng, p, share=.85, k=22)
+    p = clumped(rng, p, share=.55, k=16)
     az, lim = heads_(p, N, .75, .35, .7)
     n = len(p); gr = F.green(p)
     if n:
         dd = rng.random(n) > .25 + .55 * gr
         p0 = np.clip(rng.uniform(.02, .5, n), 0, lim - .2)
-        blades(g, rng, p - N * .012, az, L * rng.gamma(14, .34 / 14, n), wide * .0043 * rng.uniform(.7, 1.3, n), p0, np.minimum(rng.uniform(.5, 1.6, n), lim - p0 + .05), np.where(dd, rng.choice([18, 19, 20, 22, 23], n), rng.choice(GREEN + OLIVE, n)), 5,
+        blades(g, rng, p - N * .012, az, L * rng.gamma(14, .34 / 14, n), wide * .0043 * rng.uniform(.7, 1.3, n), p0, np.minimum(rng.uniform(.5, 1.6, n), lim - p0 + .05), np.where(dd, rng.choice([18, 19, 20, 22, 23], n), rng.choice(GREEN + OLIVE, n)), 4,
                tint=np.clip(.6 + .3 * gr + rng.normal(0, .12, n), 0, 1), daz=rng.normal(0, .5, n), aoh=.10, ao0=.42)
         k = rng.random(n) < .075
         seedheads(g, rng, p[k], N[k], (L * .32, L * .60))
@@ -511,7 +511,7 @@ def lip(g, rng, E, out, L=.24, per=120, green=.45, wide=1.0):
     e = e - np.column_stack([o, 0 * s]) * rng.uniform(-.01, .10, n)[:, None] + [0, 0, .004]
     dd = rng.random(n) > green + .3 * nz(np.stack([s, 0 * s + 5], 1), .7, 2)
     blades(g, rng, e, np.arctan2(o[:, 1], o[:, 0]) + rng.normal(0, .55, n), L * rng.gamma(8, 1 / 8, n) * (.8 + .5 * np.clip(nz(np.stack([s, 0 * s + 9], 1), .9, 2), -.6, 1)), wide * .0046 * rng.uniform(.6, 1.4, n), rng.uniform(.7, 1.75, n), rng.uniform(.9, 1.7, n),
-           np.where(dd, rng.choice(DEAD, n), rng.choice(GREEN + OLIVE, n)), 4, power=.85, daz=rng.normal(0, .5, n), ao0=.55, tint=.75)
+           np.where(dd, rng.choice(DEAD, n), rng.choice(GREEN + OLIVE, n)), 3, power=.85, daz=rng.normal(0, .5, n), ao0=.55, tint=.75)
 
 
 # ------------------------------------------------------------------------------------------------ at the foot of the wall

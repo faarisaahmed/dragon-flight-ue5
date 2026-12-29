@@ -133,6 +133,8 @@ class Scan:
         used[self.F] = True
         m = np.cumsum(used) - 1
         self.V, self.F = self.V[used], m[self.F]
+        if getattr(self, "Q", None) is not None:
+            self.Q = self.Q[used]
         return self
 
     def cut(self, vm):

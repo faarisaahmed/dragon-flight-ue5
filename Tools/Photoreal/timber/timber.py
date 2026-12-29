@@ -105,7 +105,7 @@ def cottage_a(name="cottage_a"):
     ops = [("+y", dc, dw + .30, z0 + .0, z0 + dh + .24), ("+y", -2.3, .62, z0 + 1.02, z0 + 1.52), ("+x", .9, .56, z0 + 1.05, z0 + 1.52)]
     H.log_house(wd, rng, L, W, z0, He, rf, h=.245, w=.19, proj=.25, ops=ops)
     y = W / 2 + .095
-    H.door(wd, R.At((dc, y - .02, z0), (0, 1, 0)), dw, dh, rng, ajar=.55, hinge=1)
+    H.door(wd, R.At((dc, y - .02, z0), (0, 1, 0)), dw, dh, rng, ajar=1.28, hinge=1)
     H.homely(wd, rng, R.At((dc, y - .1, z0), (0, 1, 0)), -.06, side=-1)
     H.light(wd, R.At((-2.3, y - .05, z0 + 1.08), (0, 1, 0)), .46, .36, rng, "open")
     H.light(wd, R.At((L / 2 + .045, .9, z0 + 1.10), (1, 0, 0)), .40, .34, rng, "half")
@@ -116,7 +116,7 @@ def cottage_a(name="cottage_a"):
     for x in (-1.9, 1.8):
         B.log(wd, (x, 0, z0 - .1), (x, 0, 3.7), .17, .17, rng, up=(0, 1, 0), checks=3, col=(.84, .80, .74), ends=(False, False))
     H.barge(wd, rng, rf, w=.25, top=.20, cross=.34)
-    H.turf_roof(r, rng, rf, thick=.18, seed=3)
+    H.turf_roof(r, rng, rf, thick=.18, seed=3, budget=.48e6)
     # yard
     H.woodpile(wd, rng, R.At((-1.9, -W / 2 - .50, 0), (0, -1, 0)), 3.4, 1.30, .46)
     BT.R.tub(wd, R.At((dc + 1.15, y + .36, .0), (0, 1, 0)), rng, r=.27, h=.62)
@@ -201,7 +201,7 @@ def cottage_b(name="cottage_b"):
     ops = [("+x", dy, dw + .30, z0, z0 + dh + .24), ("+x", .1, .56, He + .52, He + 1.00), ("-y", -L / 2 + 1.7, .60, z0 + 1.02, z0 + 1.46), ("-y", 1.7, .60, z0 + 1.02, z0 + 1.46)]
     walls4(wd, rng, rf, L, W, z0, He, ops, "batten", w=(.17, .27))
     x = L / 2 + .03
-    H.door(wd, R.At((x + .02, dy, z0), (1, 0, 0)), dw, dh, rng, ajar=.45, hinge=-1)
+    H.door(wd, R.At((x + .02, dy, z0), (1, 0, 0)), dw, dh, rng, ajar=1.22, hinge=-1)
     H.homely(wd, rng, R.At((x, dy, z0), (1, 0, 0)), -.02)
     H.light(wd, R.At((x + .02, .1, He + .58), (1, 0, 0)), .42, .36, rng, "ajar")
     for c in (-L / 2 + 1.7, 1.7):
@@ -308,7 +308,7 @@ def longhouse_a(name="longhouse_a"):
                     X.loose(g, (xx + rng.normal(0, .16), sy * (w + 1.08) + rng.normal(0, .1)), rng.uniform(.26, .44), rng, z=-.05)
             x += 2.12
     w = float(hw(np.array(dx)))
-    H.door(wd, R.At((dx, w + .02, z0), (0, 1, 0)), dw, dh, rng, ajar=.75, hinge=1, jamb=.18)
+    H.door(wd, R.At((dx, w + .02, z0), (0, 1, 0)), dw, dh, rng, ajar=1.3, hinge=1, jamb=.18)
     H.homely(wd, rng, R.At((dx, w, z0), (0, 1, 0)), -.10, d=1.5, side=-1)
     H.door(wd, R.At((L / 2 + .02, 0, z0), (1, 0, 0)), .88, 1.72, rng, ajar=.0, hinge=-1, jamb=.16)
     hs = [H.hole(q) for q in (-3.0, 4.5)]
@@ -362,7 +362,7 @@ def longhouse_b(name="longhouse_b"):
     lining(wd, np.random.default_rng(71), path, rf)
     hs = [H.hole(x0 - 2.0)]
     H.roof_wood(wd, rng, rf, purlins=2, holes=hs)
-    H.turf_roof(r, rng, rf, thick=.22, seed=8, hold=None, bark=False, budget=.95e6, L=1.15, holes=hs)
+    H.turf_roof(r, rng, rf, thick=.22, seed=8, hold=None, bark=False, budget=.60e6, L=1.15, holes=hs)
     # the timber front, set between the two wall ends
     z0 = .20
     p = Path([(xf - .10, -gy - .15), (xf - .10, gy + .15)])
@@ -374,7 +374,7 @@ def longhouse_b(name="longhouse_b"):
     B.beam(wd, (xf - .04, -We + .72, Hw + .42), (xf - .04, We - .72, Hw + .42), .14, .22, rng, col=tint(rng, .7, .9), checks=4)
     q = Path([(xf - .16, -We), (xf - .16, We)])
     H.board_wall(wd, rng, q, Hw + .3, lambda s: gt(s - We) - .02, [(We, 5.1, 0, 2.2), (We, .52, 2.75, 3.20)], "stave", sill=(0, 0), plate=0)
-    H.door(wd, R.At((xf - .08, 0, z0), (1, 0, 0)), dw, dh, rng, ajar=.65, hinge=-1, jamb=.17)
+    H.door(wd, R.At((xf - .08, 0, z0), (1, 0, 0)), dw, dh, rng, ajar=1.3, hinge=-1, jamb=.17)
     H.homely(wd, rng, R.At((xf - .1, 0, z0), (1, 0, 0)), -.10, d=1.3)
     H.light(wd, R.At((xf - .06, -1.45, z0 + 1.05), (1, 0, 0)), .42, .34, rng, "half")
     H.light(wd, R.At((xf - .06, 0, 2.80), (1, 0, 0)), .38, .34, rng, "none")
@@ -442,7 +442,7 @@ def hallhouse_a(name="hallhouse_a"):
     at = R.At((0, yw + .03, z0), (0, 1, 0))
     for s in (-1, 1):
         q = R.At(at(s * dw / 4, 0, 0), (0, 1, 0))
-        H.door(wd, q, dw / 2 - .005, dh, rng, ajar=.95 if s > 0 else .18, hinge=s, jamb=.001, lintel=-.4, sill=False, boards=(.18, .28))
+        H.door(wd, q, dw / 2 - .005, dh, rng, ajar=1.3 if s > 0 else .9, hinge=s, jamb=.001, lintel=-.4, sill=False, boards=(.18, .28))
     cv, kc = H.jamb_carver(1), Geo()
     H.homely(wd, rng, R.At((0, yw, z0), (0, 1, 0)), -.06, d=1.5, w=2.2, h=2.3)
     for s in (-1, 1):
@@ -547,7 +547,7 @@ def hallhouse_b(name="hallhouse_b"):
             for z in np.arange(z0 + .35, He, .72):
                 B.beam(wd, (x + rng.normal(0, .02), sy * (W / 2 - .3), z), (x, sy * (y + .20), z), .055, .055, rng, col=tint(rng, .7, .9), checks=0, ds=.06)
                 B.beam(wd, (x - .12, sy * (y + .155), z), (x + .12, sy * (y + .155), z + .01), .03, .05, rng, col=tint(rng, .7, .9), checks=0, ds=.06)
-    H.door(wd, R.At((dx, y - .02, z0), (0, 1, 0)), dw, dh, rng, ajar=.75, hinge=1, jamb=.19, carve=H.jamb_carver(1))
+    H.door(wd, R.At((dx, y - .02, z0), (0, 1, 0)), dw, dh, rng, ajar=1.32, hinge=1, jamb=.19, carve=H.jamb_carver(1))
     H.homely(wd, rng, R.At((dx, y - .1, z0), (0, 1, 0)), -.06, d=1.4, side=-1, h=2.05)
     H.door(wd, R.At((L / 2 + .085, 0, z0), (1, 0, 0)), .85, 1.80, rng, ajar=0, hinge=-1, jamb=.16)
     for x in lit:
@@ -565,7 +565,7 @@ def hallhouse_b(name="hallhouse_b"):
     benches(wd, rng, L, cw, z0 - .06, [(1, dx)])
     kc = Geo()
     H.carved_barge(kc, rng, rf, w=.38, t=.06, top=.25, cross=.70, len_=2.4, foot=.9, lift=.16)
-    H.turf_roof(r, rng, rf, thick=.20, seed=9, budget=1.0e6, L=1.15, holes=hs)
+    H.turf_roof(r, rng, rf, thick=.20, seed=9, budget=.60e6, L=1.15, holes=hs)
     for x in (-5.0, 5.5):
         H.louvre(r, rng, rf, x, h=.40, lift=.14)
     # porch: its own small house, ridge out of the wall
@@ -631,7 +631,7 @@ def tall_a(name="tall_a"):
     H.corner_stones(g, rng, L, W, z0, mid=[(0, -W / 2), (0, W / 2)], s=.60)
     dw, dh = .86, 1.62
     H.log_house(wd, rng, L, W, z0, zf, None, h=.25, w=.19, proj=.24, ops=[("+x", 0, dw + .28, z0, z0 + dh + .24), ("-y", -.8, .46, z0 + 1.02, z0 + 1.40)])
-    H.door(wd, R.At((L / 2 + .075, 0, z0), (1, 0, 0)), dw, dh, rng, ajar=.5, hinge=-1)
+    H.door(wd, R.At((L / 2 + .075, 0, z0), (1, 0, 0)), dw, dh, rng, ajar=1.15, hinge=-1)
     H.homely(wd, rng, R.At((L / 2, 0, z0), (1, 0, 0)), .02, d=.9)
     H.light(wd, R.At((-.8, -W / 2 - .05, z0 + 1.06), (0, -1, 0)), .32, .28, rng, "none")
     H.floor(wd, -L / 2, L / 2, -W / 2, W / 2, z0 + .02, rng, col=.4)
@@ -735,7 +735,7 @@ def tall_b(name="tall_b"):
         d = norm(b - a)
         B.plank(wd, a + o * .15 - d * .2, b + o * .15 + d * .2, .19, .036, norm(o * .62 + Z3), rng, SP, tint(rng, .85, 1), splits=2)
     x = L / 2 + .04
-    H.door(wd, R.At((x, 0, z0), (1, 0, 0)), dw, dh, rng, ajar=.5, hinge=-1)
+    H.door(wd, R.At((x, 0, z0), (1, 0, 0)), dw, dh, rng, ajar=1.2, hinge=-1)
     H.homely(wd, rng, R.At((x, 0, z0), (1, 0, 0)), -.02)
     for y, s in ((-.9, "open"), (.9, "ajar")):
         H.light(wd, R.At((x + .01, y, z1 + .93), (1, 0, 0)), .38, .34, rng, s)
@@ -754,7 +754,7 @@ def tall_b(name="tall_b"):
         B.beam(wd, (q, -W / 2, z1 - .06), (q, W / 2, z1 - .06), .14, .18, rng, col=(.84, .80, .74), checks=2, ds=.16, ends=(False, False))
     H.hearth(wd, rng, (-1.2, .3), .6, .45, z0 - .02)
     H.barge(wd, rng, rf, w=.25, top=.20, cross=.42, lift=.05)
-    H.turf_roof(r, rng, rf, thick=.17, seed=17, budget=.65e6)
+    H.turf_roof(r, rng, rf, thick=.17, seed=17, budget=.45e6)
     H.ladder(wd, rng, (L / 2 + .92, W / 2 - .62, 0), (L / 2 + .24, W / 2 - .66, He + .55), .46)
     H.woodpile(wd, rng, R.At((-L / 2 + 1.5, -W / 2 - .62, 0), (0, -1, 0)), 2.4, 1.25, .46)
     BT.R.tub(wd, R.At((L / 2 + .60, -1.25, 0), (1, 0, 0)), rng, r=.28, h=.66)
@@ -777,7 +777,7 @@ def shed_b(name="shed_b"):
     H.corner_stones(g, rng, L - .1, W - .1, z0, s=.62)
     dw, dh = .74, 1.36
     H.log_house(wd, rng, L, W, z0, He, rf, h=.225, w=.18, proj=.23, ops=[("+x", 0, dw + .28, z0 + .15, z0 + dh + .24)], clipz=.055)
-    H.door(wd, R.At((L / 2 + .07, 0, z0 + .16), (1, 0, 0)), dw, dh - .16, rng, ajar=.4, hinge=-1, jamb=.14)
+    H.door(wd, R.At((L / 2 + .07, 0, z0 + .16), (1, 0, 0)), dw, dh - .16, rng, ajar=1.12, hinge=-1, jamb=.14)
     y = -W / 2 + .05
     while y < W / 2 - .1:
         w = min(rng.uniform(.24, .34), W / 2 - y)
@@ -822,7 +822,7 @@ def shed_a(name="shed_a"):
     H.roof_wood(wd, rng, rf, purlins=2, pr=.075)
     for sg in (-1, 1):
         B.beam(wd, (-hl, sg * (hw + .22), He + .03), (hl + .2, sg * (hw + .22), He + .03), .22, .13, rng, col=tint(rng, .6, .85), checks=3)
-    H.turf_roof(r, rng, rf, thick=.19, seed=22, budget=.65e6, L=1.1)
+    H.turf_roof(r, rng, rf, thick=.19, seed=22, budget=.45e6, L=1.1)
     H.barge(wd, rng, rf, w=.23, top=.20, cross=.0, ends=(False, True))
     z0, dw, dh = .12, 2.50, 1.66
     S = hw + .38
@@ -876,13 +876,13 @@ def stilt_a(name="stilt_a"):
     dw, dh, x1 = .86, 1.66, xc + L / 2
     ops = [("+x", -.4, dw + .30, zd, zd + dh + .24), ("+x", 1.12, .56, zd + .95, zd + 1.38), ("-y", xc + .8, .60, zd + .95, zd + 1.38)]
     walls4(wd, rng, rf, L, W, zd, He, ops, "batten", x0=xc, w=(.17, .27), sill=(.17, .16))
-    H.door(wd, R.At((x1 + .03, -.4, zd), (1, 0, 0)), dw, dh, rng, ajar=.6, hinge=-1)
+    H.door(wd, R.At((x1 + .03, -.4, zd), (1, 0, 0)), dw, dh, rng, ajar=1.2, hinge=-1)
     H.homely(wd, rng, R.At((x1, -.4, zd), (1, 0, 0)), .0, d=.95, fish=False)
     H.light(wd, R.At((x1 + .05, 1.12, zd + 1.0), (1, 0, 0)), .42, .33, rng, "open")
     H.light(wd, R.At((xc + .8, -W / 2 - .05, zd + 1.0), (0, -1, 0)), .46, .33, rng, "half")
     H.roof_wood(wd, rng, rf, purlins=2)
     H.barge(wd, rng, rf, w=.24, top=.18, cross=.40, lift=.05)
-    H.turf_roof(r, rng, rf, thick=.16, seed=24, budget=.6e6)
+    H.turf_roof(r, rng, rf, thick=.16, seed=24, budget=.42e6)
     for y in (-.6, .7):
         H.hung_fish(wd, rng, R.At((xc - .6, y, 0), (0, 1, 0)), 3.2, zd + 2.05)
     e = PL / 2 - .06
@@ -926,7 +926,7 @@ def stilt_b(name="stilt_b"):
     dw, dh, x1 = .84, 1.60, xc + L / 2
     ops = [("+x", .3, dw + .28, zd, zd + dh + .24), ("+x", -1.3, .54, zd + .98, zd + 1.40), ("-y", xc, .58, zd + .98, zd + 1.40)]
     H.log_house(wd, rng, L, W, zd, He, rf, h=.235, w=.185, proj=.22, x0=xc, ops=ops, clipz=.055)
-    H.door(wd, R.At((x1 + .075, .3, zd), (1, 0, 0)), dw, dh, rng, ajar=.55, hinge=-1)
+    H.door(wd, R.At((x1 + .075, .3, zd), (1, 0, 0)), dw, dh, rng, ajar=1.2, hinge=-1)
     H.homely(wd, rng, R.At((x1, .3, zd), (1, 0, 0)), .0, d=.9, w=1.4, fish=False)
     H.light(wd, R.At((x1 + .045, -1.3, zd + 1.03), (1, 0, 0)), .40, .32, rng, "ajar")
     H.light(wd, R.At((xc, -W / 2 - .045, zd + 1.03), (0, -1, 0)), .44, .32, rng, "open")
@@ -1013,7 +1013,7 @@ def stickhall_a(name="stickhall_a"):
         pass
     hs = [H.hole(-3.0)]
     H.roof_wood(wd, rng, rf, purlins=4, boards=(.20, .32), pr=.10, holes=hs)
-    H.turf_roof(r, rng, rf, thick=.22, seed=33, budget=1.1e6, L=1.25, tall=1.1, holes=hs)
+    H.turf_roof(r, rng, rf, thick=.22, seed=33, budget=.62e6, L=1.25, tall=1.1, holes=hs)
     H.louvre(r, rng, rf, -3.0, h=.42, lift=.15)
     yb, z0 = cy - depth, .12
     dx, dw, dh = 6.6, 1.10, 1.92
@@ -1026,7 +1026,7 @@ def stickhall_a(name="stickhall_a"):
         f = (lambda s: float(rf.z(0., cy - .25 - s)) - .06) if sx > 0 else (lambda s: float(rf.z(0., yb + s)) - .06)
         H.board_wall(wd, rng, q, z0, f, (), "stave", w=(.22, .34), t=.05, plate=0)
         B.log(wd, (sx * (xp - .28), cy + .02, .0), (sx * (xp - .28), cy + .02, He), .34, .34, rng, up=(0, 1, 0), p=2.1, checks=5, col=tint(rng, .75, .95), ends=(False, False), nc=26)
-    H.door(wd, R.At((dx, yb + .04, z0), (0, 1, 0)), dw, dh, rng, ajar=.6, hinge=1, jamb=.18)
+    H.door(wd, R.At((dx, yb + .04, z0), (0, 1, 0)), dw, dh, rng, ajar=1.25, hinge=1, jamb=.18)
     H.homely(wd, rng, R.At((dx, yb, z0), (0, 1, 0)), -.02, d=1.3, side=-1)
     H.light(wd, R.At((8.6, yb + .05, z0 + 1.25), (0, 1, 0)), .46, .36, rng, "half")
     for i in range(7):
@@ -1073,6 +1073,24 @@ def stickhall_a(name="stickhall_a"):
             x += rng.uniform(.045, .085)
     k.paint(lambda P, N: np.clip(np.array([1.12, 1.02, .86]) * (.90 + .14 * NZ(P.astype(float), 1.1, 3))[:, None], 0, 1), B.WOOD)
     g.join(k)                                                                                # handled daily: polished brown, not tarred
+    # the back: a lean-to against the sods, wood under it, a ladder up to the smoke hole, a patch of driftwood where the sods slipped
+    xa, xb_, yb2 = 1.2, 6.6, -cy - 2.15
+    k = Geo()
+    H.pent_roof(k, rng, -xb_ - .25, -xa + .25, cy + .02, 2.30, cy + 2.45, 1.74, w=(.11, .25), L=.56, expo=.22, t=.022, age=.60, seed=39, moss=.7, nu=4)
+    r.join(k.moved(st.rotz(np.pi), (0, 0, 0)))
+    for x in (xa, (xa + xb_) / 2, xb_):
+        R.slab(g, (x, yb2), .46, .42, .20, rng, .02, rng.random() * 6, tilt=.01)
+        B.log(wd, (x, yb2, .12), (x, yb2, 1.70), .16, .16, rng, up=(0, 1, 0), checks=4, col=tint(rng, .75, 1), ends=(False, False))
+        B.beam(wd, (x, -cy + .1, 2.16), (x, yb2 - .2, 1.68), .11, .12, rng, col=tint(rng, .65, .9), checks=2)
+    B.beam(wd, (xa - .3, yb2, 1.76), (xb_ + .3, yb2, 1.76), .15, .14, rng, col=tint(rng, .7, .95), checks=4)
+    H.woodpile(wd, rng, R.At((2.6, -cy - .62, 0), (0, -1, 0)), 2.7, 1.35, .48)
+    B.log(wd, (5.4, -cy - 1.1, -.02), (5.4, -cy - 1.1, .48), .5, .46, rng, up=(0, 1, 0), checks=5, p=2, nc=30, endcol=1.0)
+    BT.R.tub(wd, R.At((6.2, -cy - .75, 0), (0, -1, 0)), rng, r=.28, h=.66)
+    p0, p1 = rf.at(np.array(-3.9), 5.0, -1, .30), rf.at(np.array(-3.9), .75, -1, .33)
+    H.ladder(wd, rng, p0, p1, .46)
+    H.ladder(wd, rng, (-4.75, -cy - 1.05, -.05), (-4.75, -cy - .42, 3.1), .46)
+    for i in range(4):
+        st.pole(wd, "Driftwood", (-9.6 + .42 * i, -cy - .75 - rng.random() * .2, -.1), (-9.7 + .40 * i, -cy + .02, 1.9 + rng.random() * .5), .055, rng, sides=12, wob=.12, col=tint(rng, .75, 1))
     # floor of the porch: flags along the front, trodden earth behind
     X_, Y_ = np.meshgrid(np.linspace(-xp + .3, xp - .3, 140), np.linspace(yb - .1, cy + .9, 34), indexing="ij")
     edge = smooth(Y_, cy + .2, cy + .9)
@@ -1136,7 +1154,7 @@ def mew_a(name="mew_a"):
                 e0, e1 = .17 + rng.uniform(0, .10) if s0 == 0 else 0, .17 + rng.uniform(0, .10) if s1 == 2 * h else 0
                 B.log(wd, (*(a + d * (s0 - e0) + q), z), (*(a + d * (s1 + e1) + q), z + rng.normal(0, .006)), rr * 2, rr * 2, rng, LB, checks=2, col=tint(rng, .75, .95), nc=12, ds=.12, bow=.002, wob=.07)
             for s0 in (0.0, h) + ((2 * h,) if i % 2 else ()):
-                H.bind(wd, (*(a + d * s0), z), Z3, (.084, .084), (*(a + d * s0 + q), z), (*d, 0), (rr, rr), rng, 4, .011)
+                H.square_lash(wd, rng, (*(a + d * s0), z), Z3, .0825, (*(a + d * s0 + q), z), (*d, 0), rr, 4, .011)
         sk = (lambda s: abs(s - h - dy) < dw / 2 + .12) if i == 1 else None
         H.slats(wd, rng, a + q, b + q, o, .10, Hw - .02, [z + 2.1 * rr * (i % 2) for z in rails], spacing=.150, w=(.055, .115), t=.024, skip=sk, rr=rr, lash_every=2)
         B.beam(wd, np.array([*(a - d * .2), Hw + .06]), np.array([*(b + d * .2), Hw + .06]), .15, .15, rng, col=tint(rng, .75, .95), checks=3)
@@ -1201,6 +1219,7 @@ def long_beam(g, rng, a, b, w, h, col=(.72, .95), piece=7.0, **k):
 def mew_b(name="mew_b"):
     """The great mew half built: a hewn post frame 24 x 16 x 12 m on pads, laths on the finished end, a post being raised with shear-legs, tackle
     and windlass, a scaffold of lashed poles, piles of timber."""
+    B.COARSE = 1.5
     rng = rng_(name)
     hx, hy, Ht = 12.0, 8.0, 12.0
     g, wd, nw = Geo(), Geo(), Geo()                                                          # nw: freshly hewn wood, paler
@@ -1409,7 +1428,7 @@ def ropewalk_a(name="ropewalk_a"):
         long_beam(wd, rng, (-hl - .15, s * (hw - .1), He), (hl + .15, s * (hw - .1), He), .17, .17, (.7, .95), 6.0, ds=.12)
     H.roof_wood(wd, rng, rf, purlins=1, pr=.065, boards=(.20, .32))
     H.barge(wd, rng, rf, w=.22, top=.18, cross=.0)
-    H.turf_roof(r, rng, rf, thick=.16, seed=45, budget=.9e6, L=1.1)
+    H.turf_roof(r, rng, rf, thick=.16, seed=45, budget=.60e6, L=1.1)
     tx = [-hl + 2.0 + 4.5 * i for i in range(13)]
     for x in tx:
         B.log(wd, (x, 0, -.12), (x, 0, 1.06), .115, .115, rng, LB, up=(0, 1, 0), p=2.5, checks=3, ends=(False, False), nc=16)

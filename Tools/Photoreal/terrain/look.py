@@ -61,8 +61,9 @@ if __name__ == "__main__":
     if n == "world":
         h, b = C.read_r16(os.path.join(C.OUT, "Heightmap_8129.r16")), (0, 0, 0, 0)
     else:
-        T, _ = isles.tiles(H)
-        b = next(t for t in T if n in t["names"] or n == f"skerry_{t['k']}")["box"]
+        import json
+        T, _ = (None, 0) if n == "crop" else isles.tiles(H)
+        b = json.load(open(os.path.join(C.CACHE, "crop.json"))) if n == "crop" else next(t for t in T if n in t["names"] or n == f"skerry_{t['k']}")["box"]
         h = np.load(os.path.join(C.CACHE, f"ev_{n}.npy"))
         o = H[b[0]:b[1], b[2]:b[3]]
         h = np.where(h > 0, h, np.minimum(o, -1))

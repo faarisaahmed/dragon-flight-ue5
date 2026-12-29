@@ -80,7 +80,7 @@ def quad(x, y0, z, p):
     if m[24] > 0: d = smax(d, -z, .0025)
     dx = x - HM[0, 0]; dz = z - HM[0, 2]; u = dx * HM[1, 0] + dz * HM[1, 2]; w = dx * HM[2, 0] + dz * HM[2, 2]; r = math.sqrt(u * u + y * y + w * w)
     if r > m[0]: return d
-    h = head_d(u, y, w, p); d = smin(d, h, m[3])
+    h = head_d(u, y, w, p) + .20 * ss(.70 * m[0], m[0], r); d = smin(d, h, m[3]) # faded out before the cut-off, or a step runs round the neck
     # mouth: lip line with an overhanging upper lip; behind it, on the hound, a real slit and a cavity
     if u > mou[0, 0] - .02 * s:
         mz = mouth_z(u, mou); q = w - mz + .0007 * s * vn(x * 80, y * 80, 0., 4); k = ss(m[6] - .010 * s, m[6] + .014 * s, u); d += m[7] * k * (1 - ss(-.004 * s, .0014 * s, q)) + k * m[7] * 1.15 * gauss(q, .0019 * s) + .0016 * s * ss(m[6] - .02 * s, m[6], u) * gauss(q + .15 * (u - m[6]), .005 * s) * (1 - k)

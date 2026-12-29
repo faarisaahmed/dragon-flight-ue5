@@ -32,7 +32,7 @@ PL = {   # one family lies underneath from edge to edge, the others stand in it 
 }
 ST = {   # tile, stones: (piece, size of the piece as made), sizes in m (from, to, power), how many
     "Shingle": (3.0, ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c"], (0.020, 0.19, 2.2), 17000),
-    "Boulder": (8.0, ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c", "boulder_sea_b", "boulder_sea_a", "boulder_angular_a", "boulder_angular_b", "boulder_angular_d"], (0.13, 1.35, 1.8), 6000),
+    "Boulder": (8.0, ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c", "boulder_sea_b", "boulder_sea_a", "boulder_sea_c", "boulder_angular_a", "boulder_angular_d"], (0.13, 0.95, 1.9), 9000),
 }
 
 
@@ -70,8 +70,13 @@ def heap(key, rng):
             r.color_ramp.elements[0].color, r.color_ramp.elements[1].color = (.50, .50, .52, 1), (1.0, .97, .92, 1)
             q = r.color_ramp.elements.new(.80); q.color = (1.0, .96, .90, 1); q = r.color_ramp.elements.new(.86); q.color = (1.0, .74, .58, 1); q = r.color_ramp.elements.new(.93); q.color = (1.45, 1.42, 1.36, 1)
             L(oi.outputs["Random"], r.inputs[0]); mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs[0].default_value = 1; mx.clamp_result = False
-            hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .22; hs.inputs["Value"].default_value = 1.6 if "sea" in n else .95; L(src, hs.inputs["Color"])
-            L(hs.outputs[0], mx.inputs["A"]); L(r.outputs[0], mx.inputs["B"]); L(mx.outputs["Result"], b.inputs["Base Color"])
+            # a stone rolled by the sea is one even grey with a fine grain: the scan's broad pale clouds go, its cracks and grain stay
+            hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .22; hs.inputs["Value"].default_value = 1; L(src, hs.inputs["Color"])
+            g_ = nt.nodes.new("ShaderNodeGamma"); g_.inputs[1].default_value = .30 if "sea" in n else .55; L(hs.outputs[0], g_.inputs[0])
+            tc = nt.nodes.new("ShaderNodeTexCoord"); ns = nt.nodes.new("ShaderNodeTexNoise"); ns.inputs["Detail"].default_value = 9; ns.inputs["Roughness"].default_value = .78; ns.inputs["Scale"].default_value = 9.0; L(tc.outputs["Object"], ns.inputs["Vector"])
+            mr = nt.nodes.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = .30; mr.inputs["From Max"].default_value = .70; mr.inputs["To Min"].default_value = .11 if "sea" in n else .10; mr.inputs["To Max"].default_value = .26 if "sea" in n else .22; L(ns.outputs[0], mr.inputs[0])
+            vs = nt.nodes.new("ShaderNodeVectorMath"); vs.operation = "SCALE"; L(g_.outputs[0], vs.inputs[0]); L(mr.outputs[0], vs.inputs["Scale"])
+            L(vs.outputs[0], mx.inputs["A"]); L(r.outputs[0], mx.inputs["B"]); L(mx.outputs["Result"], b.inputs["Base Color"])
     n = 768
     H = np.zeros((n, n), np.float32); cell = T / n
     u = rng.random(count)

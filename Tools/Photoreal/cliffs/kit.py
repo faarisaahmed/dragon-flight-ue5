@@ -39,24 +39,57 @@ def pile(top, back, tuff=1., swap=None):
     return out
 
 
-def wall(b, W, top, back, gullies=(), seed=1, depth=20., h=.085, tris=1_750_000, look=None, crest=2.0, land=.30, cover=.6, face=(5., 13.), step=(.7, 2.8), lean=(-.01, .05), foot=1., sods=None, swap=None, green=.5, slope=(.4, .85), rise=2.6, jit=.55, foots=24):
+# ------------------------------------------------------------------------------------------------ rockfall
+def _n(K, x, y, f, salt, o=3):
+    return K.N.fbm(V(T(x * f), T(y * f), .37 * salt), o, 700 + salt).cpu().numpy() * 2
+
+
+def fall(A=5., w=4., bias=.1, size=3., spots=(), sh=(), win=None, f=.055, wob=2.2):
+    """Blocks gone from the crest. A: most metres lost along the rim, over w metres inwards, where the noise (+ bias) says so.
+    spots (x, y, rx, ry, height, slope per metre outwards from the middle): a place that stands lower, as the top of a buttress.
+    sh (degrees, d0, height, slope): everything further than d0 that way stands lower and lower: a stack's broken shoulder."""
+    def top(x, y, d, base, r, K):
+        rnd = r.random(len(x))
+        k = ss_np(-.12, .42, _n(K, x, y, f, 1) + bias)
+        W = win(x, y) if win else 1.
+        drop = A * k * W * np.clip(1.15 - d / w, 0, 1.4) * (.35 + .9 * rnd)
+        t = np.where(drop > .8, base - drop, 200.)
+        # neighbours go together: a few big steps, not a flight of stairs
+        g = _n(K, x, y, .13, 2)
+        c = np.round(g * 2.2) / 2.2 * wob * 1.5 + (rnd - .5) * wob * np.where(r.random(len(x)) < .3, 1.6, .35)
+        for sx, sy, rx, ry, h, sl in spots:
+            e = np.hypot((x - sx) / rx, (y - sy) / ry)
+            q = h - sl * np.maximum(sy - y, 0) + c
+            t = np.where((e < 1) & (q < base - .8), np.minimum(t, q), t)
+        for an, d0, h, sl in sh:
+            q = np.cos(np.radians(an)) * x + np.sin(np.radians(an)) * y - d0 + c * .6
+            u = h - sl * q + c
+            t = np.where((q > 0) & (u < base - .8), np.minimum(t, u), t)
+        return t
+    return dict(size=size, top=top)
+
+
+def wall(b, W, top, back, gullies=(), seed=1, depth=20., h=.085, tris=1_750_000, look=None, crest=2.0, land=.30, cover=.6, face=(5., 13.), step=(.7, 2.8), lean=(-.01, .05), foot=1., sods=None, swap=None, green=.5, slope=(.4, .85), rise=2.6, jit=.55, foots=24, butts=(), rim=None):
     rng = np.random.default_rng(seed)
     fl = pile(top, back, swap=swap)
-    m = R.wall_plan(W, depth, rng, gullies, face, step)
+    # butts (x, width, out, height): buttresses standing before the face, lower than it
+    m = R.wall_plan(W, depth, rng, sorted([*gullies, *[(x, w, -o) for x, w, o, z in butts]]), face, step)
+    out = max([0.] + [q[2] for q in butts])
     rings, sh = R.stackup(m, fl, rng, back=depth, lean=lean, jit=jit, dirs=R.landward(W, depth))
     win = lambda x, y: 1 - ss(W / 2 - 9, W / 2 - 2, x.abs())
 
     def topfn(x, y, K):
         return top + land * y.clamp(0, 16) + win(x, y) * crest * (K.N.fbm(V(x * .035, y * .02, 1.7), 2, 74) * 3.2 + K.N.fbm(V(x * .09, y * .07, 4.4), 3, 72) * 1.1)
-    K = R.Rock(rings, sh, fl, seed, win=win, warp=(.45, .05), foot=foot, topfn=topfn)
-    b.rock(K, (-W / 2 - 7, -10, -4.5), (W / 2 + 7, depth + 1.5, top + 8), h, tris, look or {})
+    fa = fall(**{**dict(A=5.5, w=4.5, bias=.12, win=lambda x, y: (1 - ss_np(W / 2 - 9, W / 2 - 2, np.abs(x))) * (y < depth - 6), spots=[(x, .8, w * .62, o + 6., z, .9) for x, w, o, z in butts]), **(rim or {})})
+    K = R.Rock(rings, sh, fl, seed, win=win, warp=(.45, .05), foot=foot, topfn=topfn, fall=fa)
+    b.rock(K, (-W / 2 - 7, -10 - out, -4.5), (W / 2 + 7, depth + 1.5, top + 8), h, tris, look or {})
     for k, q in enumerate(fl):
         if q.get("kind") == "tuff":
             continue
         last = k == len(fl) - 1
         b.sod(K, k, **{**dict(green=green, cover=cover if not last else 1., skirt=6. if last else 0., slope=slope, rise=rise), **((sods or {}).get(k, {}))})
     if foots:
-        blocks(b, W, foots, rng, look)
+        blocks(b, W, foots, rng, look, y=(-7. - out, -.5))
     return K
 
 
@@ -74,43 +107,43 @@ def blocks(b, W, n, rng, look, y=(-7., -.5), z=(-1.6, .2), size=(1.0, 3.6)):
 @piece
 def cliff_wall_a(b, h, t):
     """53 m, the plain Vestmanna face: a great quiet sheet over jointed rock, one deep gully."""
-    wall(b, 56., 53., (1.2, .5, 2.2), [(-11., 5.5, 8.)], seed=1, h=h or .085, tris=t or 1_450_000, face=(6., 16.), step=(1., 5.), sods={2: dict(cover=.75), 4: dict(cover=.35)})
+    wall(b, 56., 53., (1.2, .5, 2.2), [(-11., 5.5, 9.)], butts=[(8., 13., 5.5, 37.)], seed=1, h=h or .085, tris=t or 1_450_000, face=(6., 16.), step=(1., 5.), sods={2: dict(cover=.75), 4: dict(cover=.35)})
 
 
 @piece
 def cliff_wall_b(b, h, t):
     """62 m: broad grass benches between the flows, as on the upper Vestmanna cliffs."""
-    wall(b, 56., 62., (1.6, 4.6, 1.4, 3.4), [(13., 4., 5.)], seed=22, h=h or .09, tris=t or 1_450_000, face=(5., 14.), step=(1., 4.6), slope=(.55, 1.0), rise=4.2, sods={2: dict(cover=.95), 6: dict(cover=.9), 4: dict(cover=.5)}, look=dict(green=.5, pale=.4))
+    wall(b, 56., 62., (1.6, 4.6, 1.4, 3.4), [(13., 4.5, 7.)], butts=[(-10., 11., 4.5, 30.)], rim=dict(A=7., bias=.2), seed=22, h=h or .09, tris=t or 1_450_000, face=(5., 14.), step=(1., 4.6), slope=(.55, 1.0), rise=4.2, sods={2: dict(cover=.95), 6: dict(cover=.9), 4: dict(cover=.5)}, look=dict(green=.5, pale=.4))
 
 
 @piece
 def cliff_wall_c(b, h, t):
     """35 m, sheer and a little undercut: bird ledges white under a turf brow."""
-    wall(b, 60., 35., (-.5, .6), [(16., 3., 4.)], seed=33, h=h or .08, tris=t or 1_450_000, lean=(-.05, .02), foot=1.6, face=(6., 15.), step=(.6, 2.6), cover=.4, look=dict(guano=.95, pale=.45, ochre=.4))
+    wall(b, 60., 35., (-.5, .6), [(17., 3.5, 7.), (-18., 3., 5.)], butts=[(2., 15., 3.5, 26.)], seed=33, h=h or .08, tris=t or 1_450_000, lean=(-.05, .02), foot=1.6, face=(6., 15.), step=(.6, 2.6), cover=.4, look=dict(guano=.95, pale=.45, ochre=.4))
 
 
 @piece
 def cliff_wall_d(b, h, t):
     """27 m, a low broken headland with many fallen blocks."""
-    wall(b, 58., 27., (3.2,), [(-14., 5., 6.), (12., 3.5, 4.)], seed=47, h=h or .075, tris=t or 1_450_000, lean=(.0, .09), face=(4., 10.), step=(1., 4.), jit=.8, cover=.85, slope=(.5, .9), rise=3.4, foots=60, look=dict(green=.5, ochre=.45))
+    wall(b, 58., 27., (3.2,), [(-14., 5., 8.), (12., 3.5, 5.)], butts=[(0., 9., 5., 15.)], rim=dict(A=6., bias=.25), seed=47, h=h or .075, tris=t or 1_450_000, lean=(.0, .09), face=(4., 10.), step=(1., 4.), jit=.8, cover=.85, slope=(.5, .9), rise=3.4, foots=60, look=dict(green=.5, ochre=.45))
 
 
 @piece
 def cliff_wall_e(b, h, t):
     """80 m, the tall face: long joints, hardly a ledge, dark wet curtains."""
-    wall(b, 48., 80., (.4, .3, 1.0, .3, 1.6), [(-5., 6., 10.)], seed=58, h=h or .10, tris=t or 1_700_000, lean=(-.01, .035), face=(6., 15.), step=(1.2, 5.5), cover=.35, look=dict(wet=.9, mauve=.5, guano=.4))
+    wall(b, 48., 80., (.4, .3, 1.0, .3, 1.6), [(-5., 6., 11.)], butts=[(9., 13., 6., 57.), (-16., 9., 4., 33.)], rim=dict(A=9., w=5., bias=.2, size=3.6), seed=58, h=h or .10, tris=t or 1_700_000, lean=(-.01, .035), face=(6., 15.), step=(1.2, 5.5), cover=.35, look=dict(wet=.9, mauve=.5, guano=.4))
 
 
 # ------------------------------------------------------------------------------------------------ joins: corners, nose, gullies
 def shaped(b, ring, top, back, seed, h, tris, land_dir=None, look=None, crest=1.6, cover=.6, face=(5., 13.), step=(.7, 2.6), lean=(-.01, .05), foot=1., slope=(.4, .85), rise=2.6, jit=.5, foots=0, swap=None, green=.5, keep=None, back_y=None, closed=False, topfn=None, pad=6., sods=None, tide=True, fstep=(.25, .8),
-           zmin=-4.5, tuff=1., win=None, cut=None, cap=1., skirt=0., dens=1., flows=None, prism=None, warp=(.45, .05), capbank=.10, bare=.5):
+           zmin=-4.5, tuff=1., win=None, cut=None, cap=1., skirt=0., dens=1., flows=None, prism=None, warp=(.45, .05), capbank=.10, bare=.5, rim=None):
     """Any outline (n, 2) counter-clockwise raised to `top` through the shared pile."""
     rng = np.random.default_rng(seed)
     fl = flows or pile(top, back, tuff=tuff, swap=swap)
     m = X.clean(X.ragged(np.array(ring, float), rng, face, step, keep=keep))
     rings, sh = R.stackup(m, fl, rng, back=back_y, lean=lean, jit=jit, fstep=fstep, dirs=R.landward(*land_dir) if land_dir else None)
     base = topfn or (lambda x, y, K: top + crest * (K.N.fbm(V(x * .035, y * .035, 1.7), 2, 74) * 2.4 + K.N.fbm(V(x * .09, y * .09, 4.4), 3, 72) * 1.1))
-    K = R.Rock(rings, sh, fl, seed, win=win, warp=warp, foot=foot, topfn=base, closed=closed, cut=cut, prism=prism)
+    K = R.Rock(rings, sh, fl, seed, win=win, warp=warp, foot=foot, topfn=base, closed=closed, cut=cut, prism=prism, fall=rim)
     a = np.concatenate(rings)
     z1 = float(K.smooth[-1].max()) + 2.5
     b.rock(K, (*(a.min(0) - pad), zmin), (*(a.max(0) + (pad if back_y is None else np.array([pad, 1.5]))), z1), h, tris, dict(look or {}, tide=tide))
@@ -139,14 +172,15 @@ def cliff_corner_a(b, h, t):
     """53 m, an outward corner: the coast turns 90 degrees. Joins a wall on its left (x = -16) and one on its back (y = +36, facing +x)."""
     r = [(-16, 0), (10, 0), (16, 6), (16, 36), (-4, 36), (-4, 20), (-16, 20)]
     shaped(b, r, 53., (1.2, .8, 2.0), 71, h or .09, t or 1_450_000, win=lambda x, y: ss(2., 9., x + 16) * ss(2., 9., 36 - y), topfn=lambda x, y, K: 53. + .30 * torch.minimum(y.clamp(min=0), (16 - x).clamp(min=0)).clamp(0, 16) + 3. * K.N.fbm(V(x * .06, y * .06, 2.), 3, 72),
-           keep=lambda a, b_: a[0] <= -3.9 and b_[0] <= -3.9 and max(a[1], b_[1]) > 19, foots=10)
+           keep=lambda a, b_: a[0] <= -3.9 and b_[0] <= -3.9 and max(a[1], b_[1]) > 19, foots=10,
+           rim=fall(A=7., w=5., bias=.15, win=lambda x, y: (x > -9) * (y < 29), sh=[(-38., 17.5, 38., 1.2)]))
 
 
 @piece
 def cliff_nose_a(b, h, t):
     """35 m, the nose of a headland: rock on three sides, 34 m wide, runs back 40 m. Ends a wall without showing a cut face."""
     r = [(-17, 40), (-17, 12), (-9, 1), (4, -2), (14, 5), (17, 16), (17, 40)]
-    shaped(b, r, 35., (2.4, 1.2), 83, h or .085, t or 1_450_000, win=lambda x, y: ss(2., 9., 40 - y), topfn=lambda x, y, K: 24. + 11. * ss(-4., 32., y) + (2.6 * K.N.fbm(V(x * .06, y * .06, 2.), 3, 72)) * ss(2., 9., 40 - y) - .012 * x * x, keep=lambda a, b_: a[1] > 39 and b_[1] > 39, cover=.8, slope=(.5, .95), rise=3.4, foots=26)
+    shaped(b, r, 35., (2.4, 1.2), 83, h or .085, t or 1_450_000, win=lambda x, y: ss(2., 9., 40 - y), topfn=lambda x, y, K: 24. + 11. * ss(-4., 32., y) + (2.6 * K.N.fbm(V(x * .06, y * .06, 2.), 3, 72)) * ss(2., 9., 40 - y) - .012 * x * x, keep=lambda a, b_: a[1] > 39 and b_[1] > 39, cover=.8, slope=(.5, .95), rise=3.4, foots=26, rim=fall(A=6., bias=.2, win=lambda x, y: 1. * (y < 32), sh=[(-100., 1.5, 19., .9)]))
 
 
 @piece
@@ -173,42 +207,42 @@ def blob(a, bb, n, rng, p=2.6, rough=.12, turn=0.):
     return q @ np.array([[c, s_], [-s_, c]])
 
 
-def stack(b, top, a, bb, back, seed, h, tris, tilt=(.25, 0.), n=9, turn=0., foot=1.8, lean=(.0, .05), capr=1.4, dome=0., **k):
+def stack(b, top, a, bb, back, seed, h, tris, tilt=(.25, 0.), n=9, turn=0., foot=1.1, lean=(.02, .08), capr=1.4, dome=0., rim=None, **k):
     rng = np.random.default_rng(seed)
     r = blob(a, bb, n, rng, turn=turn)
     tf = lambda x, y, K: top + tilt[0] * x + tilt[1] * y - dome * (x * x + y * y) / max(a, bb) + capr * (K.N.fbm(V(x * .06, y * .06, 1.7), 2, 74) * 1.8 + K.N.fbm(V(x * .16, y * .16, 4.4), 3, 72))
     k = dict(dict(fstep=(.10, .40), jit=.28, cover=.45, rise=1.8, slope=(.4, .8), foots=8, face=(4., 9.), step=(.5, 2.)), **k)
-    return shaped(b, r, top, back, seed, h, tris, lean=lean, foot=foot, closed=True, topfn=k.pop("topfn", tf), **k)
+    return shaped(b, r, top, back, seed, h, tris, lean=lean, foot=foot, closed=True, topfn=k.pop("topfn", tf), rim=fall(**(rim or {})), **k)
 
 
 @piece
 def sea_stack_a(b, h, t):
-    """27 m, a broad block with a tilted grass roof (the outer Drangar)."""
-    stack(b, 27., 13., 9., (1.0,), 101, h or .065, t or 1_500_000, tilt=(.32, .06), n=8, look=dict(guano=.4, green=.5))
+    """27 m, a broad block with a tilted grass roof and a broken shoulder (the outer Drangar)."""
+    stack(b, 27., 14., 9.5, (1.4,), 101, h or .065, t or 1_500_000, tilt=(.34, .10), n=8, rim=dict(A=5., w=3.5, bias=.15, size=2.4, sh=[(195., 6.5, 17., .55), (-70., 5.5, 21., 1.1)]), look=dict(guano=.4, green=.5, gold=.6))
 
 
 @piece
 def sea_stack_b(b, h, t):
-    """38 m, leaning, narrower at the waist."""
-    stack(b, 38., 9.5, 7.5, (.7, .9, .6), 112, h or .065, t or 1_500_000, tilt=(-.28, .10), n=8, lean=(.0, .07), swap={0: "Block", 3: "Ledge"}, look=dict(guano=.55, ochre=.45))
+    """38 m, a broken spire (Reynisdrangar): the peak stands at one end, the rest comes down in steps."""
+    stack(b, 38., 10.5, 7.5, (1.1, .9, .6), 112, h or .065, t or 1_500_000, tilt=(-.20, .10), n=8, lean=(.04, .11), swap={0: "Block", 3: "Ledge"}, rim=dict(A=6., w=3.6, bias=.25, size=2.7, wob=2.6, sh=[(15., -3.5, 33., 1.75), (100., 2., 30., 2.2), (-85., 2.6, 31., 2.4)]), look=dict(guano=.55, ochre=.5, gold=.95))
 
 
 @piece
 def sea_stack_c(b, h, t):
-    """53 m, tall and square (Risin)."""
-    stack(b, 53., 12., 9.5, (.5, .3, .6), 123, h or .075, t or 1_450_000, tilt=(.34, -.12), n=9, lean=(.0, .05), look=dict(guano=.6, mauve=.45))
+    """53 m, tall and square, one corner gone (Risin)."""
+    stack(b, 53., 13., 10., (1.2, .5, .8), 123, h or .075, t or 1_450_000, tilt=(.30, -.12), n=9, lean=(.02, .07), rim=dict(A=8., w=4., bias=.1, size=2.8, sh=[(205., 5., 39., .9), (-60., 7.5, 44., 1.4)]), look=dict(guano=.6, mauve=.45, gold=.65))
 
 
 @piece
 def sea_stack_d(b, h, t):
-    """72 m, a long wall of rock, sharp crest (Kellingin, Trollkonufingur)."""
-    stack(b, 72., 18., 11., (.9, .3, .6, .9, .5), 134, h or .095, t or 1_700_000, tilt=(.62, .05), n=10, lean=(.01, .05), dome=.10, face=(5., 12.), step=(.8, 3.6), look=dict(guano=.5, wet=.6))
+    """72 m, the witch (Kellingin): a long wall of rock that rises in crags to a narrow leaning peak, with a lower head beside it."""
+    stack(b, 72., 20., 11., (1.6, .6, .8, .9, .5), 134, h or .095, t or 1_700_000, tilt=(.30, .05), n=10, lean=(.03, .09), face=(5., 12.), step=(.8, 3.6), rim=dict(A=9., w=4., bias=.2, size=3.7, wob=3.4, sh=[(180., -3., 61., 1.9), (180., 9., 36., .8), (95., 4.6, 58., 2.2), (-88., 5.4, 60., 2.2), (5., 12.5, 57., 2.0)]), look=dict(guano=.5, wet=.6, gold=.7))
 
 
 @piece
 def sea_stack_e(b, h, t):
-    """105 m, the landmark (Stac Lee): a great tilted tower with a broad roof white with gannets."""
-    stack(b, 102., 27., 19., (.6, .3, .5, .8, .3, .5, .5), 157, h or .125, t or 1_850_000, tilt=(.62, .16), n=11, lean=(.0, .045), face=(6., 17.), step=(1.2, 5.5), look=dict(guano=1.0, pale=.4, wet=.6), cap=.55, capr=2.2, foots=6)
+    """102 m, the landmark (Stac Lee): a great leaning wedge, sheer on one side, coming down in steps white with gannets on the other."""
+    stack(b, 102., 33., 22., (2.0, .6, .9, 1.2, .5, .8, .6), 157, h or .125, t or 1_900_000, tilt=(.42, .16), n=11, lean=(.03, .085), face=(6., 17.), step=(1.2, 5.5), rim=dict(A=13., w=6., bias=.15, size=5., wob=5., sh=[(188., -3., 88., 1.15), (180., 17., 52., 1.6), (75., 9., 86., 1.7), (-80., 11., 84., 1.9)]), look=dict(guano=1.0, pale=.4, wet=.6, gold=.35), cap=.55, capr=2.2, foots=8)
 
 
 @piece
@@ -223,8 +257,9 @@ def sea_arch(b, h, t):
     def cut(p, x, y, z, K):
         d, u, _ = O(x, z, y, torch.zeros(len(x), device=DEV))
         return -d - R.relief("Ledge", torch.stack([u, y], 1) + 2.) * 1.0
-    tf = lambda x, y, K: 41. + .72 * x - .010 * (x - 20).clamp(min=0) ** 2 - .035 * y * y + 1.3 * K.N.fbm(V(x * .07, y * .07, 2.), 3, 72)
-    shaped(b, r, 80., (.9, .5, .7, .5, .6), 166, h or .085, t or 1_750_000, lean=(.0, .045), foot=1.4, closed=True, topfn=tf, cut=cut, cover=.35, rise=1.6, foots=6, face=(5., 12.), step=(.6, 2.2), look=dict(guano=.45, green=.45), capbank=.06, bare=.35)
+    tf = lambda x, y, K: 40. + .62 * x + .006 * x * x - .012 * (x - 18).clamp(min=0) ** 2 - .035 * y * y + 2.6 * K.N.fbm(V(x * .07, y * .07, 2.), 3, 72)
+    shaped(b, r, 80., (1.2, .5, .9, .5, .6), 166, h or .085, t or 1_750_000, lean=(.02, .07), foot=1.4, closed=True, topfn=tf, cut=cut, cover=.35, rise=1.6, foots=6, face=(5., 12.), step=(.8, 3.4), look=dict(guano=.45, green=.45), capbank=.06, bare=.35,
+           rim=fall(A=6., w=2.8, bias=.12, size=2.4, wob=2.8, sh=[(0., 24., 50., 1.7), (180., 25., 17., .8)]))
 
 
 # ------------------------------------------------------------------------------------------------ crags on land
@@ -245,7 +280,7 @@ def crag(b, top, a, bb, seed, h, tris, n, sets, tilt=(.2, .1), turn=0., foots=0,
     rng = np.random.default_rng(seed)
     r = blob(a, bb, 8, rng, turn=turn)
     tf = lambda x, y, K: top + tilt[0] * x + tilt[1] * y + .6 * K.N.fbm(V(x * .16, y * .16, 4.4), 3, 72)
-    K = shaped(b, r, top, (), seed, h, tris, flows=thin(top + 3, n, rng, sets), lean=(.0, .08), foot=0., closed=True, topfn=tf, tide=False, zmin=-1.5, face=(2.5, 6.), step=(.3, 1.3), cover=.75, rise=1.2, look=dict(dict(guano=.1, green=.5, pale=.5, orange=.12), **k.pop("look", {})), warp=(.3, .05), pad=3., jit=.35, **k)
+    K = shaped(b, r, top, (), seed, h, tris, flows=thin(top + 3, n, rng, sets), lean=(.0, .08), foot=0., closed=True, topfn=tf, tide=False, zmin=-1.5, face=(2.5, 6.), step=(.3, 1.3), cover=.75, rise=1.2, look=dict(dict(guano=.1, green=.5, pale=.5, orange=.12), **k.pop("look", {})), warp=(.3, .05), pad=3., jit=.35, rim=fall(**dict(dict(A=3., w=2., bias=.2, size=1.35, f=.16, wob=1.), **k.pop('rim', {}))), **k)
     from make import rotm
     it = []
     for _ in range(foots):
@@ -260,23 +295,23 @@ def crag(b, top, a, bb, seed, h, tris, n, sets, tilt=(.2, .1), turn=0., foots=0,
 @piece
 def crag_a(b, h, t):
     """12 m, a broken buttress with a grass shelf."""
-    crag(b, 12., 7., 5.5, 201, h or .04, t or 900_000, 3, ["Jointed", "Ledge"], foots=26, tilt=(.12, .22))
+    crag(b, 12., 7., 5.5, 201, h or .04, t or 900_000, 3, ["Jointed", "Ledge"], foots=26, tilt=(.12, .22), rim=dict(sh=[(190., 3., 8.4, .7)]))
 
 
 @piece
 def crag_b(b, h, t):
     """17 m, a tall narrow buttress."""
-    crag(b, 17., 5.6, 4.6, 212, h or .04, t or 1_000_000, 3, ["Jointed", "Ledge", "Block"], foots=22, tilt=(-.3, .15))
+    crag(b, 17., 5.6, 4.6, 212, h or .04, t or 1_000_000, 3, ["Jointed", "Ledge", "Block"], foots=22, tilt=(-.3, .15), rim=dict(A=4., sh=[(10., .8, 13., 1.3), (-80., 2., 14., 1.6)]))
 
 
 @piece
 def crag_d(b, h, t):
     """7 m, a long low scarp."""
-    crag(b, 6.5, 11., 4.2, 234, h or .036, t or 900_000, 2, ["Ledge", "Jointed"], foots=34, tilt=(.04, .16))
+    crag(b, 6.5, 11., 4.2, 234, h or .036, t or 900_000, 2, ["Ledge", "Jointed"], foots=34, tilt=(.04, .16), rim=dict(A=2.4, sh=[(185., 6., 4.2, .3)]))
 
 
 # ------------------------------------------------------------------------------------------------ columns
-def columns(b, ring, top, zc, size, seed, h, tris, bend=None, apron=9., jit=.42, tilt=0., tide=True, stub=.45, drum=(.5, 1.7), rag=.35, **k):
+def columns(b, ring, top, zc, size, seed, h, tris, bend=None, apron=9., jit=.42, tilt=0., tide=True, stub=.45, drum=(1.1, 3.4), rag=.35, **k):
     """Regular columns from below the sea to zc under a hackly upper flow (entablature) to `top`. Columns in front of the face are broken
     off lower and lower: a causeway."""
     rng = np.random.default_rng(seed)
@@ -309,7 +344,7 @@ def columns(b, ring, top, zc, size, seed, h, tris, bend=None, apron=9., jit=.42,
 def columnar_wall_a(b, h, t):
     """35 m, a colonnade 25 m tall under a hackly entablature (Svartifoss, Gerduberg, Staffa), stepping down into the sea as a causeway."""
     r = [(-24, 0), (24, 0), (24, 18), (-24, 18)]
-    columns(b, r, 35., 25., 1.15, 301, h or .07, t or 1_700_000, keep=lambda a, b_: a[1] > 17 and b_[1] > 17, back_y=18., skirt=6., topfn=lambda x, y, K: 35. + .25 * y.clamp(0, 16) + 2. * ss(24, 15, x.abs()) * K.N.fbm(V(x * .06, y * .06, 2.), 3, 72), look=dict(wet=.4, pale=.35, ochre=.3), foots=14)
+    columns(b, r, 35., 25., 1.15, 301, h or .07, t or 1_700_000, keep=lambda a, b_: a[1] > 17 and b_[1] > 17, back_y=18., skirt=6., topfn=lambda x, y, K: 35. + .25 * y.clamp(0, 16) + 2. * ss(24, 15, x.abs()) * K.N.fbm(V(x * .06, y * .06, 2.), 3, 72), look=dict(wet=.4, pale=.35, ochre=.3), foots=14, rim=fall(A=6., w=4., bias=.15, size=2., win=lambda x, y: (np.abs(x) < 19) * (y < 12)))
 
 
 @piece
@@ -320,7 +355,7 @@ def columnar_wall_b(b, h, t):
     def bend(z):
         q = z / 20.
         return .5 * (z - 18.) - .30 * (z * q - 16.2), .0 * z
-    columns(b, r, 27., 18., .95, 312, h or .065, t or 1_700_000, bend=bend, apron=11., keep=lambda a, b_: a[1] > 17 and b_[1] > 17, back_y=18., skirt=6., topfn=lambda x, y, K: 27. + .25 * y.clamp(0, 16) + 2. * ss(22, 14, x.abs()) * K.N.fbm(V(x * .06, y * .06, 2.), 3, 72), look=dict(wet=.5, pale=.3), foots=14)
+    columns(b, r, 27., 18., .95, 312, h or .065, t or 1_700_000, bend=bend, apron=11., keep=lambda a, b_: a[1] > 17 and b_[1] > 17, back_y=18., skirt=6., topfn=lambda x, y, K: 27. + .25 * y.clamp(0, 16) + 2. * ss(22, 14, x.abs()) * K.N.fbm(V(x * .06, y * .06, 2.), 3, 72), look=dict(wet=.5, pale=.3), foots=14, rim=fall(A=5., w=4., bias=.15, size=2., win=lambda x, y: (np.abs(x) < 17) * (y < 12)))
 
 
 @piece
@@ -328,7 +363,7 @@ def crag_c(b, h, t):
     """11 m, a stand of columns on land with a heap of drums below."""
     rng = np.random.default_rng(223)
     r = blob(7., 4.5, 8, rng)
-    columns(b, r, 11., 8.2, .72, 223, h or .035, t or 1_000_000, apron=3.4, tide=False, stub=.6, zmin=-1.5, topfn=lambda x, y, K: 11. + .10 * x + .12 * y + .8 * K.N.fbm(V(x * .16, y * .16, 2.), 3, 72), look=dict(green=.5, pale=.45, guano=.1, orange=.12), closed=True, drum=(.4, 1.3))
+    columns(b, r, 11., 8.2, .72, 223, h or .035, t or 1_000_000, apron=3.4, tide=False, stub=.6, zmin=-1.5, topfn=lambda x, y, K: 11. + .10 * x + .12 * y + .8 * K.N.fbm(V(x * .16, y * .16, 2.), 3, 72), look=dict(green=.5, pale=.45, guano=.1, orange=.12), closed=True, drum=(.8, 2.4), rim=fall(A=2.2, w=1.6, bias=.2, size=1.2, f=.16, wob=.8))
 
 
 # ------------------------------------------------------------------------------------------------ the shelter
@@ -349,7 +384,7 @@ def rock_shelter(b, h, t):
         floor = -.9
         return -torch.maximum(torch.maximum(side, z - roof), floor - z)
     K = shaped(b, [(-23, 0), (23, 0), (23, 24), (-23, 24)], 27., (1.6,), 402, h or .07, t or 1_450_000, face=(5., 12.), step=(.6, 2.4), tide=False, foot=0., zmin=-1.5, back_y=24., skirt=6., cut=cut, keep=lambda a, b_: a[1] > 23 and b_[1] > 23, topfn=lambda x, y, K: 27. + .3 * y.clamp(0, 16) + 3. * ss(23, 14, x.abs()) * K.N.fbm(V(x * .06, y * .06, 2.), 3, 72),
-               cover=.8, slope=(.5, .9), rise=3., look=dict(green=.55, wet=.55, pale=.4), flows=[dict(q, **({"top": 13.} if q["top"] == 10. else {})) for q in pile(27., (1.6,))])
+               cover=.8, slope=(.5, .9), rise=3., look=dict(green=.55, wet=.55, pale=.4), flows=[dict(q, **({"top": 13.} if q["top"] == 10. else {})) for q in pile(27., (1.6,))], rim=fall(A=6., w=4., bias=.15, win=lambda x, y: (np.abs(x) < 17) * (y < 16)))
     # the floor: trodden grit and dust, turf outside, blocks from the roof along the walls
     ground(b, K, (-24, 24), (-13, 17), lambda x, y: .30 - .75 * ss(-8.5, -13., y) - .6 * ss(18., 24., x.abs()) * ss(2., -3., y) + .13 * K.N.fbm(V(x * .16, y * .16, 9.), 4, 90) * 2 + .035 * (y - 4).clamp(min=0) + .9 * ss(6.2, 10.5, x.abs()) * ss(-3., 3., y) + .55 * ss(9., 16., y), lambda x, y: ss(-4.5, -8.5, y + 1.5 * K.N.fbm(V(x * .3, y * .3, 3.), 3, 91) * 2 - .10 * (x.abs() - 6).clamp(min=0) * 2), inside=lambda x, y: (O(x, y, x * 0, torch.zeros(len(x), device=DEV))[0] < 1.6) | (y < 1.5))
     from make import rotm
@@ -537,28 +572,33 @@ def talus(b, top, W, D, seed, n, lobes=2, grass=.4, tide=False, gully=0.):
 
     class K:
         N = b.N
-    ax = np.sort(rng.uniform(-W * .28, W * .28, lobes)) if lobes > 1 else np.array([rng.uniform(-2, 2)])
+    ax = np.linspace(-W * .30, W * .30, lobes) + rng.uniform(-W * .05, W * .05, lobes) if lobes > 1 else np.array([rng.uniform(-2, 2)])
     at = rng.uniform(.72, 1., lobes) * top
     at[rng.integers(lobes)] = top
 
     def zf(x, y):
-        z = torch.full_like(x, -9.)
-        for a_, t_ in zip(ax, at):
-            r = torch.sqrt(((x - a_) * .80) ** 2 + (y * 1.) ** 2 + 1.2)
-            c = t_ - .74 * r + .0045 * r * r        # a little hollow towards the foot
-            z = torch.maximum(z, c) + .35 * torch.log1p(torch.exp(-(z - c).abs() * 1.6))
-        z = z + (.45 * K.N.fbm(V(x * .16, y * .10, 1.), 4, 501) + .18 * K.N.fbm(V(x * .7, y * .4, 2.), 3, 502)) * 2 * ss(-1., 1.5, z)
-        if gully:
-            z = z - gully * torch.exp(-((x - ax[0] - 1.2 * torch.sin(y * .3)) / 1.1) ** 2) * ss(0., 3., z)
+        # below each cleft a cone at the angle of repose, blunt at its head; between them the apron that lies all along the wall
+        x = x + 1.4 * K.N.fbm(V(x * .10, y * .10, 8.), 2, 506) * 2
+        y = y + 1.2 * K.N.fbm(V(x * .10, y * .10, 9.), 2, 507) * 2
+        L = [t_ - .73 * torch.sqrt(((x - a_).abs() - .9).clamp(min=0) ** 2 * .42 + y * y + .3) for a_, t_ in zip(ax, at)]
+        if lobes > 1:
+            L.append(top * .55 - .70 * torch.sqrt((x.abs() - W * .36).clamp(min=0) ** 2 * .5 + y * y + .3))
+        z = torch.stack(L) / .55
+        z = .55 * torch.logsumexp(z, 0)
+        z = z + .10 * (2.2 - z).clamp(min=0) ** 1.5       # the foot runs out flatter
+        z = z + (.55 * K.N.fbm(V(x * .14, y * .07, 1.), 4, 501) + .20 * K.N.fbm(V(x * .7, y * .35, 2.), 3, 502)) * 2 * ss(-1., 1.5, z)
+        if gully:           # a run-out channel between two low levees
+            q = x - ax[0] - 1.2 * torch.sin(y * .3)
+            z = z + gully * (.45 * torch.exp(-((q.abs() - 2.1) / .8) ** 2) - torch.exp(-(q / 1.2) ** 2)) * ss(0., 3., z)
         return z
-    D = top * 1.7
-    W = 2 * (np.abs(ax) + (at + 1.) / .56 / .80).max()
+    D, W0 = top * 2.05, W
+    W1 = 2 * max((np.abs(ax) + 1.5 + at / .73 / .65).max(), W0 * .36 + top * .55 / .5 if lobes > 1 else 0) + 3
     pat = lambda x, y: (K.N.fbm(V(x * .12, y * .09, 4.), 4, 503) * 2)
     turf = lambda x, y: ss(.25, .5, pat(x, y) + (grass - .5)) * ss(.4, 2., zf(x, y))
-    ground(b, K, (-W / 2, W / 2), (-D, 1.4), zf, turf, inside=lambda x, y: zf(x, y) > -.7, step=.15, dark=True)
+    ground(b, K, (-W1 / 2, W1 / 2), (-D, 1.4), zf, turf, inside=lambda x, y: zf(x, y) > -.7, step=.15, dark=True)
     it = []
-    xs = rng.uniform(-W / 2, W / 2, n * 9)
-    ys = -D * rng.random(n * 9) ** .85
+    xs = rng.uniform(-W1 / 2, W1 / 2, n * 12)
+    ys = -D * rng.random(n * 12) ** .85
     zs = zf(T(xs), T(ys)).cpu().numpy()
     tu = turf(T(xs), T(ys)).cpu().numpy()
     g = (zf(T(xs), T(ys - .3)).cpu().numpy() - zs) / .3
@@ -568,7 +608,7 @@ def talus(b, top, W, D, seed, n, lobes=2, grass=.4, tide=False, gully=0.):
         if z < -.35 or rng.random() < w * .85:
             continue
         low = np.clip(1 - z / top, 0, 1)
-        s = np.exp(rng.normal() * .5) * (.20 + .72 * low ** 2.4)
+        s = np.exp(rng.normal() * .62) * (.17 + .74 * low ** 2.6)
         if rng.random() < .012 + .03 * low ** 3:
             s *= rng.uniform(2., 3.4)
         s = min(s, 3.4)
@@ -589,19 +629,19 @@ def talus(b, top, W, D, seed, n, lobes=2, grass=.4, tide=False, gully=0.):
 @piece
 def talus_fan_a(b, h, t):
     """24 m wide, 11 m high: two cones run together under a gully."""
-    talus(b, 11., 30., 17., 601, 4600, lobes=2, grass=.35, gully=.8)
+    talus(b, 11., 30., 17., 601, 6200, lobes=2, grass=.35, gully=.8)
 
 
 @piece
 def talus_fan_b(b, h, t):
     """16 m wide, 8 m high: one steep cone of coarse blocks."""
-    talus(b, 8., 22., 12.5, 612, 2800, lobes=1, grass=.15)
+    talus(b, 8., 22., 12.5, 612, 3600, lobes=1, grass=.15)
 
 
 @piece
 def talus_fan_c(b, h, t):
     """44 m apron, 9 m high, half grown over: to lie along a wall."""
-    talus(b, 9.5, 46., 15., 623, 4200, lobes=4, grass=.62)
+    talus(b, 9.5, 46., 15., 623, 6800, lobes=4, grass=.62)
 
 
 # ------------------------------------------------------------------------------------------------ boulders
@@ -635,6 +675,43 @@ def broken(part, t, _c={}):
         M = q.parts[0]
         _c[k] = M["P"].cpu().numpy(), M["UV"].cpu().numpy(), M["F"].cpu().numpy(), tex
     return _c[k]
+
+
+def rest(P, most=50.):
+    """Rotation that lays a body on the face it would lie on: of the hull faces it can stand on, the one with the lowest centre of mass,
+    at most `most` degrees from how it was made."""
+    from scipy.spatial import ConvexHull
+    q = P[np.random.default_rng(1).permutation(len(P))[:6000]]
+    H = ConvexHull(q)
+    n, d = H.equations[:, :3], H.equations[:, 3]
+    v = q[H.simplices]
+    ar = np.linalg.norm(np.cross(v[:, 1] - v[:, 0], v[:, 2] - v[:, 0]), axis=1) / 2
+    ct = v.mean(1)
+    com = (ct * (ar * (ct * n).sum(1))[:, None]).sum(0) * .75 / (ar * (ct * n).sum(1)).sum() if True else q.mean(0)
+    best, R_ = 1e9, np.eye(3)
+    for i in np.argsort(-ar)[:60]:
+        if n[i, 2] > -np.cos(np.radians(most)):
+            continue
+        near = q[(q @ n[i] + d[i]) > -.03 * np.ptp(P, axis=0).max()]       # what touches the ground
+        if len(near) < 4:
+            continue
+        a = np.cross(n[i], [0, 0, -1.])
+        s_, c_ = np.linalg.norm(a), -n[i, 2]
+        if s_ < 1e-6:
+            M = np.eye(3)
+        else:
+            a = a / s_
+            K_ = np.array([[0, -a[2], a[1]], [a[2], 0, -a[0]], [-a[1], a[0], 0]])
+            M = np.eye(3) + s_ * K_ + (1 - c_) * K_ @ K_
+        f, c = near @ M.T, M @ com
+        lo, hi = f[:, :2].min(0), f[:, :2].max(0)
+        m = (hi - lo) * .22
+        if (c[:2] < lo + m).any() or (c[:2] > hi - m).any():
+            continue
+        h = c[2] - f[:, 2].min()
+        if h < best:
+            best, R_ = h, M
+    return R_
 
 
 def boulder(b, seed, size, h, tris, cuts=(), round_=0., rough=.7, look=None, tex="Dark", scale=.55, moss=False, sink=.12):
@@ -673,7 +750,7 @@ def boulder(b, seed, size, h, tris, cuts=(), round_=0., rough=.7, look=None, tex
         r = R.relief(tex, uv / scale) * scale * rough
         # worn corners: the second plane close by means an edge
         t2 = torch.topk(s_, 2, dim=1)[0]
-        e = ss(.09, 0., t2[:, 0] - t2[:, 1]) * (.045 + .05 * (N.fbm(p * 2.2, 3, 612) * 2 + .4).clamp(min=0))
+        e = ss(.11, 0., t2[:, 0] - t2[:, 1]) * min(1., max(size) / 2.5) * (.05 + .07 * (N.fbm(p * 2.2, 3, 612) * 2 + .4).clamp(min=0))
         return d - r + e
 
     def S(p):
@@ -696,7 +773,7 @@ def boulder(b, seed, size, h, tris, cuts=(), round_=0., rough=.7, look=None, tex
                 P, F = make.fs.simplify(np.asarray(P, "f4"), np.asarray(F, "i4"), target_reduction=1 - tris / len(F), agg=agg)
         P, F, _ = X.biggest(np.asarray(P, "f4"), np.asarray(F, "i4"), 2 if cuts else 1)
     P0 = T(P)
-    P = P.copy()
+    P = (P @ rest(P).T).astype("f4") if sink else P.copy()
     P[:, 2] -= np.quantile(P[:, 2], .002) + sink * (P[:, 2].max() - P[:, 2].min())
     P, F = T(P), T(F, torch.int32).contiguous()
     if round_:
@@ -711,7 +788,7 @@ def boulder(b, seed, size, h, tris, cuts=(), round_=0., rough=.7, look=None, tex
         gn = torch.cross(P0[fl[:, 1]] - P0[fl[:, 0]], P0[fl[:, 2]] - P0[fl[:, 0]], dim=1)
         ar = gn.norm(dim=1) / 2
         gn = gn / (2 * ar[:, None]).clamp(min=1e-12)
-        n = skin.smooth(F, fast.vnormals(P, F), 3)[fl].sum(1)
+        n = skin.smooth(F, fast.vnormals(P0, F), 3)[fl].sum(1)
         n = n / n.norm(dim=1, keepdim=True)
         pp = q + 0.
         s_ = pp @ kt.T - kd[None]

@@ -85,17 +85,19 @@ kernel void prism(device float* od [[buffer(0)]], device int* oi [[buffer(1)]], 
     }
     float2 ha = float2(st[ids[a] * 4 + 2], st[ids[a] * 4 + 3]);
     float vs = max(p.z - ha.y, ha.x - p.z);        // < 0 inside the column's height
-    float joint = 9, solid = 9, empty = 9; int nb = -1;
+    float joint = 9, solid = 9, empty = 9; int nb = -1, ns = -1, ne = -1;
     for (k = 0; k < 25; k++) if (k != a) {
         float2 v = s[k] - s[a]; float L = max(length(v), 1e-5f);
         float d = (d2[k] - best) / (2 * L);
         if (d < joint) { joint = d; nb = ids[k]; }
         float2 h = float2(st[ids[k] * 4 + 2], st[ids[k] * 4 + 3]);
         float w = max(p.z - h.y, h.x - p.z);
-        if (w < 0) solid = min(solid, d); else empty = min(empty, d);
+        if (w < 0) { if (d < solid) { solid = d; ns = ids[k]; } } else if (d < empty) { empty = d; ne = ids[k]; }
     }
     od[t * 3] = vs < 0 ? max(vs, -empty) : min(max(vs, 0.f) + 0.f, solid);
     od[t * 3 + 1] = joint; od[t * 3 + 2] = vs;
+    // the neighbour across the face that bounds the solid here (else the nearest joint)
+    int fb = vs < 0 ? ne : ns; if (fb >= 0) nb = fb;
     oi[t * 2] = ids[a]; oi[t * 2 + 1] = nb;
 }
 """

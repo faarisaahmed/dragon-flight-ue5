@@ -170,6 +170,7 @@ def grain(name, seed, knots, rings, wash, arch, nchk, nfine, mean, note):
     kc = np.array([.135, .085, .052], "f4") * (1 + .25 * np.sin(kr * 2 * np.pi / 3.1) + .12 * n0)[..., None]
     col = col * (1 - core[..., None] * .78) + kc * core[..., None] * .78 - .07 * np.exp(-((kd - 1.12) / .10) ** 2)[..., None]
     col = col * (1 - .22 * (kn * (1 - core))[..., None])
+    col[..., 1] = np.minimum(col[..., 1], col[..., 0] * .99); col[..., 2] = np.minimum(col[..., 2], col[..., 0] * .965)   # the photographs' blue-violet patches: old pine is grey, never lavender
     col = np.clip(col, .045, .74)
     occ = np.clip(1 - .45 * np.clip(cav, 0, 1) - .65 * chk - .30 * chk2, .2, 1)
     rough = np.clip(.82 + .08 * hol - .08 * late + .02 * noise(rng, 30, 60) + .05 * chk, .58, .97)
@@ -213,8 +214,9 @@ def one_end(rng, n, kind):
     g = e @ LUM
     lo = gaussian_filter(np.where(ro < .43, g, .22), n / 20)
     det = np.clip(e / (lo[..., None] + .02), .35, 1.8); det = det / (det @ LUM).mean()
+    det = det @ LUM[:, None] * .78 + det * .22                                                   # weathered grey: only the heart keeps some brown
     base = np.array([.365, .350, .320], "f4") * (1 + .10 * n1 + .05 * n2)[..., None]
-    ht = smooth(-s, -.62, -.1)[..., None] * (.85 if kind == 3 else .35)
+    ht = smooth(-s, -.62, -.1)[..., None] * (.75 if kind == 3 else .16)
     base = base * (1 - ht * np.array([.38, .56, .74], "f4"))
     cav = np.clip((gaussian_filter(h, n / 330) - h) / .0011, -1, 1)
     col = base * (.45 + .55 * det) * (1.12 - .34 * (1 - late) * (.4 + .6 * wash) + .14 * ray * wash - .34 * np.clip(cav, 0, 1) + .26 * np.clip(-cav, 0, 1))[..., None]

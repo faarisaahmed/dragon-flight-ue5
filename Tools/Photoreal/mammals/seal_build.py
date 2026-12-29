@@ -11,7 +11,7 @@ POSES = dict( # knots (station, degrees): pitch nose up, yaw to the left, roll o
  cow_b=dict(arm='tuck', pitch=[(.2, 0), (.45, 5), (.6, 9), (.75, 4)], yaw=[(-.8, 20), (-.2, 4), (.4, -4), (.75, -16)], roll=[(-.8, 40), (-.3, 62), (.30, 58), (.55, 34), (.72, 18)], sink=.040, lift=.52),
  bull_a=dict(arm='splay', pitch=[(-.10, 0), (.14, 8), (.36, 22), (.56, 36), (.72, 30), (.86, 8), (.98, 0)], yaw=[(-1, 16), (-.3, 0), (.45, 4), (.70, 20), (.95, 42)], roll=[(-1, 0), (1, 0)], sink=.060, lift=.22),
  bull_b=dict(arm='tuck', pitch=[(.2, 0), (.55, -2), (.75, -5), (.95, -1)], yaw=[(-1, -24), (-.3, 0), (.4, 6), (.95, 24)], roll=[(-.9, 4), (0, 12), (.9, 4)], sink=.055, lift=.66),
- pup=dict(arm='splay', pitch=[(-.05, 0), (.06, 10), (.15, 28), (.24, 40), (.32, 20), (.42, 2)], yaw=[(-.4, -10), (.1, 0), (.25, 4), (.40, 20)], roll=[(-1, 0), (1, 0)], sink=.024, lift=.08, scale=1.13))
+ pup=dict(arm='splay', pitch=[(-.05, 0), (.08, 4), (.17, 15), (.26, 24), (.33, 10), (.42, -4)], yaw=[(-.4, -14), (.05, 0), (.22, 8), (.38, 30)], roll=[(-1, 4), (.1, 4), (.3, 0)], sink=.030, lift=.12, scale=1.13))
 B_DARK = np.array([.020, .0165, .0145])
 
 
@@ -49,15 +49,15 @@ def flow(P, N, p, mk=None):
     return nrm(D - (D * N).sum(1, keepdims=True) * N)
 
 
-def paint(which, kind, p, P, N, D, mk, seed):
+def paint(which, kind, p, P, N, D, mk, seed, ts):
     """linear colour, roughness, hair height scale for every texel"""
     m = p[8]; s = m[2]; T, tx = p[0], p[1]; n = len(P); xs = tx[0] + np.arange(len(T)) * tx[1]; w = np.maximum(np.interp(P[:, 0], xs, T[:, 2]), .04); u = mk[:, 7]; t = P[:, 2] / w; face = S(-.09 * s, .02 * s, u); muz = S(.06 * s, .13 * s, u); fl = S(.010, -.002, mk[:, 5]); hf = np.maximum(S(.012, .0, mk[:, 6]) * (P[:, 0] < tx[0] + .06), 0); fl = np.maximum(fl, hf)
-    streak = hair3(P, D, np.full(n, .030 * s), np.full(n, .0011), seed + 1, 16); fine = hair3(P, D, np.full(n, .012 * s), np.full(n, .00042), seed + 2, 12); clump = hair3(P, D, np.full(n, .045 * s), np.full(n, .0042), seed + 3, 12)
-    jag = (streak - .5) * .55 + (clump - .5) * .8; big = noise(P, .30, seed + 4, 3); mid = noise(P, .09, seed + 5, 3); col = np.zeros((n, 3)); mix = lambda c, k: col * (1 - k[:, None]) + np.array(c) * k[:, None]
+    streak = hair3t(P, D, .013 * s, .0010, seed + 1, ts, 12); fine = hair3t(P, D, .008 * s, .00045, seed + 2, ts, 12); clump = hair3t(P, D, .026 * s, .0040, seed + 3, ts, 12) # a seal's hair is about a centimetre long
+    jag = (streak - .5) * .50 + (clump - .5) * .45; big = noise(P, .30, seed + 4, 3); mid = noise(P, .09, seed + 5, 3); col = np.zeros((n, 3)); mix = lambda c, k: col * (1 - k[:, None]) + np.array(c) * k[:, None]
     sp = noise(P * [.62, 1, 1], .070, seed + 11, 3) + .22 * jag; sp2 = noise(P * [.6, 1, 1], .034, seed + 12, 2) + .16 * jag
     if kind == 'cow':
         col[:] = (.285, .215, .128); col = mix((.43, .355, .240), S(-.05, -.75, t + .25 * big)); col = mix((.118, .096, .070), S(.05, .85, t + .35 * big + .12 * jag) * .90); col = mix((.33, .27, .185), np.clip(.5 * mid * S(.7, -.2, t), 0, .5))
-        den = .30 + .30 * S(.3, -.8, t) - .55 * noise(P * [.8, 1, 1], .22, seed + 14, 2); k = S(den - .06, den + .30, sp) * (1 - .6 * face); k2 = S(.60, .84, sp2 - .10 * S(-.2, -.8, t)) * (1 - .55 * face); dk = np.clip(k * .80 + k2 * .55, 0, .85); col = mix((.062, .049, .036), dk)
+        den = .16 + .26 * S(.2, -.9, t) - .50 * noise(P * [.8, 1, 1], .22, seed + 14, 2); k = S(den - .05, den + .26, sp) * (1 - .75 * face); k2 = S(.36, .66, sp2 - .10 * S(-.2, -.8, t)) * (1 - .55 * face); dk = np.clip(k * .74 + k2 * .50, 0, .82); col = mix((.062, .049, .036), dk)
         col = mix((.120, .092, .060), face * (.62 + .3 * mid)); col = mix((.085, .064, .044), muz * S(-.055 * s, -.02 * s, P[:, 2] - m[1]) * .75 + .35 * muz)
     elif kind == 'bull':
         col[:] = (.062, .052, .043); col = mix((.036, .031, .028), S(.0, .8, t + .3 * big) * .8); col = mix((.110, .088, .066), S(-.05, -.8, t + .3 * big) * .75)
@@ -67,7 +67,7 @@ def paint(which, kind, p, P, N, D, mk, seed):
     else:
         col[:] = (.60, .54, .43); col = mix((.62, .53, .375), S(-.2, -.9, t + .3 * big) * .75); mo = noise(P, .0085, seed + 51, 3) + .5 * noise(P, .020, seed + 52, 2); gm = S(.045 * s, .125 * s, u); col = mix((.115, .108, .100), np.clip(gm * S(-.35, .35, mo + 1.1 * gm - .55) * .85, 0, .88)); col = mix((.40, .36, .30), face * np.clip(.3 * mid, 0, 1))
     if kind != 'pup':
-        col *= (1 + .20 * big + .16 * mid)[:, None]; col *= (.72 + .36 * streak + .20 * fine)[:, None]; col *= (1 - .14 * S(.45, .15, clump))[:, None]; pale = S(.80, 1.0, fine) * .22; col = col * (1 - pale[:, None]) + (col * 1.9 + .02) * pale[:, None]
+        col *= (1 + .20 * big + .16 * mid)[:, None]; col *= (.84 + .20 * streak + .12 * fine)[:, None]; col *= (1 - .06 * S(.45, .15, clump))[:, None]; pale = S(.80, 1.0, fine) * .12; col = col * (1 - pale[:, None]) + (col * 1.7 + .015) * pale[:, None]
     else: col *= (.86 + .28 * streak)[:, None]
     # flippers: darker, thinly haired leather between the fingers
     lea = noise(P, .008 * m[31], seed + 31, 3); f1 = dict(cow=(.150, .115, .078), bull=(.040, .033, .027), pup=(.64, .57, .44))[kind]; col = mix(f1, fl * (.70 if kind != 'pup' else .9)); col *= (1 + fl * .16 * lea)[:, None]
@@ -76,7 +76,7 @@ def paint(which, kind, p, P, N, D, mk, seed):
     # sand and grit where it lay
     grit = noise(P, .0016, seed + 41, 1); patch = S(.0, .8, noise(P, .13, seed + 42, 2) + S(-.2, -.8, t) * .8 - .5); g = S(.60, .95, grit) * patch * (.40 if kind != 'pup' else .25) * (1 - .9 * fl); col = mix((.33, .27, .19), g); rough = rough * (1 - g) + .85 * g
     # face: lids, nostrils, lips, whisker roots
-    ld = mk[:, 0]; near = mk[:, 1] > -.002; rim = S(.0055 * s, .0012 * s, ld) * near; ring = S(.030 * s, .004 * s, ld) * near; col = mix(B_DARK * 1.2, rim); col = mix((.05, .04, .032) if kind != 'pup' else (.10, .088, .075), ring * (1 - rim) * (.45 if kind != 'pup' else .40)); rough = rough * (1 - rim) + .16 * rim
+    ld = mk[:, 0]; near = mk[:, 1] > -.002; rim = S(.0055 * s, .0012 * s, ld) * near; ring = S(.030 * s, .004 * s, ld) * near; col = mix(B_DARK * 1.2, rim); col = mix((.05, .04, .032) if kind != 'pup' else (.10, .088, .075), ring * (1 - rim) * (.30 if kind != 'pup' else .35)); rough = rough * (1 - rim) + .26 * rim
     E = p[2][0]; q = refl(P); tear = np.exp(-((q[:, 0] - E[0] - .012 * s - .30 * (E[2] - q[:, 2])) / (.0085 * s)) ** 2) * S(E[2] + .002, E[2] - .014 * s, q[:, 2]) * S(E[2] - .070 * s, E[2] - .025 * s, q[:, 2]) * (u > -.01 * s) * (.55 + .4 * mid); col *= (1 - .55 * tear)[:, None]; rough = rough * (1 - tear) + .22 * tear
     nd = mk[:, 2]; nose = S(.0135 * s, .0045 * s, nd + .002 * s * mid); col = mix(np.array([.030, .025, .022]), nose * .95); hole = S(.0012 * s, -.0012 * s, nd); col = mix((.004, .003, .003), hole); rough = rough * (1 - nose) + .36 * nose
     lip = np.exp(-(mk[:, 3] / (.0032 * s)) ** 2) * S(m[17] - .010 * s, m[17] + .006 * s, u); col = mix((.022, .017, .015), lip * .92); rough = rough * (1 - lip) + .22 * lip; hs = np.clip(1 - rim - nose - lip - .35 * fl, 0, 1)
@@ -95,8 +95,8 @@ def follicles(p, kind):
 def whiskers(p, kind, rng):
     P, R = follicles(p, kind); N = nrm(grad(Q.seal, P, p)); s = p[8][2]; o = []
     for (q, a, b), v, n in zip(R, P, N):
-        if kind == 'pup' and rng.random() < .35: continue
-        L = (.030 + .013 * a + .004 * b) * dict(bull=1.35, cow=1.25, pup=.62)[kind] * s ** .3 * rng.uniform(.6, 1.15); w = dict(bull=.00062, cow=.00052, pup=.00021)[kind] * (.8 + .06 * a)
+        if rng.random() < (.55 if kind == 'pup' else .25): continue
+        L = (.020 + .0085 * a + .003 * b) * dict(bull=1.25, cow=1.15, pup=.80)[kind] * s ** .3 * rng.uniform(.5, 1.1); w = dict(bull=.00050, cow=.00042, pup=.00020)[kind] * (.8 + .06 * a)
         for sg in (1, -1):
             f = np.array([1, sg, 1.]); d = nrm(n * [.55, 1.0, .5] + np.array([.10 - .10 * a, 0, .10 - .11 * b]) + rng.normal(0, .10, 3)); side = nrm(np.cross(d, [0, 0, 1])); up = np.cross(side, d); t = np.linspace(0, 1, 8); bend = rng.uniform(.10, .42); pts = v * 1. - n * .001 + np.outer(t * L, d) + np.outer(-t ** 2 * L * bend, up * .8 + np.array([.5, 0, 0])) + np.outer(t ** 2 * L * rng.normal(0, .10), side); u = 'horn' if kind != 'pup' and (rng.random() < .72) else 'black'; o.append(PT.tube(pts * f, w * (1 - t) ** .75 + .00007, PT.PATCH[u], 3, jitter=.004))
     return o, np.concatenate([P, P * [1, -1, 1]])
@@ -126,18 +126,18 @@ def save(path, a, q=93):
 
 
 def build(which, size=4096, fast=False, out=None):
-    t0 = time.time(); kind = which.split('_')[0]; p = Q.make(kind, POSES[which]['arm']); s = p[8][2]; h = dict(bull=.0050, cow=.0042, pup=.0026)[kind] * (1.5 if fast else 1.); v, f = Q.sculpt(p, h); print(which, 'sculpt', len(f), '%.0fs' % (time.time() - t0), flush=True)
-    v, f = simplify(v, f, dict(bull=130000, cow=120000, pup=60000)[kind] // (2 if fast else 1)); v = project(Q.seal, v, p, 5); N0 = nrm(grad(Q.seal, v, p, .0012)); from beast import closed, eye_clear; closed(v, f); eye_clear(v, f, lambda X: Q.marks(X, p)); hx, hz = p[8][0], p[8][1]; E = p[2]
+    t0 = time.time(); kind = which.split('_')[0]; p = Q.make(kind, POSES[which]['arm']); s = p[8][2]; h = dict(bull=.0042, cow=.0040, pup=.0026)[kind] * (1.5 if fast else 1.); v, f = Q.sculpt(p, h); print(which, 'sculpt', len(f), '%.0fs' % (time.time() - t0), flush=True)
+    _E = p[2][0]; _N = np.array([p[8][0], 0, p[8][1]]) + p[4][:, :3].mean(0) * [1, 0, 1]; v, f = simplify(v, f, dict(bull=130000, cow=120000, pup=60000)[kind] // (2 if fast else 1), spots=[(_E * [1, sg, 1], .034 * s, 2.6) for sg in (1, -1)] + [(_N, .036 * s, 2.4)]); v = project(Q.seal, v, p, 5); N0 = nrm(grad(Q.seal, v, p, .0012)); from beast import closed, eye_clear; closed(v, f); eye_clear(v, f, lambda X: Q.marks(X, p)); hx, hz = p[8][0], p[8][1]; E = p[2]
     zoom = lambda P: 1 + 1.1 * S(hx - .16 * s, hx - .03 * s, P[:, 0]) + 1.2 * S(.055 * s, .02 * s, np.linalg.norm(refl(P) - E[0], axis=1)) + .3 * S(.03, .0, Q.marks(P, p)[:, 5]); mi, fu, uv = unwrap(v, f, zoom, size); v = v[mi]; f = fu; vn = rast.vnormals(v, f); g = nrm(N0[mi]); vn = np.where((vn * g).sum(1, keepdims=True) > .5, g, vn); print('  low', len(f), '%.0fs' % (time.time() - t0), flush=True)
-    tx = Texels(v, vn, f, uv, size); P = project(Q.seal, tx.P, p, 3, maxd=.004); n = nrm(grad(Q.seal, P, p, .0005)); bad = (n * tx.N).sum(1) < .2; n[bad] = tx.N[bad]; mk = Q.marks(P, p); D = flow(P, tx.N, p, mk); seed = dict(cow_a=100, cow_b=200, bull_a=300, bull_b=400, pup=500)[which]; col, rough, hs, wet, H = paint(which, kind, p, P, tx.N, D, mk, seed); print('  painted', len(P), '%.0fs' % (time.time() - t0), flush=True)
+    tx = Texels(v, vn, f, uv, size); P = project(Q.seal, tx.P, p, 3, maxd=.004); n = nrm(grad(Q.seal, P, p, .0005)); bad = (n * tx.N).sum(1) < .2; n[bad] = tx.N[bad]; mk = Q.marks(P, p); D = flow(P, tx.N, p, mk); ts = tx.size; seed = dict(cow_a=100, cow_b=200, bull_a=300, bull_b=400, pup=500)[which]; col, rough, hs, wet, H = paint(which, kind, p, P, tx.N, D, mk, seed, ts); print('  painted', len(P), '%.0fs' % (time.time() - t0), flush=True)
     # hair relief: height differences across and along the coat
-    e = .00055; side = np.cross(tx.N, D); hgt = lambda X: .0011 * hair3(X, D, np.full(len(P), .030 * s), np.full(len(P), .0011), seed + 1, 16) * .16 + .16 * .00048 * hair3(X, D, np.full(len(P), .012 * s), np.full(len(P), .00042), seed + 2, 12) + (.0042 * .20) * wet * hair3(X, D, np.full(len(P), .045 * s), np.full(len(P), .0042), seed + 3, 12)
-    dh = (hgt(P + side * e) - hgt(P - side * e)) / (2 * e); k = hs * (1. if kind != 'pup' else .6); n = nrm(n - side * (np.clip(dh, -1.2, 1.2) * k)[:, None]); rng = np.random.default_rng(seed); wh, fol = whiskers(p, kind, rng)
+    e = np.maximum(.00055, .8 * ts); side = np.cross(tx.N, D); hgt = lambda X: .15 * np.maximum(.0010, 2.3 * ts) * hair3t(X, D, .013 * s, .0010, seed + 1, ts, 12) + .15 * np.maximum(.00045, 2.3 * ts) * hair3t(X, D, .008 * s, .00045, seed + 2, ts, 12) + .0042 * .20 * wet * hair3t(X, D, .026 * s, .0040, seed + 3, ts, 12)
+    dh = (hgt(P + side * e[:, None]) - hgt(P - side * e[:, None])) / (2 * e); k = hs * (1. if kind != 'pup' else .6); n = nrm(n - side * (np.clip(dh, -1.2, 1.2) * k)[:, None]); rng = np.random.default_rng(seed); wh, fol = whiskers(p, kind, rng)
     from scipy.spatial import cKDTree
     d, _ = cKDTree(fol).query(P, distance_upper_bound=.006 * s); pit = np.exp(-(np.minimum(d, 1) / (.0017 * s)) ** 2); col = col * (1 - .85 * pit[:, None]) + B_DARK * .85 * pit[:, None]
     if kind == 'bull': # old bites
         r2 = np.random.default_rng(seed + 9); cand = np.nonzero((P[:, 0] > p[8][5]) & (mk[:, 7] < .10 * s))[0]
-        for i in range(34): c = cand[r2.integers(len(cand))]; dd = nrm(np.cross(tx.N[c], r2.normal(size=3))); l = r2.uniform(.010, .040); q = P - P[c]; t = np.clip(q @ dd, -l, l); r = np.linalg.norm(q - np.outer(t, dd) - np.outer(.006 * np.sin(t / l * 2 + i), tx.N[c] * 0 + np.cross(tx.N[c], dd)), axis=1); a = np.exp(-(r / r2.uniform(.0014, .0032)) ** 2) * (r < .02) * r2.uniform(.4, .9); fresh = r2.random() < .15; col = col * (1 - a[:, None]) + np.array((.105, .040, .030) if fresh else (.15, .115, .092)) * a[:, None]; hs = hs * (1 - a)
+        for i in range(15): c = cand[r2.integers(len(cand))]; dd = nrm(np.cross(tx.N[c], r2.normal(size=3))); l = r2.uniform(.010, .040); q = P - P[c]; t = np.clip(q @ dd, -l, l); r = np.linalg.norm(q - np.outer(t, dd) - np.outer(.006 * np.sin(t / l * 2 + i), tx.N[c] * 0 + np.cross(tx.N[c], dd)), axis=1); a = np.exp(-(r / r2.uniform(.0014, .0032)) ** 2) * (r < .02) * r2.uniform(.3, .65); fresh = r2.random() < .07; col = col * (1 - a[:, None]) + np.array((.105, .040, .030) if fresh else (.15, .115, .092)) * a[:, None]; hs = hs * (1 - a)
     pose = poser(which, p, v); V2, N2 = deform(pose, v, vn); P2 = V2[f[tx.t]]; aos = 1024 if size >= 2048 else size // 2; ta = Texels(V2, N2, f, uv, aos); ao = ao_bake(V2, f, N2, ta.P, ta.N); ao_i = ta.image(ao, 1., 12)[..., 0]; ao_i = np.asarray(Image.fromarray(ao_i).resize((size // 2, size // 2), Image.BILINEAR)); print('  ao', '%.0fs' % (time.time() - t0), flush=True)
     bc = tx.image(np.clip(col, .004, .8), .1); ro = tx.image(rough, .6)[..., 0]; nm = tx.image(tx.tangent(n), 0); nm[(nm == 0).all(-1)] = (0, 0, 1); rr = np.random.default_rng(4)
     import texbake as X

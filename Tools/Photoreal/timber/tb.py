@@ -19,6 +19,8 @@ NY = st.Noise(911)
 _own = os.path.join(st.MATDIR, "MANIFEST_timber.json")
 if os.path.exists(_own):
     st.MAN.update(json.load(open(_own))["sets"])
+for _k, _v in json.load(open(os.path.join(st.MATDIR, "MANIFEST_harbour.json")))["sets"].items():      # the harbour kit's wool, cod and hull tar
+    st.MAN.setdefault(_k, _v)
 SP, LB, DW, TP, EG = "TB_Board", "TB_OldLog", "Driftwood", "TarredPine", "TB_LogEnd"
 HALFV = (SP, LB)                                             # these sheets are 1 m across and 2 m along: timber.finish halves their V
 
@@ -170,7 +172,21 @@ def log(g, a, b, w, h=None, rng=None, mat=LB, up=Z3, p=2.0, col=None, checks=3, 
     for i, s in ((0, -1), (-1, 1)):
         if ends[0 if i == 0 else 1]:
             end_cap(g, P[i], T * s, TH[i], K[i], rng, c0 * endcol * np.array([.93, .98, 1.03]), dep=.035)
+        else:                                                                  # butted against something: a plain dark lid, so that no log is an open pipe
+            plug(g, mat, P[i], T * s, c0 * .45)
     return P
+
+
+def plug(g, mat, ring, out, col):
+    c, m = ring.mean(0), len(ring)
+    V = np.vstack([ring, c])
+    f = np.array([(i, (i + 1) % m, m) for i in range(m)])
+    if np.cross(V[f[:, 1]] - V[f[:, 0]], V[f[:, 2]] - V[f[:, 0]]).sum(0) @ out < 0:
+        f = f[:, ::-1]
+    a = np.linalg.norm(np.cross(V[f[:, 1]] - V[f[:, 0]], V[f[:, 2]] - V[f[:, 0]]), axis=1)
+    e = norm(np.cross(out, [.3, .2, .9]))
+    q = V - c
+    g.add(mat, V, f[a > 1e-9], np.stack([q @ e, q @ np.cross(out, e)], 1) / st.tile(mat), np.clip(col, 0, 1), np.repeat(np.asarray(out)[None], m + 1, 0))
 
 
 def end_cap(g, ring, out, th, crack, rng, col, dep=.03, rough=.004, off=None, size=1.0):
@@ -179,9 +195,11 @@ def end_cap(g, ring, out, th, crack, rng, col, dep=.03, rough=.004, off=None, si
     q = ring - c
     R_ = float(np.linalg.norm(q, axis=1).mean())
     m = int(np.clip(R_ * 520, 26, 84))
-    t = (np.arange(m) + .5 * rng.random(m)) / m * 2 * np.pi
-    o = np.argsort(np.mod(th, 2 * np.pi))
-    tw = np.mod(th, 2 * np.pi)[o]
+    o = np.argsort(np.mod(th, 2 * np.pi), kind="stable")
+    tw = np.maximum.accumulate(np.mod(th, 2 * np.pi)[o] + np.arange(len(th)) * 1e-6)
+    t = (np.arange(m) + .5 * rng.random(m)) / m * 2 * np.pi                      # the log's own rim points (the lid must meet the bark all round) and more between them
+    t = t[np.abs((t[:, None] - tw[None] + np.pi) % (2 * np.pi) - np.pi).min(1) > 1.2 / m]
+    t = np.sort(np.concatenate([tw, t])); m = len(t)
     ip = lambda v: np.interp(t, tw, v[o], period=2 * np.pi)  # noqa: E731
     E_ = np.stack([ip(q[:, k]) for k in range(3)], 1)
     ck = ip(crack)

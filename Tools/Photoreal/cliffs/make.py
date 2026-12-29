@@ -193,7 +193,7 @@ class Build:
         M.update(P=torch.cat([M["P"], q]), N=torch.cat([M["N"], up]), UV=torch.cat([M["UV"], q[:, :2]]), tint=torch.cat([M["tint"], T([col] * len(q))]), wet=torch.cat([M["wet"], torch.zeros(len(q), device=DEV)]),
                  F=torch.cat([M["F"], T(np.concatenate([np.stack([a_, b_, c_], 1), np.stack([a_, c_, d_], 1)]) + n, torch.int32)]).contiguous(), mat=torch.cat([M["mat"], torch.full((3200,), NAMES.index("Pool"), device=DEV)]))
         for i, (e, t, l) in enumerate(cams):
-            fast.render(M["P"], M["F"], M["N"], view.shade(M, 2048), e, t, lens=l, res=(1400, 1050), ss=2, exposure=1.35).save(os.path.join(LOOKDIR, f"L_{self.name}_{i}.jpg"), quality=90)
+            fast.render(M["P"], M["F"], M["N"], view.shade(M, int(os.environ.get("CLIFFS_TEX", "2048"))), e, t, lens=l, res=(1400, 1050), ss=2, exposure=1.35).save(os.path.join(LOOKDIR, f"L_{self.name}_{i}.jpg"), quality=90)
 
 
 def weld_normals(P, F):

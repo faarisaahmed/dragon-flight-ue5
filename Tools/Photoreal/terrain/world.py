@@ -171,6 +171,18 @@ def water():
     for f in ("Places.json", "Settlements.json", "Hunt.json", "Masks_4096.png", "Masks2_4096.png", "Masks3_4096.png", "GroundNoise_1024.png"):
         if os.path.exists(OLD(f)):
             shutil.copyfile(OLD(f), O(f))
+    # way points of the villages' paths stand on the new ground (doors, squares, gates, racks and boats have not moved)
+    p = O("Settlements.json"); J = json.load(open(p)); worst, steep = 0.0, [0, 0, 0]
+    so, sn = (np.hypot(*np.gradient(q, CELL)) for q in (old, H))
+    for s_ in J["settlements"]:
+        for nd in s_["paths"]["nodes"]:
+            if nd[3] == "path":
+                j, i = C.ij(nd[0], nd[1])
+                v = float(ndimage.map_coordinates(H, [[j], [i]], order=1)[0])
+                worst = max(worst, abs(v - nd[2])); nd[2] = round(v, 2)
+                steep = [steep[0] + 1, steep[1] + int(so[int(j), int(i)] > .675), steep[2] + int(sn[int(j), int(i)] > .675)]
+    json.dump(J, open(p, "w"), separators=(",", ":"), ensure_ascii=False)
+    print("path way points", steep[0], "too steep to walk (34 degrees):", steep[1], "->", steep[2], f" largest change of height {worst:.0f} m")
     np.save(os.path.join(C.CACHE, "flow_ha.npy"), flow)
     print(total, "streams,", joined, "of them join another;", len(keepers), "kept", len(falls), "falls", sum(len(r["pts"]) for r in keepers), "points")
     ice(H)

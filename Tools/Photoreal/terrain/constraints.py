@@ -16,6 +16,9 @@ def num(v):
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+BOX = {}                                                 # the true footprint of every building: (x, z) -> (cx, cz, ux, uz, half length, half width)
+
+
 def pins():
     import places_lib as pl
     W = C.world()
@@ -28,6 +31,7 @@ def pins():
     kit = pl.Kit()
     for p in W["village"]:                                   # houses, walls, posts: the footprint and a yard
         b = pl.plot_box(p, kit)
+        BOX[(round(float(p["x"]), 2), round(float(p["z"]), 2))] = tuple(float(q) for q in b)
         r = max(float(np.hypot(b[4], b[5])), float(p.get("r", 0)) * float(p.get("s") or 1))
         add(p["x"], p["z"], r + 6, 34 + 0.5 * r, "plot")
     for p in W["pads"]:
@@ -36,7 +40,7 @@ def pins():
         add(s["x"], s["z"], 24, 80, "settlement")
         N = s["paths"].get("nodes", [])
         for n in N:
-            add(n[0], n[1], 7, 26, "path")
+            add(n[0], n[1], 5, 26, "path" if n[3] == "path" else "node")      # way points only carry a height, which world.py writes anew
         for a, b in s["paths"].get("links", []):
             (x0, z0), (x1, z1) = N[a][:2], N[b][:2]
             d = np.hypot(x1 - x0, z1 - z0)
@@ -47,7 +51,7 @@ def pins():
     for p in json.load(open(os.path.join(C.OLD, "Places.json")))["places"]:
         k = p["kind"]
         r = {"perch": 9, "viewpoint": 14, "landmark": 16, "picture_stone": 12, "lair_candidate": 24, "cairn": 14, "story_lair": 34}[k]
-        add(p["x"], p["z"], max(r, p["r"] + 6), 16 if k == "perch" else 26, k)
+        add(p["x"], p["z"], max(r, p["r"] + 6), 16 if k == "perch" else 26, k)          # evolve.py keeps the spot itself (3 m) where that ground is steep
     H = json.load(open(os.path.join(C.OLD, "Hunt.json")))
     for c in H["camps"]:
         add(*c["centre"], c["clearingOuter"] + 30, 160, "camp")
