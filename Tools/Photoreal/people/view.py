@@ -146,7 +146,7 @@ def dress(cid, ob):
         n = s.material.name.split(".")[0]
         k = n[len(cid) + 1:]
         s.material = (skin(cid, n + "_v") if k == "skin" else eyes(cid, n + "_v") if k == "eyes" else cornea(cid, n + "_v") if k == "cornea"
-                      else outfit(cid, n + "_v", k == "outfit_masked") if k.startswith("outfit") else hair(cid, n + "_v", k))
+                      else outfit(cid, n + "_v", k == "outfit_masked") if k.startswith("outfit") else hair(cid, n + "_v", k, .30 if k in ("brows", "lashes") else .16))
 
 
 def pose(rig, B, clip, f):

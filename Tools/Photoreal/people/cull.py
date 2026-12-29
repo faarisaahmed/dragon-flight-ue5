@@ -92,7 +92,7 @@ def scan(B, P, frames=FR):
                 i2 = np.where(t2 >= 0, csub[np.maximum(t2, 0)], 0)
                 dz = z2 - z1
                 bad = h & (dz < 0.022) & (n[i2] @ d > 0) & ((n[i1] @ d > 0) | hairy[i1]) & ~beard[i1] & ~free[i1] & (~hairy[i1] | head[i2])
-                ok = own & ~bad
+                ok = m & ~bad                                                    # the clothes count as seen too, for the faces of them that never are
                 seen += np.bincount(i1[ok], minlength=len(F)); poke += np.bincount(i1[bad], minlength=len(F))
                 if vi == 0:
                     tot += bad.sum()
@@ -168,7 +168,79 @@ def refine(p, names, room, sag=0.0005):
     return p
 
 
-ROUND = ("cap", "kerchief", "nal", "nal_brim", "hood", "cape", "aventail", "sash", "cloak", "mask", "shoe_l", "shoe_r", "coat", "tunic", "mail", "jerkin", "kirtle", "breeks", "kertail", "sash_end0", "sash_end1", "sash_knot")
+def thin(p, names, drop, cosn=0.985):
+    """Fewer triangles where cloth is flat: inner points without a seam in uv, normal or part are pulled into a neighbour, flattest and shortest first."""
+    import heapq
+    pn = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(p["parts"]))]; on = np.isin(p["part"], [i for i, n in enumerate(pn) if n in names])
+    F = p["F"].copy(); x = p["x"].astype(float); alive = np.ones(len(F), bool); C = {k: p[k].copy() for k in ("N", "uv", "uv2", "col")}
+    vf = [set() for _ in range(len(x))]
+    for f, t in enumerate(F):
+        for v in t:
+            vf[v].add(f)
+    corner = lambda f, v: int(np.nonzero(F[f] == v)[0][0])
+    nrm = lambda t: np.cross(x[t[1]] - x[t[0]], x[t[2]] - x[t[0]])
+    def cost(v, u):
+        A = vf[v]; S = [f for f in A if u in F[f]]
+        if len(S) != 2 or not all(on[f] for f in A):
+            return None
+        q = np.array([C["uv"][f, corner(f, v)] for f in A]); n = np.array([C["N"][f, corner(f, v)] for f in A])
+        if np.ptp(q, 0).max() > 1e-5 or (n @ n[0]).min() < 0.995:
+            return None
+        nb = set(F[list(A)].ravel().tolist()) - {v}
+        if len(nb) != len(A) or len(nb & (set(F[list(vf[u])].ravel().tolist()) - {u})) != 2:
+            return None                                                         # a border point, or the pull would pinch the sheet
+        a, b = (C["uv"][f, corner(f, u)] for f in S)
+        if np.abs(a - b).max() > 1e-5 or C["N"][S[0], corner(S[0], u)] @ n[0] < cosn:
+            return None
+        worst = 0.0
+        for f in A:
+            if f in S:
+                continue
+            t = F[f].copy(); o = nrm(t); t[t == v] = u; m = nrm(t); lo, lm = np.linalg.norm(o), np.linalg.norm(m)
+            if lm < 1e-9 or o @ m < 0.94 * lo * lm:
+                return None
+            e = max(np.linalg.norm(x[t[i]] - x[t[i - 1]]) for i in range(3))
+            if e > 0.05 or lm < 0.12 * e * e:
+                return None
+            worst = max(worst, abs((x[v] - x[u]) @ m) / lm)
+        return worst + 0.02 * np.linalg.norm(x[u] - x[v])
+    H = []
+    def push(v):
+        nb = {int(w) for f in vf[v] for w in F[f]} - {v}; c = [(k, u) for u in nb for k in [cost(v, u)] if k is not None]
+        if c:
+            k, u = min(c); heapq.heappush(H, (k, v, u))
+    for v in np.unique(F[on]):
+        push(int(v))
+    gone = 0
+    while H and gone < drop:
+        k, v, u = heapq.heappop(H)
+        if not vf[v] or not vf[u]:
+            continue
+        k2 = cost(v, u)
+        if k2 is None or k2 > k + 1e-7:
+            if k2 is not None:
+                heapq.heappush(H, (k2, v, u))
+            continue
+        S = [f for f in vf[v] if u in F[f]]; at = {q: C[q][S[0], corner(S[0], u)].copy() for q in C}; ring = {int(w) for f in vf[v] for w in F[f]} - {v}
+        for f in list(vf[v]):
+            if f in S:
+                alive[f] = False
+                for w in F[f]:
+                    vf[w].discard(f)
+            else:
+                c = corner(f, v); F[f, c] = u; vf[u].add(f)
+                for q in C:
+                    C[q][f, c] = at[q]
+        vf[v] = set(); gone += 2
+        for w in ring:
+            push(w)
+    p["F"] = F
+    p.update(C)
+    print(f"   cloth thinned: {gone} tris")
+    return take(p, alive)
+
+
+ROUND = ("cap", "kerchief", "nal", "nal_brim", "hood", "cape", "aventail", "sash", "mask", "shoe_l", "shoe_r", "coat", "tunic", "mail", "jerkin", "kirtle", "breeks", "kertail", "sash_end0", "sash_end1", "sash_knot")
 
 
 def run(cid, report):
@@ -198,7 +270,7 @@ def run(cid, report):
         s, k = r[n]
         F = p["F"]
         if n == "outfit":
-            keep = rings(F, len(p["x"]), (s + k > 0) | (p["mi"] == 2), 2); out[n] = take(p, keep); print(f"   outfit never seen: {int((~keep).sum())}"); continue
+            keep = rings(F, len(p["x"]), (s + k > 0) | (p["mi"] == 2), 4); out[n] = take(p, keep); print(f"   outfit never seen: {int((~keep).sum())}"); continue
         good = s > 0.25 * k
         if n == "body":
             # skin: seen faces and two rings; the rest goes. Hidden rest vertices are drawn in.
@@ -232,6 +304,8 @@ def run(cid, report):
         out[n] = take(p, keep)
         print(f"   {n}: {len(F)} -> {int(keep.sum())} tris", flush=True)
     n0 = len(out["outfit"]["F"]); room = 88800 - sum(len(p["F"]) for p in out.values())
+    if room < 1500:                                                    # over the limit, or none left for round headgear
+        out["outfit"] = thin(out["outfit"], ("kirtle", "apron", "tunic", "coat", "cloak"), 1500 - room); room = 88800 - sum(len(p["F"]) for p in out.values()); n0 = len(out["outfit"]["F"])
     for names, sg, sh in ((ROUND[:5], 0.0002, 0.5), (ROUND, 0.0004, 1)):
         out["outfit"] = refine(out["outfit"], names, (room - (len(out["outfit"]["F"]) - n0)) * sh, sg)
     print(f"   outfit rounded: {n0} -> {len(out['outfit']['F'])}")

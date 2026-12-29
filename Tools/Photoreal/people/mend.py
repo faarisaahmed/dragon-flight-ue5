@@ -12,6 +12,7 @@ import json
 import os
 import sys
 
+import numba
 import numpy as np
 from scipy.spatial import cKDTree
 
@@ -51,10 +52,10 @@ class Cloud:
         s.t = cKDTree(s.P) if len(s.P) else None
 
     def normal(s, q):
-        return s.N[s.t.query(q)[1]]
+        return s.N[s.t.query(q, workers=6)[1]]
 
     def __call__(s, q, k=4):
-        d, i = s.t.query(q, k=k); w = 1 / (d + 1e-4); w /= w.sum(1, keepdims=True)
+        d, i = s.t.query(q, k=k, workers=6); w = 1 / (d + 1e-4); w /= w.sum(1, keepdims=True)
         n = unit((s.N[i] * w[..., None]).sum(1)); p = (s.P[i] * w[..., None]).sum(1)
         h = ((q - p) * n).sum(1); return h, np.linalg.norm(q - p - n * h[:, None], axis=1), n
 
@@ -91,13 +92,17 @@ class O:
             s.d[q] = s.d[q][~m]
 
     def add(s, n, x, F, N, uv, W, mi, col, uv2=None):
-        d = s.d; o = len(d["x"])
+        d = s.d; o = len(d["x"]); near = [k for k in ("coat", "kirtle", "tunic") if s.has(k)] if n != "cape" else ["cape"]
         if n not in s.names:
             s.names.append(n); d["parts"] = np.array(json.dumps(s.names))
         d["x"] = np.vstack([d["x"], x.astype("f4")]); d["W"] = np.vstack([d["W"], W.astype("f4")]); s.x0 = np.vstack([s.x0, x])
         for k in ("sit", "cower", "kneel_tend"):
             if k in d:
-                d[k] = np.vstack([d[k], np.zeros_like(x, "f4")])
+                if near:
+                    v = s.v(near[0]); t, i = cKDTree(d["x"][v]).query(x, k=4); q = 1 / (t + 0.002); q /= q.sum(1, keepdims=True); z = (d[k][v][i] * q[..., None]).sum(1) * np.clip((0.09 - t[:, :1]) / 0.05, 0, 1)
+                else:
+                    z = np.zeros_like(x)
+                d[k] = np.vstack([d[k], z.astype("f4")])
         d["F"] = np.vstack([d["F"], (F + o).astype(d["F"].dtype)]); d["N"] = np.concatenate([d["N"], N.astype("f4")]); d["uv"] = np.concatenate([d["uv"], uv.astype("f4")])
         d["uv2"] = np.concatenate([d["uv2"], (uv if uv2 is None else uv2).astype("f4")]); d["col"] = np.concatenate([d["col"], np.tile(np.array(col, "f4"), (len(F), 3, 1))])
         d["mi"] = np.r_[d["mi"], np.full(len(F), mi, d["mi"].dtype)]; d["part"] = np.r_[d["part"], np.full(len(F), s.names.index(n), d["part"].dtype)]
@@ -157,6 +162,19 @@ def under(x, F, top, gap, reach, sel=None, rounds=3, lat=0.006, slope=0.3):
     return x
 
 
+def over_(x, F, floor, least, rounds=4):
+    """The middles of the triangles too stay at least so far above a surface."""
+    b = np.array([[1, 1, 1], [2, 2, 0], [0, 2, 2], [2, 0, 2], [4, 0, 0], [0, 4, 0], [0, 0, 4]], float); b /= b.sum(1, keepdims=True); x = x.copy()
+    for _ in range(rounds):
+        q = np.einsum("bk,fkj->fbj", b, x[F]).reshape(-1, 3); h, l, n = floor(q); e = np.where((h > -0.035) & (l < 0.012), least - h, -1).reshape(-1, 7); i = e.argmax(1); r = np.arange(len(F)); m = e[r, i] > 0; k = e[r, i][m][:, None] * n.reshape(-1, 7, 3)[r, i][m]; d = np.zeros_like(x)
+        for j in range(3):
+            v = F[m][:, j]; big = np.linalg.norm(k, axis=1) > np.linalg.norm(d[v], axis=1); d[v[big]] = k[big]
+        x += d * 0.8
+        if not m.any():
+            break
+    return x
+
+
 def follow(o, host, moved, names):
     """Rolls, fringes and laces go with the cloth they sit on."""
     v = o.v(host)
@@ -171,16 +189,30 @@ def follow(o, host, moved, names):
 
 # ---------------------------------------------------------------- collar
 
+@numba.njit(parallel=True, cache=True, fastmath=False)
+def _rays(P, D, a, e1, e2, last):
+    n = len(P); T = np.full(n, np.nan); I = np.zeros(n, np.int64); U = np.zeros((n, 2))
+    for i in numba.prange(n):
+        px, py, pz = P[i]; dx, dy, dz = D[i]; best = -1.0 if last else 1e30
+        for f in range(len(a)):
+            ax, ay, az = e1[f]; bx, by, bz = e2[f]; hx, hy, hz = dy * bz - dz * by, dz * bx - dx * bz, dx * by - dy * bx; det = ax * hx + ay * hy + az * hz
+            if abs(det) < 1e-14:
+                continue
+            sx, sy, sz = px - a[f, 0], py - a[f, 1], pz - a[f, 2]; u = (sx * hx + sy * hy + sz * hz) / det
+            if u < -1e-6 or u > 1 + 1e-6:
+                continue
+            qx, qy, qz = sy * az - sz * ay, sz * ax - sx * az, sx * ay - sy * ax; v = (qx * dx + qy * dy + qz * dz) / det
+            if v < -1e-6 or u + v > 1 + 1e-6:
+                continue
+            t = (bx * qx + by * qy + bz * qz) / det
+            if t > 0 and ((t > best) if last else (t < best)):
+                best = t; T[i] = t; I[i] = f; U[i, 0] = u; U[i, 1] = v
+    return T, I, U
+
+
 def rays(P, D, X, F, last=False):
     """Where each ray leaves the body (they start inside it): distance, triangle, barycentric weights."""
-    a, e1, e2 = X[F[:, 0]], X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]]
-    T, I, U = np.full(len(P), np.nan), np.zeros(len(P), int), np.zeros((len(P), 2))
-    for i, (p, d) in enumerate(zip(P, D)):
-        h = np.cross(d, e2); det = (e1 * h).sum(1); s = p - a; u = (s * h).sum(1) / det; q = np.cross(s, e1); v = q @ d / det; t = (e2 * q).sum(1) / det
-        ok = (u >= -1e-6) & (v >= -1e-6) & (u + v <= 1 + 1e-6) & (t > 0) & (np.abs(det) > 1e-14)
-        if ok.any():
-            k = np.nonzero(ok)[0][(np.argmax if last else np.argmin)(t[ok])]; T[i], I[i], U[i] = t[k], k, (u[k], v[k])
-    return T, I, U
+    X = np.asarray(X, float); a = X[F[:, 0]]; return _rays(np.ascontiguousarray(P, dtype=float), np.ascontiguousarray(np.broadcast_to(D, np.shape(P)), dtype=float), a, X[F[:, 1]] - a, X[F[:, 2]] - a, last)
 
 
 def shift(B, P, lod, slit, rect):
@@ -238,17 +270,17 @@ def clean_box(uv, asp=1.0):
             y, x = np.unravel_index(np.argmin(q), q.shape); return x / N, 1 - (y + h) / N, w / N, h / N
 
 
-def sleeves(o, B, X, F, W, skin, over):
+def sleeves(o, B, X, F, W, skin, over, base="coat"):
     """Where the sleeve was cut away under folds that are now smooth: cloth on the arm in its place."""
-    n = vnormals(X, F); c = o.cloud("coat", skin, 0.005); k_ = skin(c.P)[0] > 0.001; c.P, c.N = c.P[k_], c.N[k_]; c.t = cKDTree(c.P); c2 = join([o.cloud(k, skin, 0.005) for k in (over, "cape", "guard_l", "guard_r") if k and o.has(k)])
-    t = 0; uvc = o.d["uv"][o.f("coat")]; bx = clean_box(uvc); col = o.d["col"][o.f("coat")][0, 0]; mi = o.d["mi"][o.f("coat")][0]
-    e1, e2 = o.d["x"][o.d["F"][o.f("coat")]][:, 1] - o.d["x"][o.d["F"][o.f("coat")]][:, 0], uvc[:, 1] - uvc[:, 0]; dens = np.median(np.linalg.norm(e2, axis=1) / np.maximum(np.linalg.norm(e1, axis=1), 1e-6))
+    n = vnormals(X, F); c = o.cloud(base, skin, 0.005); k_ = skin(c.P)[0] > 0.001; c.P, c.N = c.P[k_], c.N[k_]; c.t = cKDTree(c.P); c2 = join([o.cloud(k, skin, 0.005) for k in (over, "cape", "guard_l", "guard_r") if k and o.has(k)])
+    t = 0; uvc = o.d["uv"][o.f(base)]; bx = clean_box(uvc); col = o.d["col"][o.f(base)][0, 0]; mi = o.d["mi"][o.f(base)][0]
+    e1, e2 = o.d["x"][o.d["F"][o.f(base)]][:, 1] - o.d["x"][o.d["F"][o.f(base)]][:, 0], uvc[:, 1] - uvc[:, 0]; dens = np.median(np.linalg.norm(e2, axis=1) / np.maximum(np.linalg.norm(e1, axis=1), 1e-6))
+    bn = np.array(B.bones)[W.argmax(1)]
     for s in "lr":
         a, b, h = B.H(f"upperarm_{s}"), B.H(f"lowerarm_{s}"), B.H(f"hand_{s}"); ax = unit(h - a); L = (h - a) @ ax; q = X[F].mean(1); z = (q - a) @ ax; r = np.linalg.norm(q - a - z[:, None] * ax, axis=1)
-        m = (z > -0.10) & (z < L - 0.03) & (r < np.where(z < 0.03, 0.125, 0.085)) & (q[:, 2] < B.H("neck_01")[2] - 0.02); i = np.nonzero(m)[0]; p = q[i] + n[F[i]].mean(1) * 0.007
-        gone = c.t.query(p)[0] > 0.011
-        if c2 is not None:
-            gone &= ~(c2.t.query(p)[0] < 0.006)
+        m = (z > (-0.10 if base == "coat" else 0.01)) & (z < L - 0.03) & (r < 0.135) & (np.isin(bn, [f"upperarm_{s}", f"lowerarm_{s}"] + [k for k in B.bones if k.startswith(("upperarm_twist", "lowerarm_twist")) and k.endswith(s)])[F].all(1) | (z < 0.03) & (r < 0.125)) & (q[:, 2] < B.H("neck_01")[2] - 0.02); i = np.nonzero(m)[0]; p = q[i] + n[F[i]].mean(1) * 0.007
+        ab = np.array([k.startswith(("upperarm", "lowerarm", "hand")) for k in np.array(B.bones)[o.d["W"].argmax(1)]]); w_ = q[i] - a - z[i][:, None] * ax; w_ = unit(w_); cv = np.nonzero(o.f(base) | np.any([o.f(k) for k in (over, "guard_l", "guard_r") if k], axis=0))[0]; T_ = o.d["F"][cv]
+        near = np.linalg.norm(o.d["x"][T_].mean(1) - 0.5 * (a + h), axis=1) < 0.42; ta, tb = (rays(q[i] - w_ * 0.004, w_, o.d["x"].astype(float), T_[near & k_])[0] for k_ in (ab[T_].all(1), ~ab[T_].all(1))); gone = ~((ta < 0.05) | (tb < 0.05) & (z[i] < 0.06)) | (c.t.query(p)[0] > 0.011) & ~((c2.t.query(p)[0] < 0.006) if c2 is not None else np.zeros(len(p), bool))
         f = np.zeros(len(F), bool); f[i[gone]] = True
         if f.sum() < 6:
             continue
@@ -259,11 +291,31 @@ def sleeves(o, B, X, F, W, skin, over):
         ez = (X[u] - a) @ ax; w = X[u] - a - ez[:, None] * ax; g = unit(np.cross(ax, [0, 0, 1.0])); g2 = np.cross(ax, g); th = np.arctan2(w @ g2, w @ g) * 0.05
         tr = lambda t_, w_: np.abs(((t_ / w_) % 2) - 1)
         U = np.stack([th * dens, ez * dens], 1); U = np.stack([bx[0] + bx[2] * (0.03 + 0.94 * tr(U[:, 0], bx[2])), bx[1] + bx[3] * (0.03 + 0.94 * tr(U[:, 1], bx[3]))], 1)
-        o.add("coat", y, T, corner_normals(y, T), U[T], W[u], mi, col, np.stack([th, ez], 1)[T]); t += len(T)
+        o.add(base, y, T, corner_normals(y, T), U[T], W[u], mi, col, np.stack([th, ez], 1)[T]); t += len(T)
     return t
 
 
 # ---------------------------------------------------------------- cap
+
+def waist(o, B, X, F, W, n):
+    """The dress goes on under the belt where it had been cut away for the apron."""
+    y = o.d["x"][o.v("belt")]; zt = float(np.median(y[:, 2])); c = np.array([0, y[:, 1].mean(), 0]); q = X[F].mean(1); d = q - c; d[:, 2] = 0; d = unit(d); dom = np.array([k.split("_")[0] in ("spine", "pelvis") for k in np.array(B.bones)[W.argmax(1)]])
+    i = np.nonzero((q[:, 2] > zt - 0.035) & (q[:, 2] < zt + 0.11) & dom[F].all(1) & (d[:, 1] < 0.35))[0]; v, T = o.sub(n); t = rays(q[i] - d[i] * 0.004, d[i], o.d["x"][v].astype(float), T)[0]; f = np.zeros(len(F), bool); f[i[~(t < 0.07)]] = True
+    if f.sum() < 4:
+        return 0
+    t0 = np.nanmedian(t[t < 0.07]); m = np.zeros(len(F), bool); m[i] = True
+    for _ in range(2):
+        k = np.zeros(len(X), bool); k[F[f].ravel()] = True; f = k[F].any(1) & m
+    u, inv = np.unique(F[f], return_inverse=True); T2 = inv.reshape(-1, 3); e = X[u] - c; e[:, 2] = 0; r = np.linalg.norm(e, axis=1); e = unit(e); g = rays(np.stack([0 * u, 0 * u + c[1], X[u][:, 2]], 1), e, o.d["x"][v].astype(float), T)[0]
+    out = np.where((g > r) & (g < r + 0.06), g - 0.003, r + min(t0, 0.018)); out = smooth(np.stack([out, out, out], 1), T2, np.full(len(u), 0.7), Flat(), -9, 9, 12)[:, 0]; y = np.stack([e[:, 0] * out, c[1] + e[:, 1] * out, X[u][:, 2]], 1)
+    uvc = o.d["uv"][o.f(n)]; xx = o.d["x"][o.d["F"][o.f(n)]]; dens = np.median(np.linalg.norm(uvc[:, 1] - uvc[:, 0], axis=1) / np.maximum(np.linalg.norm(xx[:, 1] - xx[:, 0], axis=1), 1e-6)); bx = clean_box(uvc, 1.5); a = np.arctan2(e[:, 0], -e[:, 1]) * 0.15; tr = lambda t_, w_: np.abs(((t_ / w_) % 2) - 1)
+    U = np.stack([bx[0] + bx[2] * (0.03 + 0.94 * tr(a * dens, bx[2])), bx[1] + bx[3] * (0.03 + 0.94 * tr(X[u][:, 2] * dens, bx[3]))], 1); o.add(n, y, T2, corner_normals(y, T2), U[T2], W[u], o.d["mi"][o.f(n)][0], o.d["col"][o.f(n)][0, 0], np.stack([a, X[u][:, 2]], 1)[T2]); return len(T2)
+
+
+class Flat:
+    def __call__(s, q):
+        return np.zeros(len(q)), np.zeros(len(q)), np.zeros_like(q)
+
 
 def comps(F, n):
     from scipy.sparse import coo_matrix
@@ -400,7 +452,7 @@ def clip(o, n, g):
         o.drop(~keep)
 
 
-def fill(o, n, most=0.42):
+def fill(o, n, most=0.42, wr=()):
     """Holes cut under a fold that is gone now (or lost in thinning) are closed: a fan with the cloth's own map carried on."""
     d = o.d; f = np.nonzero(o.f(n))[0]; F = d["F"][f]; e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); own = np.tile(np.arange(len(F)), 3); _, inv, c = np.unique(np.sort(e, 1), axis=0, return_inverse=True, return_counts=True); b = c[inv.ravel()] == 1
     nxt = {}
@@ -421,19 +473,25 @@ def fill(o, n, most=0.42):
             continue
         loop, ts = loop[i:], ts[i:]
         P = d["x"][loop].astype(float); L = np.linalg.norm(P - np.roll(P, -1, 0), axis=1).sum()
-        if len(loop) < 3 or L > most or L < 0.004:
+        if len(loop) < 3 or L > most or L < 0.004 or any(np.linalg.norm(P.mean(0) - w) < 0.09 for w in wr) and L > 0.12:
             continue
-        m = P.mean(0); T, U, U2, C_ = [], [], [], []
-        for j in range(len(loop)):
-            p, q = loop[j], loop[(j + 1) % len(loop)]; t = F[ts[j]]; X = d["x"][t].astype(float); M = np.stack([X[1] - X[0], X[2] - X[0]], 1); at = [int(np.nonzero(t == w)[0][0]) for w in (q, p)]; w = np.linalg.lstsq(M, m - X[0], rcond=None)[0]; w = np.clip(w, -3, 3); T.append((q, p, -1))
-            for A, k_ in ((U, "uv"), (U2, "uv2")):
-                D = d[k_][f[ts[j]]]; A.append([D[at[0]], D[at[1]], D[0] + w[0] * (D[1] - D[0]) + w[1] * (D[2] - D[0])])
-        T = np.array(T); o0 = len(d["x"]); T[T < 0] = o0; j = f[ts[0]]
-        for q in VEC:
-            if q in d:
-                d[q] = np.vstack([d[q], d[q][loop].mean(0)[None].astype(d[q].dtype)])
-        o.x0 = np.vstack([o.x0, m]); N = d["N"][f[ts]].mean(1); N = np.repeat(unit(N)[:, None], 3, 1)
-        for q, w in (("F", T), ("N", N), ("uv", U), ("uv2", U2), ("col", np.repeat(d["col"][f[ts]][:, :1], 3, 1))):
+        nl = unit(np.cross(d["x"][F[ts]][:, 1] - d["x"][F[ts]][:, 0], d["x"][F[ts]][:, 2] - d["x"][F[ts]][:, 0]).mean(0).astype(float)); a1 = unit(np.cross(nl, [0.3, 0.2, 0.9])); Q = np.stack([P @ a1, P @ np.cross(nl, a1)], 1); ring = list(range(len(loop)))[::-1]; T = []
+        cr = lambda a, b, c: (Q[b][0] - Q[a][0]) * (Q[c][1] - Q[a][1]) - (Q[b][1] - Q[a][1]) * (Q[c][0] - Q[a][0])
+        while len(ring) > 3:                                                  # ears, the shortest first
+            best = None
+            for r in range(len(ring)):
+                a, b, c = ring[r - 1], ring[r], ring[(r + 1) % len(ring)]; w = cr(a, b, c); inn = any(cr(a, b, t) > 0 and cr(b, c, t) > 0 and cr(c, a, t) > 0 for t in ring if t not in (a, b, c)); z = np.linalg.norm(P[a] - P[c]) + (0 if w > 0 and not inn else 1)
+                if best is None or z < best[0]:
+                    best = (z, r)
+            r = best[1]; T.append((ring[r - 1], ring[r], ring[(r + 1) % len(ring)])); ring.pop(r)
+        T = np.array(T + [tuple(ring)]); L_ = np.array(loop); U, U2 = {}, {}
+        for A, k_ in ((U, "uv"), (U2, "uv2")):
+            C_ = np.array([d[k_][f[ts[j]]][int(np.nonzero(F[ts[j]] == loop[j])[0][0])] for j in range(len(loop))])
+            if np.ptp(C_, 0).max() > 4 * L * np.median([np.linalg.norm(d[k_][f[t]][1] - d[k_][f[t]][0]) / max(np.linalg.norm(d["x"][F[t][1]] - d["x"][F[t][0]]), 1e-6) for t in ts]):      # over a seam of the map: one side carried on
+                t = max(ts, key=lambda t: np.linalg.norm(np.cross(d["x"][F[t][1]] - d["x"][F[t][0]], d["x"][F[t][2]] - d["x"][F[t][0]]))); X = d["x"][F[t]].astype(float); D = d[k_][f[t]]; w = np.linalg.lstsq(np.stack([X[1] - X[0], X[2] - X[0]], 1), (P - X[0]).T, rcond=None)[0].T; C_ = D[0] + w[:, :1] * (D[1] - D[0]) + w[:, 1:] * (D[2] - D[0])
+            A["c"] = C_[T]
+        j = f[ts[0]]; N = np.tile(nl, (len(T), 3, 1))
+        for q, w in (("F", L_[T]), ("N", N), ("uv", U["c"]), ("uv2", U2["c"]), ("col", np.repeat(d["col"][[j] * len(T)][:, :1], 3, 1))):
             d[q] = np.concatenate([d[q], np.asarray(w).astype(d[q].dtype)])
         for q in ("mi", "part"):
             d[q] = np.r_[d[q], np.full(len(T), d[q][j])]
@@ -466,7 +524,7 @@ def cowl(o, B, X, BF, W, lod):
     arc = np.cumsum(np.r_[np.zeros((1, n + 1)), np.linalg.norm(np.diff(Y, axis=1), axis=2).T], 0).T; arc -= arc[:, 1:2]
     t0 = x[F][tri]; e1, e2 = t0[:, 1] - t0[:, 0], t0[:, 2] - t0[:, 0]; fn = unit(np.cross(e1, e2)); hit = C3 + dirs(ph0) * r0[:, None]; up = dirs(ph0 + 0.02) - dirs(ph0); up = unit(up - (up * fn).sum(1)[:, None] * fn)
     def at(j, c, k, D):                                                      # the map of triangle j carried on along the cloth
-        q = hit[j] + (hit[c] - hit[j]) + up[j] * arc[c, k] * 0.9 - t0[j, 0]; M = np.stack([e1[j], e2[j]], 1); u = np.linalg.lstsq(M, q, rcond=None)[0]; return D[0] + u[0] * (D[1] - D[0]) + u[1] * (D[2] - D[0])
+        q = hit[j] + (hit[c] - hit[j]) - up[j] * np.abs(arc[c, k]) * 0.9 - t0[j, 0]; M = np.stack([e1[j], e2[j]], 1); u = np.linalg.lstsq(M, q, rcond=None)[0]; return D[0] + u[0] * (D[1] - D[0]) + u[1] * (D[2] - D[0])
     size = np.linalg.norm(np.cross(e1, e2), axis=1); T, U, U2 = [], [], []
     for c in range(n):
         j = c if size[c] > size[c + 1] else c + 1; q = tri[j]
@@ -486,17 +544,137 @@ CAPE = {}
 # ---------------------------------------------------------------- all
 
 def badge(o, host, B):
+    """The cut-off patch and its red tab bent round the sleeve: across becomes the way round the arm, the height is the cloth there."""
     ns = [n for n in ("hood_patch", "lag_tab") if o.has(n)]
     if not ns or not o.has(host):
         return
-    v = np.unique(np.concatenate([o.v(n) for n in ns])); x = o.d["x"][v].astype(float); c = o.cloud(host)
-    q = np.unique(o.d["F"][o.f(ns[0])]); y = o.d["x"][q] - o.d["x"][q].mean(0); n = np.linalg.svd(y, full_matrices=False)[2][2]; ax = 0.5 * (B.H("upperarm_l") + B.H("lowerarm_l")); n = n * np.sign(n @ (x.mean(0) - ax))
-    t = unit(np.cross(n, [0, 0, 1.0])); b = np.cross(n, t); pr = lambda p: np.stack([p @ t, p @ b], 1); hp, hh = pr(c.P), c.P @ n
-    near = np.abs(hh - (x @ n).mean()) < 0.09; near &= (c.N @ n) > 0.2; hp, hh = hp[near], hh[near]; T = cKDTree(hp); g = pr(x)
-    base = np.array([np.max(hh[i]) if len(i) else np.nan for i in T.query_ball_point(g, 0.007)]); base = np.where(np.isnan(base), np.nanmedian(base), base)
-    G = cKDTree(g); d, i = G.query(g, k=min(48, len(g))); w = np.exp(-(d / 0.028) ** 2); base = np.maximum((base[i] * w).sum(1) / w.sum(1), base - 0.002)
-    h = x @ n; low = np.array([h[j].min() for j in G.query_ball_point(g, 0.006)]); o.d["x"][v] = x + n * (base + np.minimum(h - low, 0.006) + 0.0016 - h)[:, None]
-    hv = o.v(host); o.d["W"][v] = o.d["W"][hv][cKDTree(o.d["x"][hv]).query(x)[1]]
+    S = np.asarray(B.skinmats(B.clip_loc("idle", 0))); v = np.unique(np.concatenate([o.v(n) for n in ns])); hv, F = o.sub(host); X = lbs(S, o.d["W"][hv].astype(float), o.d["x"][hv].astype(float)); x0 = o.d["x"][v].astype(float); t, i = cKDTree(o.d["x"][hv]).query(x0, k=1)
+    ia, ie = B.bones.index("upperarm_l"), B.bones.index("lowerarm_l"); x = x0 @ S[ia][:3, :3].T + S[ia][:3, 3]; a, e = (S[k][:3, :3] @ B.H(n) + S[k][:3, 3] for k, n in ((ia, "upperarm_l"), (ia, "lowerarm_l")))
+    ax = unit(e - a); F = F[np.linalg.norm(X[F].mean(1) - 0.5 * (a + e), axis=1) < 0.24]; z = (x - a) @ ax; w = x - a - z[:, None] * ax; n = unit(w.mean(0)); t = np.cross(ax, n); u = w @ t; h = w @ n
+    G = cKDTree(np.stack([u, z], 1)); low = np.array([h[j].min() for j in G.query_ball_point(np.stack([u, z], 1), 0.006)]); h = np.minimum(h - low, 0.005)
+    ray = lambda th, z_: rays(a + ax * z_[:, None], n * np.cos(th)[:, None] + t * np.sin(th)[:, None], X, F, True)[0]
+    r = ray(np.zeros(9), np.linspace(z.min(), z.max(), 9)); R0 = np.nanmedian(r); th = (u - u.mean()) / R0; r = ray(th, z); r = np.where(np.isnan(r) | (r > R0 + 0.03) | (r < R0 - 0.03), R0, r)
+    d, i = G.query(np.stack([u, z], 1), k=min(40, len(u))); q = np.exp(-(d / 0.016) ** 2); r = np.array([r[j].max() for j in G.query_ball_point(np.stack([u, z], 1), 0.013)]); r = np.maximum((r[i] * q).sum(1) / q.sum(1), r - 0.001) + 0.0014
+    y = a + ax * z[:, None] + (n * np.cos(th)[:, None] + t * np.sin(th)[:, None]) * (r + h)[:, None]; dd, i = cKDTree(X).query(a + ax * z[:, None] + (y - a - ax * z[:, None]) * ((r - 0.002) / (r + h))[:, None], k=10); q = 1 / (dd + 0.004); q /= q.sum(1, keepdims=True); w = (o.d["W"][hv][i] * q[..., None]).sum(1); top = np.sort(w, 1)[:, -4][:, None]; w = np.where(w >= top, w, 0); w /= w.sum(1, keepdims=True)
+    o.d["W"][v] = w.astype(o.d["W"].dtype); o.d["x"][v] = unlbs(S, w, y)
+
+
+def skirt(o, B, X, W, over, base):
+    """The jerkin below the belt, crumpled in the simulation: one even skirt with a clean hem; the coat stays inside it as far as it reaches."""
+    from scipy.ndimage import gaussian_filter as gf, gaussian_filter1d as g1
+    d = o.d; y = d["x"][o.v("belt")].astype(float); cen = 0.5 * (y.min(0) + y.max(0)); pol = lambda p: (np.arctan2(p[:, 0] - cen[0], -(p[:, 1] - cen[1])), np.hypot(p[:, 0] - cen[0], p[:, 1] - cen[1]))
+    nb = np.array(B.bones); torso = lambda w: np.array([k.split("_")[0] in ("pelvis", "spine", "thigh") for k in nb[w.argmax(1)]])
+    v = o.v(over); x = d["x"][v].astype(float); a, r = pol(x); zb = float(np.median(y[:, 2])) - 0.012; m = (x[:, 2] < zb) & torso(d["W"][v]); A = 72; bins = lambda t: ((t + np.pi) / (2 * np.pi) * A).astype(int) % A
+    c_ = o.cloud(over); p = c_.P[c_.P[:, 2] < zb + 0.004]; pa, pr = pol(p); j_ = cKDTree(x).query(p)[1]; k_ = torso(d["W"][v][j_]); p, pa, pr = p[k_], pa[k_], pr[k_]
+    lo = p[:, 2].min(); Z = 12; zi = lambda z_: np.clip((zb - z_) / (zb - lo) * (Z - 1), 0, Z - 1); wrap = lambda g: np.concatenate([g, g, g])
+    def grid(a_, r_, z_, fn):
+        g = np.full((A, Z), np.nan); c = bins(a_) * Z + np.round(zi(z_)).astype(int)
+        for k in np.unique(c):
+            g[k // Z, k % Z] = fn(r_[c == k])
+        ok = ~np.isnan(g); q = np.argwhere(ok); q3 = np.vstack([q + [k * A, 0] for k in (-1, 0, 1)]); al = np.argwhere(np.ones_like(ok)); return np.tile(g[ok], 3)[cKDTree(q3 * [1.0, 1.5]).query(al * [1.0, 1.5])[1]].reshape(A, Z)
+    sk = torso(W) & (X[:, 2] < zb + 0.02) & (X[:, 2] > lo - 0.02); sa, sr = pol(X[sk]); S = grid(sa, sr, X[sk, 2], np.max); J = grid(pa, pr, p[:, 2], np.median)
+    J = np.maximum(gf(wrap(J), (2.6, 1.3), mode=("wrap", "nearest"))[A:2 * A], gf(wrap(S), (1.6, 1), mode=("wrap", "nearest"))[A:2 * A] + 0.014)
+    from scipy.ndimage import map_coordinates as mc
+    at = lambda a_, z_: mc(wrap(J), [(a_ + np.pi) / (2 * np.pi) * A - 0.5 + A, zi(z_)], order=1, mode="nearest")
+    raw = np.full(A, np.nan); b = bins(pa)
+    for k in np.unique(b):
+        raw[k] = p[b == k, 2].min()
+    g = ~np.isnan(raw); raw = np.interp(np.arange(-A, 2 * A), np.nonzero(np.tile(g, 3))[0] - A, np.tile(raw[g], 3)); hem = g1(np.minimum(raw, np.median(raw) + 0.02), 5)
+    H = lambda a_, q: np.interp((a_ + np.pi) / (2 * np.pi) * A - 0.5, np.arange(-A, 2 * A), q)
+    k = np.clip((zb - H(a[m], hem)) / np.maximum(zb - H(a[m], raw), 0.02), 0.5, 3.0); zn = zb - (zb - x[m, 2]) * k; t = np.clip((zb - x[m, 2]) / 0.035, 0, 1); vn = vnormals(x, o.sub(over)[1])[m]; inner = (vn[:, 0] * np.sin(a[m]) - vn[:, 1] * np.cos(a[m])) < -0.1; rn = r[m] + (at(a[m], zn) - 0.0055 * inner - r[m]) * t; zn = zn + 0.0025 * inner * (k > 0)
+    if len(x) < 1600:                                                        # few points: the lowest ones go on the hem itself
+        low = zn < H(a[m], hem) + 0.012; zn[low & ~inner] = H(a[m], hem)[low & ~inner]
+    q = x.copy(); q[m] = np.stack([cen[0] + np.sin(a[m]) * rn, cen[1] - np.cos(a[m]) * rn, zn], 1); keep = o.x0.copy(); o.x0 = d["x"].astype(float).copy(); d["x"][v] = q
+    follow(o, over, None, [n for n in o.names if n.startswith(("lace", f"fringe_{over}", f"roll_{over}"))]); mv = keep; o.x0 = mv
+    jv, jt = o.v(over), None; jx = d["x"][jv].astype(float); q = jx[:, 2] < zb + 0.02; jv, jx = jv[q], jx[q]; ds, js = cKDTree(X).query(jx, k=12); q = 1 / (ds + 0.012); q /= q.sum(1, keepdims=True); fade = np.clip((zb + 0.02 - jx[:, 2]) / 0.04, 0, 1)[:, None]
+    d["W"][jv] = ((1 - fade) * d["W"][jv] + fade * (W[js] * q[..., None]).sum(1)).astype(d["W"].dtype); jt = cKDTree(jx)
+    v = o.v(base); x = d["x"][v].astype(float); a, r = pol(x); zh = H(a, hem); fade = (np.clip((zb + 0.02 - x[:, 2]) / 0.04, 0, 1) * np.clip((x[:, 2] - zh + 0.07) / 0.06, 0, 1) * torso(d["W"][v]))[:, None]; dd, jj = jt.query(x, k=3); q = 1 / (dd + 0.004); q /= q.sum(1, keepdims=True); d["W"][v] = ((1 - fade) * d["W"][v] + fade * (d["W"][jv][jj] * q[..., None]).sum(1)).astype(d["W"].dtype); m = torso(d["W"][v]) & (x[:, 2] < zb + 0.004) & (x[:, 2] > zh - 0.07); top = at(a, np.maximum(x[:, 2], zh)) - 0.0035 + np.maximum(zh - x[:, 2], 0) * 1.3; m &= r > top
+    x[m] = np.stack([cen[0] + np.sin(a[m]) * top[m], cen[1] - np.cos(a[m]) * top[m], x[m, 2]], 1); d["x"][v] = x
+    return int(m.sum())
+
+
+def unfold(o, n, skin, lod):
+    """Little faces that lie turned over in crushed cloth are eased out."""
+    v, F = o.sub(n); x = o.d["x"][v].astype(float); u, c = edges(F); rim = np.unique(u[c == 1]); dr = cKDTree(x[rim]).query(x)[0] if len(rim) else np.full(len(x), 9.0); k = 0
+    for _ in range(4):
+        e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); fn = unit(np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]])); key = np.sort(e, 1); q = np.lexsort(key.T); key = key[q]; f = np.tile(np.arange(len(F)), 3)[q]; j = np.nonzero((key[1:] == key[:-1]).all(1))[0]
+        a, b = f[j], f[j + 1]; sharp = (fn[a] * fn[b]).sum(1) < -0.1; bad = np.zeros(len(x), bool); bad[F[np.r_[a[sharp], b[sharp]]].ravel()] = True; bad &= dr > 0.03
+        from scipy.sparse import coo_matrix
+        from scipy.sparse.csgraph import connected_components
+        lab = connected_components(coo_matrix((np.ones((~sharp).sum()), (a[~sharp], b[~sharp])), (len(F), len(F))), directed=False)[1]; cnt = np.bincount(lab); isl = np.zeros(len(x), bool); isl[F[(cnt[lab] < 7) & np.isin(np.arange(len(F)), np.r_[a[sharp], b[sharp]])].ravel()] = True; bad |= isl & (dr > 0.003) & (_ < 3)
+        if not bad.any():
+            break
+        k = max(k, int(bad.sum())); w = np.zeros(len(x)); w[bad] = 0.8; big = n in ("cloak", "cape", "kirtle"); bad = dilate(F, bad, 2 if n == "cloak" else 0) & (dr > 0.012); w[bad] = 0.8; w[dilate(F, bad, 4 if big else 1) & ~bad & (dr > 0.02)] = 0.45; x = smooth(x, F, w, Flat() if n == "cloak" else skin, -9 if n == "cloak" else 0.004, None, (36 if big else 14) if lod == 0 else 6)
+    o.d["x"][v] = x; return k
+
+
+def even(o, n, rounds, sel=None):
+    """Bone weights change slowly over a cloth: no steps when the arms come down."""
+    from scipy.sparse import coo_matrix, diags
+    v, F = o.sub(n); W = o.d["W"][v].astype(float); u, _ = edges(F); a, b = u.T; k = len(v); A = coo_matrix((np.ones(2 * len(a)), (np.r_[a, b], np.r_[b, a])), (k, k)).tocsr(); A = diags(1 / np.maximum(np.asarray(A.sum(1)).ravel(), 1)) @ A; w = W.copy()
+    m = np.ones((k, 1)) if sel is None else sel(v)[:, None] * 1.0
+    for _ in range(rounds):
+        w += 0.7 * m * (A @ w - w)
+    top = np.sort(w, 1)[:, -4][:, None]; w = np.where(w >= top, w, 0); o.d["W"][v] = (w / w.sum(1, keepdims=True)).astype(o.d["W"].dtype)
+
+
+def reweight(o, n, X, W, skin, sel, hi=0.034):
+    """Cloth that lies close moves with the skin under it, so that neither comes through the other."""
+    v = o.v(n); x = o.d["x"][v].astype(float); v = v[sel(v)]; x = o.d["x"][v].astype(float); h = np.abs(skin(x)[0]); d, i = cKDTree(X).query(x, k=4); q = 1 / (d + 1e-3); q /= q.sum(1, keepdims=True)
+    a = np.clip((hi - h) / 0.014, 0, 1)[:, None]; w = (1 - a) * o.d["W"][v] + a * (W[i] * q[..., None]).sum(1); top = np.sort(w, 1)[:, -4][:, None]; w = np.where(w >= top, w, 0); o.d["W"][v] = (w / w.sum(1, keepdims=True)).astype(o.d["W"].dtype)
+
+
+def seam(o, B):
+    """The two halves of the hood were mapped with a zigzag border over the brow: cut on the middle line, each side with the hide of its own half (mirrored where it runs out)."""
+    d = o.d; f = np.nonzero(o.f("hood"))[0]; uv = d["uv"][f]; F = d["F"][f]; key = np.concatenate([F[..., None].astype(float), np.round(uv * 4096)], 2).reshape(-1, 3); _, c = np.unique(key, axis=0, return_inverse=True); c = c.reshape(-1, 3)
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    n = c.max() + 1; _, lab = connected_components(coo_matrix((np.ones(2 * len(c)), (np.r_[c[:, 0], c[:, 1]], np.r_[c[:, 1], c[:, 2]])), (n, n)), directed=False); lab = lab[c[:, 0]]
+    cx = d["x"][F].mean(1); side = {}
+    for l in np.unique(lab):
+        k = lab == l
+        if k.sum() > 60:
+            side[l] = np.sign(np.median(cx[k][:, 0]))
+    if sorted(side.values()) != [-1.0, 1.0]:
+        return f"no two halves ({len(side)})"
+    zone = np.abs(cx[:, 0]) < 0.05; zone &= cx[:, 2] > B.H("head")[2] + 0.05
+    cross = zone & (d["x"][F][:, :, 0].min(1) < -1e-4) & (d["x"][F][:, :, 0].max(1) > 1e-4); T = [[], [], [], [], []]; new = {}; xs, ws, x0 = [], [], []; vec = [q for q in VEC if q in d]; add = {q: [] for q in vec}
+    def cut(a, b):
+        k = (min(a, b), max(a, b))
+        if k not in new:
+            a, b = k; t = d["x"][a, 0] / (d["x"][a, 0] - d["x"][b, 0]); new[k] = len(d["x"]) + len(x0); x0.append(o.x0[a] + (o.x0[b] - o.x0[a]) * t)
+            for q in vec:
+                add[q].append(d[q][a] + (d[q][b] - d[q][a]) * t)
+        return new[k]
+    nf, src, bc = [], [], []
+    for t in np.nonzero(cross)[0]:
+        g = d["x"][F[t], 0]; I = np.eye(3); poly = {1: [], -1: []}
+        for i in range(3):
+            j = (i + 1) % 3; sg = 1 if g[i] >= 0 else -1; poly[sg].append((F[t][i], I[i]))
+            if (g[i] >= 0) != (g[j] >= 0):
+                q = g[i] / (g[i] - g[j]); w = (cut(F[t][i], F[t][j]), I[i] + (I[j] - I[i]) * q); poly[1].append(w); poly[-1].append(w)
+        for sg in (1, -1):
+            for i in range(1, len(poly[sg]) - 1):
+                tr = [poly[sg][0], poly[sg][i], poly[sg][i + 1]]; nf.append([w[0] for w in tr]); bc.append(np.stack([w[1] for w in tr])); src.append(t)
+    if x0:
+        for q in vec:
+            d[q] = np.vstack([d[q], np.array(add[q], d[q].dtype)])
+        o.x0 = np.vstack([o.x0, np.array(x0)])
+    src = np.array(src, int); bc = np.array(bc); gone = np.zeros(len(d["F"]), bool); gone[f[cross]] = True; ins = {q: np.einsum("fij,fjk->fik", bc, d[q][f[src]]) for q in ("N", "uv", "uv2", "col")}; ins["F"] = np.array(nf); mi, pt = d["mi"][f[src]], d["part"][f[src]]
+    la = np.r_[lab[~cross], lab[src]]; zo = np.r_[zone[~cross], np.ones(len(src), bool)]; fr = np.r_[f[~cross] - np.cumsum(gone)[f[~cross]], (~gone).sum() + np.arange(len(src))]; o.drop(gone)
+    for q in ins:
+        d[q] = np.concatenate([d[q], ins[q].astype(d[q].dtype)])
+    d["mi"] = np.r_[d["mi"], mi]; d["part"] = np.r_[d["part"], pt]
+    X = d["x"].astype(float); c = X[d["F"][fr]].mean(1); sg = np.sign(c[:, 0]); own = np.array([side.get(l, 0) for l in la]); wrong = zo & (own != 0) & (own != sg); k = 0
+    for s_ in (1.0, -1.0):
+        good = fr[(own == s_) & (sg == s_)]; bad = fr[wrong & (sg == s_)]
+        if not len(bad) or not len(good):
+            continue
+        G = d["F"][good]; bs = np.array([(i, j, 6 - i - j) for i in range(7) for j in range(7 - i)], float) / 6; P = np.einsum("bk,fkj->fbj", bs, X[G]).reshape(-1, 3); t = cKDTree(P)
+        for q in ("uv", "uv2"):
+            U = np.einsum("bk,fkj->fbj", bs, d[q][good]).reshape(-1, 2); p = X[d["F"][bad]].reshape(-1, 3); i = t.query(p)[1]; j = t.query(2 * P[i] - p)[1]; u = U[j].reshape(-1, 3, 2); d[q][bad] = u
+        k += len(bad)
+    return f"seam {len(x0)} cut, {k} remapped"
 
 
 def layers(o, skin, nk, lod):
@@ -508,7 +686,7 @@ def layers(o, skin, nk, lod):
             continue
         v, F = o.sub(n); x = d["x"][v].astype(float); z = x.copy()
         if tops:
-            x = under(x, F, join([t for t in tops]), gap * (2 if o.has("cape") else 1), 0.010 if n == "cape" else 0.034 if n == "shift" or o.has("cape") else 0.016, sel=None if n != "cape" or nk is None else np.arcsin(np.clip(unit(x - (nk + [0, 0.012, -0.140]))[:, 2], -1, 1)) < np.radians(38))
+            x = under(x, F, join([t for t in tops]), gap * (2 if o.has("cape") else 1), 0.010 if n == "cape" else 0.034 if n == "shift" or o.has("cape") or o.has("mail") else 0.016, sel=None if n != "cape" or nk is None else np.arcsin(np.clip(unit(x - (nk + [0, 0.012, -0.140]))[:, 2], -1, 1)) < np.radians(38))
         d["x"][v] = x; say.append(f"{n} {int((np.linalg.norm(x - z, axis=1) > 5e-4).sum())}/{len(v)}")
         follow(o, n, None, [q for q in o.names if q in (f"fringe_{n}", f"roll_{n}0", f"roll_{n}1", f"roll_{n}2")])
         for q in [q for q in o.names if q.startswith((f"fringe_{n}", f"roll_{n}")) and o.has(q)] if tops else []:
@@ -534,20 +712,44 @@ def mend(cid, B, P, o, lod, rect):
         bad = np.zeros(len(v), bool); under_ = n in ("coat", "kirtle", "tunic"); f = ((fn * nn[F].mean(1)).sum(1) < 0.15) & z[F].all(1) & (n == "coat"); bad[F[f]] = True
         if n in ("coat", "kirtle", "tunic"):
             bad |= z & (h < 0.0025) | arm & (h > 0.034)
+        if n == "kirtle":                                                       # steps in the outline of the sleeve
+            bad |= arm
         bad = dilate(F, bad, (3 if lod == 0 else 1) if under_ else 1) & z
         w = np.zeros(len(v)); w[bad] = 0.6; w[dilate(F, bad, 1) & z & ~bad] = 0.3
         if bad.any():
             lo = 0.005 if n in ("coat", "kirtle", "tunic") else 0.011
             y = smooth(x, F, w, skin, lo, 0.030 if n in ("coat", "kirtle", "tunic") else 0.05, 90 if lod == 0 else 30); d["x"][v] = y; say.append(f"{n} {int(bad.sum())}")
-    say.append("holes closed " + str({n: k for n in ("hood", "cape", "jerkin", "mail", "sash", "cloak", "kirtle", "tunic", "mask") if o.has(n) for k in [fill(o, n)] if k})); dom = np.array(B.bones)[d["W"].argmax(1)]
+    say.append("holes closed " + str({n: k for n in ("hood", "cape", "jerkin", "mail", "sash", "cloak", "coat", "kirtle", "tunic", "mask") if o.has(n) for k in [fill(o, n, wr=[B.H("hand_l"), B.H("hand_r")])] if k})); dom = np.array(B.bones)[d["W"].argmax(1)]
     if o.has("cape"):                                                       # its gathered neck lies down under the hood
         f = o.f("cape"); CAPE.update(uv=d["uv"][f].copy(), uv2=d["uv2"][f].copy(), mi=d["mi"][f][0], col=d["col"][f][0, 0])
         for n in ("fringe_cape", "roll_cape0", "roll_cape1", "roll_cape2"):
             if o.has(n):
                 q = np.nonzero(o.f(n))[0]; y = unit(d["x"][d["F"][q]].mean(1) - (nk + [0, 0.012, -0.140])); m = np.zeros(len(d["F"]), bool); m[q[np.arcsin(y[:, 2]) > np.radians(24)]] = True; o.drop(m)
         say.append(f"cowl {cowl(o, B, X, BF, b['W'], lod)}"); dom = np.array(B.bones)[d["W"].argmax(1)]
-    if base == "coat":
-        say.append(f"sleeve filler {sleeves(o, B, X, BF, b['W'], skin, over)}"); dom = np.array(B.bones)[d["W"].argmax(1)]
+    if base:
+        say.append(f"sleeve filler {sleeves(o, B, X, BF, b['W'], skin, over, base)}"); dom = np.array(B.bones)[d["W"].argmax(1)]
+    if over and base:
+        say.append(f"skirt {skirt(o, B, X, b['W'], over, base)}")
+    if o.has("hood"):
+        say.append(seam(o, B)); dom = np.array(B.bones)[d["W"].argmax(1)]
+    if o.has("apron"):
+        say.append(f"waist {waist(o, B, X, BF, b['W'], base)}")
+    k = {n: unfold(o, n, skin, lod) for n in ("hood", "cape", "sash", "jerkin", "coat", "kirtle", "tunic", "mask") if o.has(n)}; say.append("unfolded " + str({n: q for n, q in k.items() if q}))
+    if base:
+        dom = np.array(B.bones)[d["W"].argmax(1)]; arm = np.array([k.startswith(("upperarm", "lowerarm")) for k in dom]); hip = np.array([k.split("_")[0] in ("spine", "pelvis", "clavicle") for k in dom]); hip |= np.array([k.startswith("thigh") for k in dom]) & (d["x"][:, 2] > B.H("thigh_l")[2] - 0.06) & (over is not None)
+        reweight(o, base, X, b["W"], skin, lambda v: arm[v] | hip[v])
+        even(o, base, (24, 10, 4)[lod], lambda v: arm[v])
+        if o.has("apron"):                                                   # it goes with the dress behind it, seated too
+            q = o.v(base); av = o.v("apron"); t, i = cKDTree(d["x"][q]).query(d["x"][av], k=6); w = 1 / (t + 0.004); w /= w.sum(1, keepdims=True); y = (d["W"][q][i] * w[..., None]).sum(1); top = np.sort(y, 1)[:, -4][:, None]; y = np.where(y >= top, y, 0); d["W"][av] = (y / y.sum(1, keepdims=True)).astype(d["W"].dtype)
+            for k in ("sit", "cower", "kneel_tend"):
+                if k in d:
+                    d[k][av] = (d[k][q][i] * w[..., None]).sum(1)
+            even(o, "apron", (30, 10, 3)[lod])
+        if over:
+            reweight(o, over, X, b["W"], skin, lambda v: d["x"][v][:, 2] > B.H("pelvis")[2] + 0.06, 0.06)
+            for n in ("sash", "bandolier"):
+                if o.has(n):
+                    q = o.v(over); reweight(o, n, d["x"][q].astype(float), d["W"][q], o.cloud(over, skin), lambda v: v == v, 0.05)
     # --- the coat ends inside the neck of what is worn over it
     if over and base == "coat":
         c = o.cloud(over, skin)
@@ -555,7 +757,7 @@ def mend(cid, B, P, o, lod, rect):
             if not o.has(n):
                 continue
             f = np.nonzero(o.f(n))[0]; q = d["x"][d["F"][f]].mean(1); h, l, nn = c(q)
-            up = (q[:, 2] > nk[2] - 0.13) & (np.hypot(q[:, 0], q[:, 1] - nk[1]) < 0.165) & (np.abs(q[:, 0]) < 0.15) & ((l > 0.004) | (h > 0.001) if n == "coat" else (l > -1))
+            up = (q[:, 2] > nk[2] - 0.17) & (np.hypot(q[:, 0], q[:, 1] - nk[1]) < 0.185) & (np.abs(q[:, 0]) < 0.165) & ((l > 0.004) | (h > 0.001) if n == "coat" else (l > -1))
             m = np.zeros(len(d["F"]), bool); m[f[up]] = True; o.drop(m); say.append(f"{n} collar -{int(up.sum())}")
     el_ = lambda: np.degrees(np.arcsin(np.clip(unit(d["x"] - (nk + [0, 0.012, -0.140]))[:, 2], -1, 1))); az_ = lambda: np.arctan2(d["x"][:, 0], -(d["x"][:, 1] - nk[1] - 0.012))
     if over and base == "coat":
@@ -565,6 +767,10 @@ def mend(cid, B, P, o, lod, rect):
         q = f"fringe_{base}"; f = np.nonzero(o.f(q))[0]; m = np.zeros(len(d["F"]), bool); m[f[(el_()[d["F"][f]] > 20).any(1)]] = True; o.drop(m)
     if o.has("apron"):                                                      # the apron ends under the belt
         y = d["x"][o.v("belt")]; a = np.arctan2(y[:, 0], -y[:, 1]); q = az_(); zt = np.array([y[np.abs((a - t + np.pi) % (2 * np.pi) - np.pi) < 0.25][:, 2].max(initial=y[:, 2].min()) for t in np.linspace(-np.pi, np.pi, 41)]); clip(o, "apron", np.interp(np.arctan2(d["x"][:, 0], -d["x"][:, 1]), np.linspace(-np.pi, np.pi, 41), zt) - 0.008 - d["x"][:, 2])
+        v, F = o.sub("apron"); x = d["x"][v].astype(float); d["x"][v] = smooth(x, F, np.full(len(v), 0.35), o.cloud(base, skin), 0.003, 0.013, 24 if lod == 0 else 8)
+        follow(o, "apron", None, ["fringe_apron"])
+    if o.has("mask") and over == "jerkin":                                  # torn neck: a round one
+        clip(o, "jerkin", 41 - 9 * np.cos(az_()) - el_())
     if o.has("sash") and over:                                              # crumpled where it crosses the shoulder
         v, F = o.sub("sash"); x = d["x"][v].astype(float); w = np.clip((x[:, 2] - nk[2] + 0.11) / 0.04, 0, 1); fl = join([skin, o.cloud(over, skin)]); d["x"][v] = smooth(x, F, w * 0.7, fl, 0.004, 0.022, 50 if lod == 0 else 16)
     # --- linen
@@ -584,22 +790,61 @@ def mend(cid, B, P, o, lod, rect):
             split4(o, "aventail")
         fl = join([skin] + [o.cloud(n, skin, 0.006) for n in ("coat", "mail", "jerkin", "sash", "mask", "shift") if o.has(n)]); hang(o, fl, o.cloud("cap"), rounds=420 if lod == 0 else 260)
     say.append(layers(o, skin, nk, lod))
-    for clip_, fr in ((("idle", 0), ("idle", 120), ("walk", 14), ("walk", 47)) if lod == 0 else (("idle", 0),)) if o.has("cape") or o.has("cloak") else ():      # under capes again as the arms hang and swing: always further in
+    for clip_, fr in ((("idle", 0), ("idle", 120), ("walk", 14), ("walk", 47)) if lod == 0 else (("idle", 0),)) if o.has("cape") or o.has("cloak") else (("idle", 0),):      # under capes again as the arms hang and swing: always further in
         S_ = B.skinmats(B.clip_loc(clip_, fr)); q = d["x"].astype(float); w = d["W"].astype(float); q0 = lbs(S_, w, q); d["x"] = q0.copy(); keep = o.x0; o.x0 = q0.copy()
-        sk_ = Cloud(lbs(S_, b["W"].astype(float), X), BF, 0.012); top_ = join([o.cloud(n, sk_) for n in ("cape", "cloak") if o.has(n)])
-        for n in [n for n in o.names if o.has(n) and n not in ("hood", "cape", "cloak", "aventail") and not n.startswith(("float", "roll_hood", "fringe_hood", "roll_cape", "fringe_cape", "fringe_cloak", "tuft", "brooch", "cloak", "ker", "horn", "cap"))]:
-            w_, T = o.sub(n); y = under(d["x"][w_].astype(float), T, top_, 0.004, 0.022, rounds=2, lat=0.004, slope=0.6); t = y - q0[w_]; l = np.linalg.norm(t, axis=1); d["x"][w_] = q0[w_] + t * np.minimum(1, 0.018 / np.maximum(l, 1e-9))[:, None]
+        sk_ = Cloud(lbs(S_, b["W"].astype(float), X), BF, 0.012)
+        if (clip_, fr) == ("idle", 0):                                        # what only crumples when the arms come down
+            k = {}
+            for n in ("cloak", "cape", "coat", "kirtle", "tunic"):
+                if o.has(n) and not o.has(f"tuft_{n}"):
+                    k[n] = unfold(o, n, sk_, lod); follow(o, n, None, [q_ for q_ in o.names if q_.startswith((f"fringe_{n}", f"roll_{n}", f"tuft_{n}"))])
+            for n in ("cape", "hood", "jerkin", "sash", "coat", "kirtle", "tunic"):      # linings of hems stay behind the cloth
+                if not o.has(n):
+                    continue
+                v, F = o.sub(n); x = d["x"][v].astype(float); fn = np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]); q_ = x[F].mean(1); out_ = (unit(fn) * sk_.normal(q_)).sum(1)
+                a_ = np.zeros(len(x), bool); a_[F[out_ < -0.15].ravel()] = True; b_ = np.zeros(len(x), bool); b_[F[out_ > 0.15].ravel()] = True; a_ &= ~b_
+                if a_.any() and a_.mean() < 0.4:
+                    for _ in range(2):
+                        c_ = Cloud(x, F[out_ > 0.15], 0.004); h, l, nn = c_(x[a_]); x[a_] -= nn * (np.clip(h + 0.003, 0, 0.02) * (h < 0.02) * (l < 0.012))[:, None]
+                    d["x"][v] = x
+            for n, least in ((over, 0.0085), ("sash", 0.0125)) if over else ():
+                if o.has(n):
+                    v, F = o.sub(n); d["x"][v] = over_(d["x"][v].astype(float), F, sk_, least); follow(o, n, None, [q_ for q_ in o.names if q_.startswith((f"fringe_{n}", f"roll_{n}"))])
+            if base:
+                v = o.v(base); v = v[np.array([k_.startswith(("upperarm", "lowerarm")) for k_ in np.array(B.bones)[d["W"][v].argmax(1)]])]
+                for _ in range(2):
+                    h, l, nn = sk_(d["x"][v].astype(float)); m = (h < 0.0045) & (h > -0.03) & (l < 0.02); d["x"][v] += (nn * ((0.0045 - h) * m)[:, None]).astype("f4")
+                if over:
+                    v, T = o.sub(base); d["x"][v] = under(d["x"][v].astype(float), T, o.cloud(over, sk_), 0.0028, 0.045 if over == "mail" else 0.030, sel=None if over == "mail" else np.array([k_.split("_")[0] in ("pelvis", "spine", "thigh", "calf") for k_ in np.array(B.bones)[d["W"][v].argmax(1)]]), rounds=3, lat=0.005, slope=0.4)
+                    h, l, nn = sk_(d["x"][v].astype(float)); m = (h < 0.002) & (h > -0.03) & (l < 0.02); d["x"][v] += (nn * ((0.002 - h) * m)[:, None]).astype("f4")
+            say.append("in idle " + str({n: q_ for n, q_ in k.items() if q_}))
+        top_ = join([o.cloud(n, sk_) for n in ("cape", "cloak") if o.has(n)])
+        for n in [] if top_ is None else [n for n in o.names if o.has(n) and n not in ("hood", "cape", "cloak", "aventail") and not n.startswith(("float", "roll_hood", "fringe_hood", "roll_cape", "fringe_cape", "fringe_cloak", "tuft", "brooch", "cloak", "ker", "horn", "cap"))]:
+            w_, T = o.sub(n); y = under(d["x"][w_].astype(float), T, top_, 0.004, 0.022, sel=None if n != "kirtle" else ~np.array([k.startswith("lowerarm") for k in dom[w_]]), rounds=2, lat=0.004, slope=0.6); t = y - q0[w_]; l = np.linalg.norm(t, axis=1); d["x"][w_] = q0[w_] + t * np.minimum(1, 0.018 / np.maximum(l, 1e-9))[:, None]
         m = np.linalg.norm(d["x"] - q0, axis=1) > 1e-4; q[m] = unlbs(S_, w[m], d["x"][m].astype(float)); d["x"] = q.astype("f4"); o.x0 = keep
     if o.has("lace0"):                                                    # side laces lie on the jerkin
         c = o.cloud(over, skin) if over else None
         for n in [q for q in o.names if q.startswith("lace") and q[4:5] in "01" and o.has(q)]:
             v = o.v(n); h, l, nn = c(d["x"][v]); m = (h < 0.0022) & (h > -0.03) & (l < 0.012); d["x"][v] += (nn * ((0.0022 - h) * m)[:, None]).astype("f4")
     if o.has("shift"):                                                       # it ends a little way in under the garments
-        sf = np.nonzero(o.f("shift"))[0]; v = o.v("shift"); c = join([o.cloud(n, skin) for n in UP if n != "shift" and o.has(n)]); l = np.zeros(len(d["x"])); x = d["x"][v]; h, l_, nn = c(x); op = v[(l_ > 0.006) | (h > 0)]
+        sf = np.nonzero(o.f("shift"))[0]; v = o.v("shift"); c = join([o.cloud(n, skin) for n in UP if n != "shift" and o.has(n)]); l = np.zeros(len(d["x"])); x = d["x"][v]; h, l_, nn = c(x); op = v[((l_ > 0.006) | (h > 0)) & (np.hypot(x[:, 0], x[:, 1] - nk[1]) < 0.150) & (x[:, 2] > nk[2] - 0.17)]
         far = np.ones(len(d["x"]), bool)
         if len(op):
             far[v] = (cKDTree(d["x"][op]).query(x)[0] > 0.035) | (np.hypot(x[:, 0], x[:, 1] - nk[1]) > 0.165)
-        m = np.zeros(len(d["F"]), bool); m[sf] = far[d["F"][sf]].all(1); o.drop(m); say.append(f"shift -{int(m.sum())}")
+        m = np.zeros(len(d["F"]), bool); m[sf] = far[d["F"][sf]].any(1)
+        for clip_, k_ in (("sit", "sit"), ("cower", "cower"), ("run", "")) if base else ():      # nor does it come out when she sits
+            S_ = B.skinmats(B.clip_loc(clip_, 60 if k_ else 10)); y = lbs(S_, d["W"].astype(float), d["x"].astype(float) + (d[k_] if k_ in d else 0)); bv, bF = o.sub(base); c = Cloud(y[bv], bF, 0.006, Cloud(lbs(S_, b["W"].astype(float), X), BF, 0.012)); q = d["x"][d["F"][sf]].mean(1); h, l, nn = c(y[d["F"][sf]].mean(1)); m[sf] |= (h > 0.001) & (l < 0.012) & (np.hypot(q[:, 0], q[:, 1] - nk[1]) > 0.10)
+        o.drop(m); say.append(f"shift -{int(m.sum())}")
+    for n in ("cape",) if o.has("cape") else ("cloak",) if o.has("cloak") else ():
+        c = o.cloud(n, skin); v, F = o.sub(n); u, k = edges(F); x = d["x"][v]; r = np.unique(u[k == 1]); r = x[r][x[r][:, 2] < nk[2] - 0.05]; r = cKDTree(r) if len(r) else None; m = np.zeros(len(d["F"]), bool)
+        for q in ("coat", "kirtle", "tunic", "jerkin", "mail", "sash", "bandolier") if r is not None else ():
+            f = np.nonzero(o.f(q))[0]; y = d["x"][d["F"][f]].mean(1); h, l, _ = c(y); tor = ~np.array([k_.startswith(("upperarm", "lowerarm")) for k_ in np.array(B.bones)[d["W"][d["F"][f][:, 0]].argmax(1)]], bool) | np.full(len(f), n == "cape"); m[f[(h < 0.002) & (h > -0.09) & (l < 0.008) & (r.query(y)[0] > (0.075 if n == "cape" else 0.13)) & tor]] = True
+        o.drop(m); say.append(f"under it -{int(m.sum())}")
+    if o.has("apron"):                                                       # the dress right behind the apron is never seen, and would come through it when she runs
+        c = o.cloud("apron", skin); v, F = o.sub("apron"); u, k = edges(F); r = cKDTree(d["x"][v][np.unique(u[k == 1])]); f = np.nonzero(o.f(base))[0]; y = d["x"][d["F"][f]].mean(1); h, l, _ = c(y); m = np.zeros(len(d["F"]), bool); m[f[(h < 0.004) & (h > -0.10) & (l < 0.012) & (r.query(y)[0] > 0.03) & (y[:, 2] < np.median(d["x"][o.v("belt")][:, 2]) - 0.03)]] = True
+        o.drop(m); say.append(f"behind the apron -{int(m.sum())}")
+    if False:
+        say.append(f"never seen -{int(m.sum())}")
     badge(o, "mail" if over == "mail" else "coat", B)
     # --- skin at the edges of the cloth
     if lod == 0:
@@ -614,11 +859,12 @@ def mend(cid, B, P, o, lod, rect):
                 q[k] = q[k][~bad]
     # --- normals of everything that moved
     mv = np.linalg.norm(d["x"] - o.x0, axis=1) > 3e-4; big = np.unique(d["part"][mv[d["F"]].any(1)])
+    S_ = B.skinmats(B.clip_loc("idle", 0)); xp = lbs(S_, d["W"].astype(float), d["x"].astype(float)); Mi = np.linalg.inv(np.einsum("vb,bij->vij", d["W"].astype(float), np.asarray(S_)[:, :3, :3]) + 1e-9 * np.eye(3))      # shaded as they hang with the arms down, turned back to the bind pose
     for i in big:
         f = d["part"] == i
         if o.names[i] in ("shift", "cap", "cap_rivets", "cap_liner") or o.names[i].startswith("fringe"):
             continue
-        N = corner_normals(d["x"].astype(float), d["F"][f], 62); m = dilate(d["F"][f], mv, 1)[d["F"][f]].any(1); a = d["N"][f]; a[m] = N[m]; d["N"][f] = a
+        N = corner_normals(xp, d["F"][f], 62); N = unit(np.einsum("fcij,fcj->fci", Mi[d["F"][f]], N)); m = dilate(d["F"][f], mv, 1)[d["F"][f]].any(1); a = d["N"][f]; a[m] = N[m]; d["N"][f] = a
     print(f"[mend] {cid} LOD{lod}: moved " + ", ".join(say) + f"; {len(d['F'])} tris", flush=True)
 
 
