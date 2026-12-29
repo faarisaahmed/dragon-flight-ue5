@@ -146,9 +146,10 @@ class Panels:
                 tab.append((len(cu), 0))
                 continue
             q = dict(dict(width=(1.2, 4.), tall=(1.5, 7.), depth=.5, quiet=.5, broken=.10, under=.10, tilt=.18, height=14.), **q)
-            u, dp = [0.], q["depth"]
-            while u[-1] < L:
-                u.append(u[-1] + rng.uniform(*q["width"]) * rng.choice([.4, .8, 1., 1.6], p=[.2, .3, .35, .15]))
+            u, dp, cl = [0.], q["depth"], 0.
+            while u[-1] < L:            # joints come in clusters: a few metres of close ones, then a broad quiet slab
+                cl = .8 * cl + .6 * rng.normal()
+                u.append(u[-1] + max(.45, rng.uniform(*q["width"]) * rng.choice([.35, .8, 1., 1.6], p=[.2, .3, .3, .2]) * np.exp(np.clip(.65 * cl, -1.1, 1.1))))
             n = len(u)
             m = np.arange(0, n + 8, 4)
             slow, busy = np.interp(np.arange(n), m, rng.normal(size=len(m))), np.interp(np.arange(n), m, rng.random(len(m)))

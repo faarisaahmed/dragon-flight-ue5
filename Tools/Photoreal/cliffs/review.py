@@ -20,6 +20,7 @@ import view as PV  # noqa: E402  (plants/view.py: the plants' own material rules
 
 KIT = os.path.join(S.ROOT, "Data/Photoreal/Cliffs")
 _lib, _pl = {}, {}
+REACH = float(os.environ.get("REACH", "1"))          # how far plants are drawn, x the usual 45-75 m
 
 
 def wet(m):
@@ -100,7 +101,7 @@ def put(name, x=0, y=0, z=0, turn=0, sc=1, plants=True, near=None, col=None):
             me = plant(n)
             for px, py, pz, yaw, s, nx, ny, nz in L:
                 p = M @ Vector((px, py, pz))
-                if near and min((p - c).length for c in near) > (45 if "drift" in n else 75):
+                if near and min((p - c).length for c in near) > (45 if "drift" in n else 75) * REACH:
                     continue
                 o = bpy.data.objects.new(n, me)
                 q = Vector((0, 0, 1)).rotation_difference(Vector((nx, ny, nz))).to_matrix().to_4x4()

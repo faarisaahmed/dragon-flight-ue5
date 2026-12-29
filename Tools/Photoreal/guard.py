@@ -6,6 +6,7 @@
 Looks every 8 s at the memory footprint (swapped and compressed memory included) of this art pass's own headless jobs:
   - more than MAX_GB in one job: that job is stopped (a sane job needs 2-10 GB);
   - less than LOW_GB free on the data volume: the biggest job over LOW_JOB_GB is stopped, otherwise a warning.
+In light mode (the file Data/Photoreal/_cache/light exists, see bl.py) the limit for one job is LIGHT_GB.
 Own jobs are python or `Blender -b` processes with Photoreal in the command or working folder, or run from the folder in
 PR_SCRATCH. Nothing else is ever touched.
 """
@@ -17,7 +18,8 @@ import subprocess
 import sys
 import time
 
-MAX_GB, LOW_GB, LOW_JOB_GB = 24, 20, 10
+MAX_GB, LIGHT_GB, LOW_GB, LOW_JOB_GB = 24, 10, 20, 10
+LIGHT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "Data", "Photoreal", "_cache", "light")
 SCRATCH = os.environ.get("PR_SCRATCH", "")
 DRY = "--dry" in sys.argv
 UNIT = {"B": 1 / 2**30, "K": 1 / 2**20, "M": 1 / 1024, "G": 1.0, "T": 1024.0}
@@ -71,14 +73,19 @@ def stop(pid, gb, cmd, why):
 
 def main():
     say(f"guard on: {MAX_GB} GB a job, {LOW_GB} GB of disk")
-    warned = 0
+    warned, was = 0, False
     while True:
+        light = os.path.exists(LIGHT)
+        top_gb = LIGHT_GB if light else MAX_GB
+        if light != was:
+            was = light
+            say(f"light mode {'on' if light else 'off'}: {top_gb} GB a job")
         free = shutil.disk_usage("/System/Volumes/Data").free / 2**30
         low = free < LOW_GB
-        for gb, pid in big(LOW_JOB_GB if low else MAX_GB):
+        for gb, pid in big(min(LOW_JOB_GB, top_gb) if low else top_gb):
             cmd = own(pid)
             if cmd:
-                stop(pid, gb, cmd, f"disk {free:.0f} GB free" if low else f"over {MAX_GB} GB")
+                stop(pid, gb, cmd, f"disk {free:.0f} GB free" if low else f"over {top_gb} GB")
                 if low:
                     break
         if low and time.time() - warned > 300:

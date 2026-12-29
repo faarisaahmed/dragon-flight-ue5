@@ -88,22 +88,94 @@ NAZ = 12
 LEVEL, STEP, MUL = 20, 32, 4096       # codes from 100 up: class * 32 + direction (0..11) or level (20)
 
 
-def charts(K, P, F, side_min=.18):
-    """Chart per triangle: 0..99 flow fronts; from 100 upright planes by direction and level ones. Returns labels, tri flow, vertex parts."""
+def regions(lab, jump, a, b, area, min_area=.5, min_tris=200, smooth_it=8):
+    """One texture island per region: labels calmed by majority, then every patch that is small, and every triangle over which the projection
+    tears (jump), is given to the neighbour it shares most border with. Returns island per triangle and label per island."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    n = len(lab)
+    lab = settle(lab, a, b, area, 0., rounds=0, smooth_it=smooth_it)
+    jump = jump & (lab < 100)
+    s = (lab[a] == lab[b]) & ~jump[a] & ~jump[b]
+    c = connected_components(coo_matrix((np.ones(s.sum(), "i1"), (a[s], b[s])), shape=(n, n)), directed=False)[1]
+    cl = np.zeros(c.max() + 1, "i8")
+    cl[c] = lab
+    for _ in range(40):
+        ar, ct = np.bincount(c, area, minlength=len(cl)), np.bincount(c, minlength=len(cl))
+        small = (ct > 0) & ((ar < min_area) | (ct < min_tris))
+        if not small.any():
+            break
+        x, y = np.concatenate([c[a], c[b]]), np.concatenate([c[b], c[a]])
+        m = (x != y) & small[x] & ((ar[y] > ar[x]) | ((ar[y] == ar[x]) & (y > x)))
+        if not m.any():
+            break
+        u, cn = np.unique(x[m] * len(cl) + y[m], return_counts=True)
+        x, y = u // len(cl), u % len(cl)
+        o = np.lexsort((cn * np.where(cl[x] == cl[y], 3., 1.), x))          # rather to its own kind across a tear
+        x, y = x[o], y[o]
+        last = np.r_[x[1:] != x[:-1], True]
+        to = np.arange(len(cl))
+        to[x[last]] = y[last]
+        for _ in range(12):
+            to = to[to]
+        c = to[c]
+    u, c = np.unique(c, return_inverse=True)
+    return c.reshape(-1), cl[u]
+
+
+def relax(P, F, uv, isl, anchor, free=None, it=160):
+    """Every triangle asks for its true size of texture; the projection it came from holds the island in place over `anchor` metres.
+    A step's side takes its texture from the metre round it instead of drawing out one line of pixels."""
+    f = F.long()
+    a, b, c = P[f[:, 0]], P[f[:, 1]], P[f[:, 2]]
+    l1 = (b - a).norm(dim=1).clamp(min=1e-4)
+    t1 = (b - a) / l1[:, None]
+    x2 = ((c - a) * t1).sum(1)
+    y2 = ((c - a) - t1 * x2[:, None]).norm(dim=1).clamp(min=1e-4)
+    A = l1 * y2 / 2
+    d1, d2 = uv[f[:, 1]] - uv[f[:, 0]], uv[f[:, 2]] - uv[f[:, 0]]
+    sg = torch.zeros(int(isl.max()) + 1, device=DEV).index_add_(0, isl, (d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]))
+    y2 = y2 * torch.where(sg[isl] < 0, -1., 1.)             # ceilings are seen from the other side
+    gb, gc = torch.stack([1 / l1, -x2 / (l1 * y2)], 1), torch.stack([torch.zeros_like(l1), 1 / y2], 1)
+    g = [-(gb + gc), gb, gc]
+    n = len(P)
+    lim = 40.                                                # slivers may not shout down their neighbours
+    A = A * (lim / torch.stack([q.pow(2).sum(1).sqrt() for q in g]).max(0)[0]).clamp(max=1.)
+    D, m = torch.full((n,), 1e-9, device=DEV), torch.zeros(n, device=DEV)
+    for i in range(3):
+        D.index_add_(0, f[:, i], A * g[i].pow(2).sum(1))
+        m.index_add_(0, f[:, i], A / 3)
+    lam = m / anchor ** 2
+    if free is not None:
+        lam = torch.where(free, lam * 1e-3, lam)
+    x, uv0, v = uv.clone(), uv, torch.zeros_like(uv)
+    for k in range(it):
+        y = x + .88 * v
+        J1, J2 = [sum(y[f[:, i]] * g[i][:, j:j + 1] for i in range(3)) for j in range(2)]      # columns of the Jacobian
+        p, q = J1[:, 0] + J2[:, 1], J1[:, 1] - J2[:, 0]
+        r = (p * p + q * q).sqrt().clamp(min=1e-6)
+        p, q = p / r, q / r
+        e1, e2 = J1 - torch.stack([p, q], 1), J2 - torch.stack([-q, p], 1)
+        G = lam[:, None] * (y - uv0)
+        for i in range(3):
+            G.index_add_(0, f[:, i], (A[:, None] * (e1 * g[i][:, :1] + e2 * g[i][:, 1:])))
+        nx = y - .55 * G / (D + lam)[:, None]
+        v, x = nx - x, nx
+    return x
+
+
+def charts(K, P, F, min_area=.5, min_tris=200):
+    """Island per triangle: broad regions that carry the flow's own front (labels 0..99) or a plane, upright by direction or level (100 up)."""
     x, y, z, f, d, u, seg, o, pid, uv, top = K.parts(P)
     Fl = F.long()
     a, b, c = P[Fl[:, 0]], P[Fl[:, 1]], P[Fl[:, 2]]
     g = torch.cross(b - a, c - a, dim=1)
     ar = g.norm(dim=1) / 2
-    # judge direction from a slightly calmed normal
+    # the direction is that of the metre round a triangle, not its own
     N = fast.vnormals(P, F)
-    Ns = smooth(F, N, 2)
-    n = Ns[Fl].sum(1)
-    n = n / n.norm(dim=1, keepdim=True).clamp(min=1e-9)
-    n = n * .6 + g / (2 * ar[:, None].clamp(min=1e-12)) * .4
+    n = smooth(F, N, 7 if K.prism else 26)[Fl].sum(1)
     n = n / n.norm(dim=1, keepdim=True).clamp(min=1e-9)
     tf = f[Fl].median(1)[0]
-    # way the flow's front looks here
     pv = K.O.pv.view(-1, 6)
     first, cnt = K.O.tab.view(-1, 2)[:, 0].long(), K.O.tab.view(-1, 2)[:, 1].long()
     sg = seg[Fl[:, 0]].long().clamp(max=cnt[tf] - 1)
@@ -112,62 +184,33 @@ def charts(K, P, F, side_min=.18):
     e = e / e.norm(dim=1, keepdim=True).clamp(min=1e-6)
     m = torch.stack([e[:, 1], -e[:, 0]], 1)
     fr = (n[:, :2] * m).sum(1)
-    uu = u[Fl]
-    jump = (uu.max(1)[0] - uu.min(1)[0]) > 1.2 * (P[Fl].max(1)[0] - P[Fl].min(1)[0]).norm(dim=1) + .1
     hz = n[:, :2].norm(dim=1)
     az = torch.floor((torch.atan2(n[:, 1], n[:, 0]) / (2 * np.pi) + 1) * NAZ + .5).long() % NAZ
-    # a level face belongs to the contact it lies at (its cracks are that contact's relief); a column's side to its column
-    zc = torch.stack([_look(K, g, x, y) for g in K.smooth])
+    zc = torch.stack([_look(K, q, x, y) for q in K.smooth])
     kc = (zc - z[None]).abs().min(0)[1][Fl].median(1)[0]
     up = LEVEL + STEP * (kc + 1)
     cls = torch.zeros_like(tf)
     if K.prism:
         cp = pid[Fl].median(1)[0].long()
         cls = torch.where(tf == K.prism["flow"], 1 + (cp * 7919) % 29, cls)
-    flat = 100 + torch.where(n[:, 2].abs() > hz * 1.15, up, az + STEP * cls)
-    lab = flat
-    ok = (fr > .52) & (n[:, 2].abs() < .80) & ~jump
+    flat = 100 + torch.where(n[:, 2].abs() > hz * 1.25, up, az + STEP * cls)
+    ok = (fr > .55) & (n[:, 2].abs() < .72)
     if K.prism:
         ok = ok & (tf != K.prism["flow"])
+    q = K.warped((a + b + c) / 3)
     if K.fall:              # broken faces behind the front carry the scan by their own plane
-        ok = ok & (K.fell(K.warped((a + b + c) / 3)) < -.12)
-    lab = torch.where(ok, tf, lab)
-    # what the scan would look like on it: how much a metre of rock is squeezed or drawn out
+        ok = ok & (K.fell(q) < -.12)
+    if K.face or K.planes:  # and so do the faces erosion has laid bare
+        ok = ok & (K.eroded(q[:, 0], q[:, 1], q[:, 2], tf) < -.15)
     q = torch.stack([x, y, z], 1)
-    uu = torch.stack([K.O(q[Fl[:, i], 0], q[Fl[:, i], 1], q[Fl[:, i], 2] - K.zref[tf], tf)[1] for i in range(3)], 1) * K.uscale[tf][:, None]
-    vv = q[Fl][:, :, 2]
-    e1, e2 = b - a, c - a
-    l1 = e1.norm(dim=1).clamp(min=1e-6)
-    t1 = e1 / l1[:, None]
-    x2 = (e2 * t1).sum(1)
-    y2 = (e2 - t1 * x2[:, None]).norm(dim=1).clamp(min=1e-6)
-    du1, dv1, du2, dv2 = uu[:, 1] - uu[:, 0], vv[:, 1] - vv[:, 0], uu[:, 2] - uu[:, 0], vv[:, 2] - vv[:, 0]
-    a11, a21 = du1 / l1, dv1 / l1
-    a12, a22 = (du2 - a11 * x2) / y2, (dv2 - a21 * x2) / y2
-    s_, dt = a11 ** 2 + a12 ** 2 + a21 ** 2 + a22 ** 2, (a11 * a22 - a12 * a21).abs()
-    r_ = (s_ ** 2 - 4 * dt ** 2).clamp(min=0).sqrt()
-    smax, smin = ((s_ + r_) / 2).sqrt(), ((s_ - r_) / 2).clamp(min=0).sqrt()
-    bad = (smin < .42) | (smax > 2.4) | (smax > 1.9 * smin)
-    lab = torch.where((lab < 100) & bad, flat, lab)
+    U = torch.stack([K.O(q[Fl[:, i], 0], q[Fl[:, i], 1], q[Fl[:, i], 2] - K.zref[tf], tf)[1] for i in range(3)], 1) * K.uscale[tf][:, None]
+    jump = (U.max(1)[0] - U.min(1)[0]) > 1.6 * (P[Fl].max(1)[0] - P[Fl].min(1)[0]).norm(dim=1) + .12
     ta, tb = adjacency(F, len(P))
-    lab = settle(lab.cpu().numpy(), ta, tb, ar.cpu().numpy(), side_min)
-    # a small patch may have been given to a front although the scan is torn or drawn out in it: put such triangles back on a plane
-    j = (jump | bad).cpu().numpy() & (lab < 100)
-    lab[j] = flat.cpu().numpy()[j]
-    lab = repair(lab, g, up, cls)
-    return lab, tf, dict(x=x, y=y, z=z, f=f, d=d, u=u, o=o, pid=pid, top=top, area=ar)
-
-
-def repair(lab, g, up, cls, lim=.5):
-    """A triangle that stands steeply to its plane goes to the plane it really faces. g: face normals, any length."""
-    l = T(lab, torch.long)
-    code = (l - 100) % STEP
-    an = code.float() / NAZ * 2 * np.pi
-    gn = g / g.norm(dim=1, keepdim=True).clamp(min=1e-12)
-    co = torch.where(code == LEVEL, gn[:, 2].abs(), (gn[:, 0] * torch.cos(an) + gn[:, 1] * torch.sin(an)).abs())
-    ra = torch.floor((torch.atan2(gn[:, 1], gn[:, 0]) / (2 * np.pi) + 1) * NAZ + .5).long() % NAZ
-    rl = 100 + torch.where(gn[:, 2].abs() > gn[:, :2].norm(dim=1), up, ra + STEP * cls)
-    return torch.where((l >= 100) & (co < lim), rl, l).cpu().numpy()
+    A_ = ar.cpu().numpy()
+    k = settle(ok.cpu().numpy().astype("i8"), ta, tb, A_, min_area, rounds=3, smooth_it=8).astype(bool)
+    lab = np.where(k, tf.cpu().numpy(), flat.cpu().numpy())
+    isl, il = regions(lab, jump.cpu().numpy(), ta, tb, A_, min_area, min_tris)
+    return isl, il, tf, dict(x=x, y=y, z=z, f=f, d=d, u=u, o=o, pid=pid, top=top, area=ar, jump=jump)
 
 
 def plane_uv(p, q, l):
@@ -178,39 +221,62 @@ def plane_uv(p, q, l):
     return torch.where((code == LEVEL)[:, None], q[:, :2] + 3.3 * (c - 1)[:, None], side)
 
 
+def majority(m, isl):
+    """One rock set per island (area does not matter much: most triangles)."""
+    k = int(m.max()) + 1
+    n = int(isl.max()) + 1
+    c = np.bincount(isl * k + m.cpu().numpy(), minlength=n * k).reshape(n, k)
+    return T(c.argmax(1)[isl], torch.long)
+
+
 def _look(K, g, x, y):
     from sod import _grid
     return _grid(K, g, x, y)
 
 
-def split(K, P, F, lab, tf, info):
-    """Vertices doubled along chart borders. Returns dict(P, N, UV metres, F, src, lab per tri)."""
+def split(K, P, F, isl, il, info):
+    """Vertices doubled along the islands' borders, texture coordinates laid and relaxed. Returns dict(P, N, UV metres, F, src, lab per tri)."""
     f = F.cpu().numpy().astype("i8")
-    # planes and level charts take the flow too, so that they keep its rock
-    key = f.reshape(-1) * MUL + np.repeat(lab, 3)
-    u, inv = np.unique(key, return_inverse=True)
-    src, vl = u // MUL, u % MUL
-    F2 = inv.reshape(-1, 3).astype("i4")
-    s = T(src, torch.long)
-    l = T(vl, torch.long)
+    n = len(il)
+    u, inv = np.unique(f.reshape(-1) * n + np.repeat(isl, 3), return_inverse=True)
+    src, vi = u // n, u % n
+    Fn = T(inv.reshape(-1, 3).astype("i4"), torch.int32).contiguous()
+    s, l = T(src, torch.long), T(il[vi], torch.long)
     p = P[s]
     q = torch.stack([info["x"][s], info["y"][s], info["z"][s]], 1)
-    uv = torch.zeros(len(s), 2, device=DEV)
-    m = torch.nonzero(l < 100)[:, 0]
-    if len(m):
-        ff = l[m]
-        _, uu, _ = K.O(q[m, 0], q[m, 1], q[m, 2] - K.zref[ff], ff)
-        uv[m] = torch.stack([uu * K.uscale[ff], q[m, 2]], 1) + K.off[ff]
-    m = torch.nonzero(l >= 100)[:, 0]
-    uv[m] = plane_uv(p[m], q[m], l[m])
-    Fn = T(F2, torch.int32).contiguous()
-    Nc = fast.vnormals(p, Fn)
-    Na = fast.vnormals(P, F)[s]
-    c = (Nc * Na).sum(1, keepdim=True)
-    w = ss(.94, .80, c)
-    n = Na * (1 - w) + Nc * w
-    n = n / n.norm(dim=1, keepdim=True).clamp(min=1e-9)
-    return dict(P=p, N=n, UV=uv, F=Fn, src=s, q=q)
+    uv = plane_uv(p, q, l.clamp(min=100))
+    fr = l < 100
+    ff = l.clamp(max=len(K.f) - 1)
+    uu = K.O(q[:, 0], q[:, 1], q[:, 2] - K.zref[ff], ff)[1]
+    uv = torch.where(fr[:, None], torch.stack([uu * K.uscale[ff], q[:, 2]], 1) + K.off[ff], uv)
+    # corners that only tearing triangles use have no true place on the front: they find one from their neighbours
+    calm = torch.zeros(len(s), device=DEV)
+    j = (~info["jump"]).float()
+    for i in range(3):
+        calm.index_add_(0, Fn[:, i].long(), j)
+    free = fr & (calm < .5)
+    if free.any():
+        uv = fill_in(Fn, uv, free)
+    uv = relax(p, Fn, uv, T(isl, torch.long), .55, free)
+    Nc, Na = fast.vnormals(p, Fn), fast.vnormals(P, F)[s]
+    w = ss(.94, .80, (Nc * Na).sum(1, keepdim=True))
+    nn = Na * (1 - w) + Nc * w
+    return dict(P=p, N=nn / nn.norm(dim=1, keepdim=True).clamp(min=1e-9), UV=uv, F=Fn, src=s, q=q, isl=isl, lab=il[isl])
+
+
+def fill_in(F, uv, free, it=30):
+    e = edges(F)
+    e = torch.cat([e, e.flip(1)])
+    known = ~free
+    for _ in range(it):
+        w = torch.zeros(len(uv), device=DEV).index_add_(0, e[:, 0], known[e[:, 1]].float())
+        m = torch.zeros_like(uv).index_add_(0, e[:, 0], uv[e[:, 1]] * known[e[:, 1]][:, None]) / w.clamp(min=1)[:, None]
+        new = ~known & (w > 0)
+        if not new.any():
+            break
+        uv = torch.where(new[:, None], m, uv)
+        known = known | new
+    return uv
 
 
 def paint(K, P, F, info, look):
@@ -240,7 +306,7 @@ def paint(K, P, F, info, look):
     # corners hold dirt and stay dark, edges are rubbed pale
     k1, k2 = curvature(P, F, N, 3), curvature(P, F, N, 14)
     cv = (k1 / .05).clamp(-1, 1) * .5 + (k2 / .16).clamp(-1, 1) * .5
-    c = c * (1 + .30 * cv.clamp(min=0) - .42 * (-cv).clamp(min=0))[:, None]
+    c = c * (1 + .28 * cv.clamp(min=0) - .16 * (-cv).clamp(min=0))[:, None]        # the shade in a corner is the light's business
     # water: drips in lines down the face, thicker under ledges and in corners
     drip = S.fbm(torch.stack([x * .75 + .55 * mid * .3, y * .75, z * .035], 1), 4, 210) * 2
     under = ss(6., 0., info["top"] - z) * .35
@@ -248,7 +314,7 @@ def paint(K, P, F, info, look):
     cur = S.fbm(torch.stack([x * .16 + .12 * mid, y * .16, z * .010], 1), 4, 219) * 2
     drip = torch.maximum(drip, ss(.15, .6, cur) * (.75 + .5 * drip))
     wet = ss(.35, .85, drip + under + .5 * slow + (L["wet"] - .5) * .9 - .25 * cv) * (N[:, 2] < .75).float()
-    c = c * (1 - .50 * wet)[:, None]
+    c = c * (1 - .34 * wet)[:, None]
     # red wash under the tuff bands
     nk = len(K.f)
     ab = T(np.array([1. if k + 1 < nk and K.f[k + 1].get("kind") == "tuff" else 0. for k in range(nk)]))[f]
@@ -274,33 +340,68 @@ def paint(K, P, F, info, look):
     # birds: white on sills and in runs below them
     if L["guano"] > 0:
         zone = ss(-.1, .5, fb(.06, .06, .09, 3, 214, 7.) + (L["guano"] - .5)) * ss(9., 15., zd + 3 * mid)
-        sill = ss(.35, .8, N[:, 2]) * ss(-.35, .55, mid + .5 * fine) * torch.where(f == len(K.f) - 1, .25, 1.)     # ledges, in blotches; rain keeps the open tops grey
-        runs = ss(.30, .75, S.fbm(torch.stack([x * 1.7, y * 1.7, z * .16], 1), 4, 215) * 2 + .4 * ss(2.8, .2, info["top"] - z)) * ss(.55, .2, N[:, 2])
-        spk = ss(.52, .8, S.fbm(torch.stack([x * 4.2, y * 4.2, z * 2.2], 1), 2, 225) * 2 + .25 * cv) * .8
-        g = zone * (sill * .75 + runs * .75 + spk) * (.7 + .3 * fine)
+        # they sit on sills and block tops: white there, and in fans that run down from each and fade over a few metres
+        seat = ss(.45, .85, N[:, 2]) * ss(-.25, .45, fb(.22, .22, .22, 3, 226)) * torch.where(f == len(K.f) - 1, L.get("cap", .45), 1.)
+        dn = droppings(P, seat * zone)
+        lines = .35 + .65 * ss(-.25, .5, S.fbm(torch.stack([x * 1.9, y * 1.9, z * .13], 1), 4, 215) * 2)
+        g = torch.maximum(seat * zone * (.75 + .25 * fine), dn * lines * ss(.65, .3, N[:, 2]))
         c = mix(c, T([.46, .45, .41]).expand_as(c), g * min(1., L["guano"] * 1.3))
     w = wet * .75
     if L["tide"]:
         c, w = tide(c, w, z, N, fb, mid, fine, L.get("black", 1.), L.get("bare", 1.))
-    return c.clamp(.008, .6) * L["tone"], w.clamp(0, 1), dict(cv=cv, N=N, moss=moss)
+    return floor_(c * L["tone"]), w.clamp(0, 1), dict(cv=cv, N=N, moss=moss)
 
 
 def _mix(a, b, t):
     return a + (b - a) * t.clamp(0, 1)[:, None]
 
 
+def floor_(c, least=.047):
+    """No rock is darker than wet basalt: the hue stays, the value is held up (the maps' own darkest grain still goes a third below this)."""
+    l = (c * T([.2126, .7152, .0722])).sum(1, keepdim=True).clamp(min=1e-4)
+    k = torch.maximum(l, least * (.72 + .28 * torch.tanh(l / least)))
+    return (c * k / l).clamp(.012, .6)
+
+
+def droppings(P, seat, h=.5, reach=6.):
+    """What falls from the seats: carried down a coarse grid, a little to each side, fading over `reach` metres."""
+    from scipy import ndimage as ndi
+    p = P.cpu().numpy()
+    lo = p.min(0) - h
+    n = ((p.max(0) - lo) / h).astype(int) + 2
+    i = ((p - lo) / h).astype(int)
+    G = np.zeros(n, "f4")
+    np.maximum.at(G, tuple(i.T), seat.cpu().numpy())
+    solid = np.zeros(n, bool)
+    solid[tuple(i.T)] = True
+    k = np.exp(-h / reach)
+    run = np.zeros(n[:2], "f4")
+    for z in range(n[2] - 1, -1, -1):
+        run = np.maximum(run * k, ndi.uniform_filter(run, 3) * .6 * k)
+        run = np.where(solid[:, :, z], np.maximum(run, G[:, :, z]), run * .75)
+        G[:, :, z] = run
+    G = ndi.gaussian_filter(G, .6)
+    return T(G[tuple(i.T)])
+
+
 def tide(c, w, z, N, fb, mid, fine, black=1., bare=1.):
-    """What the sea does to rock: weed below, barnacles, the black lichen belt, then a grey zone the spray keeps bare."""
-    e = 1.3 * fb(.16, .16, .1, 4, 216) + .5 * fine
+    """What the sea does to rock, in belts one can read from a boat: wrack to the low water, a pale crust of barnacles, green film on the
+    treads and seeps, the black lichen above it, then rock the spray keeps bare."""
+    e = 1.1 * fb(.16, .16, .1, 4, 216) + .35 * fine
     zz = z + e
-    c = c * (1 - .38 * ss(15., 5., zz))[:, None]
-    c = _mix(c, T([.021, .020, .020]) * (1 + .5 * fine + .3 * mid)[:, None], ss(8.2, 4.2, zz) * .95 * black * (1 - .5 * ss(-.2, .8, mid) * (black < 1)))
-    bar = ss(.1, .7, zz) * ss(2.0, 1.4, zz) * ss(-.1, .45, fb(.9, .9, .9, 4, 217) + .1)
-    c = _mix(c, T([.120, .112, .095]) * (1 + .3 * fine)[:, None], bar * min(1., .5 * bare))
-    c = _mix(c, T([.026, .023, .009]) * (1 + .6 * fine)[:, None], ss(.35, -.35, zz + .4 * fine) * .92)
-    al = ss(.40, 1.0, fb(.3, .3, .3, 4, 218) + .5 * N[:, 2]) * ss(3.4, 1.6, zz) * ss(-.6, .2, zz)
-    c = _mix(c, T([.036, .043, .014]) * (1 + .5 * fine)[:, None], al * .6)
-    return c, torch.maximum(w, ss(4.2, .8, zz) * (.35 + .65 * ss(-.35, .45, fb(.45, .45, .45, 4, 220) + ss(1., -.2, zz))))
+    v = (1 + .30 * fine + .25 * mid)[:, None]
+    c = c * (1 - .20 * ss(13., 5., zz))[:, None]
+    blk = ss(5.6, 3.6, zz + .8 * fb(.5, .5, .25, 4, 227)) * ss(1.5, 2.6, zz)
+    c = _mix(c, T([.050, .048, .045]) * v, blk * .88 * black)
+    low = ss(2.6, 1.6, zz)
+    c = _mix(c, T([.088, .076, .058]) * v, low * .75)               # brown film over everything the sea reaches
+    bar = low * ss(.0, .7, zz) * ss(-.42, .12, fb(.8, .8, .8, 4, 217) + .35 * fine)
+    c = _mix(c, T([.285, .265, .215]) * (1 + .22 * fine)[:, None], bar * min(1., .74 * bare))
+    al = ss(-.05, .55, fb(.22, .22, .30, 4, 218) + .55 * N[:, 2] + .15 * fine) * ss(4.4, 3.0, zz) * ss(1.0, 1.9, zz)
+    c = _mix(c, T([.092, .125, .024]) * v, al * .80)
+    c = _mix(c, T([.074, .050, .020]) * (1 + .5 * fine + .3 * mid)[:, None], ss(.75, .15, zz + .4 * fine) * .92)
+    wet = ss(4.4, 1.2, zz) * (.30 + .70 * ss(-.35, .45, fb(.45, .45, .45, 4, 220) + ss(1.2, -.2, zz)))
+    return c, torch.maximum(w, wet)
 
 
 def paint_stone(P, F, N, S, hue, look, wear=.5):
@@ -320,4 +421,4 @@ def paint_stone(P, F, N, S, hue, look, wear=.5):
     w = torch.zeros_like(z)
     if L["tide"]:
         c, w = tide(c, w, z, N, fb, mid, fine, L.get("black", 1.), L.get("bare", 1.))
-    return c.clamp(.008, .6) * L["tone"], w
+    return floor_(c * L["tone"]), w

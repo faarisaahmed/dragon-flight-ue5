@@ -99,7 +99,7 @@ def _sd(D, lo, h, x, y, z):
 
 
 @njit(parallel=True, fastmath=True, cache=True)
-def _march(D, lo, h, P, N, T, L, lift, bend, droop, hug, sink, seg, curl, cph, K):
+def _march(D, lo, h, P, N, T, L, lift, bend, droop, hug, sink, seg, curl, cph, K, hold):
     n = len(P); Q = np.zeros((n, K + 1, 3)); M = np.zeros((n, K + 1, 3))
     for i in prange(n):
         x, y, z = P[i] - N[i] * sink[i]; nx, ny, nz = N[i]; tx, ty, tz = T[i]; Q[i, 0] = (x, y, z); M[i, 0] = N[i]; st = L[i] / seg[i]; bx = ny * tz - nz * ty; by = nz * tx - nx * tz; bz = nx * ty - ny * tx
@@ -110,14 +110,16 @@ def _march(D, lo, h, P, N, T, L, lift, bend, droop, hug, sink, seg, curl, cph, K
             if g > e * .5:
                 gx /= g; gy /= g; gz /= g; d = _sd(D, lo, h, x, y, z); w = hug[i] * L[i] * (j / seg[i])
                 if d < w: x += gx * (w - d); y += gy * (w - d); z += gz * (w - d)
+                w = .0015 + hold[i] * L[i] * (j / seg[i])
+                if d > w: w = .85 * (d - w); x -= gx * w; y -= gy * w; z -= gz * w
                 nx = nx * .35 + gx * .65; ny = ny * .35 + gy * .65; nz = nz * .35 + gz * .65; g = 1 / math.sqrt(nx * nx + ny * ny + nz * nz + 1e-12); nx *= g; ny *= g; nz *= g; q = tx * nx + ty * ny + tz * nz; tx -= q * nx; ty -= q * ny; tz -= q * nz; g = 1 / math.sqrt(tx * tx + ty * ty + tz * tz + 1e-12); tx *= g; ty *= g; tz *= g; bx = ny * tz - nz * ty; by = nz * tx - nx * tz; bz = nx * ty - ny * tx
             Q[i, j] = (x, y, z); M[i, j] = (nx, ny, nz)
     return Q, M
 
 
-def cards(fd, P, N, D, L, W, lift, seg, rng, row, nrow, cols, sparse=1, fly=.08, roll=12., bend=.6, droop=0., hug=.10, sink=.001, curl=0., widen=1., nmix=.16, round_=.22, mirror=True, flymul=1.18):
-    """L, W metres; lift degrees; row: atlas row per card. returns v, n, uv, f, card id"""
-    n = len(P); b_ = lambda a: np.broadcast_to(np.asarray(a, float), n).astype('f8').copy(); T = nrm(D - (D * N).sum(1, keepdims=True) * N); T = nrm(T + np.cross(N, T) * rng.normal(0, .10, n)[:, None]); fl = rng.random(n) < fly; L = b_(L) * np.where(fl, flymul, 1.); seg = np.broadcast_to(seg, n).astype('i8').copy(); K = int(seg.max()); lf = np.radians(b_(lift) * rng.uniform(.7, 1.3, n) * np.where(fl, 1.4, 1.)); Q, M = _march(fd.D, fd.lo, fd.h, P.astype('f8'), N.astype('f8'), T, L, lf, b_(bend), b_(droop), b_(hug), b_(sink), seg, b_(curl) * rng.choice([-1., 1.], n), rng.uniform(0, 3., n), K)
+def cards(fd, P, N, D, L, W, lift, seg, rng, row, nrow, cols, sparse=1, fly=.08, roll=12., bend=.6, droop=0., hug=.10, sink=.001, curl=0., widen=1., nmix=.16, round_=.22, mirror=True, flymul=1.18, hold=9.):
+    """L, W metres; lift degrees; hug, hold: least and greatest height of the tip over the skin, in lengths: a coat that follows the body never shows the undersides of its cards; row: atlas row per card. returns v, n, uv, f, card id"""
+    n = len(P); b_ = lambda a: np.broadcast_to(np.asarray(a, float), n).astype('f8').copy(); T = nrm(D - (D * N).sum(1, keepdims=True) * N); T = nrm(T + np.cross(N, T) * rng.normal(0, .10, n)[:, None]); fl = rng.random(n) < fly; L = b_(L) * np.where(fl, flymul, 1.); seg = np.broadcast_to(seg, n).astype('i8').copy(); K = int(seg.max()); lf = np.radians(b_(lift) * rng.uniform(.7, 1.3, n) * np.where(fl, 1.4, 1.)); Q, M = _march(fd.D, fd.lo, fd.h, P.astype('f8'), N.astype('f8'), T, L, lf, b_(bend), b_(droop), b_(hug), b_(sink), seg, b_(curl) * rng.choice([-1., 1.], n), rng.uniform(0, 3., n), K, b_(hold))
     col = np.where(fl, rng.integers(cols - sparse, cols, n), rng.integers(0, cols - sparse, n)); mi = (rng.random(n) < .5) if mirror else np.zeros(n, bool); ro = np.radians(rng.normal(0, 1, n) * b_(roll)); Vs, Ns, Us, Fs, Is = [], [], [], [], []; base = 0; W = b_(W)
     for k in np.unique(seg):
         I = np.nonzero(seg == k)[0]; m = len(I); R = Q[I, :k + 1]; Nn = M[I, :k + 1]; dl = nrm(np.gradient(R, axis=1)); sd = nrm(np.cross(Nn, dl)); up = nrm(np.cross(dl, sd)); r = ro[I][:, None, None]; s2 = sd * np.cos(r) + up * np.sin(r); u2 = up * np.cos(r) - sd * np.sin(r); t = np.linspace(0, 1, k + 1); w = W[I][:, None, None] * (1 + (widen - 1) * t)[None, :, None]; A, B = R - s2 * w / 2, R + s2 * w / 2; bn = nrm(Nn * (1 - nmix) + u2 * nmix); v = np.stack([A, B], 2).reshape(-1, 3); vn = np.stack([nrm(bn - s2 * round_), nrm(bn + s2 * round_)], 2).reshape(-1, 3); ua = np.where(mi[I], .985, .015); u = np.zeros((m, k + 1, 2, 2)); u[:, :, 0, 0] = ((col[I] + ua) / cols)[:, None]; u[:, :, 1, 0] = ((col[I] + 1 - ua) / cols)[:, None]; u[..., 1] = ((row[I][:, None] + .004 + t[None] * .990) / nrow)[..., None]

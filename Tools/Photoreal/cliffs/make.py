@@ -60,7 +60,7 @@ class Build:
     def __init__(self, name, seed):
         self.name, self.parts, self.plants, self.N, self.rng = name, [], [], Noise(seed), np.random.default_rng(seed)
 
-    def rock(self, K, lo, hi, h, tris, look, box=None, keep=1):
+    def rock(self, K, lo, hi, h, tris, look, box=None, keep=1, buried=None):
         t = time.time()
         g = max(3.2 * h, .1)
         S, lost = X.supported(K.S, lo, hi, g, min((1.5 if K.prism else 2.1) * g, .38 if K.prism else .5)) if K.zmin > -2.1 or K.foot or K.prism or K.fall else (K.S, 0)
@@ -68,7 +68,8 @@ class Build:
         F = X.tris(P, Q)
         P, F, nc = X.biggest(P, F, keep)
         n0 = len(F)
-        # the back and the drowned foot need little: thin them first
+        if buried:
+            P, F = self.trim(P, F, buried, h)
         if len(F) > tris:
             P, F = fs.simplify(P, F, target_reduction=1 - tris / len(F), agg=3)
             P, F = np.asarray(P, "f4"), np.asarray(F, "i4")
@@ -76,18 +77,52 @@ class Build:
             F = F[ar > 1e-9]
             P, F, _ = X.biggest(P, F, keep)
         P, F = T(P), T(F, torch.int32).contiguous()
-        lab, tf, info = skin.charts(K, P, F)
-        M = skin.split(K, P, F, lab, tf, info)
+        isl, il, tf, info = skin.charts(K, P, F, *((.12, 50) if K.prism else (.5, 200)))
+        M = skin.split(K, P, F, isl, il, info)
         c, w, ex = skin.paint(K, P, F, info, look)
-        M["tint"], M["wet"], M["mat"], M["lab"] = c[M["src"]], w[M["src"]], K.kset[tf], lab
+        M["tint"], M["wet"], M["mat"] = c[M["src"]], w[M["src"]], skin.majority(K.kset[tf], isl)
         self.parts.append(M)
-        self.K, self.solid, self.mesh = K, S, (P.cpu().numpy(), F.cpu().numpy())
-        print(f"  {self.name}: rock {n0 / 1e6:.2f} M -> {len(F) / 1e6:.2f} M tris, {lost:.0f} m3 without support and {nc - keep} loose bits dropped, {time.time() - t:.0f} s", flush=True)
+        self.K, self.solid, self.mesh = K, S, (P, F)
+        print(f"  {self.name}: rock {n0 / 1e6:.2f} M -> {len(F) / 1e6:.2f} M tris in {len(il)} islands, {lost:.0f} m3 without support and {nc - keep} loose bits dropped, {time.time() - t:.0f} s", flush=True)
+
+    @staticmethod
+    def trim(P, F, buried, h):
+        """The part that stands in the hill: its back and its ends behind y = buried go, and the top there is calmed so that it takes few triangles."""
+        f = P[F]
+        c = f.mean(1)
+        n = np.cross(f[:, 1] - f[:, 0], f[:, 2] - f[:, 0])
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        # highest rock per half metre of plan
+        lo = P.min(0)
+        k = lambda q: ((q[:, 0] - lo[0]) / .5).astype(int) * 4096 + ((q[:, 1] - lo[1]) / .5).astype(int)
+        u, i = np.unique(k(P), return_inverse=True)
+        top = np.full(len(u), -99.)
+        np.maximum.at(top, i.reshape(-1), P[:, 2])
+        d = top[i.reshape(-1)] - P[:, 2]
+        d = d[F].min(1)
+        F = F[~((c[:, 1] > buried) & (d > 1.6))]
+        P, F, _ = X.biggest(P, F, 1)
+        w = np.clip((P[:, 1] - buried + 2.5) / 2.5, 0, 1)[:, None]
+        if (w > 0).any():
+            Q, Ft = T(P), T(F, torch.int32)
+            Q = skin.smooth(Ft, Q, 14).cpu().numpy()
+            P = (P * (1 - w) + Q * w).astype("f4")
+        return P, F
+
+    def turf(self, K, kind="ledge", dens=1., green=.5, **q):
+        """Turf wherever the finished rock lets it lie."""
+        S = sod.blanket(K, *self.mesh, seed=self.rng.uniform(0, 50), **q)
+        if S is None:
+            return
+        M = sod.dress(K, S, green)
+        M["mat"] = torch.where(M["mat"] == 1, NAMES.index("Peat"), NAMES.index("Turf"))
+        self.parts.append(M)
+        self.plants += sod.plants(K, S, self.rng, kind, dens)
 
     def sod(self, K, k, green=.5, kind=None, dens=1., **q):
         S = sod.ledge(K, k, seed=self.rng.uniform(0, 50), solid=self.solid if K is getattr(self, "K", None) else None, **q)
         if S is not None and getattr(self, "solid", None):
-            S = sod.settle(S, *self.mesh)
+            S = sod.settle(S, *[q.cpu().numpy() for q in self.mesh])
         if S is None:
             return
         M = sod.dress(K, S, green)

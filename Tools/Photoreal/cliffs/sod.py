@@ -244,25 +244,126 @@ def _grid(K, g, x, y):
 
 
 def planar(P, F, N=None, level=1.0, small=.25):
-    """Charts of upright and level planes for any mesh. Returns split mesh, as skin.split."""
+    """Broad islands of upright and level planes for any mesh, relaxed. Returns split mesh, as skin.split."""
     N = fast.vnormals(P, F) if N is None else N
     f = F.long()
-    n = skin.smooth(F, N, 2)[f].sum(1)
+    n = skin.smooth(F, N, 4)[f].sum(1)
     n = n / n.norm(dim=1, keepdim=True).clamp(min=1e-9)
     az = torch.floor((torch.atan2(n[:, 1], n[:, 0]) / (2 * np.pi) + 1) * skin.NAZ + .5).long() % skin.NAZ
     lab = 100 + torch.where(n[:, 2].abs() > n[:, :2].norm(dim=1) * level, torch.full_like(az, skin.LEVEL + skin.STEP), az)
     a, b, c = P[f[:, 0]], P[f[:, 1]], P[f[:, 2]]
-    g = torch.cross(b - a, c - a, dim=1)
-    ar = g.norm(dim=1) / 2
+    ar = torch.cross(b - a, c - a, dim=1).norm(dim=1) / 2
     ta, tb = skin.adjacency(F, len(P))
-    lab = skin.settle(lab.cpu().numpy(), ta, tb, ar.cpu().numpy(), small)
-    lab = skin.repair(lab, g, skin.LEVEL + skin.STEP, 0)
-    key = f.cpu().numpy().reshape(-1) * skin.MUL + np.repeat(lab, 3)
-    u, inv = np.unique(key, return_inverse=True)
-    s, l = T(u // skin.MUL, torch.long), T(u % skin.MUL, torch.long)
-    p = P[s]
-    uv = skin.plane_uv(p, p, l)
-    return dict(P=p, N=N[s], UV=uv, F=T(inv.reshape(-1, 3), torch.int32).contiguous(), src=s, lab=lab)
+    isl, il = skin.regions(lab.cpu().numpy(), np.zeros(len(f), bool), ta, tb, ar.cpu().numpy(), small, 12, 4)
+    n_ = len(il)
+    u, inv = np.unique(f.cpu().numpy().reshape(-1) * n_ + np.repeat(isl, 3), return_inverse=True)
+    s, l = T(u // n_, torch.long), T(il[u % n_], torch.long)
+    p, Fn = P[s], T(inv.reshape(-1, 3), torch.int32).contiguous()
+    uv = skin.relax(p, Fn, skin.plane_uv(p, p, l), T(isl, torch.long), .5, it=80)
+    return dict(P=p, N=N[s], UV=uv, F=Fn, src=s, lab=il[isl])
+
+
+def blanket(K, P, F, cover=.7, steep=(38., 50.), rise=.8, step=.15, skirt=0., seed=0., zmin=9., green=.5, crest=None, bank=.32, bare=.5, back_y=None, keep=None, lip=(.10, .26), rough=1.):
+    """Turf laid on the finished rock (P, F), wherever it lies gentle enough over a metre or so for soil to hold: tops, benches, the beds of gullies
+    and leaning slopes. The rock's noses stand out of it, it is banked against what rises behind, thins out towards the drop and ends on the
+    rock itself. crest(x, y): height from which on it is the turf of the land above (whole cover). Returns the dict of ledge()."""
+    lo, hi = P.min(0)[0].cpu().numpy(), P.max(0)[0].cpu().numpy()
+    lo, hi = np.floor(lo / step) * step - step, hi + step
+    if skirt:
+        hi[1] = back_y + skirt
+    n = np.ceil((hi[:2] - lo[:2]) / step).astype(int) + 1
+    w, h = int(n[0]) * 2, int(n[1]) * 2
+    q = torch.stack([(P[:, 0] - float(lo[0])) / step * 2, (P[:, 1] - float(lo[1])) / step * 2, (float(hi[2]) + 1 - P[:, 2]) / float(hi[2] - lo[2] + 2)], 1).contiguous()
+    z = fast.raster(q, F, w, h, False).view(h, w).cpu().numpy()
+    z = np.where(z >= .9999, -99., hi[2] + 1 - z * (hi[2] - lo[2] + 2)).reshape(h // 2, 2, w // 2, 2).max((1, 3)).T      # x, y
+    Hr = z.astype("f4")
+    H = np.where(Hr < -50, ndi.maximum_filter(Hr, 3), Hr)              # pinholes of the raster
+    if skirt:
+        j = int((back_y - .8 - lo[1]) / step)
+        o = np.arange(n[1] - j) * step
+        H[:, j:] = H[:, j - 4:j].max(1, keepdims=True) - .16 * o - .045 * o ** 2
+    on = H > -50
+    xs, ys = lo[0] + (np.arange(n[0])) * step + step / 2, lo[1] + np.arange(n[1]) * step + step / 2
+    X_, Y_ = np.meshgrid(xs, ys, indexing="ij")
+    x, y = T(X_.reshape(-1)), T(Y_.reshape(-1))
+    zz = torch.zeros_like(x)
+    num = lambda t: t.view(n[0], n[1]).cpu().numpy()
+    fb = lambda s, o, salt: num(K.N.fbm(torch.stack([x * s, y * s, zz + 5.3 + seed], 1), o, salt) * 2)
+    def blur(a, m, sg):
+        k = ndi.gaussian_filter(m.astype("f4"), sg / step)
+        return ndi.gaussian_filter(np.where(m, a, 0).astype("f4"), sg / step) / np.maximum(k, 1e-3)
+    # a drop of more than a metre and a half within half a metre is an edge: nothing is averaged across it
+    lowr = ndi.minimum_filter(np.where(on, H, -99), 5)
+    B1 = blur(H, on, .75)
+    sl = np.hypot(*np.gradient(B1, step))
+    tan = np.tan(np.radians(steep[0] + (steep[1] - steep[0]) * np.clip(.5 + .8 * fb(.09, 3, 340), 0, 1)))
+    gentle = on & (sl < tan) & (np.abs(H - B1) < 1.1 * rough)
+    gentle = ndi.binary_opening(gentle, iterations=2) | (gentle & (ndi.uniform_filter(gentle.astype("f4"), 7) > .6))
+    # distance in from where it breaks off, and from what stands over it
+    low_ = ndi.minimum_filter(np.where(on, B1, -99), 7)
+    drop = ~gentle & (~on | (B1 < ndi.maximum_filter(np.where(gentle, B1, -99), 9) - .25))
+    rim = ndi.distance_transform_edt(~drop) * step
+    wall = ~gentle & on & ~drop
+    back = ndi.distance_transform_edt(~wall) * step if wall.any() else np.full(H.shape, 99.)
+    cr = (H > num(crest(x, y))) if crest else np.zeros(H.shape, bool)
+    zv = ndi.gaussian_filter(np.where(on, H, 0), 2)
+    zs = 1 / (1 + np.exp(-(zv - zmin + 1.5 * fb(.12, 3, 341)) * 1.6))
+    c_ = np.where(cr, 1., cover)
+    m = np.clip((fb(.13, 4, 300) + (c_ - .5) * 1.7) / .30 + .4, 0, 1) * zs
+    m = m * np.clip((rim - bare * np.clip(fb(.22, 3, 301) + .25, 0, 1) * 1.3) / .5, 0, 1)
+    soil = blur(H, on & (ndi.binary_dilation(gentle, iterations=3)), .30 * rough)
+    t = lip[0] + (lip[1] - lip[0]) * np.clip(fb(.4, 3, 302) + .5, 0, 1) + np.minimum(bank * np.clip(rim, 0, 4) * np.clip(1.6 - back / 2.2, .15, 1), rise)
+    t = t + (fb(1.7, 3, 305) * .05 + fb(.6, 2, 306) * .11) * np.clip(rim, 0, 1)
+    zt = soil + t
+    st = .36            # sheep walks where it is steep
+    zt = zt + .10 * np.sin((zt) / st * 2 * np.pi + 2.2 * fb(.4, 2, 307)) * np.clip((sl - .45) / .35, 0, 1) * np.clip(rim - .3, 0, 1)
+    ok = ndi.binary_dilation(gentle, iterations=1) & (m > .45)
+    # only where it lies on the rock or just over a hollow; where the rock stands higher than the soil it shows, and the sheet ends inside it
+    proud = H - zt
+    ok &= proud < .30 * rough
+    if keep is not None:
+        ok &= num(keep(x, y)) > .5
+    ok &= ndi.uniform_filter(ok.astype("f4"), 5) > .35
+    lb, c = ndi.label(ok)
+    if c:
+        ar = np.bincount(lb.ravel()) * step * step
+        ar[0] = 0
+        ok &= ar[lb] > 1.1
+    if ok.sum() < 60:
+        return None
+    ok = ndi.binary_fill_holes(ok) & on & (proud < .9)
+    # towards its edge the sheet comes down onto the rock
+    ed = ndi.distance_transform_edt(np.pad(ok, 1))[1:-1, 1:-1] * step
+    e = np.clip((ed - step * .5) / .42, 0, 1)
+    e = np.sqrt(np.clip(1 - (1 - e) ** 2, 0, 1))                  # a rounded shoulder
+    Hl = ndi.minimum_filter(np.where(on, H, 99), 3)
+    zt = np.where(ed < .55, Hl - .10 + (zt - Hl + .10) * e, zt).astype("f4")
+    id_ = np.full(ok.shape, -1, "i4")
+    id_[ok] = np.arange(ok.sum())
+    i0, i1, i2, i3 = id_[:-1, :-1], id_[1:, :-1], id_[1:, 1:], id_[:-1, 1:]
+    k = (i0 >= 0) & (i1 >= 0) & (i2 >= 0) & (i3 >= 0)
+    Q = np.stack([i0[k], i1[k], i2[k], i3[k]], 1)
+    u, inv = np.unique(Q, return_inverse=True)
+    Q = inv.reshape(-1, 4)
+    i, j = [v[u] for v in np.nonzero(ok)]
+    xy = np.stack([xs[i], ys[j], zt[i, j]], 1)
+    # the rim follows a smooth line, not the grid
+    E = np.sort(np.concatenate([Q[:, [0, 1]], Q[:, [1, 2]], Q[:, [2, 3]], Q[:, [3, 0]]]), 1)
+    ue, ce = np.unique(E, axis=0, return_counts=True)
+    be = ue[ce == 1]
+    for _ in range(6):
+        a_, n_ = np.zeros_like(xy), np.zeros(len(xy))
+        for p_, q_ in ((0, 1), (1, 0)):
+            for v in range(3):
+                a_[:, v] += np.bincount(be[:, p_], xy[be[:, q_], v], len(xy))
+            n_ += np.bincount(be[:, p_], minlength=len(xy))
+        g = n_ > 0
+        xy[g] = xy[g] * .5 + a_[g] / n_[g, None] * .5
+    F_ = np.concatenate([Q[:, [0, 1, 2]], Q[:, [0, 2, 3]]]).astype("i4")
+    lush = np.clip(.5 + .45 * fb(.16, 4, 310) + .25 * np.clip(.8 - back / 3, 0, 1) - .12 * np.clip((rim - 2) / 7, 0, 1), 0, 1)
+    L = lambda a: T(a[i, j].astype("f4"))
+    over = ys[j] - back_y if skirt else np.full(len(i), -9.)
+    return dict(P=T(xy), F=T(F_, torch.int32).contiguous(), cap=False, rim=L(np.minimum(rim, ed)), m=L(m), lush=L(lush), back=L(back), over=T(over), lip=torch.zeros(len(i), device=DEV), top=L(cr.astype("f4")))
 
 
 def dress(K, S, green=.5):

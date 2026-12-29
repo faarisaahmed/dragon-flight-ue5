@@ -10,9 +10,13 @@ Flags may be combined (--people --cpu).
 At most 2 rendering jobs and 3 cpu jobs run at once (flock files, released by the kernel if a job dies). It also waits while the
 machine is short of memory or disk, runs at low priority, and keeps the Mac awake only while the job runs.
 PR_TIMEOUT (seconds, default 2700) kills a hung job.
+
+Light mode, while the owner uses the Mac for something else: it is on while the file Data/Photoreal/_cache/light exists. Then one job
+of any kind runs at a time, in the background, and guard.py stops a job over 10 GB. Only the coordinator switches it.
 """
 import fcntl
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -22,6 +26,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 LOCKS = os.path.join(ROOT, "Data", "Photoreal", "_cache", "slots")
+LIGHT = os.path.join(ROOT, "Data", "Photoreal", "_cache", "light")
 SLOTS = {"gpu": 2, "cpu": 3}
 MIN_FREE = 22   # percent, from memory_pressure
 MIN_DISK = 30   # GB on the data volume: swap grows into it, so new jobs wait below this
@@ -39,22 +44,38 @@ def free_disk():
     return shutil.disk_usage(ROOT).free / 2**30
 
 
+def lock(name):
+    f = open(os.path.join(LOCKS, name), "a+")
+    try:
+        fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return f
+    except OSError:
+        f.close()
+        return None
+
+
 def acquire(kind):
+    """The lock files of one free slot, or of all slots in light mode (so nothing else runs beside the job)."""
     os.makedirs(LOCKS, exist_ok=True)
     t0, said = time.time(), 0
     while True:
-        if free_pct() >= MIN_FREE and free_disk() >= MIN_DISK:
-            for i in range(SLOTS[kind]):
-                f = open(os.path.join(LOCKS, f"{kind}{i}"), "a+")
-                try:
-                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    return f, time.time() - t0
-                except OSError:
+        light = os.path.exists(LIGHT)
+        if free_pct() >= (40 if light else MIN_FREE) and free_disk() >= MIN_DISK:
+            if light:
+                got = [lock(f"{k}{i}") for k in SLOTS for i in range(SLOTS[k])]
+                if all(got):
+                    return got, time.time() - t0
+                for f in filter(None, got):
                     f.close()
+            else:
+                for i in range(SLOTS[kind]):
+                    f = lock(f"{kind}{i}")
+                    if f:
+                        return [f], time.time() - t0
         if time.time() - said > 60:
             said = time.time()
-            print(f"[bl] waiting for a {kind} slot ({int(said - t0)} s)", flush=True)
-        time.sleep(2)
+            print(f"[bl] waiting for a {kind} slot ({int(said - t0)} s)" + ("; light mode: one job at a time" if light else ""), flush=True)
+        time.sleep(2 + random.random() * 2)
 
 
 def main():
@@ -79,14 +100,20 @@ def main():
         env["PYTHONPATH"] = os.path.join(ROOT, "Tools", "Photoreal")
         cmd = [BLENDER, "-b", "--python-use-system-env", "--python-exit-code", "1", "-P", script] + rest
     slot, waited = acquire(kind)
-    t = time.time()
+    t, light = time.time(), os.path.exists(LIGHT)
+    if light:
+        print("[bl] light mode (the owner is using the Mac): keep each job under 10 GB; leave bigger ones for later", flush=True)
+    low = ["taskpolicy", "-b", "nice", "-n", "15"] if light else ["nice", "-n", "8"]
     try:
-        r = subprocess.run(["nice", "-n", "8", "caffeinate", "-i"] + cmd, env=env, cwd=ROOT,
-                           timeout=int(os.environ.get("PR_TIMEOUT", "2700"))).returncode
+        r = subprocess.run(low + ["caffeinate", "-i"] + cmd, env=env, cwd=ROOT,
+                           timeout=int(os.environ.get("PR_TIMEOUT", "2700")) * (3 if light else 1)).returncode
     except subprocess.TimeoutExpired:
         print("[bl] TIMEOUT: job killed", flush=True)
         r = 124
-    slot.close()
+    for f in slot:
+        f.close()
+    if r in (-9, -15, 137, 143):
+        print("[bl] the job was stopped from outside, most likely by guard.py for using too much memory: split it into smaller parts", flush=True)
     print(f"[bl] exit {r}  waited {waited:.0f} s  ran {time.time() - t:.0f} s", flush=True)
     return r
 

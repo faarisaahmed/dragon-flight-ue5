@@ -27,8 +27,13 @@ def relief(ks, uv_m):
 
 class Rock:
     """flows: dicts bottom-up: set, top (contact height), kind ('lava' | 'tuff'), panels, gain, wob."""
-    def __init__(self, rings, shear, flows, seed, dip=(0., 0.), win=None, warp=(.45, .10), extra=None, foot=1.0, zmin=-4., cut=None, topfn=None, closed=False, prism=None, fall=None, master=None, rough=.55):
+    def __init__(self, rings, shear, flows, seed, dip=(0., 0.), win=None, warp=(.45, .10), extra=None, foot=1.0, zmin=-4., cut=None, topfn=None, closed=False, prism=None, fall=None, master=None, rough=.55, face=None, planes=None, blocky=(.16, .24), faults=()):
         self.O, self.f, self.seed, self.dip, self.win, self.warp = X.Outline(rings, shear), flows, seed, dip, win, warp
+        self.face, self.planes, self.blocky, self.faults = face, planes, blocky, faults
+        if face:            # where the front of each flow stands at every x: the face is moved back from there
+            self.fx0, self.fst = min(r[:, 0].min() for r in rings) - 1, .1
+            xs = np.arange(self.fx0, max(r[:, 0].max() for r in rings) + 1, self.fst)
+            self.front = X.T(np.stack([front_of(r, xs) for r in rings]))
         self.N = Noise(seed)
         self.wl = X.T(np.array([1 / 9., 1 / 9., 1 / 26.]))        # joints are straight: the warp hardly changes along z
         rng = np.random.default_rng(seed + 5)
@@ -37,6 +42,7 @@ class Rock:
         self.zref = X.T(np.array([0.] + self.tops[:-1]) + 0.)
         self.kset = X.T(np.array([ORDER.index(q["set"]) for q in flows]), torch.long)
         self.gain = X.T(np.array([q.get("gain", 1.) for q in flows]))
+        self.f_tuff = X.T(np.array([1. if q.get("kind") == "tuff" else 0. for q in flows]))
         # whole tiles round a closed outline: no seam where it meets itself
         ts = [SETS[q["set"]][1] for q in flows]
         self.uscale = X.T(np.array([max(1, round(L / t)) * t / L if closed else 1. for L, t in zip(self.O.L, ts)]))
@@ -108,10 +114,13 @@ class Rock:
         q = self.f[k]
         w = self.win(x, y) if self.win else 1.
         if q.get("kind") == "tuff":       # a soft band of its own uneven thickness on the flow below
-            return done[k - 1] + (q["thick"] * (.55 + 1.6 * self.N.fbm(V(x * .09, y * .09, k * 9.1), 3, 71))).clamp(min=0.)
+            # lenses: up to 2.5 m thick here, pinched out to nothing a few metres on
+            return done[k - 1] + (q["thick"] * (.30 + 3.2 * self.N.fbm(V(x * .075, y * .075, k * 9.1), 3, 71)).clamp(max=2.4)).clamp(min=0.)
         if self.topfn and k == len(self.f) - 1:
             return self.topfn(x, y, self)
         nz = self.N.fbm(V(x * .06, y * .06, k * 3.7 + .5), 3, 70) * 2.2
+        for fx, sl, th in self.faults:          # small faults: the pile is a metre or two higher on one side
+            nz = nz + th * ss(-.15, .15, x - fx - sl * q["top"])
         return q["top"] + self.dip[0] * x + self.dip[1] * y + nz * q.get("wob", .95) * w
 
     def parts(self, p):
@@ -143,6 +152,37 @@ class Rock:
         uv = torch.stack([u * self.uscale[f], z], 1) + self.off[f]
         return x, y, z, f, d, u, seg, o, pid, uv, top
 
+    def snap(self, g, x, y, z):
+        """g(x, y, z) as rock follows it: partly block by block (joint blocks of 4 and of 1.7 m), partly as the plane it is."""
+        e = g(x, y, z)
+        out = e
+        for (a, h, salt), w in zip(((4.3, 5.4, 3.), (1.7, 2.1, 8.)), self.blocky):
+            if not w:
+                continue
+            k = torch.floor(z / h + .35 * torch.sin(x * .31 + salt))
+            r1, r2 = torch.frac(torch.sin(k * 12.9898 + salt) * 43758.5453).abs(), torch.frac(torch.sin(k * 78.233 + salt) * 24634.6345).abs()
+            q = lambda v, r: (torch.floor(v / a + r) + .5 - r) * a
+            out = out + w * (g(q(x, r1), q(y, r2), (k + .5) * h) - e)
+        return out
+
+    def eroded(self, x, y, z, f, o=0.):
+        """Signed distance to what erosion leaves of a wall's front or a stack's flanks (warped points), with the scan's relief on it."""
+        s = None
+        if self.face:
+            i = ((x - self.fx0) / self.fst).clamp(0, self.front.shape[1] - 1).long()
+            E = self.snap(lambda a, b, c: self.face(a, b, c, self), x, y, z)
+            t = (self.f_tuff[f] * (.2 + 2.6 * self.N.fbm(V(x * .13, z * .05, 3.), 2, 78))).clamp(min=0)      # a soft band is hollowed out unevenly
+            a = 1.5 * np.pi                         # looks to -y: chart 9 of 12, as skin.plane_uv
+            r = relief(self.kset[f], torch.stack([x + 5.3 * a, z + 2.7 * a], 1)) * self.gain[f]
+            s = self.front[f, i] - y + E + t + o - r
+        for nx, ny, nz, c, a in (self.planes.q if self.planes else ()):
+            g = self.snap(lambda u, v, w: nx * u + ny * v + nz * w - c, x, y, z)
+            g = g + 1.3 * self.N.fbm(V(x * .09 + c, y * .09, z * .09), 3, 79) * 2
+            r = relief(self.kset[f], torch.stack([-x * np.sin(a) + y * np.cos(a) + 5.3 * a, z + 2.7 * a], 1)) * self.gain[f]
+            g = g + .5 * o - r
+            s = g if s is None else torch.maximum(s, g)
+        return s
+
     def S(self, p):
         x, y, z, f, d, u, seg, o, pid, uv, top = self.parts(p)
         g = self.gain[f]
@@ -153,6 +193,8 @@ class Rock:
         if self.foot:
             n = self.N.fbm(V(u * .07, .3, .1), 2, 60)
             s = s + self.foot * torch.exp(-((z - .8).clamp(min=0) / 1.9) ** 2) * (.5 + 2.2 * n).clamp(min=0)
+        if self.face or self.planes:
+            s = torch.maximum(s, self.eroded(x, y, z, f, o))
         s = torch.maximum(s, z - top)
         if self.fall:
             q = self.warped(p)
@@ -162,6 +204,20 @@ class Rock:
         if self.extra:
             s = torch.minimum(s, self.extra(p, self))
         return torch.maximum(s, self.zmin - p[:, 2])
+
+
+def front_of(r, xs):
+    """Lowest y of a closed outline at each x (the side the face looks to); far back where there is none."""
+    y = np.full(len(xs), 1e3)
+    a, b = r, np.roll(r, -1, 0)
+    for (x0, y0), (x1, y1) in zip(a, b):
+        if x0 > x1:
+            x0, y0, x1, y1 = x1, y1, x0, y0
+        m = (xs >= x0) & (xs <= x1)
+        if m.any() and x1 - x0 > 1e-6:
+            y[m] = np.minimum(y[m], y0 + (y1 - y0) * (xs[m] - x0) / (x1 - x0))
+    k = y < 900
+    return np.where(k, y, np.interp(xs, xs[k], y[k]))
 
 
 def wall_plan(W, depth, rng, gullies=(), face=(5., 13.), step=(.6, 2.6)):
