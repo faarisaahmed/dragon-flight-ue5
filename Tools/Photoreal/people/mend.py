@@ -511,12 +511,12 @@ def cowl(o, B, X, BF, W, lod):
         if g.sum() < 6:
             return None, None
         return np.interp(i, i[g], t[g]), k[np.nonzero(g)[0][np.abs(i[:, None] - np.nonzero(g)[0]).argmin(1)]]
-    r0, tri = ring(ph0); rb, _ = ring(ph0 - 0.09)
+    r0, tri = ring(ph0); rb, _ = ring(ph0 - 0.15)
     if r0 is None:
         return 0
     rs = sm(med(r0)); rb = np.minimum(sm(med(rb)), rb)
     q = o.d["x"][v].astype(float) - C3; az = np.arctan2(q[:, 0], -q[:, 1]); el = np.arcsin(q[:, 2] / np.linalg.norm(q, axis=1)); g = np.ones(len(o.d["x"])); g[v] = np.radians(33 + 5 * np.cos(az)) - el; clip(o, "cape", g)
-    sk = BF[np.linalg.norm(X[BF].mean(1) - C3, axis=1) < 0.36]; pt = np.radians(74 - 6 * np.cos(a)); K = (11, 6, 3)[lod]; rows = [C3 + dirs(ph0 - 0.09) * (rb - 0.0035)[:, None]]; w0 = None
+    sk = BF[np.linalg.norm(X[BF].mean(1) - C3, axis=1) < 0.36]; pt = np.radians(74 - 6 * np.cos(a)); K = (11, 6, 3)[lod]; rows = [C3 + dirs(ph0 - 0.15) * (rb - 0.0045)[:, None]]; w0 = None
     for t in np.linspace(0, 1, K):
         p = ph0 + (pt - ph0) * t; b = sm(np.nan_to_num(rays(cc, dirs(p), X, sk)[0], nan=0.16)) + 0.012; b = np.minimum(b, 0.19)
         gap = rs - b if t == 0 else gap; fall = (1 - t) ** 1.6; rows.append(C3 + dirs(p) * (b + np.maximum(gap, 0) * fall + np.minimum(gap, 0) * (t == 0) - 0.0006 * (t == 0) + 0.002 * np.sin(11 * a + 2 * np.sin(2 * a)) * np.sin(np.pi * t))[:, None])
@@ -535,7 +535,9 @@ def cowl(o, B, X, BF, W, lod):
     T, U, U2 = np.array(T), np.array(U), np.array(U2); wd = np.arange(len(y)); wd[n * K:] = np.arange(K); N = vnormals(y, wd[T])[wd]
     if (N * (y - C3)).sum() < 0:
         T, U, U2, N = T[:, ::-1], U[:, ::-1], U2[:, ::-1], -N
-    o.add("cape", y, T, N[T], U, W[cKDTree(X).query(y)[1]], CAPE["mi"], CAPE["col"], U2); return len(T)
+    v = o.v("cape"); dd, i_ = cKDTree(o.d["x"][v]).query(y, k=4); q = 1 / (dd + 0.003); q /= q.sum(1, keepdims=True); f = np.tile(np.r_[1.0, np.clip(1.15 - 1.3 * np.linspace(0, 1, K - 2), 0, 1), 0.0], n + 1)[:, None]      # below it hangs on the cape, above it goes with the neck
+    wy = (o.d["W"][v][i_] * q[..., None]).sum(1) * f + W[cKDTree(X).query(y)[1]] * (1 - f); top = np.sort(wy, 1)[:, -4][:, None]; wy = np.where(wy >= top, wy, 0); wy = (wy / wy.sum(1, keepdims=True)).astype(o.d["W"].dtype)
+    o.add("cape", y, T, N[T], U, wy, CAPE["mi"], CAPE["col"], U2); return len(T)
 
 
 CAPE = {}
@@ -727,7 +729,16 @@ def mend(cid, B, P, o, lod, rect):
                 q = np.nonzero(o.f(n))[0]; y = unit(d["x"][d["F"][q]].mean(1) - (nk + [0, 0.012, -0.140])); m = np.zeros(len(d["F"]), bool); m[q[np.arcsin(y[:, 2]) > np.radians(24)]] = True; o.drop(m)
         say.append(f"cowl {cowl(o, B, X, BF, b['W'], lod)}"); dom = np.array(B.bones)[d["W"].argmax(1)]
     if base:
+        for sd in {"tiund_lagleader": "lr", "islander_gaelwoman": "l"}.get(cid, ""):      # sleeves that hung out of the bracers or lay crushed round the wrist: off, for the filler to make new
+            a_, e_, h_ = B.H(f"upperarm_{sd}"), B.H(f"lowerarm_{sd}"), B.H(f"hand_{sd}"); ax = unit(h_ - a_); f = np.nonzero(o.f(base) | (o.f(f"fringe_{base}") if o.has(f"fringe_{base}") else False))[0]; q = d["x"][d["F"][f]].mean(1); z_ = (q - a_) @ ax; r_ = np.linalg.norm(q - a_ - z_[:, None] * ax, axis=1); el_z = (e_ - a_) @ ax; on = np.array([k_.startswith(("upperarm", "lowerarm", "hand")) and k_.endswith(sd) for k_ in np.array(B.bones)[d["W"][d["F"][f]].sum(1).argmax(1)]], bool) & (r_ < 0.30)
+            if o.has(f"guard_{sd}"):
+                zg = ((d["x"][o.v(f"guard_{sd}")] - a_) @ ax).min(); bad = on & ((z_ > zg + 0.012) | (z_ > el_z - 0.10) & (skin(q)[0] > 0.030))
+            else:
+                bad = on & (z_ > el_z + 0.35 * ((h_ - a_) @ ax - el_z))
+            m = np.zeros(len(d["F"]), bool); m[f[bad]] = True; o.drop(m); say.append(f"sleeve {sd} off -{int(m.sum())}")
         say.append(f"sleeve filler {sleeves(o, B, X, BF, b['W'], skin, over, base)}"); dom = np.array(B.bones)[d["W"].argmax(1)]
+        if cid == "islander_gaelwoman":                                     # a clean cuff
+            a_, h_ = B.H("upperarm_l"), B.H("hand_l"); ax = unit(h_ - a_); z_ = (d["x"] - a_) @ ax; clip(o, base, np.where(np.array([k_.startswith(("lowerarm", "hand")) and k_.endswith("l") for k_ in np.array(B.bones)[d["W"].argmax(1)]], bool), (h_ - a_) @ ax - 0.024 + 0.10 * (d["x"][:, 1] - h_[1]) - z_, 1.0)); dom = np.array(B.bones)[d["W"].argmax(1)]
     if over and base:
         say.append(f"skirt {skirt(o, B, X, b['W'], over, base)}")
     if o.has("hood"):
@@ -807,9 +818,9 @@ def mend(cid, B, P, o, lod, rect):
                     for _ in range(2):
                         c_ = Cloud(x, F[out_ > 0.15], 0.004); h, l, nn = c_(x[a_]); x[a_] -= nn * (np.clip(h + 0.003, 0, 0.02) * (h < 0.02) * (l < 0.012))[:, None]
                     d["x"][v] = x
-            for n, least in ((over, 0.0085), ("sash", 0.0125)) if over else ():
+            for n, least in ():
                 if o.has(n):
-                    v, F = o.sub(n); d["x"][v] = over_(d["x"][v].astype(float), F, sk_, least); follow(o, n, None, [q_ for q_ in o.names if q_.startswith((f"fringe_{n}", f"roll_{n}"))])
+                    v, F = o.sub(n); x = d["x"][v].astype(float); top_z = float((np.asarray(S_)[B.bones.index("neck_01")] @ np.r_[nk, 1])[2]) - 0.14; F = F[(x[F][:, :, 2] > top_z).all(1)]; d["x"][v] = over_(x, F, sk_, least, 3); follow(o, n, None, [q_ for q_ in o.names if q_.startswith((f"fringe_{n}", f"roll_{n}"))])
             if base:
                 v = o.v(base); v = v[np.array([k_.startswith(("upperarm", "lowerarm")) for k_ in np.array(B.bones)[d["W"][v].argmax(1)]])]
                 for _ in range(2):
@@ -833,15 +844,59 @@ def mend(cid, B, P, o, lod, rect):
             far[v] = (cKDTree(d["x"][op]).query(x)[0] > 0.035) | (np.hypot(x[:, 0], x[:, 1] - nk[1]) > 0.165)
         m = np.zeros(len(d["F"]), bool); m[sf] = far[d["F"][sf]].any(1)
         for clip_, k_ in (("sit", "sit"), ("cower", "cower"), ("run", "")) if base else ():      # nor does it come out when she sits
-            S_ = B.skinmats(B.clip_loc(clip_, 60 if k_ else 10)); y = lbs(S_, d["W"].astype(float), d["x"].astype(float) + (d[k_] if k_ in d else 0)); bv, bF = o.sub(base); c = Cloud(y[bv], bF, 0.006, Cloud(lbs(S_, b["W"].astype(float), X), BF, 0.012)); q = d["x"][d["F"][sf]].mean(1); h, l, nn = c(y[d["F"][sf]].mean(1)); m[sf] |= (h > 0.001) & (l < 0.012) & (np.hypot(q[:, 0], q[:, 1] - nk[1]) > 0.10)
+            S_ = B.skinmats(B.clip_loc(clip_, 60 if k_ else 10)); y = lbs(S_, d["W"].astype(float), d["x"].astype(float) + (d[k_] if k_ in d else 0)); bv, bF = o.sub(base); c = Cloud(y[bv], bF, 0.006, Cloud(lbs(S_, b["W"].astype(float), X), BF, 0.012)); q = d["x"][d["F"][sf]].mean(1); h, l, nn = c(y[d["F"][sf]].mean(1)); m[sf] |= (h > 0.001) & (l < 0.012) & (np.hypot(q[:, 0], q[:, 1] - nk[1]) > 0.135)
         o.drop(m); say.append(f"shift -{int(m.sum())}")
-    for n in ("cape",) if o.has("cape") else ("cloak",) if o.has("cloak") else ():
-        c = o.cloud(n, skin); v, F = o.sub(n); u, k = edges(F); x = d["x"][v]; r = np.unique(u[k == 1]); r = x[r][x[r][:, 2] < nk[2] - 0.05]; r = cKDTree(r) if len(r) else None; m = np.zeros(len(d["F"]), bool)
-        for q in ("coat", "kirtle", "tunic", "jerkin", "mail", "sash", "bandolier") if r is not None else ():
-            f = np.nonzero(o.f(q))[0]; y = d["x"][d["F"][f]].mean(1); h, l, _ = c(y); tor = ~np.array([k_.startswith(("upperarm", "lowerarm")) for k_ in np.array(B.bones)[d["W"][d["F"][f][:, 0]].argmax(1)]], bool) | np.full(len(f), n == "cape"); m[f[(h < 0.002) & (h > -0.09) & (l < 0.008) & (r.query(y)[0] > (0.075 if n == "cape" else 0.13)) & tor]] = True
-        o.drop(m); say.append(f"under it -{int(m.sum())}")
+    if cid == "tiund_lagleader":                                            # his sleeves go into the bracers: no cloth hangs off the elbow
+        q = o.v(base); y = d["x"][q].astype(float); h, l, nn = skin(y); near = np.zeros(len(q), bool); past = near.copy()
+        for sd in "lr":
+            a_, e_, h_ = B.H(f"upperarm_{sd}"), B.H(f"lowerarm_{sd}"), B.H(f"hand_{sd}"); ax = unit(h_ - a_); z_ = (y - a_) @ ax; on = np.array([k_.startswith(("upperarm", "lowerarm", "hand")) and k_.endswith(sd) for k_ in np.array(B.bones)[d["W"][q].argmax(1)]], bool); near |= on & (z_ > (e_ - a_) @ ax - 0.09) & (h > 0.011); past |= on & (z_ > ((d["x"][o.v(f"guard_{sd}")] - a_) @ ax).min() + 0.03)
+        t, i = cKDTree(X).query(y[near]); sn = vnormals(X, BF)[i]; d["x"][q[near]] = X[i] + sn * 0.009 + (lambda e: e - (e * sn).sum(1, keepdims=True) * sn)(y[near] - X[i]) * 0.25
+        m = np.zeros(len(d["x"]), bool); m[q[past]] = True; F_ = d["F"]; m = m[F_].any(1) & (o.f(base) | (o.f(f"fringe_{base}") if o.has(f"fringe_{base}") else False)); o.drop(m); say.append(f"in the bracers {int(near.sum())}, -{int(m.sum())}")
+    if cid.endswith("watch") and o.has("hood"):                            # the crushed end of his hood under the chin is cut off
+        q = d["x"].astype(float); g = np.where((q[:, 1] < nk[1]) & (np.abs(q[:, 0] - 0.025) < 0.05), q[:, 2] - (nk[2] + 0.006 - np.maximum(q[:, 0] - 0.015, 0) * 0.9), 1.0); clip(o, "hood", g); q = d["x"].astype(float)
+        low = (q[:, 1] < nk[1]) & (np.abs(q[:, 0] - 0.025) < 0.05) & (q[:, 2] < nk[2] + 0.006 - np.maximum(q[:, 0] - 0.015, 0) * 0.9); o.drop(low[d["F"]].any(1) & np.any([o.f(n) for n in o.names if n.startswith(("fringe_hood", "roll_hood"))], 0))
+    say.append("late holes " + str({n: k for n in ("hood", "cape", "cloak", "coat", "jerkin", "mail", "sash", "kirtle", "tunic") if o.has(n) for k in [fill(o, n, 0.22, wr=[B.H("hand_l"), B.H("hand_r")])] if k}))
+    gone = np.zeros(len(d["F"]), bool); bn_ = np.array(B.bones)      # what always lies under another garment, well inside its edges, goes: it can never come through
+    for n, edge, inner, arms in (("cape", 0.075, ("coat", "kirtle", "tunic", "jerkin", "mail", "sash", "bandolier"), True), ("cloak", 0.13, ("kirtle", "tunic"), False), ("sash", 0.035, ("mail", "jerkin", "coat"), False), ("mail", 0.05, ("coat",), True), ("jerkin", 0.05, ("coat",), False)):
+        if not o.has(n):
+            continue
+        c = o.cloud(n, skin); v, F = o.sub(n); u, k = edges(F); x = d["x"][v]; r = np.unique(u[k == 1]); r = x[r][x[r][:, 2] < nk[2] - 0.05] if n in ("cape", "cloak") else x[r]
+        if not len(r):
+            continue
+        r = cKDTree(r)
+        for q in inner:
+            f = np.nonzero(o.f(q))[0]
+            if len(f):
+                y = d["x"][d["F"][f]].mean(1); h, l, _ = c(y); arm = np.array([k_.startswith(("upperarm", "lowerarm")) for k_ in bn_[d["W"][d["F"][f][:, 0]].argmax(1)]], bool); gone[f[(h < (0.002 if n in ("cape", "cloak") else 0.022)) & (h > -0.09) & (l < 0.008) & (r.query(y)[0] > edge) & (arms | ~arm)]] = True
+    if base and lod == 0:                                                   # breeches that would come through the skirt of the coat
+        v, F = o.sub(base); f = np.nonzero(np.any([o.f(n) for n in ("breeks", "hose") if o.has(n)] or [np.zeros(len(d["F"]), bool)], 0))[0]; out = np.zeros(len(f), bool); deep = np.ones(len(f), bool)
+        for clip_, fr in (("idle", 0), ("walk", 0), ("walk", 14), ("walk", 34), ("walk", 48), ("run", 0), ("run", 10), ("run", 22), ("run", 33), ("creep", 30), ("creep", 60), ("net_throw", 40)):
+            S_ = B.skinmats(B.clip_loc(clip_, fr)); q = lbs(S_, d["W"].astype(float), d["x"].astype(float)); c = Cloud(q[v], F, 0.006, Cloud(lbs(S_, b["W"].astype(float), X), BF, 0.012)); y = q[d["F"][f]].mean(1); h, l, _ = c(y)
+            if clip_ == "idle":
+                u, k = edges(F); r = np.unique(u[k == 1]); deep = (h < 0.02) & (h > -0.2) & (l < 0.03) & (cKDTree(q[v][r]).query(y)[0] > 0.05)
+            out |= deep & (h > -0.002) & (h < 0.06) & (l < 0.010)
+        gone[f[out]] = True; say.append(f"breeches through -{int(out.sum())}")
+    if o.has("cape") and lod == 0:                                          # nor what would come through the cape in some move (sleeves excepted: they do go under its edge)
+        v, F = o.sub("cape"); f = np.nonzero(np.any([o.f(n) for n in o.names if n in ("jerkin", "mail", "sash", "bandolier", "coat") or n.startswith(("fringe_sash", "roll_sash"))], 0) & ~gone)[0]
+        arm = np.array([k_.startswith(("upperarm", "lowerarm")) for k_ in bn_[d["W"][d["F"][f]].sum(1).argmax(1)]], bool); f = f[~arm | ~o.f("coat")[f]]; deep = np.ones(len(f), bool); out = np.zeros(len(f), bool)
+        for clip_, fr in (("idle", 0), ("walk", 0), ("walk", 17), ("walk", 34), ("walk", 50), ("run", 0), ("run", 11), ("run", 22), ("run", 33), ("creep", 0), ("creep", 25), ("creep", 30), ("creep", 50), ("net_throw", 20), ("net_throw", 40), ("net_throw", 60)):
+            S_ = B.skinmats(B.clip_loc(clip_, fr)); q = lbs(S_, d["W"].astype(float), d["x"].astype(float)); c = Cloud(q[v], F, 0.006, Cloud(lbs(S_, b["W"].astype(float), X), BF, 0.012)); y = q[d["F"][f]].mean(1); h, l, _ = c(y)
+            if clip_ == "idle":
+                u, k = edges(F); r = np.unique(u[k == 1]); z_ = q[v][r]; r = z_[z_[:, 2] < np.quantile(z_[:, 2], 0.6)]; deep = (np.abs(h) < 0.09) & (l < 0.012) & (cKDTree(r).query(y)[0] > 0.022)
+            out |= deep & (h > -0.002) & (h < 0.09) & (l < 0.010)
+        gone[f[out]] = True; say.append(f"through the cape -{int(out.sum())}")
+    o.drop(gone); say.append(f"under others -{int(gone.sum())}")
     if o.has("apron"):                                                       # the dress right behind the apron is never seen, and would come through it when she runs
-        c = o.cloud("apron", skin); v, F = o.sub("apron"); u, k = edges(F); r = cKDTree(d["x"][v][np.unique(u[k == 1])]); f = np.nonzero(o.f(base))[0]; y = d["x"][d["F"][f]].mean(1); h, l, _ = c(y); m = np.zeros(len(d["F"]), bool); m[f[(h < 0.004) & (h > -0.10) & (l < 0.012) & (r.query(y)[0] > 0.03) & (y[:, 2] < np.median(d["x"][o.v("belt")][:, 2]) - 0.03)]] = True
+        c = o.cloud("apron", skin); v = o.v("apron"); q = o.v(base); y = d["x"][q].astype(float); h, l, nn = c(y); near = (np.abs(h) < 0.07) & (l < 0.05) & (y[:, 1] < 0.03) & (y[:, 2] < np.median(d["x"][o.v("belt")][:, 2]) - 0.02)      # that dress moves exactly as the apron does
+        q, y, h, l, nn = q[near], y[near], h[near], l[near], nn[near]; t, i = cKDTree(d["x"][v]).query(y, k=5); w = 1 / (t + 0.002); w /= w.sum(1, keepdims=True); f = np.clip(1.2 - l / 0.04, 0, 1)[:, None]; m = d["W"][q] * (1 - f) + (d["W"][v][i] * w[..., None]).sum(1) * f; top = np.sort(m, 1)[:, -4][:, None]; m = np.where(m >= top, m, 0); d["W"][q] = (m / m.sum(1, keepdims=True)).astype(d["W"].dtype)
+        for k in ("sit", "cower", "kneel_tend"):
+            if k in d:
+                d[k][q] = d[k][q] * (1 - f) + (d[k][v][i] * w[..., None]).sum(1) * f
+        d["x"][q] = y - nn * (np.clip(h + 0.0045, 0, 0.05) * (l < 0.012))[:, None]
+        v, F = o.sub("apron"); u, k = edges(F); r = cKDTree(d["x"][v][np.unique(u[k == 1])]); f = np.nonzero(o.f(base))[0]; y = d["x"][d["F"][f]].mean(1); h, l, _ = c(y); m = np.zeros(len(d["F"]), bool); m[f[(h < 0.004) & (h > -0.10) & (l < 0.012) & (r.query(y)[0] > 0.012) & (y[:, 2] < np.median(d["x"][o.v("belt")][:, 2]) - 0.03)]] = True; deep = m.copy(); deep[f] &= r.query(y)[0] > 0.045; out = np.zeros(len(m), bool)
+        for clip_, fr, k_ in (("idle", 0, ""), ("walk", 0, ""), ("walk", 11, ""), ("walk", 22, ""), ("walk", 34, ""), ("walk", 45, ""), ("walk", 56, ""), ("run", 0, ""), ("run", 11, ""), ("run", 22, ""), ("run", 33, ""), ("sit", 60, "sit"), ("cower", 60, "cower"), ("kneel_tend", 20, "kneel_tend")):      # .. in none of her moves
+            S_ = B.skinmats(B.clip_loc(clip_, fr)); q = lbs(S_, d["W"].astype(float), d["x"].astype(float) + (d[k_] if k_ in d else 0)); c = Cloud(q[v], F, 0.006, Cloud(lbs(S_, b["W"].astype(float), X), BF, 0.012)); h, l, _ = c(q[d["F"]][m].mean(1)); m[np.nonzero(m)[0][(l > 0.010) | (h < -0.12)]] = False; e = np.nonzero(deep)[0]; h, l, _ = c(q[d["F"][e]].mean(1)); out[e[(h > -0.0015) & (l < 0.008)]] = True
+        m |= out
         o.drop(m); say.append(f"behind the apron -{int(m.sum())}")
     if False:
         say.append(f"never seen -{int(m.sum())}")

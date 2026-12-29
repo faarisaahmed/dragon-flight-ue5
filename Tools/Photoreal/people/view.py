@@ -170,6 +170,43 @@ def put(cid, lod=0):
     return rig, ob
 
 
+def bake(rig, ob, B, clip, f):
+    """A still copy of the posed mesh with its normals turned by the bones, as a game engine does it. (Blender bends imported normals along with the
+    faces when it deforms a mesh, which makes black patches in folds that the game never shows.)"""
+    old = bpy.data.objects.get("still")
+    if old:
+        me = old.data; bpy.data.objects.remove(old); bpy.data.meshes.remove(me)
+    me = ob.data; nl, nv = len(me.loops), len(me.vertices)
+    if "bindN" not in KEEP or KEEP["bindN"][0] != me.name_full:
+        n = np.zeros(nl * 3, "f4"); me.corner_normals.foreach_get("vector", n); vi = np.zeros(nl, np.int32); me.loops.foreach_get("vertex_index", vi); w = np.zeros((nv, len(B.bones)), "f4"); g = [B.bi.get(q.name, -1) for q in ob.vertex_groups]
+        for v in me.vertices:
+            for e in v.groups:
+                if g[e.group] >= 0:
+                    w[v.index, g[e.group]] = e.weight
+        KEEP["bindN"] = (me.name_full, n.reshape(-1, 3) @ np.array(ob.matrix_world.to_3x3().normalized()).T, vi, w / np.maximum(w.sum(1, keepdims=True), 1e-6))
+    _, n, vi, w = KEEP["bindN"]; D = np.asarray(B.skinmats(B.clip_loc(clip, f)) if clip != "bind" else np.tile(np.eye(4), (len(B.bones), 1, 1)))[:, :3, :3]
+    sk = [k for k in (me.shape_keys.key_blocks if me.shape_keys else ()) if k.value > 0 and k.name.startswith("pose_")]
+    if sk:                                                               # an engine adds the change of the smooth normals that a morph target brings
+        F = np.zeros(len(me.loop_triangles) * 3 or 0, np.int32); me.calc_loop_triangles(); F = np.zeros(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("vertices", F); F = F.reshape(-1, 3)
+        def vn(block):
+            x = np.zeros(nv * 3, "f4"); block.data.foreach_get("co", x); x = x.reshape(-1, 3).astype(float); c = np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]); r = np.zeros_like(x)
+            u = np.unique(np.round(x, 5), axis=0, return_inverse=True)[1].reshape(-1); g = np.zeros((u.max() + 1, 3))
+            for j in range(3):
+                np.add.at(g, u[F[:, j]], c)
+            g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-12); return g[u]
+        R3 = np.array(ob.matrix_world.to_3x3().normalized()); n = n + sum((vn(k) - vn(me.shape_keys.key_blocks[0])) * k.value for k in sk)[vi] @ R3.T; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    M = np.einsum("vb,bij->vij", w, D); n = np.einsum("lij,lj->li", M[vi], n); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+    ob.hide_render = False; dg = bpy.context.evaluated_depsgraph_get(); dg.update(); still = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
+    still.transform(ob.matrix_world); still.normals_split_custom_set(n.tolist()); o = bpy.data.objects.new("still", still); bpy.context.scene.collection.objects.link(o)
+    for i, q in enumerate(ob.material_slots):
+        if o.material_slots[i].material != q.material:
+            o.material_slots[i].link = "OBJECT"; o.material_slots[i].material = q.material
+    ob.hide_render = True
+
+
+KEEP = {}
+
+
 def shapes(ob, clip, v=1.0):
     if ob.data.shape_keys:
         for k in ob.data.shape_keys.key_blocks:
@@ -187,10 +224,10 @@ def main(a):
         cid, clip, light, name, where, dist, az, el = r[:8]; lens = float(r[8]) if len(r) > 8 else 60; lod = r[9] if len(r) > 9 else "0"
         if (cid, lod) != tuple(last[:2]):
             S.reset(); sc = S.cycles(res, smp); S.ground("turf"); sc.cycles.transparent_max_bounces = 64
-            rig, ob = put(cid, int(lod)); B = Body(cid); last = [cid, lod, None, None]
+            KEEP.clear(); rig, ob = put(cid, int(lod)); B = Body(cid); last = [cid, lod, None, None]
         c, _, f = clip.partition(":")
         if clip != last[2]:
-            pose(rig, B, c, int(f or 0)); shapes(ob, c); bpy.context.view_layer.update()
+            pose(rig, B, c, int(f or 0)); shapes(ob, c); bpy.context.view_layer.update(); bake(rig, ob, B, c, int(f or 0))
         if light != last[3]:
             S.world(light)
         last = [cid, lod, clip, light]

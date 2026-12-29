@@ -112,11 +112,6 @@ def rings(F, n, keep, k):
     return v[F].all(1)
 
 
-def weld(x):
-    """Body vertices are welded already; cards share nothing. Vertex normals by area for the draw-in."""
-    return x
-
-
 def take(p, keep):
     q = {k: (v[keep] if len(np.shape(v)) and k in ("F", "N", "uv", "uv2", "col", "mi", "part") else v) for k, v in p.items() if not k.startswith("g.")}
     u, inv = np.unique(q["F"], return_inverse=True)
@@ -240,6 +235,25 @@ def thin(p, names, drop, cosn=0.985):
     return take(p, alive)
 
 
+def upright(p, B):
+    """Shading normals that point away from (or into) their own face, left where cloth was folded or moved, would render as black tears.
+    They are taken from the faces round them, in the pose people stand in, and never lean further than 70 degrees."""
+    names = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(p["parts"]))]
+    F, N, M = p["F"], p["N"].astype(float), np.einsum("vb,bij->vij", p["W"].astype(float), np.asarray(B.skinmats(B.clip_loc("idle", 0)), float)[:, :3])
+    x = np.einsum("vij,vj->vi", M[:, :, :3], p["x"].astype(float)) + M[:, :, 3]; A = M[F][:, :, :, :3]
+    g = np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]); a = np.linalg.norm(g, axis=1); g /= np.maximum(a, 1e-12)[:, None]
+    n = np.einsum("fkij,fkj->fki", A, N); n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9); dot = np.einsum("fkj,fj->fk", n, g); bad = (dot < 0.34) & (p["mi"] != 2)[:, None] & (a > 1e-9)[:, None]
+    wide = np.isin(np.asarray(p["part"]), [i for i, q in enumerate(names) if q in ("cloak", "cape")]); bad |= wide[:, None] & (a > 1e-9)[:, None]                       # broad smooth cloth: all of it anew
+    w = np.unique(np.round(p["x"], 5), axis=0, return_inverse=True)[1].reshape(-1)[F]; f = np.repeat(np.arange(len(F)), 3); order = np.argsort(w.ravel(), kind="stable"); start = np.searchsorted(w.ravel()[order], np.arange(w.max() + 2)); new = n.copy()
+    for i, k in np.argwhere(bad):
+        v = w[i, k]; q = f[order[start[v]:start[v + 1]]]; q = q[g[q] @ g[i] > 0.2]; m = (g[q] * a[q][:, None]).sum(0); m /= np.linalg.norm(m) + 1e-12; c = m @ g[i]
+        if c < 0.34:
+            t = m - c * g[i]; m = 0.34 * g[i] + 0.94 * t / (np.linalg.norm(t) + 1e-12)
+        new[i, k] = m
+    back = np.einsum("fkji,fkj->fki", A, new); back /= np.maximum(np.linalg.norm(back, axis=2, keepdims=True), 1e-9); N[bad] = back[bad]; p["N"] = N.astype("f4"); print(f"   normals set upright: {int(bad.any(1).sum())} faces")
+    return p
+
+
 ROUND = ("cap", "kerchief", "nal", "nal_brim", "hood", "cape", "aventail", "sash", "mask", "shoe_l", "shoe_r", "coat", "tunic", "mail", "jerkin", "kirtle", "breeks", "kertail", "sash_end0", "sash_end1", "sash_knot")
 
 
@@ -308,6 +322,7 @@ def run(cid, report):
         out["outfit"] = thin(out["outfit"], ("kirtle", "apron", "tunic", "coat", "cloak"), 1500 - room); room = 88800 - sum(len(p["F"]) for p in out.values()); n0 = len(out["outfit"]["F"])
     for names, sg, sh in ((ROUND[:5], 0.0002, 0.5), (ROUND, 0.0004, 1)):
         out["outfit"] = refine(out["outfit"], names, (room - (len(out["outfit"]["F"]) - n0)) * sh, sg)
+    out["outfit"] = upright(out["outfit"], B)
     print(f"   outfit rounded: {n0} -> {len(out['outfit']['F'])}")
     np.savez_compressed(os.path.join(C.CACHE, cid + "_c.npz"), P=np.array(out, dtype=object), bones=np.array(bones))
     print(f"[cull] {cid} total {sum(len(p['F']) for p in out.values())} tris", flush=True)
