@@ -146,17 +146,23 @@ def strakes(g, hu, rng, riv=.165, wood=(HT, HW), du=.022, col=(.78, 1.0), incol=
                 off = rng.random(2)
                 uv = np.stack(np.broadcast_arrays(v[None] * wm / tl + off[0], s_[:, None] / tl + off[1]), -1)
                 # ---- paint
-                c = tint(rng, *col)
+                c = tint(rng, *col) * np.array([1, rng.uniform(.93, 1), rng.uniform(.86, 1)])
+                age = rng.random(); wo = wood[0]
+                if wood[0] == HT and (k == hu.K - 1 or (k >= hu.K - 3 and age < .22)):          # the top strakes stand out of the wet: the tar is long gone from them
+                    wo = H.HG if age < .7 else HW; c = c * np.array([.80, .74, .66])
+                elif age > .90:                                                                 # a plank let in since the last tarring
+                    wo = HW; c = c * np.array([.66, .54, .42])
                 ci = tint(rng, *incol, .05)
                 fro = np.exp(-((v - v[0]) * wm / .010) ** 2)[None]                         # dirt under the edge that stands proud
                 und = np.exp(-((1 - v) * wm - hu.lap) ** 2 / .012 ** 2)[None] * (k < hu.K - 1)
                 zz = Po[..., 2]
                 nz = NZ(Po * [1.0, 1, 2.2] + 3, 1.5, 3)
-                shade = 1 - .10 * fro - .72 * und + .08 * NZ(q * [2.4, 5, 1], 1.0, 3)
+                und2 = np.exp(-np.maximum((1 - v) * wm - hu.lap, 0) / .030)[None] * (k < hu.K - 1); shade = 1 - .16 * fro - .62 * und - .26 * und2 + .14 * NZ(q * [2.4, 5, 1], 1.0, 3)
                 Co = c * shade[..., None] * np.ones(3)
                 Co = Co + (.20 * np.exp(-((v - v[0]) * wm / .006) ** 2)[None] * (k > 0) * np.clip(.5 + 1.1 * NZ(q * [4, 1, 1] + 20, 1.0, 2), 0, 1))[..., None]      # the proud edge rubbed bare
                 wet = np.clip(smooth(nz * .10 + zz, water[1] + .05, water[0]), 0, 1)
-                Co = Co * (1 - wet[..., None] * np.array([.22, .14, .34]) * np.clip(.65 + .6 * nz, 0, 1)[..., None])
+                Co = Co * (1 - wet[..., None] * np.array([.30, .17, .42]) * np.clip(.65 + .6 * nz, 0, 1)[..., None])
+                sl = (np.exp(-((zz - water[1] - .02 + .10 * nz * water[1]) / (.16 * water[1])) ** 2) * np.clip(.35 + NZ(q * [1.2, 5, 1] + 55, 1.0, 3), 0, 1))[..., None]; Co = Co * (1 - sl * np.array([.42, .18, .62]))                    # slime at the waterline
                 Ci = ci * (1 - .30 * np.exp(-(v * wm / .012) ** 2)[None] + .10 * NZ(q * [2, 4, 1] + 9, 1.0, 3))[..., None] * np.ones(3)
                 bil = smooth(Pi[..., 2] + .05 * nz, water[1] * 1.0, water[0] * .7)
                 Ci = Ci * (1 - bil[..., None] * np.array([.50, .52, .58]))
@@ -167,18 +173,18 @@ def strakes(g, hu, rng, riv=.165, wood=(HT, HW), du=.022, col=(.78, 1.0), incol=
                     for vv, on in ((vr, k > 0), (1 - lp * .5 if k < hu.K - 1 else 5, True), (.06, k == 0)):
                         if on:
                             dz = (v[None] - vv) * wm
-                            run = np.exp(-(ds[:, None] / .0065) ** 2) * np.where(dz < 0, np.exp(dz / .045), np.exp(-(dz / .008) ** 2))
+                            run = np.exp(-(ds[:, None] / .0065) ** 2) * np.where(dz < 0, np.exp(dz / .085), np.exp(-(dz / .008) ** 2))
                             hd = np.maximum(hd, run * rng.uniform(.4, 1))
                 Co = Co * (1 - hd[..., None] * np.array([.10, .42, .55]))
                 Ci = Ci * (1 - hd[..., None] * np.array([.10, .48, .66]))
                 M = np.array([1, sd, 1.0])
                 Nw = N * M
-                st.sheet(g, wood[0], Po * M, uv, np.clip(Co, 0, 1), out=Nw)
+                st.sheet(g, wo, Po * M, uv, np.clip(Co, 0, 1), out=Nw)
                 st.sheet(g, wood[1], Pi * M, uv + .13, np.clip(Ci, 0, 1), out=-Nw)
                 for j, sgn in ((0, -1), (-1, 1)):                                     # plank edges
-                    st.sheet(g, wood[1 if j else 0], np.stack([Pi[:, j], Po[:, j]], 1) * M, np.stack([uv[:, j], uv[:, j] + [.017, 0]], 1), np.stack([Ci[:, j], Co[:, j]], 1) * (.85 if j == 0 else 1), out=(0, 0, sgn) if k > 1 else (0, sgn * sd, sgn * .5))
+                    st.sheet(g, wood[1] if j else wo, np.stack([Pi[:, j], Po[:, j]], 1) * M, np.stack([uv[:, j], uv[:, j] + [.017, 0]], 1), np.stack([Ci[:, j], Co[:, j]], 1) * (.85 if j == 0 else 1), out=(0, 0, sgn) if k > 1 else (0, sgn * sd, sgn * .5))
                 for j, sgn in ((0, -1), (-1, 1)):                                     # and ends
-                    st.sheet(g, wood[0], np.stack([Pi[j], Po[j]], 1) * M, np.stack([uv[j], uv[j] + [0, .017]], 1), np.stack([Ci[j], Co[j]], 1) * .6, out=(sgn, 0, 0))
+                    st.sheet(g, wo, np.stack([Pi[j], Po[j]], 1) * M, np.stack([uv[j], uv[j] + [0, .017]], 1), np.stack([Ci[j], Co[j]], 1) * .6, out=(sgn, 0, 0))
                 if i:                                                                 # the scarf's own row of rivets
                     for vv in np.linspace(.12, .88, 4 if wm > .15 else 3):
                         for e in (.022,):
@@ -621,17 +627,22 @@ def spade(g, p, rng):
 def sealfloat(g, c, d, rng, L=.62, r=.17, neck=1, tie=True):
     """A whole sealskin blown up tight: the neck bound over a plug, flippers tied off."""
     c = np.asarray(c, float); M = frame(x=d, z=Z3)
-    t = np.linspace(0, 1, 26); a = np.linspace(0, 2 * np.pi, 27)
+    t = np.linspace(0, 1, 110); a = np.linspace(0, 2 * np.pi, 121); ph = rng.random() * 40
     rr = r * np.interp(t, [0, .035, .10, .25, .5, .75, .92, .97, 1], [.16, .22, .62, .92, 1.0, .88, .50, .20, .15])
     from scipy.ndimage import gaussian_filter1d
-    rr = gaussian_filter1d(rr, 1.0, mode="nearest")
-    T_, A_ = np.meshgrid(t, a, indexing="ij")
-    pk = np.exp(-(T_ / .11) ** 2) + np.exp(-((1 - T_) / .11) ** 2)
-    R_ = rr[:, None] * (1 + .11 * pk * np.cos(A_ * 11 + 3 * np.sin(A_)) + .05 * np.cos(2 * A_ + 1) * (1 - pk) + .035 * NZ(np.stack([T_ * 6, np.cos(A_) * 2, np.sin(A_) * 2], -1), 1.0, 2))
-    P = np.stack([(T_ - .5) * L, np.cos(A_) * R_, np.sin(A_) * R_ - .02 * np.sin(np.pi * T_)], -1)
+    rr = gaussian_filter1d(rr, 4.0, mode="nearest")
+    T_, A_ = np.meshgrid(t, a, indexing="ij"); C3 = np.stack([T_ * 5, np.cos(A_) * 1.6, np.sin(A_) * 1.6 + ph], -1)
+    pk = np.exp(-(T_ / .13) ** 2) + np.exp(-((1 - T_) / .13) ** 2); w_ = A_ * 9 + 1.6 * NZ(C3, 1.0, 1); fold = 1 - 2 * np.abs(np.sin(w_)) ** .7                       # gathered into the ties, slack creases along the body
+    cr = NZ(np.stack([T_ * 3, np.cos(A_) * 5, np.sin(A_) * 5 + ph], -1), 1.0, 2); cr = -np.exp(-(cr / .09) ** 2) * np.clip(NZ(C3 * .7 + 7, 1.0, 1) + .25, 0, 1)
+    da = (A_ - 1.5 * np.pi - .10 * np.sin(T_ * 7)) * 1.0; seam = np.exp(-(da * rr[:, None] / .006) ** 2)                                    # the belly seam, sewn and sunk
+    R_ = rr[:, None] * (1 + .15 * pk * fold + .05 * np.cos(2 * A_ + 1) * (1 - pk) + .05 * NZ(C3 * .8, 1.0, 2) + .035 * cr) - .005 * seam
+    P = np.stack([(T_ - .5) * L, np.cos(A_) * R_, np.sin(A_) * R_ - .02 * np.sin(np.pi * T_)], -1); P[:, -1] = P[:, 0]
     W = c + P @ M.T
-    cc = (.95 - .35 * pk[..., None]) * np.array([1, .96, .92]) * (1 + .18 * NZ(P * 6, 1.0, 2))[..., None]
+    cc = (.95 - .30 * pk[..., None] - .30 * (pk * np.clip(-fold, 0, 1))[..., None] - .5 * seam[..., None]) * np.array([1, .96, .92]) * (1 + .18 * NZ(P * 6 + ph, 1.0, 2))[..., None]
     st.sheet(g, "Sealskin", W, np.stack([A_ * r / .5, T_ * L / .5], -1), np.clip(cc, 0, 1), away=c)
+    for q_ in np.arange(.07, .94, .022):                                      # its stitches
+        i_ = int(q_ * 109); j_ = int(np.argmin(np.abs(da[i_]))); n_ = norm(W[i_, j_] - c - M[:, 0] * ((W[i_, j_] - c) @ M[:, 0])); e_ = np.cross(M[:, 0], n_)
+        st.rope(g, [W[i_, j_] - e_ * .007 - n_ * .001 - M[:, 0] * .003, W[i_, j_] + n_ * .0040, W[i_, j_] + e_ * .007 - n_ * .001 + M[:, 0] * .003], .0022, TROPE, 4, .9)
     for s in (-1, 1):
         H.seizing(g, c + M[:, 0] * s * L * .465, M[:, 0], r * .20, .03, .006, rng, mat=TROPE, col=(1, .9, .8))
         B.trenail(g, c + M[:, 0] * s * L * .50, M[:, 0] * s, rng, r * .13, .03, mat=HW)

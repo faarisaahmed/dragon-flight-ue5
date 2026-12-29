@@ -81,11 +81,11 @@ class Build:
         c, w, ex = skin.paint(K, P, F, info, look)
         M["tint"], M["wet"], M["mat"], M["lab"] = c[M["src"]], w[M["src"]], K.kset[tf], lab
         self.parts.append(M)
-        self.K = K
+        self.K, self.solid = K, S
         print(f"  {self.name}: rock {n0 / 1e6:.2f} M -> {len(F) / 1e6:.2f} M tris, {lost:.0f} m3 without support and {nc - keep} loose bits dropped, {time.time() - t:.0f} s", flush=True)
 
     def sod(self, K, k, green=.5, kind=None, dens=1., **q):
-        S = sod.ledge(K, k, seed=self.rng.uniform(0, 50), **q)
+        S = sod.ledge(K, k, seed=self.rng.uniform(0, 50), solid=self.solid if K is getattr(self, "K", None) else None, **q)
         if S is None:
             return
         M = sod.dress(K, S, green)

@@ -36,6 +36,30 @@ if "--voxel" in opt:
     bm = bmesh.new()
     bm.from_mesh(ob.data)
     bmesh.ops.holes_fill(bm, edges=[e for e in bm.edges if e.is_boundary], sides=0)
+    rest, seen = {}, set()                                        # ragged openings the filler leaves: a fan to the middle of each, else the mesher sees an empty shell
+    for e in bm.edges:
+        if e.is_boundary:
+            for v in e.verts:
+                rest.setdefault(v, []).append(e)
+    for v0 in list(rest):
+        if v0 in seen:
+            continue
+        group, todo = [], [v0]
+        seen.add(v0)
+        while todo:
+            v = todo.pop()
+            for e in rest[v]:
+                group.append(e)
+                w = e.other_vert(v)
+                if w not in seen:
+                    seen.add(w)
+                    todo.append(w)
+        group = list(dict.fromkeys(group))
+        vs = {v for e in group for v in e.verts}
+        c = bm.verts.new(sum((v.co for v in vs), __import__("mathutils").Vector()) / len(vs))
+        for e in group:
+            bm.faces.new((e.verts[1], e.verts[0], c))
+        print("[retopo] capped an opening of", len(group), "edges", flush=True)
     bmesh.ops.triangulate(bm, faces=bm.faces[:])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     bm.to_mesh(ob.data)

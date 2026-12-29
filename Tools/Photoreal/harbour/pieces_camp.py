@@ -513,7 +513,7 @@ def cage_cart_cage(rng):
     k = np.clip(np.floor(u * 4 + .12 * np.sin(v * 9)), 0, 3).astype(int)
     tone = np.array([(.50, .36, .26), (.66, .52, .38), (.44, .31, .22), (.60, .46, .33)])[k]
     seam = np.exp(-((((u * 4 + .12 * np.sin(v * 9)) + .5) % 1 - .5) / .010) ** 2)
-    col = tone * (1 + .22 * H.nz(x * 1.8, y * 1.8, 3, 4))[..., None] * (1 - .30 * seam * hsh(3))[..., None] * (1 - .3 * smooth(np.abs(sw), W2 * .97, W2 + .2))[..., None]
+    col = tone * (1 + .22 * H.nz(x * 1.8, y * 1.8, 3, 4))[..., None] * (1 - .30 * seam)[..., None] * (1 - .3 * smooth(np.abs(sw), W2 * .97, W2 + .2))[..., None]
     H.shell(g, "HB_Skin", P, .005, np.stack([x, sw], -1), np.clip(col, 0, 1), col2=np.array([.52, .40, .28]))
     j = np.arange(4, nv - 4, 2)
     for m in (1, 2, 3):                                                      # laced seams
@@ -738,7 +738,7 @@ def fleyg(g, rng, folded=True):
         q = x[net.k[:, row]]
         st.rope(g, H.spline(q[::2], .015), .007, HEMP, 6, (.42, .32, .24))
         for i in range(1, nw, 4):
-            N.sinker(g, q[i] - [0, 0, .034], rng, .024)
+            st.rope(g, [q[i] + [0, 0, .004], q[i] - [0, 0, .020]], .0035, TROPE, 5, .95); N.sinker(g, q[i] - [0, 0, .034], rng, .024)
     H.seizing(g, (0, 0, fk + .015), Z3, .052, .035, .008, rng, col=(.55, .47, .37))
     H.seizing(g, (0, 0, 0), Z3, .034, .20, .0065, rng, mat=LEA, col=.95)
     H.seizing(g, (0, 0, -.62), Z3, .035, .03, .0065, rng, col=(.55, .47, .37))
@@ -766,7 +766,7 @@ def prop_throw_net(rng):
     q = x[net.k[:, -1]]
     st.rope(g, H.spline(q[::2], .012), .007, HEMP, 6, (.42, .32, .24))
     for i in range(1, nw, 4):
-        N.sinker(g, q[i] - [0, 0, .028], rng, .020)
+        st.rope(g, [q[i] + [0, 0, .004], q[i] - [0, 0, .016]], .0035, TROPE, 5, .95); N.sinker(g, q[i] - [0, 0, .028], rng, .020)
     H.seizing(g, (.03, 0, .012), Z3, .030, .035, .007, rng, col=(.55, .47, .37), el=1.3)
     t = np.linspace(0, 6.2832, 26)
     H.laid(g, np.stack([.02 + .012 * np.sin(t * 2), np.sin(t) * .050, .040 + np.cos(t) * .032], 1), .013, HEMP, rng, (.6, .52, .42), sides=9, per=.4)
@@ -829,7 +829,7 @@ def gear_fleyg(rng):
     r = np.interp(u, [0, .05, .16, .36, .58, .74, .84, .90, 1], [.02, .15, .205, .215, .185, .125, .072, .064, .098])
     pl = np.sin(v * 13 + 1.4 * NZ(q * 1.2, 1.0, 2)) + .4 * np.sin(v * 29 + 2); r = r * (1 + .17 * pl * smooth(u, .46, .84) + .10 * NZ(q * .8, 1.0, 2) + .035 * NZ(q * 2.6, 1.0, 2) * smooth(u, .02, .2)) - .010 * np.exp(-((u - .30 - .06 * NZ(q * .6 + 9, 1.0, 1)) / .018) ** 2) * np.clip(NZ(q + 20, 1.0, 1) + .4, 0, 1)
     P = np.stack([-.25 + cs * r * 1.14 + .03 * u ** 2, .30 + sn * r * .95, np.maximum(u * .43 - .012 - .02 * np.exp(-((u - .2) / .1) ** 2) * np.clip(NZ(q * .7 + 5, 1.0, 1), 0, 1), -.006)], -1); P[:, -1] = P[:, 0]
-    cc = np.array([.44, .30, .20]) * (1 + .22 * NZ(q * 1.4, 1.0, 3) - .28 * np.clip(-pl, 0, 1) * smooth(u, .5, .8) - .35 * smooth(u, .14, .0))[..., None]; st.sheet(g, "RawHide", P, np.stack([v * .19, u * .52], -1) / st.tile("RawHide"), np.clip(cc, 0, 1), away=(-.25, .30, .2))
+    cc = np.array([.36, .27, .20]) * (1 + .22 * NZ(q * 1.4, 1.0, 3) - .28 * np.clip(-pl, 0, 1) * smooth(u, .5, .8) - .35 * smooth(u, .14, .0))[..., None]; st.sheet(g, "RawHide", P, np.stack([v * .19, u * .52], -1) / st.tile("RawHide"), np.clip(cc, 0, 1), away=(-.25, .30, .2))
     st.sheet(g, "RawHide", P[78:] * [1, 1, 1] + (np.array([-.23, .30, 0]) - P[78:]) * [.06, .06, 0], np.stack([v[78:] * .19, u[78:] * .52], -1) / st.tile("RawHide"), .4, out=np.array([-.23, .30, .5]) - P[78:])
     a = np.linspace(0, 6.2832, 60); w_ = .043 * 0 + .072
     for o in (0, .008, .016):

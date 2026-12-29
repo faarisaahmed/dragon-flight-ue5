@@ -55,10 +55,6 @@ def nz(a, b=0.0, c=0.0, o=2):
 
 SP, LB, DW, TAR, EG, IRON, HEMP, TROPE = "SilverPine", "HB_OldLog", "Driftwood", "TarredPine", "HB_LogEnd", "HammeredIron", "HempRope", "TarredRope"
 HT, HW, HG = "HB_PlankTar", "HB_PlankWorn", "HB_PlankGrey"
-if "HB_PlankWorn" not in st.MAN:                                               # TEMPORARY until the planks are made
-    HT, HW, HG = "HB_HullTar", "HB_HullWorn", "HB_HullWorn"
-if "HB_OldLog" not in st.MAN:
-    LB = B.LB = TP.LB = T.LB = "TB_OldLog"
 EGS = ("HB_LogEnd", "HB_LogEndB", "HB_LogEndC")
 SMALL_K = {}
 _h = os.path.join(st.MATDIR, "MANIFEST_harbour.json")

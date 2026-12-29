@@ -9,6 +9,7 @@ SET = dict(
  elkhound_trot=('SK_Elkhound_LOD0.fbx', 'trot', 'overcast', 'side,3qr,close:.47:0:.60:.95:128:4'),
  elkhound_lie=('SK_Elkhound_LOD0.fbx', 'lie', 'overcast', '3qr'),
  elkhound_rest=('SK_Elkhound_LOD0.fbx', 'curl', 'sun', '3qr,close:.47:0:.60:.95:150:6'),
+ elkhound_bay=('SK_Elkhound_LOD0.fbx', 'bay', 'overcast', '3qr,close:.44:0:.65:.95:130:2'),
  elkhound_lod1=('SK_Elkhound_LOD1.fbx', 'trot', 'overcast', '3qr'), elkhound_lod2=('SK_Elkhound_LOD2.fbx', 'trot', 'overcast', '3qr'),
  white_bear=('white_bear.glb', None, 'overcast', '3qr,side,close:1.12:.1:.84:1.7:125:5'), white_bear_s=('white_bear.glb', None, 'sun', '3qr'),
  seal_pup=('seal_pup.glb', None, 'overcast', '3qr,side,close:.44:.1:.24:.95:125:9'), seal_pup_s=('seal_pup.glb', None, 'sun', '3qr'),
@@ -25,9 +26,9 @@ def main():
     def opt(k, d):
         if k in a: i = a.index(k); v = a[i + 1]; del a[i:i + 2]; return v
         return d
-    res = tuple(map(int, opt('--res', '1400x900').split('x'))); smp = int(opt('--samples', '64')); out = opt('--out', os.path.join(ROOT, 'Data/Photoreal/_review/mammals')); src = opt('--src', A); names = list(SET) if a[0] == 'all' else a[0].split(',')
+    tb = int(opt('--layers', '24')); res = tuple(map(int, opt('--res', '1400x900').split('x'))); smp = int(opt('--samples', '64')); out = opt('--out', os.path.join(ROOT, 'Data/Photoreal/_review/mammals')); src = opt('--src', A); names = list(SET) if a[0] == 'all' else a[0].split(',')
     for n in names:
-        f, ps, L, shots = SET[n]; S.reset(); S.cycles(res, smp).cycles.transparent_max_bounces = 24; q = os.path.join(src, f); q = q if os.path.exists(q) else os.path.join(A, f); objs = S.load(q); mesh = [o for o in objs if o.type == 'MESH']
+        f, ps, L, shots = SET[n]; S.reset(); S.cycles(res, smp).cycles.transparent_max_bounces = tb; q = os.path.join(src, f); q = q if os.path.exists(q) else os.path.join(A, f); objs = S.load(q); mesh = [o for o in objs if o.type == 'MESH']
         if f.endswith('.fbx'):
             K.wire(objs, os.path.dirname(q)); arm = [o for o in objs if o.type == 'ARMATURE'][0]
             for pb in arm.pose.bones: pb.matrix_basis = Matrix()

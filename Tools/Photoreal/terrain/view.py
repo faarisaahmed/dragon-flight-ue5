@@ -311,7 +311,7 @@ def sea(H4, foam=True):
     for _ in range(5):                                            # a cheap distance in cells (22 m)
         p = np.pad(d, 1, constant_values=1e9)
         d = np.minimum.reduce([d, p[:-2, 1:-1] + 1, p[2:, 1:-1] + 1, p[1:-1, :-2] + 1, p[1:-1, 2:] + 1])
-    f = np.clip(1 - d / 4.0, 0, 1)
+    f = ndblur(ndblur(np.clip(1 - np.minimum(d, 9) / 3.2, 0, 1), 1), 1) * 0.9
     im = bpy.data.images.new("foam", n, n, float_buffer=True)
     im.colorspace_settings.name = "Non-Color"
     px = np.ones((n, n, 4), "f4"); px[..., :3] = f[::-1, :, None]
@@ -333,7 +333,7 @@ def blocks(path, cam, ground, reach=2600.0):
     lite = os.path.join(S.ROOT, "Data", "Photoreal", "_cache", "terrain", "kitlite")
     near = lambda p, r: math.hypot(p["x"] - cam[0], p["z"] - cam[1]) < r  # noqa: E731
     P = [p for p in json.load(open(path))["placements"] if near(p, reach if p["piece"].startswith("boulder") else 7000)]
-    st = path.replace("cliff_placements", "stone_placements").replace("place_test", "stone_test")
+    st = path.replace("cliff_placements", "stone_placements").replace("place_test", "stone_test").replace("place_v", "stone_v")
     if os.path.exists(st):
         q = json.load(open(st))
         P += [dict(piece=q["pieces"][r[5]], x=r[0], z=r[1], base=r[2], yaw=r[3], scale=r[4], sink=0.3 * r[4]) for r in q["rows"] if math.hypot(r[0] - cam[0], r[1] - cam[1]) < 1700]

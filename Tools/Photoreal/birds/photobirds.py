@@ -269,7 +269,7 @@ def paint_photo(self):
     fe = None
     if "loose" in sp:
         n, ln, w = sp["loose"]
-        fe = loose(b, rgb, w(b, c) * pl, n, lambda q: np.full(len(q), ln), asp=0.32, lift=sp.get("lift_", (0.0, 0.06)), gap=ln * 0.4, fluff=0.95)
+        fe = loose(b, rgb, np.maximum(w(b, c), 0) * pl, n, lambda q: np.full(len(q), ln), asp=0.32, lift=sp.get("lift_", (0.0, 0.06)), gap=ln * 0.4, fluff=0.95)
 
     def parts(pt, sh):
         H = b.lofts[-1]
@@ -421,6 +421,12 @@ def crowned(name, plane, n, r, key, at, pitch, yaw, sp, end=2.0, soft=4.5, turn=
 
         def st(*a, **kw):
             b = begin(*a, **kw)
+            on_, p_ = b.K > 0, b.P[b.K > 0][::60]                                  # under the loft lies borrowed scan colour, sometimes from a black patch: take the neck's own there and in the seam
+            d_ = cKDTree(p_).query(b.P, distance_upper_bound=0.02)[0]
+            r_ = ~on_ & (d_ > 0.004) & (d_ < 0.016)
+            if r_.any():
+                b.C[on_ | (d_ < 0.003)] = np.median(b.C[r_][::7], 0)
+                b.L = lin(b.C)
 
             def over(rgb, rough, height):
                 H = b.lofts[0]
@@ -463,5 +469,5 @@ crowned("eider_male_swimming", (15.6, -2.0, 13.6), (0.12, 0, 1), 6, "eider_male"
 crowned("guillemot_standing", (8.6, 0.6, 30.6), (0.22, 0, 1), 6, "guillemot", (15.0, -0.8, 37.4), 4, -16, dict(white=0.075, pct=85, even=(40, 0.25, None), fade=3.0), eye_r=0.45, dent=0.06)
 crowned("sea_eagle_perched", (10.0, 0.0, 46.8), (0.30, 0, 1), 10, "sea_eagle", (19.0, 0.8, 53.8), 0, 8, dict(white=0.40, pct=92, wb=75, even=(45, 0.35, None), hue=0.75, fade=4.0, gain=(0.6, 1.9)), soft=6.5, eye_r=0.9, dent=0.05, brow=0.10)
 OPT["sea_eagle_perched"].update(tris=90000, voxel=0.0025, smooth=10, blur=70, dirs=7)
-crowned("gyr_perched", (2.9, -1.0, 26.2), (0.30, 0, 1), 7, "gyr", (8.6, -2.5, 29.1), 0, -13, dict(white=0.70, pct=80, wb=70, even=(40, 0.35, None), hue=0.75, fade=5.0, gain=(0.85, 1.15)), soft=5.0, eye_r=0.74, dent=0.05, brow=0.10)
+crowned("gyr_perched", (2.9, -1.0, 26.2), (0.30, 0, 1), 7, "gyr", (8.6, -2.5, 29.1), 0, -13, dict(white=0.70, pct=80, wb=70, even=(40, 0.35, None), hue=0.75, fade=5.0, gain=(0.85, 1.15)), soft=7.5, eye_r=0.74, dent=0.05, brow=0.10)
 OPT["gyr_perched"].update(tris=70000)

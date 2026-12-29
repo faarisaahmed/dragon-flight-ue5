@@ -66,7 +66,7 @@ def shot(name, view, W, Hh, ss=2):
     P, N, U, C, T, M = map(np.concatenate, (P, N, U, C, T, M))
     P, N, U, C = P.astype("f4"), N.astype("f4"), U.astype("f4"), C.astype("f4")
     lo, hi = P.min(0), P.max(0); ctr = (lo + hi) / 2; rad = np.linalg.norm(hi - lo) / 2
-    gz = lo[2] if name.startswith("prop_") or "wheel" in name or "float" in name else 0.0
+    gz = lo[2] if name.startswith("prop_") or "wheel" in name or "float" in name else 0.0; gz = float(os.environ.get("GZ", gz))
     g = rad * 6
     k = len(P)
     P = np.vstack([P, [[ctr[0] - g, ctr[1] - g, gz], [ctr[0] + g, ctr[1] - g, gz], [ctr[0] + g, ctr[1] + g, gz], [ctr[0] - g, ctr[1] + g, gz]]]); N = np.vstack([N, [[0, 0, 1.]] * 4]); U = np.vstack([U, np.zeros((4, 2))]); C = np.vstack([C, np.ones((4, 3))])

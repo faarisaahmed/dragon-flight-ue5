@@ -182,7 +182,7 @@
    "beard": {
     "len": 0.04,
     "sides": 0.55,
-    "cards": 760,
+    "cards": 900,
     "curl": 0.5,
     "must": 0.9,
     "color": [
@@ -196,7 +196,7 @@
    },
    "hair": {
     "style": "tied",
-    "cards": 620,
+    "cards": 540,
     "tail": 0.1,
     "tie": -0.052,
     "wild": 0.3,
@@ -235,8 +235,8 @@
    "lip": 0.05,
    "neck": 0.25
   },
-  "hl": -0.016,
-  "temple": 0.009,
+  "hl": -0.017,
+  "temple": 0.015,
   "recede": 0.0,
   "peak": 0.003,
   "hand": "thick",
@@ -416,7 +416,7 @@
    0.588,
    0.501
   ],
-  "wind": 0.98,
+  "wind": 0.82,
   "tan": 0.75,
   "capillaries": 1.0,
   "stubble": 0.5,
@@ -758,14 +758,14 @@
   "chapped": 0.55,
   "grime": 0.15,
   "lipcolor": [
-   0.67,
-   0.435,
-   0.39
+   0.71,
+   0.455,
+   0.41
   ],
   "groom": {
    "hair": {
     "style": "plait",
-    "cards": 700,
+    "cards": 600,
     "parting": 0,
     "wild": 0.24,
     "tie": -0.05,
@@ -808,7 +808,7 @@
    "lip": 0,
    "neck": 0.2
   },
-  "hl": -0.017,
+  "hl": -0.019,
   "sculpt": [
    [
     [
@@ -863,7 +863,7 @@
     ]
    ]
   ],
-  "temple": 0.014,
+  "temple": 0.021,
   "recede": 0,
   "peak": 0.002,
   "nape": 1.583,
@@ -1118,14 +1118,14 @@
   "chapped": 0.7,
   "grime": 0.25,
   "lipcolor": [
-   0.63,
-   0.415,
-   0.375
+   0.68,
+   0.435,
+   0.39
   ],
   "groom": {
    "hair": {
     "style": "bun",
-    "cards": 680,
+    "cards": 600,
     "parting": 0.22,
     "part": 0.0,
     "wild": 0.2,
@@ -1161,7 +1161,7 @@
     ]
    }
   },
-  "hl": -0.015,
+  "hl": -0.018,
   "sculpt": [
    [
     [
@@ -1242,7 +1242,7 @@
     ]
    ]
   ],
-  "temple": 0.012,
+  "temple": 0.019,
   "recede": 0,
   "nape": 1.58,
   "burn": 0.004,

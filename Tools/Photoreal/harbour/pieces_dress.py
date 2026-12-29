@@ -361,15 +361,16 @@ def hayrack(rng):
     nx, nz = 190, 78; x, w = np.meshgrid(np.linspace(-L / 2 + .06, L / 2 - .06, nx), np.linspace(-1, 1, 2 * nz + 1), indexing="ij"); a = np.abs(w); sd = np.where(w < 0, -1.0, 1.0); s0 = rng.random() * 40
     q = np.stack([x * 1.5, sd * 3 + s0, 0 * x], -1); end = smooth(np.minimum(x + L / 2, L / 2 - x), .0, .30); ztop = hs[2] + .11 + .045 * NZ(q * .9, 1.0, 2); zb = .30 + .10 * NZ(q * 1.3 + 5, 1.0, 3) + .05 * NZ(q * 6, 1.0, 1) + .35 * (1 - end)
     z = ztop - (ztop - zb) * np.clip((a - .06) / .94, 0, 1); p3 = np.stack([x * 2.2, z * 2.6, sd * 5 + s0], -1)
-    sag = sum(np.exp(-((z - h + .16) / .15) ** 2) for h in hs)                                                                       # it bellies out under every rail it hangs on
-    th = (.085 + .105 * sag * (.75 + .25 * NZ(p3 * .6, 1.0, 2)) + .045 * NZ(p3 * .9, 1.0, 3) + .018 * NZ(p3 * 4, 1.0, 2)) * (.45 + .55 * end) * np.clip(a / .10, 0, 1) ** .5 * (1 - .45 * smooth(a, .85, 1.0))
-    P = np.stack([x, .04 + sd * th, z], -1); tone = (1 + .16 * NZ(p3 * .8 + 7, 1.0, 3) - .18 * smooth(sag, .5, .1))[..., None]; Nh = norm(np.stack([0 * x, sd * 1.0, .35 + 2.2 * smooth(a, .08, .0)], -1))
-    st.sheet(g, "ReedThatch", P, np.stack([x * 1.6, z * 1.6], -1) / st.tile("ReedThatch"), np.clip(np.array([.80, .70, .46]) * tone, 0, 1), out=Nh)
+    sag = sum(np.exp(-((z - h + .16 + .06 * NZ(p3 * .5 + 20 * h, 1.0, 1)) / .15) ** 2) for h in hs)                                                                       # it bellies out under every rail it hangs on
+    th = (.110 + .070 * sag * (.75 + .25 * NZ(p3 * .6, 1.0, 2)) + .045 * NZ(p3 * .9, 1.0, 3) + .018 * NZ(p3 * 4, 1.0, 2)) * (.45 + .55 * end) * np.clip(a / .10, 0, 1) ** .5 * (1 - .45 * smooth(a, .85, 1.0))
+    P = np.stack([x, .04 + sd * th, z], -1); tone = (1 + .16 * NZ(p3 * .8 + 7, 1.0, 3) - .07 * smooth(sag, .5, .1))[..., None]; Nh = norm(np.stack([0 * x, sd * 1.0, .35 + 2.2 * smooth(a, .08, .0)], -1))
+    st.sheet(g, "HB_Hay", P, np.stack([x, z + sd * th * .5], -1) / st.tile("HB_Hay") + .37 * (sd[..., None] > 0), np.clip(tone, .3, 1) * np.array([1, .97, .92]), out=Nh)
     n = 46000; p, Np, uv, ti, tj = furs.on(P, rng, n); ii, jj = (uv[:, 0] * (nx - 1)).astype(int), (uv[:, 1] * 2 * nz).astype(int); Ns = Nh[ii, jj]; tp = a[ii, jj] < .07
     lk = rng.integers(0, 2600, n); la = rng.normal(0, .42, 2600)[(np.floor(p[:, 0] * 9) * 131 + np.floor(p[:, 2] * 7) * 17 + (Ns[:, 1] > 0) * 977).astype(int) % 2600]                                 # wisps lie together
     wild = rng.random(n) < .55
     az = np.sign(Ns[:, 1]) * np.pi / 2 + np.where(wild, rng.uniform(-1.62, 1.62, n), la + rng.normal(0, .35, n)); p0 = np.where(tp, rng.uniform(1.2, 1.75, n), np.where(wild, rng.uniform(1.35, 2.6, n), rng.uniform(2.15, 3.0, n)))
-    T.blades(g, rng, p - Ns * .016, az, rng.uniform(.10, .34, n), rng.uniform(.0016, .0040, n), p0, np.where(wild, rng.uniform(.2, 2.2, n), rng.uniform(-.3, .9, n)), np.where(rng.random(n) < .06, rng.choice(T.GREEN, n), rng.choice(T.DEAD, n)), 4, tint=rng.uniform(.6, 1.0, n), ao=1.0, paint=1.0, ao0=.72, aoh=.10)
+    T.blades(g, rng, p - Ns * .016, az, rng.uniform(.10, .34, n), rng.uniform(.0016, .0040, n), p0, np.where(wild, rng.uniform(.2, 2.2, n), rng.uniform(-.3, .9, n)), np.where(rng.random(n) < .06, rng.choice(T.GREEN, n), rng.choice(T.DEAD, n)), 4, tint=rng.uniform(.6, 1.0, n), ao=1.0, paint=1.0, ao0=.85, aoh=.10)
+    e = g.p["pl_grass"][-1]; q_ = np.asarray(e[0]); nn_ = np.asarray(e[1]) * .45 + np.stack([0 * q_[:, 0], np.sign(q_[:, 1] - .04) * .75, 0 * q_[:, 0] + .65], 1); g.p["pl_grass"][-1] = (e[0], norm(nn_).astype("f4"), e[2], e[3], e[4], *e[5:])                # lit as a mass, not blade by blade
     straw(g, rng, (0, 0, 0), 2.4, 500, h=.02)
     grass(g, [(x, 0) for x in np.linspace(-L / 2, L / 2, 5)], rng, 40, .25)
     return g

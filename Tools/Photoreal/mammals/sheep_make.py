@@ -15,6 +15,6 @@ def main():
         w = np.concatenate([A['w']] + [q['w'] for q in w0]); A = merge([A] + w0); A['w'] = w
         for q in poses: r = Rig(M.bones); M.pose(r, q); write_glb(os.path.join(out, f'{nm}_{q}.glb'), nm, M, A, K, tx, r, wt.names, M.flat(q))
         if '--nolod' in a or '--graze' in a: continue
-        for lod, st, ct in ((0, 17000 if kind != 'ram' else 20000, 40000 if kind != 'ram' else 37500), (1, 6500, 14000), (2, 2500, 4500)):
+        for lod, st, ct in ((0, 20000 if kind != 'ram' else 22000, 37500 if kind != 'ram' else 35500), (1, 6500, 14000), (2, 2500, 4500)):
             m = lod_mesh(sk, st, M); A1, K1 = assemble(M, m, ct, lod, wt); print('LOD', lod, 'skin+parts', len(A1['f']), 'cards', len(K1['f']), flush=True); write_npz(os.path.join(C, f'{nm}_LOD{lod}.npz'), 'SK_Sheep_' + kind.capitalize(), M, A1, K1, wt.names, ['sheep_outfit', 'sheep_hair'])
 main()

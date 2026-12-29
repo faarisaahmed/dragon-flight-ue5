@@ -126,41 +126,45 @@ def hull():
         L, ch, h, r = boards(pick, seed=seed)
         return L, ch, h / np.percentile(np.abs(h), 97) * .0011, r
     n = lambda rng, *a: tnoise(rng, H, W, *a)  # noqa: E731
+    only = os.environ.get("HB_ONLY", "")
     # ---- worn: the inside of a boat, thwarts, spars, carts: handled, brown, dirt in the grain
-    L, ch, h, r = base([(b8, 1), (b3, 2), (b8, 4), (b3, 5), (b8, 6), (b3, 0)], 4); rng = np.random.default_rng(5)
-    cl, st_, bl = n(rng, 4, 3, 1.1), n(rng, 70, 5), n(rng, 22, 14, 1.0)
-    c = np.array([.205, .142, .088], "f4") * (.10 + .90 * np.clip(L, .1, 2.0) ** 1.25)[..., None] * (.55 + .45 * ch) * (1 + .13 * cl + .06 * st_)[..., None]
-    g = smooth(cl * .5 + bl * .6 + .4 * st_, .1, 1.9)[..., None] * .60                                    # grey where the rain gets at it
-    c = c * (1 - g) + g * np.array([.175, .158, .132], "f4") * (.25 + .75 * L)[..., None]
-    t = smooth(-h / .0011 * .6 + bl * .5 + .25 * st_, .75, 1.6)[..., None] * .62                            # old tar and dirt in the hollows
-    c = c * (1 - t) + t * np.array([.040, .029, .020], "f4")
-    save("HB_PlankWorn", np.clip(c, .014, .7), h, px, k=1.25, occ=np.clip(1 + h / .0011 * .22, .45, 1), rough=.74 + .06 * bl - .10 * smooth(L, 1.0, 1.5) - .06 * t[..., 0], tile_v=2.0,
-         note="Handled pine: inside of boats, thwarts, spars, carts, doors. ONE wide plank out of real scanned boards, grain along V; 1 m across, 2 m along. Few real knots, no two alike.", src=S1)
+    if only in ("", "worn"):
+        L, ch, h, r = base([(b8, 1), (b3, 2), (b8, 4), (b3, 5), (b8, 6), (b3, 0)], 4); rng = np.random.default_rng(5)
+        cl, st_, bl = n(rng, 4, 3, 1.1), n(rng, 70, 5), n(rng, 22, 14, 1.0)
+        c = np.array([.205, .142, .088], "f4") * (.10 + .90 * np.clip(L, .1, 2.0) ** 1.25)[..., None] * (.55 + .45 * ch) * (1 + .13 * cl + .06 * st_)[..., None]
+        g = smooth(cl * .5 + bl * .6 + .4 * st_, .1, 1.9)[..., None] * .60                                    # grey where the rain gets at it
+        c = c * (1 - g) + g * np.array([.175, .158, .132], "f4") * (.25 + .75 * L)[..., None]
+        t = smooth(-h / .0011 * .6 + bl * .5 + .25 * st_, .75, 1.6)[..., None] * .62                            # old tar and dirt in the hollows
+        c = c * (1 - t) + t * np.array([.040, .029, .020], "f4")
+        save("HB_PlankWorn", np.clip(c, .014, .7), h, px, k=1.25, occ=np.clip(1 + h / .0011 * .22, .45, 1), rough=.74 + .06 * bl - .10 * smooth(L, 1.0, 1.5) - .06 * t[..., 0], tile_v=2.0,
+             note="Handled pine: inside of boats, thwarts, spars, carts, doors. ONE wide plank out of real scanned boards, grain along V; 1 m across, 2 m along. Few real knots, no two alike.", src=S1)
     # ---- tar: outside planking, several coats; red-brown where thin, black and glossy in runs
-    L, ch, h, r = base([(b3, 1), (b8, 2), (b3, 4), (b8, 0), (b3, 6), (b3, 3)], 9); rng = np.random.default_rng(19)
-    cl, st_, bl = n(rng, 4, 3, 1.1), n(rng, 80, 4), n(rng, 26, 14, 1.0)
-    run = n(rng, 3.2, 150) * .8 + n(rng, 9, 300) * .45                                                 # runs cross the grain: the strake lies along V
-    fine = n(rng, 500, 700, .8)
-    lum = np.clip(L, .1, 2.0)
-    bare = np.array([.170, .108, .064], "f4") * (.12 + .88 * lum ** 1.2)[..., None]
-    thin = np.array([.098, .053, .028], "f4") * (.25 + .75 * lum)[..., None] * (1 + .12 * bl)[..., None]
-    film = np.array([.042, .028, .019], "f4") * (.72 + .28 * lum)[..., None] * (1 + .12 * bl)[..., None]
-    q = .55 + .34 * cl + .22 * bl + .20 * st_ - .45 * (lum - 1) - h / .0011 * .18
-    a = smooth(q, -.55, .30); b = smooth(q + .55 * smooth(run, .9, 2.4), .80, 1.45)
-    c = bare * (1 - a[..., None]) + thin * a[..., None]; c = c * (1 - b[..., None]) + film * b[..., None]
-    sal = smooth(n(rng, 5, 4) + .5 * n(rng, 60, 40, 1.0), .9, 2.4)[..., None] * .16                           # salt dried on
-    c = c * (1 - sal) + sal * np.array([.36, .35, .33], "f4")
-    hh = h * (1 - .45 * b) + .00030 * b * smooth(run, .6, 2.2) + .00006 * gaussian_filter(fine, 1.2, mode="wrap") * b
-    save("HB_PlankTar", np.clip(c, .016, .7), hh, px, k=1.25, occ=np.clip(1 + h / .0011 * .2, .45, 1), rough=np.clip(.78 * (1 - a) + .62 * a, 0, 1) * (1 - b) + (.40 + .07 * bl + .05 * fine * .5) * b + sal[..., 0] * .5,
-         tile_v=2.0, note="Boat planking under pine tar, as HB_PlankWorn: grain along V, 1 m by 2 m; the runs cross the grain.", src=S1)
+    if only in ("", "tar"):
+        L, ch, h, r = base([(b3, 1), (b8, 2), (b3, 4), (b8, 0), (b3, 6), (b3, 3)], 9); rng = np.random.default_rng(19)
+        cl, st_, bl = n(rng, 4, 3, 1.1), n(rng, 80, 4), n(rng, 26, 14, 1.0)
+        run = gaussian_filter(n(rng, 5, 46, .9) * .9 + n(rng, 11, 90, .8) * .45, (1.5, 3), mode="wrap")                                                 # runs cross the grain: the strake lies along V
+        fine = n(rng, 500, 700, .8)
+        lum = np.clip(L, .1, 2.0)
+        bare = np.array([.170, .108, .064], "f4") * (.12 + .88 * lum ** 1.2)[..., None]
+        thin = np.array([.098, .053, .028], "f4") * (.25 + .75 * lum)[..., None] * (1 + .12 * bl)[..., None]
+        film = np.array([.042, .028, .019], "f4") * (.72 + .28 * lum)[..., None] * (1 + .12 * bl)[..., None]
+        q = .55 + .34 * cl + .22 * bl + .20 * st_ - .45 * (lum - 1) - h / .0011 * .18
+        a = smooth(q, -.55, .30); b = smooth(q + .55 * smooth(run, .9, 2.4), .80, 1.45)
+        c = bare * (1 - a[..., None]) + thin * a[..., None]; c = c * (1 - b[..., None]) + film * b[..., None]
+        sal = smooth(n(rng, 5, 4) + .8 * n(rng, 60, 40, 1.0), 1.1, 3.0)[..., None] * .10                           # salt dried on
+        c = c * (1 - sal) + sal * np.array([.36, .35, .33], "f4")
+        hh = h * (1 - .45 * b) + .00030 * b * smooth(run, .6, 2.2) + .00006 * gaussian_filter(fine, 1.2, mode="wrap") * b
+        save("HB_PlankTar", np.clip(c, .016, .7), hh, px, k=1.25, occ=np.clip(1 + h / .0011 * .2, .45, 1), rough=np.clip(.78 * (1 - a) + .62 * a, 0, 1) * (1 - b) + (.40 + .07 * bl + .05 * fine * .5) * b + sal[..., 0] * .5,
+             tile_v=2.0, note="Boat planking under pine tar, as HB_PlankWorn: grain along V, 1 m by 2 m; the runs cross the grain.", src=S1)
     # ---- bleached: upper strakes, rails, old oars and grey timber
-    L, ch, h, r = base([(b3, 7), (g5, 1), (b3, 8), (b3, 1), (b3, 5)], 12); rng = np.random.default_rng(29)
-    cl, st_, bl = n(rng, 4, 3, 1.1), n(rng, 70, 4), n(rng, 24, 14, 1.0)
-    lum = np.clip(L, .1, 2.1)
-    c = np.array([.255, .228, .190], "f4") * (.10 + .90 * lum ** 1.15)[..., None] * (.5 + .5 * ch) * (1 + .10 * cl + .05 * st_)[..., None]
-    w = smooth(cl * .4 - bl * .6, .3, 1.7)[..., None] * .5
-    c = c * (1 - w) + w * np.array([.20, .135, .085], "f4") * lum[..., None]
-    save("HB_PlankGrey", np.clip(c, .02, .75), h, px, k=1.35, occ=np.clip(1 + h / .0011 * .22, .4, 1), rough=.86 + .04 * bl, tile_v=2.0, note="Sun-bleached planking, as HB_PlankWorn.", src=S1)
+    if only in ("", "grey"):
+        L, ch, h, r = base([(b3, 7), (g5, 1), (b3, 8), (b3, 1), (b3, 5)], 12); rng = np.random.default_rng(29)
+        cl, st_, bl = n(rng, 4, 3, 1.1), n(rng, 70, 4), n(rng, 24, 14, 1.0)
+        lum = np.clip(L, .1, 2.1)
+        c = np.array([.255, .228, .190], "f4") * (.10 + .90 * lum ** 1.15)[..., None] * (.5 + .5 * ch) * (1 + .10 * cl + .05 * st_)[..., None]
+        w = smooth(cl * .4 - bl * .6, .3, 1.7)[..., None] * .5
+        c = c * (1 - w) + w * np.array([.20, .135, .085], "f4") * lum[..., None]
+        save("HB_PlankGrey", np.clip(c, .02, .75), h, px, k=1.35, occ=np.clip(1 + h / .0011 * .22, .4, 1), rough=.86 + .04 * bl, tile_v=2.0, note="Sun-bleached planking, as HB_PlankWorn.", src=S1)
 
 
 # ------------------------------------------------------------------------------------------------ cut ends
@@ -434,11 +438,49 @@ def tar():
     """Pine tar: near black, brown where it is thin, glossy, with the wrinkled skin it grows in the cold and grit stuck in it."""
     n = 2048; rng = np.random.default_rng(5); wx, wy = tnoise(rng, n, n, 4, 4) * .03, tnoise(rng, n, n, 4, 4) * .03; y, x = np.mgrid[0:n, 0:n].astype("f4") / n
     skin = smooth(tnoise(rng, n, n, 3.4, 3.4) + .3 * tnoise(rng, n, n, 14, 14), -.15, .5); w = np.sin(2 * np.pi * (x * 9 + y * 17 + 2.3 * tnoise(rng, n, n, 3, 3) + .5 * tnoise(rng, n, n, 9, 9))) * .5 + np.sin(2 * np.pi * (x * -14 + y * 11 + 2.0 * tnoise(rng, n, n, 3, 3))) * .35; w = np.abs(w) ** 1.4; gr = np.clip(tnoise(rng, n, n, 260, 260) - 2.6, 0, 1); bub = np.clip(tnoise(rng, n, n, 46, 46, 1.0) - 1.9, 0, 1)
-    h = skin * w * .9 + gr * .5 + bub * .8; c = np.array([.045, .026, .014], "f4") * (1 + .35 * tnoise(rng, n, n, 6, 6))[..., None] + skin[..., None] * np.array([.020, .016, .012], "f4") + (gr[..., None] * .25)
+    h = skin * w * .9 + gr * .5 + bub * .8; c = np.array([.026, .017, .011], "f4") * (1 + .35 * tnoise(rng, n, n, 6, 6))[..., None] + skin[..., None] * np.array([.016, .014, .012], "f4") + (gr[..., None] * .25)
     save("HB_Tar", np.clip(c, .03, .4).astype("f4"), h * .0011, .5 / n, rough=np.clip(.13 + .26 * skin + .25 * gr + .05 * tnoise(rng, n, n, 11, 11), .08, .7), tile=.5, note="Pine tar, skinned over in places.", src=[dict(id="own", licence="own work, computed")])
 
 
-SETS = dict(sootiron=sootiron, tar=tar, netcloth=netcloth, hornb=hornb, chart=chart, peatface=peatface, ribbone=ribbone, ground=ground, embers=embers, hair=hair, hull=hull, logend=logend, oldlog=oldlog)
+def tiderock():
+    """Two shore coats over the photographed basalt: barnacles with the bare black rock between them, and the green film of the splash zone above."""
+    n = 2048; rng = np.random.default_rng(41); f = f"{MD}/BasaltFieldstoneB/T_BasaltFieldstoneB_"; B = json.load(open(f"{MD}/MANIFEST.json")) if False else None
+    b = lin(np.asarray(Image.open(f + "BaseColor_2K.jpg").convert("RGB").resize((n, n)), "f4") / 255); q = np.asarray(Image.open(f + "Normal_2K.jpg").convert("RGB").resize((n, n)), "f4") / 127.5 - 1; L = (b @ W3); T_ = .5; px = T_ / n
+    den = smooth(tnoise(rng, n, n, 4, 4) + .55 * tnoise(rng, n, n, 15, 15), -.35, .85); Ht = np.zeros((n, n), "f4"); C = np.zeros((n, n), "f4"); A = np.zeros((n, n), "f4"); G = np.zeros((n, n), "f4")
+    m = 15000; xy = rng.integers(0, n, (m, 2)); rad = np.exp(rng.normal(np.log(.0026), .38, m)) / px; ok = rng.random(m) < den[xy[:, 0], xy[:, 1]]
+    for (y0, x0), r in zip(xy[ok], rad[ok]):
+        R = int(r * 1.5) + 2; g = np.arange(-R, R + 1); yy, xx = np.meshgrid(g, g, indexing="ij"); el = rng.uniform(.8, 1); an = rng.random() * 3.14; u, v = (xx * np.cos(an) + yy * np.sin(an)), (-xx * np.sin(an) + yy * np.cos(an)) / el; d = np.hypot(u, v) / r; th = np.arctan2(v, u); rib = .5 + .5 * np.cos(th * rng.integers(6, 9) * 2 + rng.random() * 6); d = d * (1 + .07 * rib)
+        cone = np.interp(d, [0, .26, .34, .42, 1.0], [.45, .48, 1.0, .97, 0]) * r * .62 * (1 + .10 * rib * (d > .4)); a = (d < 1.0).astype("f4"); c = np.interp(d, [0, .20, .30, .40, 1.0], [.35, .30, .55, 1.0, .72]) * (.86 + .20 * rib) * rng.uniform(.75, 1.08)
+        iy, ix = np.ix_((y0 + g) % n, (x0 + g) % n); old = Ht[iy, ix]; up = (cone > old) & (a > 0); Ht[iy, ix] = np.where(up, cone, old); C[iy, ix] = np.where(up, c, C[iy, ix]); A[iy, ix] = np.maximum(A[iy, ix], a); G[iy, ix] = np.where(up, rng.random(), G[iy, ix])
+    base = b * .42; al = gaussian_filter(A, .8)[..., None]; bc = np.array([.36, .335, .285], "f4") * C[..., None]; bc = bc * (1 - .35 * smooth(G, .7, .9))[..., None] + smooth(G, .8, .95)[..., None] * np.array([.02, .05, .01], "f4"); occ = np.clip(1 - .55 * smooth(gaussian_filter(A, 9, mode="wrap"), .15, .8) * (1 - A), .35, 1)
+    c = base * occ[..., None] * (1 - al) + bc * al; nn = nrm(Ht * px * 1.0, px) * 2 - 1; nn = nn + np.stack([q[..., 0], q[..., 1], 0 * L], -1) * (1 - .6 * A)[..., None]; nn /= np.linalg.norm(nn, axis=-1, keepdims=True); sr = [dict(id="BasaltFieldstoneB", licence="see BasaltFieldstoneB"), dict(id="own barnacles", licence="own work, computed")]
+    save("HB_TideRock", np.clip(c, .02, .7).astype("f4"), nor=(nn * .5 + .5).astype("f4"), rough=np.clip(.42 + .38 * A, .1, 1), occ=occ, tile=T_, note="Barnacled basalt of the tidal zone.", src=sr)
+    k = smooth(tnoise(rng, n, n, 5, 5) + .6 * tnoise(rng, n, n, 24, 24) + .25 * tnoise(rng, n, n, 120, 120), -.5, .7) * .72; fz = tnoise(rng, n, n, 300, 90, .4); g = np.array([.060, .068, .022], "f4") * (1 + .30 * fz + .5 * (L / L.mean() - 1))[..., None] * (1 + .4 * tnoise(rng, n, n, 9, 9))[..., None]
+    c = b * .62 * (1 - k[..., None]) + g * k[..., None]; nn = np.stack([q[..., 0], q[..., 1], q[..., 2]], -1) + (nrm(fz * .00008 * k, px) * 2 - 1) * [1, 1, 0]; nn /= np.linalg.norm(nn, axis=-1, keepdims=True)
+    save("HB_AlgaeRock", np.clip(c, .02, .7).astype("f4"), nor=(nn * .5 + .5).astype("f4"), rough=np.clip(.62 - .22 * k, .1, 1), tile=T_, note="Splash-zone basalt with green algae.", src=[sr[0], dict(id="own algae layer", licence="own work, computed")])
+
+
+def hay():
+    """Hay in the mass: thousands of dry blades and stems of the plant kit's length and width, one over another every way, gold to grey-green."""
+    from PIL import ImageDraw
+    n, S_ = 2048, 2; N = n * S_; rng = np.random.default_rng(3); T_ = .8; px = N / T_; m = 26000
+    im = Image.new("RGB", (N, N), (22, 18, 10)); hi = Image.new("L", (N, N), 0); D, E = ImageDraw.Draw(im), ImageDraw.Draw(hi)
+    pal = np.array([[.44, .36, .19], [.38, .30, .15], [.33, .30, .15], [.50, .43, .26], [.28, .22, .12], [.27, .27, .13], [.42, .37, .24]]); q8 = lambda c: tuple(int(v) for v in np.clip(c * 255, 0, 255))  # noqa: E731
+    for i in range(m):
+        z = i / m; L = rng.uniform(.06, .30) * px; w = max(2, int(round(rng.uniform(.0011, .0036) * px))); a = rng.normal(np.pi / 2, .75); x, y = rng.random(2) * N; k = rng.normal(0, .5); t = np.linspace(-.5, .5, 7); an = a + k * t; P = np.stack([x + np.cumsum(np.cos(an)) * L / 7, y + np.cumsum(np.sin(an)) * L / 7], 1)
+        c = pal[rng.integers(7)] * rng.uniform(.65, 1.15) * (.45 + .60 * z); nx = np.array([-(P[-1] - P[0])[1], (P[-1] - P[0])[0]]) / L
+        for ox in (-N, 0, N):
+            for oy in (-N, 0, N):
+                Q = P + [ox, oy]
+                if Q[:, 0].max() < -9 or Q[:, 0].min() > N + 9 or Q[:, 1].max() < -9 or Q[:, 1].min() > N + 9:
+                    continue
+                f = lambda o: [tuple(v) for v in Q + nx * o]  # noqa: E731
+                D.line(f(w * .55 + 1), fill=q8(c * .25), width=w); D.line(f(0), fill=q8(c), width=w); D.line(f(-w * .22), fill=q8(c * 1.25), width=max(1, w // 3)); E.line(f(0), fill=int(30 + 225 * z), width=w)
+    im = np.asarray(im.resize((n, n), Image.BOX), "f4") / 255; hh = np.asarray(hi.resize((n, n), Image.BOX), "f4") / 255; px = n / T_
+    save("HB_Hay", np.clip(im, .03, .75), gaussian_filter(hh, .8, mode="wrap") * .006, 1 / px, rough=.82, occ=np.clip(.55 + .5 * hh, .4, 1), two=True, tile=T_, note="Hay; stems mostly along V.", src=[dict(id="own", licence="own work, computed")])
+
+
+SETS = dict(hay=hay, tiderock=tiderock, sootiron=sootiron, tar=tar, netcloth=netcloth, hornb=hornb, chart=chart, peatface=peatface, ribbone=ribbone, ground=ground, embers=embers, hair=hair, hull=hull, logend=logend, oldlog=oldlog)
 if __name__ == "__main__":
     for k in sys.argv[1:] or SETS:
         SETS[k]()

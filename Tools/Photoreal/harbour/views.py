@@ -19,6 +19,8 @@ for n in names:
     f = os.path.join(PR, "Village", n + ".glb")
     if not os.path.exists(f):
         f = os.path.join(PR, "Hunt", n + ".glb")
+    if os.environ.get("HB_DRAFT"):                                              # look at a draft of build.py --draft
+        f = os.path.join(PR, "_cache", "harbour", "draft", n + ".glb")
     if not os.path.exists(f):
         print("[views] no", n); continue
     for k, s in enumerate(V.get(n, ["--shots 3q --human"])):

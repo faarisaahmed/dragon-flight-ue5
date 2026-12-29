@@ -16,13 +16,16 @@ NOTE = dict(
     bearpen_a="Dry-stone pen, plank gate barred from outside, ring and chain, trough.", netrack_b="Roofed drying rack hung with split cod.",
     cage_cart_body="Bed, axle, shafts, drag rope. Same measures as CART in Tools/HuntKit.", cage_cart_cage="Oak bars, riveted iron bands, laced hide roof. Door opening at -X.",
     cage_cart_door="Origin at the bottom hinge, leaf along +Y.", cage_cart_wheel="Origin at the hub, axle Y. Six deep felloes, twelve round spokes.",
-    gear_harpoon="Harpoon with a rolled-edge spade head: no point, no edge, no barb.", brazier="Iron fire-basket; coals are the slot PR_HB_Coals.", hearth="Ring hearth; coals are the slot PR_HB_Coals.",
-    dress_tools_a="Tools leaning on a wall whose face is the plane y = 0; everything stands at -Y.", dress_mud_a="Ground patch; edges dip below z = 0.")
+    gear_harpoon="Harpoon with a rolled-edge spade head: no point, no edge, no barb.", brazier="Iron fire-basket; embers are the slot PR_HB_Embers.", hearth="Ring hearth; embers are the slot PR_HB_Embers.",
+    dress_tools_a="Tools leaning on a pole rail; everything stands at -Y of the plane y = 0, so it can also go against a wall.", dress_mud_a="Ground patch; edges dip below z = 0.")
 
 
 def info(p):
     b = open(p, "rb"); b.seek(12); k = struct.unpack("<I", b.read(4))[0]; b.read(4); d = json.loads(b.read(k))
     miss = [i["uri"] for i in d["images"] if not os.path.exists(os.path.join(os.path.dirname(p), i["uri"]))]
+    late = [i["uri"] for i in d["images"] if i["uri"] not in miss and os.path.getmtime(os.path.join(os.path.dirname(p), i["uri"])) > os.path.getmtime(p) + 5 and "/HB_" in i["uri"]]
+    if late:
+        print("[manifest] pictures newer than", os.path.basename(p), late)
     if miss:
         raise SystemExit(f"{p}: missing textures {miss}")
     pr = d["meshes"][0]["primitives"]; pos = [d["accessors"][q["attributes"]["POSITION"]] for q in pr]
@@ -42,7 +45,9 @@ IMP = [
     "COLOR_0 is PAINT in every slot, pl_* included: linear RGB that multiplies the base colour. The pl_* instances need a switch for it.",
     "TEXCOORD_1 on pl_* slots is wind (x how far, y phase).",
     "Two-sided sets carry two_sided: true in Materials/MANIFEST_harbour.json (sail, fleece, skin, shell, fish). HB_Sail and HB_Skin gain from a little subsurface or two-sided foliage light.",
-    "PR_HB_Coals has an extra picture T_HB_Coals_Emissive.jpg: multiply it by the game's own glow value (0 = dead ash).",
+    "PR_HB_Embers has an extra picture T_HB_Embers_Emissive_2K.jpg: multiply it by the game's own glow value (0 = dead ash).",
+    "Masked sets (HB_HairCards, HB_NetCloth: T_*_BaseColor_2K.png, alpha = mask) need a masked, two-sided material: clip value .35. Cards carry the normal of the skin they lie on, so leave their normals alone.",
+    "HB_Plank* and HB_OldLog sheets are 1 m wide and 2 m long: UVs are already scaled for that.",
     "Nanite with 'preserve area' for nets, rope and pl_* slots. prop_*, drogue_float and cage_cart_door/wheel can stay ordinary meshes (under 65 k tris).",
     "Collision: never from these meshes. Keep the boxes and hulls of the old kit; footprints agree.",
     "Fire and smoke places: harbour_sockets.json, same format as Data/Village/kit_norse_sockets.json."]

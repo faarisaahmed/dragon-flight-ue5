@@ -1,8 +1,11 @@
 """Turf, peat and loose earth lying on the ledges and tops: a sheet grown from each ledge's own shape (its depth, what stands over
 it, where it breaks off), banked against the wall behind and hanging ragged over the edge. Plus the list of real plants to put on it."""
+import math
+
 import numpy as np
 import torch
 from scipy import ndimage as ndi
+from scipy.spatial import cKDTree
 
 import fast
 import skin
@@ -21,7 +24,7 @@ def side(K, x, y, z, f):
     return d + o - R.relief(K.kset[ff], torch.stack([u * K.uscale[ff], q[:, 2]], 1) + K.off[ff]) * K.gain[ff]
 
 
-def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5, seed=0, zmin=9., lip=(.12, .30), box=None, capbank=.10):
+def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5, seed=0, zmin=9., lip=(.12, .30), box=None, capbank=.10, solid=None):
     """The sheet on top of flow k. Returns P, F (numpy) with per-vertex rim (metres in from the edge) and lushness, or None."""
     n = len(K.f)
     last = k == n - 1
@@ -88,7 +91,7 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
         sl = slope[0] + (slope[1] - slope[0]) * (fb(.09, 2, 304) * .8 + .5).clamp(0, 1)
         t = lip[0] + (lip[1] - lip[0]) * (fb(.4, 3, 302) + .5).clamp(0, 1) + (sl * bs.clamp(min=0) * ss(.12, .55, mw)).clamp(max=rise)
     # tussocks, little terraces where the slope is steep
-    tus = fb(1.7, 3, 305) * .10 + fb(.6, 2, 306) * .12
+    tus = fb(1.7, 3, 305) * .05 + fb(.6, 2, 306) * .10
     t = t + tus * ss(-.1, .5, bs)
     st = .34
     t = t + .07 * torch.sin((zc + t) / st * 2 * np.pi + 2 * fb(.4, 2, 307)) * ss(.5, 1.4, t)
@@ -99,6 +102,11 @@ def ledge(K, k, cover=.6, slope=(.35, .8), rise=2.6, step=.18, skirt=0., bare=.5
         o = (y - ys_back).clamp(min=0)
         z = z - .05 * o ** 2 - .15 * o
     keep = (m > .03) & (bs > -.24) & (as_ > -.45) & ((m > .45) | (bs > .25))
+    if solid is not None:           # rock that fell for want of support took its sod along: there must be rock right under the sheet
+        bed = torch.zeros_like(keep)
+        for dz in (.12, .35, .65):
+            bed |= solid(torch.stack([x, y, zc - dz], 1)) < 0
+        keep = keep & (bed | ((y > ys_back - .6) if last and skirt else torch.zeros_like(keep)))
     if box:
         keep = keep & box(x, y)
     kk = keep.view(sh).cpu().numpy()
@@ -202,7 +210,7 @@ def dress(K, S, green=.5):
     P, N = S["P"], fast.vnormals(S["P"], S["F"])
     fb = lambda s, o, salt: K.N.fbm(P * s, o, salt) * 2
     l = (S["lush"] + (green - .5) + .25 * fb(.9, 3, 320))[:, None].clamp(0, 1)
-    lush, straw, brown = T([.050, .062, .019]), T([.086, .075, .033]), T([.050, .040, .022])
+    lush, straw, brown = T([.043, .054, .013]), T([.072, .064, .022]), T([.046, .037, .017])
     c = straw * (1 - l) + lush * l
     w = ss(.35, .9, fb(.35, 4, 321))[:, None]
     c = c * (1 - .6 * w) + brown * .6 * w
@@ -262,15 +270,30 @@ def plants(K, S, rng, kind="ledge", dens=1.):
             n = N[j] * (1 - up) + np.array([0, 0, up])
             n = n / np.linalg.norm(n)
             out.append((names[rng.integers(len(names))], *np.round(P[j] - n * sink, 3).tolist(), round(float(yaw(j)), 1), round(float(rng.uniform(*sc)), 3), *np.round(n, 3).tolist()))
+    tree = cKDTree(P[ok])
+
+    def patches(idx, names, yaw, sc):
+        """Mats up to 2 m wide lie on the mean plane of the turf under them, or their blades drown in it; not where it is too rough."""
+        for j in idx:
+            s = float(rng.uniform(*sc))
+            q = P[ok[tree.query_ball_point(P[j], .85 * s)]]
+            if len(q) < 12:
+                continue
+            c = q.mean(0)
+            _, w, vt = np.linalg.svd(q - c, full_matrices=False)
+            n = vt[2] * np.sign(vt[2][2] or 1.)
+            if n[2] < .45 or w[2] / math.sqrt(len(q)) > .11:
+                continue
+            out.append((names[rng.integers(len(names))], *np.round(c + n * .015, 3).tolist(), round(float(yaw(j)), 1), round(s, 3), *np.round(n, 3).tolist()))
     wind = lambda j: rng.normal() * 22
     free = lambda j: rng.uniform(0, 360)
     add(pick((rim > -.05) & (rim < .45), 20 * dens, .33, True), ["PL_fescue_edge_1m_a", "PL_fescue_edge_1m_b", "PL_fescue_edge_1m_c"], lambda j: yo[j] + rng.normal() * 12, (.75, 1.1), .3)
     # a carpet of half-long fescue over everything, thin only where it is grazed or trodden; long clumps and dry tussocks stand in it
     back, lush = S["back"].cpu().numpy(), S["lush"].cpu().numpy()
     cap = kind == "cap"
-    dr = ["PL_fescue_mid_drift_a", "PL_fescue_mid_drift_b", "PL_fescue_drift_b", "PL_fescue_mid_drift_b"]
-    add(pick((rim > (.75 if cap else .5)) & (back > .35) & (thick > .22), 4.5 * dens, 1.12 if cap else .92, True), dr, wind, (.85, 1.15) if cap else (.65, .9), .12)
-    add(pick((rim > .25), (1.0 if cap else 3.2) * dens, .7 if cap else .45), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.8, 1.3), .4)
+    dr = ["PL_fescue_mid_drift_a", "PL_fescue_drift_b", "PL_fescue_mid_drift_b", "PL_fescue_drift_b"]
+    patches(pick((rim > (.7 if cap else .45)) & (back > .3), 9. * dens, .95 if cap else .70, True), dr, wind, (.85, 1.15) if cap else (.6, .9))
+    add(pick((rim > .2), (2.0 if cap else 7.) * dens, .55 if cap else .34), ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], wind, (.8, 1.3) if cap else (.55, 1.1), .4)
     add(pick((rim > .8) & (lush < .5), .14 * dens, 1.4), ["PL_tussock_dry_a", "PL_tussock_dry_b", "PL_tussock_dry_c"], wind, (.5, .9), .6)
     if not cap:
         add(pick((rim > .5), .05 * dens, 2.), ["PL_angelica_leaves_a"], free, (.7, 1.), .8)

@@ -62,7 +62,7 @@ def fields(P, N, mk):
 
 
 def nofur(P, N, mk):
-    mk = unit(mk); u = mk[:, 4]; hd = mk[:, 11] < .19; mzl = hd & (u > .012); ear = hd & (mk[:, 6] > .16) & (mk[:, 6] < .98) & (np.abs(edge(P)) < .86) & ~((mk[:, 7] > .0004) & (mk[:, 6] < .55)) ; brow = hd & (mk[:, 5] > .006) & (u > -.020); lid = (mk[:, 0] < .0045) & (mk[:, 1] > -.004) & hd; mouth = hd & (np.abs(mk[:, 3]) < .004) & (u > COR - .004); inside = hd & (u > .0) & (np.abs(P[:, 1]) < .0195 * KS) & (np.abs(mk[:, 3]) < .012); sole = (P[:, 2] < .011) & (N[:, 2] < -.3); return mzl | ear | brow | lid | mouth | inside | sole
+    mk = unit(mk); u = mk[:, 4]; hd = mk[:, 11] < .19; mzl = hd & (u > .012); ear = hd & (mk[:, 6] > .16) & (mk[:, 6] < .98) & (np.abs(edge(P)) < .86) & ~((mk[:, 7] > .0004) & (mk[:, 6] < .55)) ; brow = hd & (mk[:, 5] > .006) & (u > -.020); lid = (mk[:, 0] < .0085) & (mk[:, 1] > -.004) & hd; mouth = hd & (np.abs(mk[:, 3]) < .004) & (u > COR - .004); inside = hd & (u > .0) & (np.abs(P[:, 1]) < .0195 * KS) & (np.abs(mk[:, 3]) < .012); sole = (P[:, 2] < .011) & (N[:, 2] < -.3); return mzl | ear | brow | lid | mouth | inside | sole
 
 
 def edge(P):
@@ -106,7 +106,8 @@ def ladder(w, rng):
 
 
 def card(P, N, mk, L, W, rng):
-    n = len(P); fz = (mk[:, 11] < .19 * KS) * S(-.110, -.070, mk[:, 4]); w = classes(P + rng.normal(0, .010, (n, 3)) * (np.minimum(1, L / .03) * (1 - .75 * fz))[:, None], N, mk); W = W * (1 - .35 * fz); row = ladder(w, rng); L = L * (1 + .10 * noise(P, .03, 7, 2)); return row, L, W, dict(fly=.03, roll=np.interp(L, [.01, .05], [6, 13]), bend=.62, droop=.04, hug=np.interp(L, [.01, .06], [.10, .20]), curl=.10, nmix=.12, round_=.20)
+    n = len(P); fz = (mk[:, 11] < .19 * KS) * S(-.110, -.070, mk[:, 4]); w = classes(P + rng.normal(0, .010, (n, 3)) * (np.minimum(1, L / .03) * (1 - .75 * fz))[:, None], N, mk); W = W * (1 - .35 * fz); row = ladder(w, rng); dark = (w @ (ROWCOL @ [.3, .6, .1])) / w.sum(1); row = np.where((fz > .25) & (dark < .15 - .05 * rng.random(n)) & (row != 5), 5, row) # grey rows have pale roots, which show as squares on the dark face
+    L = L * (1 + .10 * noise(P, .03, 7, 2)); return row, L, W, dict(fly=.03, roll=np.interp(L, [.01, .05], [6, 13]), bend=.62, droop=.04, hug=np.interp(L, [.01, .06], [.10, .20]), curl=.10, nmix=.12, round_=.20)
 
 
 def eye_tex(): return eye_disc(384, (.024, .0125, .0070), (.006, .004, .003), (.30, .30, 2.), np.random.default_rng(5), sclera=(.055, .035, .025), rad=.66)
@@ -115,7 +116,7 @@ def eye_tex(): return eye_disc(384, (.024, .0125, .0070), (.006, .004, .003), (.
 def paint(P, N, mk, col, rough, hs, H):
     over, hw = Q.slit(P, mk, p)
     mk = unit(mk)
-    u, w = mk[:, 4], mk[:, 5]; hd = mk[:, 11] < .19; mix = lambda c, k: col * (1 - k[:, None]) + np.array(c) * k[:, None]; n = noise(P, .0016, 31, 1); s = .8; fz = hd * (mk[:, 6] < .1); salt = S(.62, .92, H['fine']) * fz * S(.055, .0, u); col = mix((.33, .30, .25), salt * .30); pep = S(.42, .12, H['fine']) * fz * S(.0, -.05, u); col = mix((.05, .044, .038), pep * .5); rough = rough + .12 * hd
+    u, w = mk[:, 4], mk[:, 5]; hd = mk[:, 11] < .19; mix = lambda c, k: col * (1 - k[:, None]) + np.array(c) * k[:, None]; n = noise(P, .0016, 31, 1); s = .8; fz = hd * (mk[:, 6] < .1); salt = S(.62, .92, H['fine']) * fz * S(.055, .0, u); col = mix((.33, .30, .25), salt * .17); pep = S(.42, .12, H['fine']) * fz * S(.0, -.05, u); col = mix((.05, .044, .038), pep * .5); rough = rough + .12 * hd
     ld = mk[:, 0]; near = (mk[:, 1] > -.002) & hd; rim = S(.0026, .0008, ld) * near; col = mix((.012, .010, .0095), rim); rough = rough * (1 - rim) + .16 * rim; hs = hs * (1 - rim)
     # nose leather: cobbled, moist
     q = np.linalg.norm(np.stack([(u - .0865) / 1.05, np.abs(P[:, 1]) / KS * .86, (w + .0085) * 1.05], 1), axis=1); nose = S(.0148, .0128, q + .0006 * n) * hd * (u > .076); a, b, _ = cells(P, .0013, 5).T; col = mix((.013, .0115, .011), nose); rough = rough * (1 - nose) + (.30 + .10 * a) * nose; hs = hs * (1 - nose); hole = S(.0004, -.0010, mk[:, 2]) * hd; col = mix((.002, .0015, .0015), hole)

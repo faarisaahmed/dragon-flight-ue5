@@ -140,9 +140,10 @@ class Tile:
             if brow - base < hmin or (brow - base) / max(mm[e], 2.75) < 1.05 or float(s.at(s.cov, J[x], I[x])) > base + 0.55 * (brow - base):
                 x += 5; continue
             o, x0 = (ox[x], oz[x]), x
+            reach_ = rng.uniform(22, 33)
             while t < 5 and brow - base > (hmin if t == 0 else 11):
-                # as high as the face goes before it has leaned back by some 20 m
-                inside = np.nonzero((mm >= m0) & (mm <= m0 + 21) & (mm <= mm[e] + 0.1))[0]
+                # as high as the face goes before it has leaned back by some 22 to 33 m
+                inside = np.nonzero((mm >= m0) & (mm <= m0 + reach_) & (mm <= mm[e] + 0.1))[0]
                 if not len(inside):
                     break
                 ht = min(float(h[inside].max()), brow) - base
@@ -160,9 +161,9 @@ class Tile:
                 best = None
                 for p in pool:
                     sc = (ht + (2.5 if full else 1.0)) / D[p]["top"]
-                    c = abs(np.log(np.clip(sc, .01, 99) / np.clip(sc, .66, 1.36))) * 9 + 0.5 * abs(np.log(sc)) + (3.0 if p in recent[-4:] else 0) + 0.5 * rng.random() + (0.35 if p.startswith("col") else 0) + (0.8 if p in CRAGS and ht > 17 and sea_ else 0) - (1.2 if p in TURN + BAY else 0)
+                    c = abs(np.log(np.clip(sc, .01, 99) / np.clip(sc, .66, 1.55))) * 9 + 0.5 * abs(np.log(sc)) + (3.0 if p in recent[-4:] else 0) + 0.5 * rng.random() + (0.35 if p.startswith("col") else 0) + (0.8 if p in CRAGS and ht > 17 and sea_ else 0) - (1.2 if p in TURN + BAY else 0)
                     if best is None or c < best[0]:
-                        best = (c, p, float(np.clip(sc, .66, 1.36)))
+                        best = (c, p, float(np.clip(sc, .66, 1.55)))
                 _, p, sc = best
                 sc *= rng.uniform(0.97, 1.05)
                 w, top = D[p]["w"] * sc, D[p]["top"] * sc
@@ -259,7 +260,7 @@ class Tile:
                 y, last = 0, None
                 run = []
                 while y < n:
-                    if drop[y] < 4.2 or cov[y] > top[y] - 3 or top[y] < 4:
+                    if drop[y] < 5.2 or cov[y] > top[y] - 3 or top[y] < 4:
                         if run and (len(run) > 1 or run[0][-1] > 8):
                             for r in run: s.crag(*r[:-1]); made += 1
                         run = []; y += 3; continue
@@ -329,7 +330,7 @@ def run(t, H):
     for a, T, share, strong in s.pile.flows:
         if lo < a + .5 < hi:
             for q in s.lines(F, a + .5):
-                ni += s.walls(q, None, "wall", 19.0)
+                ni += s.walls(q, None, "wall", 21.0)
     nb = s.bands()
     s.litter(t["area"] * 260)
     sl = np.hypot(*np.gradient(s.H, CELL))

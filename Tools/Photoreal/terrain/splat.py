@@ -110,11 +110,11 @@ def cover(H, cell, X, Z, ha, sd, scree=None, forest=None, volc=0.0, moor=0.0, ic
     w["Bog"] = w["Bog"] - w["Peat"]
     w["Peat"] = np.maximum(w["Peat"], wear * left)
     left = np.clip(left - np.maximum(wear * left, 0), 0, 1)
-    heath = 0.9 * sm(0.05, 1.30, 0.16 + 0.14 * n2 + 0.12 * n1 + 0.22 * n3 + 0.26 * n4 + sm(80, 300, H) * 0.42 - wet * 0.6 + 0.45 * moor - 0.3 * sm(0.25, 0.6, big) - 0.35 * (1 - sm(20, 160, sd)) + 1.2 * np.clip(curv, -0.1, 0.12))
+    heath = 0.85 * sm(0.05, 1.30, 0.03 + 0.20 * n2 + 0.16 * n1 + 0.24 * n3 + 0.28 * n4 + sm(80, 330, H) * 0.34 - wet * 0.6 + 0.45 * moor - 0.3 * sm(0.25, 0.6, big) - 0.35 * (1 - sm(20, 160, sd)) + 1.2 * np.clip(curv, -0.1, 0.12))
     w["Heath"] = left * heath
     w["Grass"] = left * (1 - heath)
     tot = sum(w.values())
     w = {k: (np.clip(v, 0, 1) / np.maximum(tot, 1e-3)).astype(np.float32) for k, v in w.items()}
     # how fresh the turf is: flushes, gullies, bird cliffs and home fields bright; ridges and north slopes straw and olive
-    green = np.clip(0.55 + 0.42 * wet + 0.12 * n1 + 0.10 * n2 + 0.12 * n3 + 0.10 * n4 - 0.30 * sm(90, 360, H) + 0.22 * (1 - sm(30, 250, sd)) - 1.0 * np.clip(curv, -0.1, 0.2) - 0.45 * late, 0, 1)
+    green = np.clip(0.64 + 0.36 * wet + 0.12 * n1 + 0.10 * n2 + 0.12 * n3 + 0.10 * n4 - 0.20 * sm(120, 420, H) + 0.18 * (1 - sm(30, 250, sd)) - 1.0 * np.clip(curv, -0.1, 0.2) - 0.45 * late, 0, 1)
     return w, wet.astype(np.float32), green.astype(np.float32)

@@ -2,6 +2,7 @@
 import importlib
 import sys
 import time
+import traceback
 import zlib
 
 import numpy as np
@@ -21,9 +22,14 @@ if __name__ == "__main__":
     sys.argv = [a for a in sys.argv if a != "--draft"]
     for a in sys.argv[1:]:
         want += list(REG) if a == "all" else [k for k, v in REG.items() if v[1] == a] or [a]
+    bad = []
     for n in want:
         t = time.time()
         fn, kind = REG[n]
-        g = fn(np.random.default_rng(zlib.crc32(n.encode())))
-        H.write(n, g, D if draft else H.HUNT if kind == "hunt" else H.VIL)
+        try:
+            g = fn(np.random.default_rng(zlib.crc32(n.encode())))
+            H.write(n, g, D if draft else H.HUNT if kind == "hunt" else H.VIL)
+        except Exception:                                                      # the others still get made; the exit code tells
+            traceback.print_exc(); print(f"[hb] FAILED {n}", flush=True); bad.append(n)
         print(f"     {time.time() - t:.0f} s", flush=True)
+    sys.exit(1 if bad else 0)

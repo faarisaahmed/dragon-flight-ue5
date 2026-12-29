@@ -657,7 +657,7 @@ def talus_fan_b(b, h, t):
 @piece
 def talus_fan_c(b, h, t):
     """44 m apron, 9 m high, half grown over: to lie along a wall."""
-    talus(b, 9.5, 46., 15., 623, 6800, lobes=4, grass=.62)
+    talus(b, 9.5, 46., 15., 623, 5900, lobes=4, grass=.62)
 
 
 # ------------------------------------------------------------------------------------------------ boulders

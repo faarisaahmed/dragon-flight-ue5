@@ -35,7 +35,7 @@ def beardf(x, y, z):
 
 def earf(x, y, z):
     """1 on the ear and its lobe: nothing grows there"""
-    sx = np.abs(x); return sm(.0675, .0735, sx) * (np.sqrt(((y + .036 - .10 * (z - 1.65)) / .024) ** 2 + ((z - 1.650) / .036) ** 2) < 1.05)
+    sx = np.abs(x); return sm(.0675, .0735, sx) * ((((y + .036 - .10 * (z - 1.65)) / .0225) ** 4 + ((z - 1.648) / .037) ** 4) < 1.05)
 
 
 def hairf(x, y, z, S, soft=1.):
@@ -46,7 +46,7 @@ def hairf(x, y, z, S, soft=1.):
     # signed distance (metres, + inside) to the front line, given as z over |x| on the forehead and y over z at the temple
     zf = np.interp(sx, [0, .012, .026, .040, .050, .058, .064], [1.7400 - S.get("peak", 0), 1.7415, 1.7445 + .006 * rc, 1.7440 + .024 * rc, 1.7360 + .032 * rc, 1.7200 + .030 * rc, 1.700 + .012 * rc]) + S.get("hl", 0) + sd + .012 * rc
     front = (z - zf) * .85
-    yt = np.interp(z, [1.655, 1.668, 1.685, 1.700, 1.715, 1.735], [-.066, -.070, -.083, -.082, -.090, -.110]) + .014 * rc * sm(1.67, 1.70, z) - S.get("temple", 0) * sm(1.655, 1.675, z)      # temple edge
+    yt = np.interp(z, [1.655, 1.668, 1.685, 1.700, 1.715, 1.735], [-.066, -.070, -.083, -.082, -.090, -.110]) + .014 * rc * sm(1.67, 1.70, z) - S.get("temple", 0) * sm(1.648, 1.664, z)      # temple edge
     side = np.minimum((y - yt) * .9, z - (1.652 - S.get("burn", .012)))
     f = np.where(y < -.055, np.where(sx > .056, np.maximum(side, np.minimum(front, y - yt + .02)), front), .03)
     # over and behind the ear

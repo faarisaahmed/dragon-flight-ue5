@@ -55,7 +55,7 @@ def affine(v, uv, f, ch, K):
 def lod_mesh(sk, tris, S_):
     """a coarser skin on the master's texture"""
     from scipy.spatial import cKDTree
-    v0, inv = np.unique(sk['v'].round(6), axis=0, return_inverse=True); f0 = inv.ravel()[sk['f']]; f0 = f0[(f0[:, 0] != f0[:, 1]) & (f0[:, 1] != f0[:, 2]) & (f0[:, 0] != f0[:, 2])]; v, f = simplify(v0, f0, tris); ce = sk['v'][sk['f']].mean(1); fn = nrm(np.cross(sk['v'][sk['f'][:, 1]] - sk['v'][sk['f'][:, 0]], sk['v'][sk['f'][:, 2]] - sk['v'][sk['f'][:, 0]])); t = cKDTree(np.c_[ce, fn * .01]); g = v[f]; n = nrm(np.cross(g[:, 1] - g[:, 0], g[:, 2] - g[:, 0])); w = np.zeros((len(f), 7), int)
+    v0, inv = np.unique(sk['v'].round(6), axis=0, return_inverse=True); f0 = inv.ravel()[sk['f']]; f0 = f0[(f0[:, 0] != f0[:, 1]) & (f0[:, 1] != f0[:, 2]) & (f0[:, 0] != f0[:, 2])]; v, f = simplify(v0, f0, tris, spots=face_spots(S_.p)); ce = sk['v'][sk['f']].mean(1); fn = nrm(np.cross(sk['v'][sk['f'][:, 1]] - sk['v'][sk['f'][:, 0]], sk['v'][sk['f'][:, 2]] - sk['v'][sk['f'][:, 0]])); t = cKDTree(np.c_[ce, fn * .01]); g = v[f]; n = nrm(np.cross(g[:, 1] - g[:, 0], g[:, 2] - g[:, 0])); w = np.zeros((len(f), 7), int)
     for i, b in enumerate(([1, 1, 1], [4, 1, 1], [1, 4, 1], [1, 1, 4], [3, 3, 1], [1, 3, 3], [3, 1, 3])): b = np.array(b, float) / sum(b); w[:, i] = sk['ch'][t.query(np.c_[(g * b[None, :, None]).sum(1), n * .01])[1]]
     # the right chart is one whose projection puts the whole triangle on paint of that chart: count sample points that land there
     A = sk['A']; M = 2048; T_ = uvraster(np.asarray(sk['uv'], 'f8'), np.asarray(sk['f']), M)[0]; T_ = T_.reshape(M, M); raw = np.where(T_ >= 0, sk['ch'][np.maximum(T_, 0)], -1); idm = raw
