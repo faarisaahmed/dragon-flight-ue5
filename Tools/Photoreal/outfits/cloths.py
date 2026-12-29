@@ -657,21 +657,20 @@ def m_fleececard(p):
     rng = np.random.default_rng(8)
     B = np.linspace(0, 1, 11)
     for q in range(nk):
-        n = 330
-        y0 = 0.05 + 0.90 * rng.beta(1.7, 1.7, n); e_ = np.abs(y0 - 0.5) * 2
-        s0 = 0.30 * rng.uniform(0, 1, n) ** 1.5 + 0.10 * e_
-        ln = np.minimum((0.28 + 0.60 * rng.uniform(0, 1, n) ** 1.3) * (1 - 0.35 * e_ ** 2), (0.985 - 0.22 * rng.uniform(0, 1, n)) - s0)
-        lock = np.floor(y0 * 4 + rng.normal(0, 0.35, n))                                 # three or four strands within the wisp
-        mid = 0.5 + 0.10 * np.sin(q * 2.3 + 1); tip = mid + (lock + 0.5 - 2) * (0.055 + 0.02 * np.sin(q * 1.7)) + rng.normal(0, 0.035, n)
-        stray = rng.uniform(0, 1, n) < 0.14; tip = np.where(stray, y0 + rng.normal(0, 0.16, n), tip)
+        n = 84
+        y0 = 0.06 + 0.88 * (np.arange(n) + rng.uniform(-1.2, 1.2, n)) / n; e_ = np.abs(y0 - 0.5) * 2
+        s0 = 0.16 * rng.uniform(0, 1, n) ** 1.5 + 0.10 * e_ * rng.uniform(0, 1, n)
+        ln = np.minimum((0.42 + 0.50 * rng.uniform(0, 1, n)) * (1 - 0.30 * e_ ** 2), 0.985 - 0.10 * rng.uniform(0, 1, n) - s0)
+        nl = 6; lock = np.floor(y0 * nl + rng.normal(0, 0.22, n)); at = (lock + 0.5 + 0.5 * np.sin(lock * 3.1 + q * 2.2)) / nl      # loose strands, each with its own bend
         t = s0[:, None] + ln[:, None] * B
-        y = y0[:, None] + (tip - y0)[:, None] * np.clip(t, 0, 1) ** 1.25
-        y = y + (0.035 * np.sin(t * 9 + lock[:, None] * 1.1 + q * 1.9) + 0.012 * np.sin(t * 23 + 6 * rng.uniform(0, 1, n)[:, None])) * t
+        y = y0[:, None] + (at - y0)[:, None] * 0.62 * np.clip(t, 0, 1) ** 1.3
+        ph = lock * 1.9 + q * 2.7
+        y = y + (0.055 * np.sin(t * 6.5 + ph[:, None]) - 0.055 * np.sin(ph)[:, None] + 0.022 * np.sin(t * 15 + 6.3 * rng.uniform(0, 1, n)[:, None])) * np.clip(t * 1.6, 0, 1) + rng.normal(0, 0.030, n)[:, None] * t
         X = (np.stack([t * L, (np.clip(y, 0.02, 0.98) + q) * W], -1) - o) @ Ai.T
         k = np.argsort(-s0 + rng.normal(0, 0.1, n)); X = X[k]
-        R = np.maximum(0.00013 / p.px, 0.42) * np.array([0.8, 1, 1, 1, 1, 1, 0.9, 0.8, 0.65, 0.45, 0.2]) * rng.uniform(0.7, 1.25, n)[:, None]
-        c = lin(p.col) * (0.95, 1.0, 1.05, 0.97, 1.02, 0.99)[q] * np.exp(rng.normal(0, 0.09, n))[:, None] * (1 + np.array([0.02, 0, -0.06]) * rng.uniform(-1, 1, n)[:, None])
-        _strokes(X, R, c * 0.88, c * 1.08, np.zeros(n), np.full(n, 0.0005 / p.px), T, Z, Al, 0.5)
+        R = np.maximum(0.00016 / p.px, 0.8) * np.array([0.7, 1, 1, 1, 1, 1, 0.95, 0.85, 0.7, 0.55, 0.3]) * rng.uniform(0.65, 1.25, n)[:, None]
+        c = lin(p.col) * (0.95, 1.0, 1.05, 0.97, 1.02, 0.99)[q] * np.exp(rng.normal(0, 0.10, n))[:, None] * (1 + np.array([0.02, 0, -0.06]) * rng.uniform(-1, 1, n)[:, None])
+        _strokes(X, R, c * 0.80, c * 1.08, np.zeros(n), np.full(n, 0.0005 / p.px), T, Z, Al, 0.5)
     return T.astype(np.float32), 0.70 + 0 * T[..., 0].astype(np.float32), 0, (0.45 * Z * p.px).astype(np.float32), Al.astype(np.float32)
 
 

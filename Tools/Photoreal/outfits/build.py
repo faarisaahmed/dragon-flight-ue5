@@ -600,7 +600,7 @@ def order_layers(B, P, gap_=0.0025, reach=0.035, rims=None, rounds=3, fine=False
     return rep
 
 
-RUN = [("idle", 0), ("walk", 0), ("walk", 11), ("walk", 22), ("walk", 33), ("walk", 45), ("walk", 56), ("run", 0), ("run", 7), ("run", 15), ("run", 22), ("run", 30), ("run", 37), ("creep", 5), ("creep", 30), ("creep", 55),
+RUN = [("idle", 0), ("walk", 0), ("walk", 5), ("walk", 11), ("walk", 16), ("walk", 22), ("walk", 27), ("walk", 33), ("walk", 38), ("walk", 45), ("walk", 50), ("walk", 56), ("run", 0), ("run", 7), ("run", 15), ("run", 22), ("run", 30), ("run", 37), ("creep", 5), ("creep", 30), ("creep", 55),
        ("net_throw", 15), ("net_throw", 35), ("net_throw", 55), ("fall_back", 20), ("rope_haul", 10), ("rope_haul", 30), ("horn_blow", 40), ("carry", 20), ("carry", 50)]
 
 
@@ -786,10 +786,10 @@ def fleece(g, n, seed=4, L=0.078, W=0.0293):
     dn = unit(dn + np.array([0, 0, -0.9]))                                 # hair falls as it is combed and as it hangs
     sw = np.stack([np.sin(P @ np.array([31.0, 17, 23]) + k) + 0.6 * np.sin(P @ np.array([67.0, 41, 59]) + 2 * k) for k in (0, 2.1, 4.2)], 1) * 0.13
     d = dn + sw + rng.normal(0, 0.10, (n, 3)); d = unit(d - Nn * (d * Nn).sum(1, keepdims=True)); s_ = np.cross(Nn, d)
-    sc = rng.uniform(0.62, 1.12, n)[:, None]; lo = rng.uniform(0.35, 1.45, n)[:, None]; ro = rng.normal(0, 0.45, n)[:, None]; s_ = s_ * np.cos(ro) + Nn * np.sin(ro)
+    sc = rng.uniform(0.62, 1.12, n)[:, None]; lo = rng.uniform(0.3, 1.1, n)[:, None]; ro = rng.normal(0, 0.12, n)[:, None]; s_ = s_ * np.cos(ro) + Nn * np.sin(ro)
     sw_ = rng.uniform(0.7, 1.2, n)[:, None]
     t = cKDTree(x); X, V = [], []
-    for u, h in ((0.0, 0.0002), (0.45, 0.0100), (1.0, 0.0085)):
+    for u, h in ((0.0, 0.0002), (0.45, 0.0075), (1.0, 0.0060)):
         c = P + d * (u - 0.22) * L * sc
         dd, i = t.query(c); q = c - x[i]; hh = (q * N[i]).sum(1, keepdims=True); on = np.clip((0.016 - np.linalg.norm(q - hh * N[i], axis=1)) / 0.006, 0, 1)[:, None]
         m = unit(N[i] * on + Nn * (1 - on))
@@ -1201,6 +1201,33 @@ def geo(cid):
 
 
 # ---------------------------------------------------------------- order of the layers on the thinned meshes
+def ironed(B, m, o, S, rounds=60):
+    """The deep pleats of a skirt behind its apron are ironed out, in shape and in weights: in a stride they would stand out through it.
+    The seated shapes stay where they are."""
+    X, Xo = lbs(S, m["W"], m["x"]), lbs(S, o["W"], o["x"]); A = fitw.adj(m["F"], len(X))
+    fi, bc = dense(Xo, o["F"]); P = np.einsum("nk,nkd->nd", bc, Xo[o["F"][fi]])
+    lo, hem = X[:, 2].min(), P[:, 2].min()
+    Q = X.copy(); low = X[:, 2] < hem; Q[low, 2] = hem + 0.01                  # below the apron: what hangs under its lower edge
+    d = np.linalg.norm((Q - P[cKDTree(P).query(Q)[1]]), axis=1)
+    k = np.clip((0.14 - d) / 0.05, 0, 1) * (X[:, 1] < X[:, 1].mean()) * np.clip((B.L["waist_z"] - 0.05 - X[:, 2]) / 0.04, 0, 1) * (armshare(B, m["W"]) < 0.05)
+    k = k * np.where(low, np.clip(0.25 + 0.75 * (X[:, 2] - lo) / (hem - lo), 0, 1), 1.0)
+    for _ in range(4):
+        k = 0.5 * k + 0.5 * A(k[:, None])[:, 0]
+    k[np.unique(rim_edges(m["F"]))] = 0
+    x0, W0 = m["x"], m["W"]; Y, W = x0.copy(), W0.copy(); k = k[:, None]
+    for _ in range(rounds):
+        Y = Y + 0.7 * k * (A(Y) - Y); W = W + 0.7 * k * (A(W) - W)
+    Ny = vnormals(Y, m["F"])
+    for _ in range(8):
+        Ny = unit(Ny + A(Ny))
+    Y = Y - Ny * k * 0.015                                             # and a little deeper: room for the stride
+    t = np.argsort(-W, 1)[:, 4:]; W[np.arange(len(W))[:, None], t] = 0; W /= W.sum(1, keepdims=True)
+    for ps, f in seat.POSES.items():
+        T = B.skinmats(B.clip_loc(ps, f)); m["shape"][ps] = unlbs(T, W, lbs(T, W0, x0 + m["shape"][ps])) - Y
+    m["x"], m["W"] = Y, W
+    print(f"   skirt ironed behind the apron: {int((k > 0.5).sum())} points, moved up to {1000 * np.linalg.norm(Y - x0, axis=1).max():.0f} mm", flush=True)
+
+
 def relayer(cid):
     """Thinning cuts corners: push every outer layer clear of the one below again, in all three levels, then count what still pokes through."""
     f = os.path.join(GEO, cid + "_low.npz")
@@ -1208,9 +1235,15 @@ def relayer(cid):
     D = Dresser(cid); B = D.B
     ix = {m["name"]: i for i, m in enumerate(meta) if m["cloth"] or m["name"] in ("shift", "hose", "belt")}
     S = B.skinmats(B.clip_loc("idle", 0))
+    heads = np.load(os.path.join(CACHE, "heads", cid + ".npz"))
+    if "body.x" in heads:
+        skin_x, skin_n = heads["body.x"].astype(float), vnormals(heads["body.x"].astype(float), heads["body.F"]); As = fitw.adj(heads["body.F"], len(skin_x))
+        for _ in range(3):
+            skin_n = unit(skin_n + As(skin_n))
+        skin_t = cKDTree(skin_x)
     raw = lambda k: q.setdefault("raw_" + k, q[k].copy())                # so that it can be run again from the thinned mesh
     for pre, gap, reach, give in (("", 0.0026, 0.018, 0.005), ("l1_", 0.0028, 0.018, 0.007), ("l2_", 0.005, 0.026, 0.014)):
-        x, F, part, W = raw(pre + "x").astype(float), q[pre + "F"], q[pre + "part"], q[pre + "W"].astype(float)
+        x, F, part, W = raw(pre + "x").astype(float), q[pre + "F"], q[pre + "part"], raw(pre + "W").astype(float)
         W = W / W.sum(1, keepdims=True)
         shp = {k: raw(f"{pre}sh_{k}").astype(float) for k in seat.POSES}
         ps, vs = [], {}
@@ -1219,7 +1252,13 @@ def relayer(cid):
             if k.any():
                 v, inv = np.unique(F[k], return_inverse=True)
                 vs[n] = v; ps.append(dict(name=n, x=x[v], F=inv.reshape(-1, 3), W=W[v], shape={k_: a_[v] for k_, a_ in shp.items()}))
-        by = {p["name"]: p for p in ps}
+        by = {p["name"]: p for p in ps}; vs_i = ix
+        if "apron" in by and "kirtle" in by:
+            ironed(B, by["kirtle"], by["apron"], S)
+            w_ = q[pre + "W"].copy()
+            for n in ("kirtle", "apron"):
+                W[vs[n]] = by[n]["W"]; w_[vs[n]] = by[n]["W"]
+            q[pre + "W"] = w_
         for o, us in OVER[2:]:                                 # an edge that cuts a corner of the layer below gives way a little, standing
             us = [u for u in us if u in by]
             if o not in by or not us:
@@ -1234,6 +1273,15 @@ def relayer(cid):
                 s_ = np.maximum(A(s_), need)
             p["x"] = unlbs(S, p["W"], x1 + N * np.minimum(0.5 * s_ + 0.5 * A(s_), give))
         order_frames(B, ps, gap, reach, reach * 1.2, 2, log=pre or "l0_", fine=True)
+        for p in ps:                                                   # at the neck no skin shows through: over the finished body, shift first, then what is over it
+            hi = {"shift": 0.0016, "kirtle": 0.0034, "tunic": 0.0034, "coat": 0.0038}.get(p["name"])
+            if hi is None or "body.x" not in heads or (p["name"] != "shift" and ("jerkin" in by or "mail" in by)):
+                continue
+            j = np.nonzero((p["x"][:, 2] > B.L["neck_z"] - 0.20) | (armshare(B, p["W"]) > 0.6))[0]
+            d, i = skin_t.query(p["x"][j], k=4); h = ((p["x"][j][:, None] - skin_x[i]) * skin_n[i]).sum(-1).min(1)
+            need = np.zeros(len(p["x"])); need[j] = np.where((d[:, 0] < 0.03) & (h > -0.02), np.clip(hi - h, 0, 0.010), 0); A = fitw.adj(p["F"], len(p["x"]))
+            s_ = np.maximum(0.5 * need + 0.5 * A(need[:, None])[:, 0], need); dr = np.zeros_like(p["x"]); dr[j] = skin_n[i[:, 0]]
+            p["x"] = p["x"] + dr * s_[:, None]
         x = x.copy()
         for p in ps:
             if p["name"] == "apron":
@@ -1241,6 +1289,52 @@ def relayer(cid):
             v = vs[p["name"]]; x[v] = p["x"]
             for k in shp:
                 shp[k][v] = p["shape"][k]
+        x_, shp_ = raw(pre + "x").astype(float), {k: raw(f"{pre}sh_{k}").astype(float) for k in shp}
+        for i, m in enumerate(meta):                                   # frayed edges, fur, rolled hems and laces stay on the cloth they belong to
+            a, _, b = m["name"].partition("_")
+            host = b.rstrip("0123456789") if a in ("fringe", "fur", "tuft", "roll") else "jerkin" if a.startswith("lace") and "shoe" not in m["name"] else None
+            k_ = part == i
+            if host not in vs or not k_.any():
+                continue
+            v, w_ = np.unique(F[k_]), vs[host]
+            d, j = cKDTree(x_[w_]).query(x_[v], k=3); c = 1 / (d + 0.0005) ** 2; c /= c.sum(1, keepdims=True)
+            x[v] = x_[v] + np.einsum("nk,nkd->nd", c, (x - x_)[w_][j])
+            for k in shp:
+                shp[k][v] = shp_[k][v] + np.einsum("nk,nkd->nd", c, (shp[k] - shp_[k])[w_][j])
+        drop = raw(pre + "drop").copy()                                # a coat well inside the edges of the jerkin or mail over it, in every frame, is never seen
+        for o in ("jerkin", "mail", "cloak", "coat", "tunic", "kirtle"):
+            for u in ("coat", "tunic", "kirtle", "shift"):
+                if o not in by or u not in by or (o in ("coat", "tunic", "kirtle") and u != "shift"):
+                    continue
+                v, vo = vs[u], vs[o]; cov = np.ones(len(v), bool)
+                for clip, f_ in RUN + list(seat.POSES.items()):
+                    T_ = B.skinmats(B.clip_loc(clip, f_)); po = clip in seat.POSES
+                    Xo, Xu = (lbs(T_, W[a], x[a] + (shp[clip][a] if po else 0)) for a in (vo, v))
+                    fi, bc = dense(Xo, by[o]["F"]); Po = np.einsum("nk,nkd->nd", bc, Xo[by[o]["F"][fi]]); No = unit(np.einsum("nk,nkd->nd", bc, vnormals(Xo, by[o]["F"])[by[o]["F"][fi]]))
+                    d, i_ = cKDTree(Po).query(Xu); w_ = Xu - Po[i_]; h = (w_ * No[i_]).sum(1); tg = np.linalg.norm(w_ - h[:, None] * No[i_], axis=1)
+                    e = cKDTree(Xo[np.unique(rim_edges(by[o]["F"]))]).query(Xu)[0]
+                    cov &= (tg < 0.010) & (h < 0.018) & (h > -0.045) & (e > 0.005)
+                    if not cov.any():
+                        break
+                fk = np.nonzero(part == vs_i[u])[0]; gone = cov[by[u]["F"]].all(1); drop[fk[gone]] = True
+                print(f"   {pre or 'l0_'}{u} under {o}: {int(gone.sum())} hidden triangles taken away", flush=True)
+        q[pre + "drop"] = drop
+        base = [n for n in ("coat", "tunic", "jerkin", "mail") if n in by]
+        for i, m in enumerate(meta):                                   # the hanging ends of a sash lie on the coat, not in it
+            k_ = part == i
+            if not m["name"].startswith("sash_end") or not k_.any() or not base:
+                continue
+            v = np.unique(F[k_]); Po, No = [], []
+            for n in base:
+                Xo = lbs(S, W[vs[n]], x[vs[n]]); Fo = by[n]["F"]; fi, bc = dense(Xo, Fo)
+                Po.append(np.einsum("nk,nkd->nd", bc, Xo[Fo[fi]])); No.append(unit(np.einsum("nk,nkd->nd", bc, vnormals(Xo, Fo)[Fo[fi]])))
+            Po, No = np.vstack(Po), np.vstack(No); Xv = lbs(S, W[v], x[v]); mid = Xv.mean(0) - Po.mean(0); mid[2] = 0; mid = unit(mid[None])[0]
+            ok = No @ mid > 0.2; Po, No = Po[ok], No[ok]
+            d, i_ = cKDTree(Po).query(Xv, k=6); h = ((Xv[:, None] - Po[i_]) * No[i_]).sum(-1).min(1)
+            need = np.where(d[:, 0] < 0.035, np.clip(0.004 - h, 0, 0.025), 0); zz = np.argsort(Xv[:, 2])
+            for _ in range(3):                                         # smooth along its length, the strip stays a strip
+                dz = np.abs(Xv[:, None, 2] - Xv[None, :, 2]); need = np.maximum(need, (np.exp(-(dz / 0.02) ** 2) * need[None]).max(1) * 0.98)
+            x[v] = unlbs(S, W[v], Xv + mid * need[:, None])
         q[pre + "x"] = x.astype(q[pre + "x"].dtype)
         for k in shp:
             q[f"{pre}sh_{k}"] = shp[k].astype(q[f"{pre}sh_{k}"].dtype)

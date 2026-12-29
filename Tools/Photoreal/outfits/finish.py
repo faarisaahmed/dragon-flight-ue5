@@ -336,7 +336,7 @@ def plain_materials(cid):
                     s.material = m
 
 
-def cut_groups(o, groups, zmax=None):
+def cut_groups(o, groups, zmax=None, xmax=9.0):
     import bmesh
     ids = {o.vertex_groups[g].index for g in groups if g in o.vertex_groups}
     tor = {o.vertex_groups[g].index for g in ("hide_torso", "hide_collar") if g in o.vertex_groups}
@@ -344,7 +344,7 @@ def cut_groups(o, groups, zmax=None):
         return
     bm = bmesh.new(); bm.from_mesh(o.data)
     dl = bm.verts.layers.deform.verify()
-    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(any(v[dl].get(i, 0) > 0.5 and (i not in tor or zmax is None or v.co.z < zmax) for i in ids) for v in f.verts)], context="FACES")
+    bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(any(v[dl].get(i, 0) > 0.5 and (i not in tor or zmax is None or v.co.z < zmax) for i in ids) or (abs(v.co.x) > xmax and any(v[dl].get(i, 0) > 0.5 for i in tor)) for v in f.verts)], context="FACES")
     bm.to_mesh(o.data); bm.free()
 
 
@@ -388,8 +388,8 @@ for cid in (a if __name__ == "__main__" else []):          # importable: the joi
             ok = bpy.data.objects["Armature"].get("stage", 0) >= 1
         except Exception as e:
             print("   no finished body yet:", e)
-    zcut = torso_limit(cid, Body(cid))
-    json.dump(dict(hide_torso_below_z=zcut, hair_behind_y=back_hair(cid, names), hair_above_z=brim(cid), beard_below_z=beard_low(cid)), open(os.path.join(CACHE, "geo", cid + "_join.json"), "w"))
+    zcut = torso_limit(cid, Body(cid)); xcut = round(min(0.135, abs(float(Body(cid).H("upperarm_l")[0])) - 0.035), 3)     # no neckline is wider; the shoulders are covered
+    json.dump(dict(hide_torso_below_z=zcut, hide_torso_beyond_x=xcut, hair_behind_y=back_hair(cid, names), hair_above_z=brim(cid), beard_below_z=beard_low(cid)), open(os.path.join(CACHE, "geo", cid + "_join.json"), "w"))
     if ok:
         rig = bpy.data.objects["Armature"]
         for o_ in list(bpy.data.objects):
@@ -398,7 +398,7 @@ for cid in (a if __name__ == "__main__" else []):          # importable: the joi
                     bpy.data.objects.remove(o_)
                 continue
             drop = HIDE_GROUPS(names) if o_.name == cid + "_body" else ["under_cap"] if hats else []
-            cut_groups(o_, drop, zcut if o_.name == cid + "_body" else None)
+            cut_groups(o_, drop, *((zcut, xcut) if o_.name == cid + "_body" else ()))
         yb = back_hair(cid, names)
         if yb is not None and cid + "_hair" in bpy.data.objects:            # a bun or tail has no room under a scarf or hood
             import bmesh

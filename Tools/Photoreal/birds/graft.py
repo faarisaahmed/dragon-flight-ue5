@@ -98,7 +98,7 @@ def unroll(P, line):
     return i, np.arctan2(r[:, 1], (r * V).sum(1)), np.linalg.norm(r, axis=1), T, v
 
 
-def skin(fl, B, d, line, xs, share=None, phimap=None, seed=3, fade=None):
+def skin(fl, B, d, line, xs, share=None, phimap=None, seed=3, fade=None, chin=None):
     """fl: Flyer after finish(); B: its body skin; d: Donor; line: (x, y, z) cm down the standing bird; xs: flying x (cm) that go with those points.
     share(x cm, angle) -> 0..1 how much of the photographed skin to use."""
     C, (x, y, w, h) = fl.C, B.rect
@@ -161,6 +161,18 @@ def skin(fl, B, d, line, xs, share=None, phimap=None, seed=3, fade=None):
             out[..., :3] = np.clip(out[..., :3] * (1 - kk) + low(out[..., :3].copy()) * det * kk, 0.02, 0.9)
             out[..., 3:6] = out[..., 3:6] * (1 - kk) + sr2 * kk
             print("[neck] cm per texel", round(dx, 4), "from", x2, "cm", flush=True)
+    if chin is not None:                                                 # in front of the last point of the line the donor gives one stretched column: plain face plumage of this colour from the belly side up
+        x1 = max(xs)
+        dx = abs(X[-1] - X[0]) / w
+        g = np.random.default_rng(6)
+        fine = cv2.GaussianBlur(g.standard_normal((h, w)).astype(np.float32), (0, 0), sigmaX=0.05 / dx, sigmaY=0.012 / dx)
+        broad = cv2.resize(cv2.GaussianBlur(g.standard_normal((h // 8, w // 8)).astype(np.float32), (0, 0), 0.28 / dx / 8), (w, h), interpolation=cv2.INTER_CUBIC)
+        fine, broad = fine / fine.std(), broad / broad.std()
+        kk = (smooth(x1 - 0.9, x1 - 0.1, X[None] + 0.12 * broad) * smooth(118, 96, np.degrees(np.abs(ang)))[:, None]).astype(np.float32)[..., None]
+        flat = np.asarray(chin, np.float32) * (1 + 0.035 * fine + 0.035 * broad)[..., None]
+        out[..., :3] = out[..., :3] * (1 - kk) + flat * kk
+        out[..., 3] = out[..., 3] * (1 - kk[..., 0]) + 0.72 * kk[..., 0]
+        out[..., 4:6] *= 1 - kk
     k = np.ones((h, w), np.float32)
     if share:
         k = share(X[None], np.degrees(np.abs((np.pi - np.abs(Q_))))[:, None]).astype(np.float32)
@@ -368,8 +380,11 @@ def seam(out, B, dist, hm, col, rou, size):
     e[:, c0:] = dist(P).reshape(e.shape[0], -1)
     m = e > -0.2
     dd, j = t.query(P[m[:, c0:].ravel()], k=3, eps=0.3, workers=-1)
+    rr = P[m[:, c0:].ravel()] - q.P[j[:, 0]]
+    rise = (rr * q.N[j[:, 0]]).sum(1)
+    side = np.linalg.norm(rr - q.N[j[:, 0]] * rise[:, None], axis=1) - 0.8 * np.maximum(rise, 0)
     near = np.zeros(e.shape, np.float32)
-    near[m] = np.where(e[m] < 3.0, smooth(0.011, 0.004, dd[:, 0]), 1)      # beyond the edge of the head the body keeps its own plumage
+    near[m] = np.where(e[m] < 3.0, smooth(0.011, 0.004, side), 1)      # beyond the edge of the head the body keeps its own plumage
     C, R = np.zeros((*e.shape, 3), np.float32), np.zeros(e.shape, np.float32)
     C[m], R[m] = col[j].mean(1), rou[j].mean(1)
     up = lambda a: cv2.resize(np.asarray(a, np.float32), (w, h), interpolation=cv2.INTER_LINEAR)  # noqa: E731
@@ -426,7 +441,8 @@ def join_head(path, h, gone, mat, tex, sink=0.004, lim=3.4):
     q, qn = dense(h)
     _, i = cKDTree(q).query(P[w])
     r = P[w] - q[i]
-    cov = smooth(0.005, 0.002, np.linalg.norm(r - qn[i] * (r * qn[i]).sum(1, keepdims=True), axis=1))     # 1: the head is really over or under this place, 0: beyond its edge
+    up = (r * qn[i]).sum(1)
+    cov = smooth(0.005, 0.002, np.linalg.norm(r - qn[i] * up[:, None], axis=1) - 0.8 * np.maximum(up, 0))     # 1: the head is really over or under this place, 0: beyond its edge
     far = smooth(0.3, 0.9 * lim, e[w])
     sinks = sink * smooth(0.15, 0.9, e[w]) * cov
     # inside the head: deeper still. Outside, where the donor's neck is slimmer than this one: the skin comes down on to it instead of leaving a hole

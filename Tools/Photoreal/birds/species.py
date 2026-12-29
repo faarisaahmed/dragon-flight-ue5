@@ -707,7 +707,7 @@ ALL = dict(kittiwake=KITTI, gannet=GANNET, puffin=PUFFIN, guillemot=GUILLE, rave
 for sp_, g_ in dict(
     raven=dict(donor="raven_standing", line=[(7.3, -.9, 31.1), (3.1, -.9, 30.1), (-.3, 0, 27.9), (-2.3, 0, 24), (-5.6, 0, 21.4), (-18.6, 0, 18.6), (-31, 0, 21), (-43.6, 0, 23)], xs=[21, 17, 13, 8, 3, -10, -21, -31], share=lambda x, a: smooth(7, 12, x),
                head=dict(near=(6.0, -1.27, 33.26), at=(21.0, 2.6), a=5.6, tilt=56, pitch=5, reach=2.4, scale=0.95)),
-    puffin=dict(donor="puffin_standing", line=[(4.5, 0, 21), (2.2, 0, 17.5), (1.2, 0, 14), (-0.5, 0, 11), (-3, 0, 8), (-6, 0, 6.5), (-9, 0, 6)], xs=[10, 7, 4.5, 1, -4, -8, -12], share=lambda x, a: 1 - smooth(95, 75, a) * smooth(1.5, -1.5, x),
+    puffin=dict(donor="puffin_standing", chin=(0.715, 0.715, 0.705), line=[(4.5, 0, 21), (2.2, 0, 17.5), (1.2, 0, 14), (-0.5, 0, 11), (-3, 0, 8), (-6, 0, 6.5), (-9, 0, 6)], xs=[10, 7, 4.5, 1, -4, -8, -12], share=lambda x, a: 1 - smooth(95, 75, a) * smooth(1.5, -1.5, x),
                 head=dict(near=(5.3, -1.3, 21.3), at=(10.15, 1.6), a=2.6, tilt=54, pitch=4, reach=1.15, tris=6000)),
     kittiwake=dict(donor="kittiwake_standing", line=[(-1.7, 2.4, 24.5), (-4, 1.5, 24.6), (-5, 1.1, 22.2), (-5.2, .7, 19.6), (-6.1, .1, 17.3), (-8.9, 0, 12.8), (-15, 0, 7.9), (-24.3, 0, 3.3)], xs=[12.8, 10.5, 8.5, 6.5, 4, 0, -7, -19], share=lambda x, a: smooth(6.0, 8.6, x),
                    head=dict(near=(-2.85, 1.9, 25.1), at=(12.25, 1.95), a=3.4, tilt=58, pitch=10, tris=6000)),
