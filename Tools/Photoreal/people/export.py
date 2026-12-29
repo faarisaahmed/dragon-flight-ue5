@@ -287,10 +287,13 @@ def run(cid):
         bpy.ops.object.select_all(action="DESELECT")
         rig.hide_set(False); rig.select_set(True); o.select_set(True); bpy.context.view_layer.objects.active = rig
         base = os.path.join(C.OUT, f"{cid}_LOD{lod}")
-        for m in o.data.materials:                                       # the FBX names the shipped maps
-            pass
+        was = {i: i.filepath_raw for i in bpy.data.images if os.sep + "emb" + os.sep in i.filepath_raw}   # the FBX names the shipped maps
+        for i, f in was.items():
+            i.filepath_raw = os.path.join(C.TEX, os.path.basename(f).rsplit("_", 1)[0] + ".png"); assert os.path.exists(i.filepath_raw), i.filepath_raw
         bpy.ops.export_scene.fbx(filepath=base + ".fbx", use_selection=True, add_leaf_bones=False, bake_anim=False, mesh_smooth_type="FACE", apply_scale_options="FBX_SCALE_UNITS",
-                                 armature_nodetype="NULL", path_mode="STRIP", embed_textures=False, use_armature_deform_only=True, colors_type="LINEAR", use_mesh_modifiers=False)
+                                 armature_nodetype="NULL", path_mode="RELATIVE", embed_textures=False, use_armature_deform_only=True, colors_type="LINEAR", use_mesh_modifiers=False)
+        for i, f in was.items():
+            i.filepath_raw = f
         bpy.ops.export_scene.gltf(filepath=base + ".glb", use_selection=True, export_format="GLB", export_animations=False, export_skins=True, export_influence_nb=4, export_apply=False, export_yup=True,
                                   export_image_format="AUTO", export_morph=True, export_morph_normal=False, export_def_bones=False)
         print(f"[export] {cid} LOD{lod} {len(o.data.polygons)} tris {r} fbx {os.path.getsize(base + '.fbx') / 1e6:.1f} MB glb {os.path.getsize(base + '.glb') / 1e6:.1f} MB", flush=True)

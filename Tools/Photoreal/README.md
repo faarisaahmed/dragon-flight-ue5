@@ -3,12 +3,17 @@
 Goal: replace the art of the world of *Gestr* (a North Atlantic, Norse-Gaelic archipelago at 64 N: Faroes, Lofoten, Hebrides,
 Iceland; about 900-1000 AD) with models that hold up as **photographs**. The dragon is NOT part of this pass: do not touch it.
 
-## Resuming (28 December 2026)
-The pass was stopped at about 12:40 with these steps half done: cliffs, terrain, birds, mammals, heads, timber and outfits (rework)
-and harbour (first review). If your step is one of them, an earlier worker already did hours of it. Before anything else, look at
-`git log -5 --stat -- Tools/Photoreal/<domain>`, the newest scripts, the newest files in `Data/Photoreal/` and the pictures in
-`_review/<domain>/`. Go on from there; do not start over. Some exported files may be older than the scripts or cut short: run
-`check.py` on all of them and re-export where needed. Timber: 13 files still point to the lost ST_Trodden texture; use TB_Trodden.
+## Round two (from 29 December 2026)
+Round one is finished: every area was built, reviewed, reworked and reviewed again (scores: timber 6.8, cliffs 6.8, harbour 6.4,
+stone and turf 6.3, plants 6.1, terrain 5.5, birds 5.2, people 5.0, mammals 4.7). Round two fixes what the second reviews found, two
+areas at a time. The full review and the artist's own report of each area are in `Data/Photoreal/_review/pass2/<area>.json`.
+- Go on from the scripts and files that exist. Start something again only where the review shows that the method itself fails.
+- Work in the order of what a player sees most: from the dragon's back at 20-300 m first, then standing beside it, then 1 m away.
+- The owner's usage is limited. Fix blockers and majors, then stop: no endless polishing. Look at pictures at 1000 px or less unless
+  a detail needs more, and several per contact sheet. Do not print long logs or big files.
+- Scripts are committed to a public repository every two hours by the coordinator: no personal paths, names or keys in them, and keep
+  them in a state that runs. Name every source and licence.
+- What only the Unreal importer can solve goes into your manifest under `importer`; do not count on it to hide a fault in the file.
 
 ## The bar
 - **Approved look (29 December 2026):** the user saw `_review/progress_5_*.jpg`, liked the style overall and singled out the

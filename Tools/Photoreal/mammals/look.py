@@ -23,7 +23,7 @@ for f in a[1:]:
         az,el=V[v]; cam=S.camera(c,r*20,az,el); cam.location=c+(cam.location-c); cam.data.type='ORTHO'
         cam.rotation_euler=(c-cam.location).to_track_quat('-Z','Y').to_euler(); 
         a_=math.radians(az);e_=math.radians(el);d=Vector((math.sin(a_)*math.cos(e_),-math.cos(a_)*math.cos(e_),math.sin(e_))); cam.location=c+d*r*20; cam.rotation_euler=(-d).to_track_quat('-Z','Y').to_euler()
-        cam.data.ortho_scale=2*r*.92*max(1,(W/H)*.75); sc.render.filepath='/private/tmp/claude-502/s/386189928527/scratchpad/m/_l.png'; bpy.ops.render.render(write_still=True)
+        cam.data.ortho_scale=2*r*.92*max(1,(W/H)*.75); sc.render.filepath=os.path.abspath(out)+'.view.png'; bpy.ops.render.render(write_still=True)
         im=bpy.data.images.load(sc.render.filepath); px=np.array(im.pixels[:],dtype='f4').reshape(H,W,4)[::-1,:,:3]; bpy.data.images.remove(im); row.append(px)
     rows.append(np.concatenate(row,1))
-A=np.concatenate(rows,0); im=bpy.data.images.new('o',A.shape[1],A.shape[0]); B=np.ones((*A.shape[:2],4),'f4'); B[...,:3]=A[::-1]; im.pixels=B.ravel(); im.filepath_raw=os.path.abspath(out); im.file_format='JPEG' if out.endswith('jpg') else 'PNG'; im.save()
+A=np.concatenate(rows,0); im=bpy.data.images.new('o',A.shape[1],A.shape[0]); B=np.ones((*A.shape[:2],4),'f4'); B[...,:3]=A[::-1]; im.pixels=B.ravel(); im.filepath_raw=os.path.abspath(out); im.file_format='JPEG' if out.endswith('jpg') else 'PNG'; im.save(); os.remove(os.path.abspath(out)+'.view.png')

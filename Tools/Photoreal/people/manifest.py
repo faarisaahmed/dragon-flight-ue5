@@ -1,0 +1,56 @@
+"""Step 7: writes Data/Photoreal/People/MANIFEST_people.json from the exported files and the output of check.py.
+
+  python3 Tools/Photoreal/people/manifest.py <check log> <poke report>      (lines "CHECK {json}"; lines of cull.py --report)
+"""
+import ast
+import glob
+import json
+import os
+import struct
+import sys
+
+import common as C
+
+chk = {}
+for l in open(sys.argv[1]):
+    if l.startswith("CHECK "):
+        d = json.loads(l[6:]); chk[os.path.basename(d["file"])] = d
+
+poke = {l.split()[1]: ast.literal_eval(l[l.index("{"):]) for l in open(sys.argv[2]) if " after: " in l}
+
+
+def png(p):
+    b = open(p, "rb").read(26); return "%dx%d" % struct.unpack(">II", b[16:24])
+
+
+H, O = (json.load(open(os.path.join(C.PARTS, f"MANIFEST_{k}.json"))) for k in ("heads", "outfits"))
+files = {}
+for c in C.IDS:
+    for l in (0, 1, 2):
+        for e in ("fbx", "glb"):
+            n = f"{c}_LOD{l}.{e}"; d = chk[n]
+            files[n] = {"replaces": f"Data/People/{n}", "tris": d["tris"], "tris_old": d["old"]["tris"], "MB": d["MB"], "bones": d["bones"], "slots": d["materials"], "size_m": [round(b - a, 3) for a, b in zip(d["min"], d["max"])], "check_warnings": d["swap_warnings"]}
+tex = {os.path.basename(p): {"size": png(p), "MB": round(os.path.getsize(p) / 1e6, 1)} for p in sorted(glob.glob(os.path.join(C.TEX, "*.png")))}
+M = {
+    "domain": "the nine people, bodies and clothes joined",
+    "frame": "As the files they replace: same names, same 53 bones, parents and rest pose, so all clips in Data/People/Anims fit unchanged. At most 4 bones per vertex.",
+    "rebuild": "Tools/Photoreal/people: gather.py (bl.py --cpu), then each.sh mend.py, each.sh cull.py, each.sh tex.py (bl.py --cmd bash), export.py (bl.py --cpu), view.py (bl.py, pictures), check.py --old, manifest.py. Sources: People/parts (blends and textures). People/parts does not need to ship.",
+    "slots": {"known to the importer": ["<id>_skin", "<id>_eyes", "<id>_lashes", "<id>_brows", "<id>_beard", "<id>_hair", "<id>_outfit", "<id>_outfit_masked"], "new, LOD0 only": ["<id>_cornea"]},
+    "vertex data": {"UVMap": "atlas", "metric": "second uv set in metres, for the tiling thread maps", "detail": "vertex colour: R wool, G linen, B hide", "shape keys": "pose_sit, pose_cower, pose_kneel_tend: cloth shaped for those clips, 0 to 1 with the clip"},
+    "textures": "PNG, metal-rough, OpenGL normals (the importer flips green). ORM = occlusion, roughness, metal. skin atlas: left half head, right half body. skin_Scatter R = how far light goes in. Hair alpha is ready for a clip at 0.35 or a dither.",
+    "importer_needs": [
+        "cornea: a master of its own (translucent or thin, IOR 1.45, roughness 0.03, no shadow); until then hide the slot",
+        "skin: Subsurface Profile with the strength from <id>_skin_Scatter R, two specular lobes; 8192 x 4096 maps must not be capped",
+        "hair, beard, brows, lashes: Hair shading model, two-sided, tangent along v, dithered mask",
+        "import morph targets (bImportMorphTargets is false today) and drive pose_sit / pose_cower / pose_kneel_tend with those clips; recompute tangents on the outfit sections (skin cache) or the light on a seated skirt is wrong",
+        "import vertex colours and custom normals, MikkTSpace tangents",
+        "outfit: OD_Wadmal (tile 0.094 m), OD_Linen (0.1 m), OD_Hide (0.25 m) Normal and Tone on uv set 'metric', masked by the vertex colour, faded out beyond 3 m; cloth fuzz from R + G",
+        "eyes: <id>_eyes_Normal.png for the wet film",
+    ],
+    "motion_check": {"what": "skin or hair showing through the cloth, cm2 per side view, worst frame of each clip (cull.py --report)", "people": poke},
+    "files": files, "texture_files": tex,
+    "credits": [s["credit_required"] for s in H["sources"] if s.get("credit_required")],
+    "sources": {"bodies and heads": H["sources"], "clothes": O["sources"]},
+}
+json.dump(M, open(os.path.join(C.OUT, "MANIFEST_people.json"), "w"), indent=1)
+print(len(files), "files,", len(tex), "textures,", round(sum(d["MB"] for d in files.values()) + sum(d["MB"] for d in tex.values())), "MB; warnings:", {k: d["check_warnings"] for k, d in files.items() if d["check_warnings"]}, "over 90k:", [k for k, d in files.items() if d["tris"] > 90000])
