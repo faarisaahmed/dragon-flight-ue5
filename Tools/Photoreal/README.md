@@ -15,6 +15,11 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   them in a state that runs. Name every source and licence.
 - What only the Unreal importer can solve goes into your manifest under `importer`; do not count on it to hide a fault in the file.
 - The elkhound is one single animal near the camera: its LOD0 may use up to 120 k triangles.
+- **Owner's remark (30 December), seeing the new Vardvik plug: it looks like a castle.** It does: a flat square top, sheer walls that
+  meet at right angles, a separate tower beside it and even steps like battlements. Natural plugs and stacks (Trollkonufingur,
+  Tindholmur, Drangarnir) lean and taper, have a broken, sloping crest, columns that fan and tilt, faces of uneven height, a long
+  apron of fallen blocks and turf creeping up the ledges. No rock anywhere may read as masonry. The land review judges this by name;
+  whoever works on the land or the final scenes after that review fixes it, keeping the plug's place and rough height.
 
 ## The bar
 - **Approved look (29 December 2026):** the user saw `_review/progress_5_*.jpg`, liked the style overall and singled out the

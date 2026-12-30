@@ -145,7 +145,109 @@ def sheet(mb, B, rows, cell, n, box, nv=6, bulge=0.12, thick=0.0012, both=True, 
             mb.add(V + N * (0.5 * thick * sg), uv, M.quads(*V.shape[:2]), mat, {"root": 1.0}, 0, N * sg)
 
 
-def lofted(mb, B, rows, uvrect, n, nt=20, ns=14, mat=1, side=(1, -1), y=0.0):
+def shag(mb, V, uv, rows, per, L, mat=1, lift=0.05, hang=1.0, seed=3):
+    """Loose feathers in rows over a grid V (stations from top to bottom, round) with its uv; the last row hangs free. L: their length in m."""
+    rng = np.random.default_rng(seed)
+    ns, nt = V.shape[:2]
+    ax = V.mean(1)
+    d = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(ax, axis=0), axis=1))])
+    out = unit(V - ax[:, None])
+    dn = unit(ax[-1] - ax[max(ns - 5, 0)])
+    f = lambda A, s, q: cv2.remap(A.astype(np.float32), (q * (nt - 1)).astype(np.float32), (s * (ns - 1)).astype(np.float32), cv2.INTER_LINEAR)  # noqa: E731
+    for r in range(rows):
+        base = d[-1] * (r + 0.25) / rows
+        for j in range(per):
+            c = (j + 0.5 * (r % 2) + rng.uniform(-0.2, 0.2)) / per % 1.0
+            l_ = L * rng.uniform(0.75, 1.25)
+            t = np.linspace(0, 1, 6)
+            w = 0.5 / per * 2.3 * np.sqrt(np.clip(1 - np.clip((t - 0.35) / 0.65, 0, 1) ** 2, 0.03, 1))
+            q = np.mod(c + np.linspace(-1, 1, 4)[None] * w[:, None], 1.0)
+            y = base + t * l_
+            s = np.interp(y, d, np.linspace(0, 1, ns))[:, None] + 0 * q
+            P_, O, U = f(V, s, q), unit(f(out, s, q)), f(uv, s, q)
+            U = f(uv, np.clip(s - 0.5 * l_ / d[-1] * smooth(0, 1, t)[:, None], 0, 1), q) if r else U
+            wrap = np.abs(np.diff(U[..., 0], axis=1)).max() > 0.3 * np.ptp(uv[..., 0])
+            if wrap:
+                continue
+            over = np.clip(y - d[-1], 0, None)[:, None, None]
+            P_ = P_ + O * (0.0006 + lift * L * t[:, None, None] * (1 - np.clip(over / L, 0, 1) * 0.6)) + dn * over * hang
+            N = unit(np.cross(np.gradient(P_, axis=0), np.gradient(P_, axis=1)))
+            N *= np.where((N * O).sum(-1, keepdims=True) < 0, -1, 1)
+            N = unit(N + O)
+            for sg in ((1, -1) if r == rows - 1 else (1,)):
+                mb.add(P_ + N * 0.0002 * sg, U, M.quads(6, 4), mat, {"root": 1.0}, 0, N * sg)
+
+
+def drape(mb, B, n, rows, way, seed=5, lift=0.05):
+    """Feathers lying on the bird that run on past the end of the body: rows of (d of the root, length, half angle from, to, count, width) in cm and degrees; way: direction of the tail (cm, unit)."""
+    rng = np.random.default_rng(seed)
+    end = B.d[-1] - 0.4
+    way = unit(np.array(way, float))
+    s_of = lambda d: np.interp(d, B._x, B._s)  # noqa: E731
+    for k, (d0, L, t0, t1, m, wd) in enumerate(rows):
+        for j in range(m):
+            th = np.radians(t0 + (t1 - t0) * (j + 0.5 + rng.uniform(-0.22, 0.22)) / m)
+            l_ = L * rng.uniform(0.85, 1.12)
+            t = 1 - (1 - np.linspace(0, 1, 7)) ** 1.3
+            d = d0 + rng.uniform(-0.15, 0.15) * L + t * l_
+            w = wd * 0.5 * np.clip(1 - np.clip((t - 0.45) / 0.55, 0, 1) ** 2.4, 0.03, 1) ** 0.5
+            u = np.linspace(-1, 1, 5)[None] * w[:, None]
+            dc = np.minimum(d, end)
+            r = B.f(dc)
+            hw, hh = r[:, 4], np.maximum(np.hypot(r[:, 0] - r[:, 2], r[:, 1] - r[:, 3]) / 2 / B.ppc, 0.3)
+            rad = np.hypot(hw * np.cos(th), hh * np.sin(th))
+            T_ = th + u / np.maximum(rad, 0.6)[:, None]
+            S_ = np.repeat(s_of(dc)[:, None], 5, 1)
+            P_ = B.at(S_, T_)
+            N = B.normal(S_, T_)
+            over = np.maximum(d - end, 0)[:, None, None] * CM
+            P_ = P_ + way * over + N * (0.0004 + lift * 0.01 * smooth(0, 0.6, t))[:, None, None]
+            n2 = unit(np.cross(np.gradient(P_, axis=0), np.gradient(P_, axis=1)))
+            n2 *= np.where((n2 * N).sum(-1, keepdims=True) < 0, -1, 1)
+            src = s_of(np.minimum(d, end - 0.3) - 0.35 * L * smooth(0, 1, t) - 0.2)
+            uv = np.stack(np.broadcast_arrays(src[:, None], 1 - (np.mod(T_ + np.pi, TAU) / TAU) * B.H / n), -1)
+            if np.ptp(uv[..., 1]) > 0.4:
+                continue
+            for sg in (1, -1):
+                mb.add(P_ + n2 * 0.00015 * sg, uv, M.quads(7, 5), 1, {"root": 1.0}, 0, n2 * sg)
+
+
+def folded(mb, B, n, group):
+    """Closed flight feathers, one on the other like the leaves of a shut fan. group: cells (longest first), root and tip of the longest (u, v, y cm), step back per feather (cm), rise (cm) across the stack,
+    width (cm), the way the vanes face at root and tip (y, z), the gap between two (cm)."""
+    root, tip = (B.to(q[0], q[1], q[2])[()] for q in (group["root"], group["tip"]))
+    nv = 12
+    t = np.linspace(0, 1, nv)
+    f0, f1 = (unit(np.array([0.0, *q])) for q in group["face"])
+    F = unit(f0 * (1 - smooth(0, 1, t))[:, None] + f1 * smooth(0, 1, t)[:, None])
+    rng = np.random.default_rng(8)
+    for s in (1, -1):
+        for k, c in enumerate(group["cells"]):
+            back = group["step"] * k * CM * rng.uniform(0.92, 1.08)
+            ax = tip - root
+            L = np.linalg.norm(ax)
+            C_ = root + ax * t[:, None] * (1 - back / L)
+            C_ = C_ + np.array([0, 0, -1.0]) * group.get("sag", 0.6) * CM * (4 * t * (1 - t))[:, None]
+            tg = unit(np.gradient(C_, axis=0))
+            nr = unit(F - tg * (F * tg).sum(1, keepdims=True))
+            up = np.cross(nr, tg)
+            up *= np.where(up[:, 2:] < 0, -1, 1)                                   # towards the back
+            C_ = C_ + up * (group["rise"] * k * CM * (1 - 0.55 * t))[:, None] + nr * (group.get("gap", 0.045) * k * CM + group.get("off", 0.0) * CM) * (1 if s > 0 or not group.get("cross") else 1)
+            if group.get("cross"):                                                # the right wing's tips lie over the left's
+                C_ = C_ + nr * CM * (group["cross"] * (0.5 if s < 0 else -0.5) * smooth(0.35, 0.8, t))[:, None]
+            W = group["width"] * CM * (0.72 + 0.28 * smooth(0, 0.3, t))
+            u = np.linspace(-0.5, 0.5, 4)
+            P_ = C_[:, None] + up[:, None] * (u[None, :, None] * W[:, None, None]) - nr[:, None] * (0.05 * W[:, None] * (2 * u[None]) ** 2)[..., None]
+            N = unit(np.cross(np.gradient(P_, axis=0), np.gradient(P_, axis=1)))
+            N *= np.where((N * nr[:, None]).sum(-1, keepdims=True) < 0, -1, 1)
+            x, y, w, h = c
+            uv = np.stack(np.broadcast_arrays((x + 0.5 + (0.5 - u[None]) * (w - 1)) / n, 1 - (y + 0.5 + t[:, None] * (h - 1)) / n), -1)
+            m_ = np.array([1, s, 1])
+            for sg in (1, -1):
+                mb.add((P_ + N * 0.0002 * sg) * m_, uv, M.quads(nv, 4), 0, {"root": 1.0}, 0, N * sg * m_)
+
+
+def lofted(mb, B, rows, uvrect, n, nt=20, ns=14, mat=1, side=(1, -1), y=0.0, loose=None):
     """Feathered thighs: rows of (u, v) front, (u, v) back, half width (cm), y (cm)."""
     a = np.array([[*r[0], *r[1], r[2], r[3]] for r in rows], float)
     f = PchipInterpolator(np.linspace(0, 1, len(a)), a)(np.linspace(0, 1, ns))
@@ -160,6 +262,10 @@ def lofted(mb, B, rows, uvrect, n, nt=20, ns=14, mat=1, side=(1, -1), y=0.0):
         N *= np.sign((N * (V - V.mean(1, keepdims=True))).sum())
         uv = np.stack([(x0 + w * (0.5 + 0.485 * c * np.ones((ns, 1)))) / n, 1 - (y0 + h * np.linspace(0.01, 0.99, ns)[:, None] * np.ones_like(c)) / n], -1)
         mb.add(V, uv, M.quads(ns, nt + 1), mat, {"root": 1.0}, 0, N)
+        if loose:
+            c_ = V[-1].mean(0)                                                     # closed below
+            mb.add(np.concatenate([V[-1], c_[None]]), np.concatenate([uv[-1], uv[-1].mean(0)[None]]), np.stack([np.arange(nt), np.arange(1, nt + 1), np.full(nt, nt + 1)], 1), mat, {"root": 1.0}, 0, np.repeat([[0, 0, -1.0]], nt + 2, 0))
+            shag(mb, V[loose.get("from", 0):], uv[loose.get("from", 0):], loose["rows"], loose["per"], loose["L"] * CM, mat, loose.get("lift", 0.05), seed=3 + (k > 0))
 
 
 def foot(mb, n, skin, horn, ankle, knee, sole, fwd, L, spread, r, web=False, claw=0.14, hind=0.35, lv=0, grip=0.0):
@@ -191,9 +297,11 @@ def foot(mb, n, skin, horn, ankle, knee, sole, fwd, L, spread, r, web=False, cla
         w = np.linspace(0, 1, max(nn - 3, 4))
         c = claw * L
         down = 1.0 if dg != 180 else 1.0
-        cv = q[-1] + d * (c * np.sin(1.35 * w))[:, None] * 0.85 + np.array([0, 0, -1.0]) * (c * (1 - np.cos(1.35 * w)))[:, None] * 0.75 * down + [0, 0, 0.12 * c]
+        dq = unit(q[-1] - q[-3])
+        nd = unit(np.array([0, 0, -1.0]) + dq * dq[2])
+        cv = q[-1] - dq * r * 0.35 + dq * (c * np.sin(1.35 * w))[:, None] * 0.85 + nd * (c * (1 - np.cos(1.35 * w)))[:, None] * 0.75 * down
         cv[:, 2] = np.maximum(cv[:, 2], sole + 0.0004) if grip == 0 else cv[:, 2]
-        put(cv, r * 0.50 * (1.03 - w ** 1.3), horn)
+        put(cv, r * 0.56 * (1.02 - w ** 1.4), horn)
     if web:
         x, y, w_, h_ = skin
         for i, j in ((0, 1), (1, 2)):
@@ -258,7 +366,7 @@ def build(name):
     q = B.f(np.linspace(0, B.d[-1], 300))
     e = max(3, int(S["ppc"] * S.get("inset", 0.10)) * 2 + 1)
     cv2.fillPoly(al, [np.round(np.concatenate([q[:, :2], q[::-1, 2:4]])).astype(np.int32)], 1)
-    for part in ([[r[0], r[1]] for r in S["sheet"]], [[r[0], r[1]] for r in S.get("thigh", ())]):
+    for part in ([[r[0], r[1]] for r in S.get("sheet", ())], [[r[0], r[1]] for r in S.get("thigh", ())]):
         if part:
             r = np.array(part, float)
             cv2.fillPoly(al, [np.round(np.concatenate([r[:, 0], r[::-1, 1]])).astype(np.int32)], 1)
@@ -276,7 +384,18 @@ def build(name):
     k = (smooth(fd[2], fd[2] * 1.25, B.x)[None] * (smooth(fd[0] * 1.05, fd[0] * 0.8, a) + smooth(fd[1] * 0.98, fd[1] * 1.03, a)))[..., None]
     rgb = rgb * (1 - k) + m_ * k
     rgb, rough = S["paint"](B, rgb)
+    if "repaint" in S:
+        rgb, rough = S["repaint"](B, rgb, rough)
     nrm = P.relief(rgb, strength=S.get("relief", 1.0))
+    if "contour" in S:
+        q = S["contour"]
+        size = np.interp(B.x, *np.array(q["size"], float).T).astype(np.float32)
+        r_ = B.f(B.x)
+        rad = (np.hypot(r_[:, 0] - r_[:, 2], r_[:, 1] - r_[:, 3]) / 2 / B.ppc + r_[:, 4]) / 2
+        hh, ss = P.contour(np.cumsum(np.gradient(B.x) / size)[None] + 0 * B.T, B.T * (rad / size)[None].astype(np.float32), seed=7, soft=q.get("soft", 1.0))
+        k = q["where"](B, rgb).astype(np.float32)
+        rgb = np.clip(rgb * (1 + q.get("shade", 0.045) * ss * k)[..., None], 0, 0.92)
+        nrm = P.add_normal(nrm, P.bump_map(hh * k, q.get("deep", 10)))
     full = lambda a, v: np.concatenate([a, np.full((n - B.H, n) + a.shape[2:], v, np.float32)]).astype(np.float32)  # noqa: E731
     hrgb, hn, hr = full(rgb, 0.0), full(nrm, 0.0), full(rough, 0.5)
     hn[B.H:] = [0, 0, 1]
@@ -317,33 +436,54 @@ def build(name):
     fly2.save(out + "_head", hrgb, hn, hr)
     # ---- masked atlas: the wing's free end from the same photograph, tail feathers
     m = 2048
-    pg = fly2.Plumage.__new__(fly2.Plumage)
-    pg.n, pg.x, pg.y, pg.row = m, 4, 4, 0
-    pg.rgb, pg.al = np.zeros((m, m, 3), np.float32), np.zeros((m, m), np.float32)
-    pg.rou, pg.trn, pg.nrm = np.full((m, m), 0.75, np.float32), np.zeros((m, m), np.float32), np.zeros((m, m, 3), np.float32)
-    pg.nrm[..., 2] = 1
-    r = np.array([[*a[0], *a[1]] for a in S["sheet"]], float)
-    box = [r[:, [0, 2]].min() - 6, r[:, [1, 3]].min() - 6, r[:, [0, 2]].max() + 6, r[:, [1, 3]].max() + 6]
-    cw = 2000
-    ch = int(cw * (box[3] - box[1]) / (box[2] - box[0]))
-    if ch > 1150:
-        cw, ch = int(cw * 1150 / ch), 1150
-    gx, gy = np.meshgrid(np.linspace(box[0], box[2], cw), np.linspace(box[1], box[3], ch))
-    c = S["paint"](None, cv2.remap(im, gx.astype(np.float32), gy.astype(np.float32), cv2.INTER_CUBIC))[0]
-    al = np.ones((ch, cw), np.float32)
-    if "cut" in S:                                                            # frayed ends as in the photograph
-        al = S["cut"](c, gx, gy)
-    wc = pg.cell(np.dstack([c[..., ::-1], al, al * 0]), rough=0.72, trans=0.1)
+    pg = fly2.Plumage(n=m)
+    if "sheet" in S:
+        r = np.array([[*a[0], *a[1]] for a in S["sheet"]], float)
+        box = [r[:, [0, 2]].min() - 6, r[:, [1, 3]].min() - 6, r[:, [0, 2]].max() + 6, r[:, [1, 3]].max() + 6]
+        cw = 2000
+        ch = int(cw * (box[3] - box[1]) / (box[2] - box[0]))
+        if ch > 1150:
+            cw, ch = int(cw * 1150 / ch), 1150
+        gx, gy = np.meshgrid(np.linspace(box[0], box[2], cw), np.linspace(box[1], box[3], ch))
+        c = S["paint"](None, cv2.remap(im, gx.astype(np.float32), gy.astype(np.float32), cv2.INTER_CUBIC))[0]
+        al = np.ones((ch, cw), np.float32)
+        if "cut" in S:                                                            # frayed ends as in the photograph
+            al = S["cut"](c, gx, gy)
+        wc = pg.cell(np.dstack([c[..., ::-1], al, al * 0]), rough=0.72, trans=0.1)
+    groups = []
+    if "closed" in S:                                                         # the flight feathers of the same species' open wing
+        import flyspec
+        import wingspec
+        sp = S["closed"]["wing"]
+        ws = wingspec.WINGS[sp]
+        wg = M.Wing(sp, ws["mesh"], flyspec.BIRDS[sp]["J"])
+        z = np.load(os.path.join(WP.C, sp + "_wing.npz"))
+        pic = {k: z[k].astype(np.float32) / 255 for k in ("top", "low")}
+        nf = len(wg.F)
+        for q in S["closed"]["groups"]:
+            q = dict(q)
+            cs = []
+            for i in q["feathers"]:
+                fr = wg.F[i % nf]
+                h = q.get("px", 640)
+                w = max(int(h * fr["wpx"] * (1 + 2 * wg.OVER) / fr["px"]), 60)
+                c, al = wg.feather_picture(fr, pic["top"], h, w)
+                if "grade" in q:
+                    c = q["grade"](c)
+                x, y = pg.room(w, h)
+                r_ = np.s_[y:y + h, x:x + w]
+                pg.rgb[r_], pg.al[r_], pg.nrm[r_], pg.rou[r_] = c, al, P.relief(c, strength=ws.get("relief", 1.0)), ws.get("rough", 0.75)
+                cs.append((x, y, w, h))
+            groups.append(dict(q, cells=cs))
     K, cells = None, {}
     if "tail" in S:
         K = S["bank"]()
         for a in S["tail"]["names"]:
-            q = K.im[K.idx[a][0]].copy()
+            q = K.im[K.idx[S.get("tail_from", {}).get(a, a)][0]].copy()
             if "tail_grade" in S:
                 q[..., :3] = S["tail_grade"](q[..., :3])
             h = S.get("tail_px", 420)
-            w = int(round(q.shape[1] * h / q.shape[0]))
-            cells[a] = pg.cell(np.dstack([cv2.resize(q[..., i].astype(np.float32), (w, h), interpolation=cv2.INTER_AREA) for i in range(q.shape[2])]), trans=0.3)
+            cells[a] = pg.cell(fly2.whole(q, h, S["tail"].get("tip", 0.55)), trans=0.3)
     fly2.save(out, pg.rgb, pg.nrm, pg.rou, None, pg.al, None)
     # ---- mesh
     mb = M.Mesh()
@@ -359,7 +499,13 @@ def build(name):
         N[:, 0] = N[:, -1] = unit(N[:, 0] + N[:, -1])
         N[:6], N[-3:] = N0[:6], N0[-3:]
         mb.n[0] = N.reshape(np.asarray(mb.n[0]).shape)
-    sheet(mb, B, S["sheet"], wc, m, box)
+    if "sheet" in S:
+        sheet(mb, B, S["sheet"], wc, m, box)
+    for q in groups:
+        folded(mb, B, m, q)
+    if "drape" in S:
+        a = np.radians(S["drape"].get("dip", S["tail"]["dip"]))
+        drape(mb, B, n, S["drape"]["rows"], (-np.cos(a), 0, -np.sin(a)), lift=S["drape"].get("lift", 0.05))
     if K:
         t = dict(S["tail"])
         o = B.to(*t.pop("root"), 0.0)
@@ -377,7 +523,7 @@ def build(name):
         P.eyeball(mb, c * [1, s, 1], no * [1, s, 1], e["r"] * CM, (4, y0, k, k), n, {"root": 1.0}, 1, nr=8, na=28)
         P.lid(mb, c * [1, s, 1], no * [1, s, 1], e["r"] * CM, e.get("half", (0.78, 0.7)), e.get("thick", 0.07) * CM, (ex, y0, lw, lh), n, {"root": 1.0}, 1, e.get("tilt", 0.0) * s, corner=e.get("corner", 1.08))
     if "thigh" in S:
-        lofted(mb, B, S["thigh"], (tx, y0, tw, th), n)
+        lofted(mb, B, S["thigh"], (tx, y0, tw, th), n, loose=S.get("loose"))
     for s in (1, -1):
         for q in S.get("feet", ()):
             q = dict(q)

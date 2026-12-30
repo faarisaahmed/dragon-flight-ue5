@@ -1,6 +1,7 @@
 """Round three: bone weights for cloth that hangs, found by playing the clips (called by wear.py).
 
-A skirt, a coat tail or a shawl has no bones of its own. Its weights are written as a smooth field (a softmax over a few hundred control points a hand's
+A skirt, a coat tail or a shawl has no bones of its own. Skirts and tails get written weights (over_the_knee), made even where they still fold (iron).
+The shawl and the fleece are fitted (fit): their weights are written as a smooth field (a softmax over a few hundred control points a hand's
 breadth apart, so neighbouring threads can never follow different limbs) and that field is moved, by gradient descent over some thirty frames of the clips
 the person really plays, until
   the cloth is neither torn nor crushed (edges keep about their length), no leg, arm or lower garment stands out through it, it is not under the ground,
@@ -97,6 +98,17 @@ def fit(B, idle, y, F, W0, f, bones, keys, cloud, r=0.055, it=420, fall=1.0, hit
 def soft4(W):
     """Four bones a point; the fifth fades out instead of dropping out."""
     W = np.maximum(W - np.sort(W, 1)[:, -5][:, None], 0); return W / W.sum(1, keepdims=True)
+
+
+def over_the_knee(B, y, W0, f):
+    """Weights of a skirt or a coat tail, written down and not searched: from the pelvis to the thigh, below the knee to the calf, in front more than behind,
+    and shared by both legs in a narrow band down the middle. Seated or kneeling it then lies over the knees and hangs from them; a search (fit) over the same
+    clips always ended with the front turned up before the breast, because it cannot lift the cloth over a knee."""
+    ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1)); kz, tz = B.H("calf_l")[2], B.H("thigh_l")[2]
+    h = ss((tz + 0.10 - y[:, 2]) / 0.20) * (0.6 + 0.4 * ss((0.12 - y[:, 1]) / 0.16)); c = 0.9 * ss((kz + 0.143 - y[:, 2]) / 0.26); l = ss((y[:, 0] * np.sign(B.H("calf_l")[0]) + 0.055) / 0.11); T = np.zeros_like(W0)
+    for b, v in (("pelvis", 1 - h), ("thigh_l", h * (1 - c) * l), ("thigh_r", h * (1 - c) * (1 - l)), ("calf_l", h * c * l), ("calf_r", h * c * (1 - l))):
+        T[:, B.bi[b]] = v
+    return soft4(W0 * (1 - f[:, None]) + T * f[:, None])
 
 
 def iron(B, idle, y, F, W, act, keys, rounds=16):

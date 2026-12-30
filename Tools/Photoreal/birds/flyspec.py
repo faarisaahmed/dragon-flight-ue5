@@ -1,6 +1,7 @@
 """The flying birds of round two in numbers: outlines (cm, bill to +X, traced from the photographs), which photograph paints which part, eyes, tail, feet."""
 import cv2
 import numpy as np
+from scipy.interpolate import PchipInterpolator
 
 import birds as G
 import species as Z
@@ -175,6 +176,18 @@ PUFFIN_HEAD = [(14.45, (2405, 1396), (2402, 1403)), (14.1, (2427, 1214), (2361, 
                (9.7, (1985, 726), (1842, 1331)), (8.5, (1832, 685), (1720, 1331)), (7.0, (1664, 757), (1593, 1331)), (5.5, (1547, 930), (1497, 1402))]
 
 
+def black_nape(rgb, x, T, r, edge):
+    """The puffin's cap runs on down the nape into the black of the back, and is as black as that. T: degrees from the back's middle; edge: x, half width in degrees."""
+    e = np.array(sorted(edge), float)
+    b = PchipInterpolator(e[:, 0], e[:, 1])(np.clip(x, e[0, 0], e[-1, 0]))
+    k = smooth(4.5, -4.5, T - b + 4.5 * r).astype(np.float32)[..., None]
+    L = lum(rgb)
+    g = np.clip(L / np.maximum(cv2.GaussianBlur(L, (0, 0), 9), 0.02), 0.80, 1.22)
+    n = np.random.default_rng(4).normal(size=L.shape).astype(np.float32)
+    n = cv2.GaussianBlur(n, (0, 0), sigmaX=16, sigmaY=1.4) * 9
+    return rgb * (1 - k) + k * np.float32([0.142, 0.133, 0.134]) * (g * (1 + 0.10 * n))[..., None]
+
+
 def puffin_paint(B, photo):
     g = lambda im: np.clip(sat(grey_world(im, (0.93, 0.90, 0.83)), 0.75), 0, 0.90)  # noqa: E731
     side, top, low = (g(photo("atpu_" + k, True)) for k in ("side", "top", "low"))
@@ -194,6 +207,8 @@ def puffin_paint(B, photo):
         dk = smooth(0.42, 0.26, K) * smooth(10.9, 10.3, X)
         rgb = paint_over(rgb, dk, (0.165, 0.156, 0.157), 0.9)
         rgb = whole_bill(rgb, np.broadcast_to(smooth(12.0, 12.2, X), horn.shape))
+        on = (smooth(11.12, 10.9, X) * smooth(4.0, 5.0, X))[..., None]
+        rgb = rgb * (1 - on) + on * black_nape(rgb, X, ang(B), rag(B, 22, 9), [(11.2, 27), (10, 32), (9, 40), (8.2, 50), (7.4, 66), (6.7, 84), (6.1, 112), (5, 130)])
         pale = (smooth(0.45, 0.6, K) * (1 - horn))[..., None]
         return rgb * (1 - pale) + pale * sat(rgb, 0.45) * np.float32([1.02, 1.0, 0.985])
     return L, (0.80 - 0.42 * horn).astype(np.float32), extra
@@ -256,7 +271,7 @@ def kittiwake_paint(B, photo):
         m = smooth(0.80, 0.66, cv2.GaussianBlur(lum(rgb), (0, 0), 14)) * smooth(7.0, 5.0, X + 0.5 * r) * smooth(95, 80, ang(B) + 5 * r)
         rgb = paint_over(rgb, m.astype(np.float32), (0.615, 0.645, 0.685), 0.9)
         tail = smooth(-7.0, -9.5, X + 0.8 * r)[..., None]                       # rump and tail base white
-        rgb = rgb * (1 - tail) + tail * np.clip(lum(rgb)[..., None] / 0.75, 0.8, 1.1) * np.float32([0.85, 0.86, 0.86])
+        rgb = rgb * (1 - tail) + tail * np.clip(lum(rgb)[..., None] / 0.75, 0.97, 1.04) * np.float32([0.85, 0.86, 0.86])
         return paint_over(rgb, horn, (0.76, 0.67, 0.27), 0.8)
     return L, (0.80 - 0.42 * horn).astype(np.float32), extra
 
@@ -273,7 +288,32 @@ def raven_paint(B, photo):
     lst = [(18, (950, 990), 75), (12, (1350, 1000), 75), (5, (1750, 985), 75), (-5, (2450, 985), 75), (-14, (3000, 985), 75), (-24, (3100, 985), 75)]
     L = three(B, side, st, top, tst, low, lst, up=(104, 82), dn=(82, 104), head=(11.5, 15.0), size=0.8, inset=0.05)
     horn = smooth(24.6, 25.4, B.x[None] + 0.25 * rag(B))
-    return L, (0.72 - 0.30 * horn).astype(np.float32), None
+
+    def extra(B, rgb):
+        """Beside the neck and at the shoulder no photograph sees the skin square on: feathers from the back and the breast stand in."""
+        X, T, r = np.repeat(B.x[None], B.H, 0), ang(B), rag(B, 60, 12)
+        s = np.sign(B.T)
+
+        def take(dx, dt):
+            u = np.interp(B.x + dx, B.x[::-1] if B.x[0] > B.x[-1] else B.x, np.arange(B.W)[::-1] if B.x[0] > B.x[-1] else np.arange(B.W)).astype(np.float32)
+            v = ((np.radians((T + dt)) * s + np.pi) / TAU * B.H - 0.5).astype(np.float32)
+            return cv2.remap(rgb, np.repeat(u[None], B.H, 0), v, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
+        flat = lambda a: a * np.float32([0.151, 0.141, 0.145]) / np.maximum(cv2.GaussianBlur(a, (0, 0), 28), 0.02)  # noqa: E731
+        a, b = flat(take(-9.0, -48)), flat(take(-13.0, -40))
+        m = smooth(-9, 9, T - 92 + 14 * r)[..., None]
+        new = np.clip(a * (1 - m) + b * m, 0, 0.45)
+        k = smooth(50, 64, T + 7 * r) * smooth(128, 114, T + 7 * r) * smooth(2.0, 4.5, X + 1.2 * r) * smooth(17.5, 14.5, X + 1.2 * r)
+        rgb = rgb * (1 - k[..., None]) + new * k[..., None]
+        # crown: seen by no camera, drawn into rings by the side view
+        k = smooth(58, 40, T + 5 * r) * smooth(13.5, 15.0, X + 0.5 * r) * smooth(24.0, 22.6, X)
+        n = cv2.GaussianBlur(np.random.default_rng(6).normal(size=T.shape).astype(np.float32), (0, 0), sigmaX=11, sigmaY=1.6) * 8
+        lo = cv2.GaussianBlur(rgb, (0, 0), 30)
+        rgb = rgb * (1 - k[..., None]) + k[..., None] * lo * (1 + 0.16 * n)[..., None]
+        big = cv2.GaussianBlur(rgb, (0, 0), 14)                                    # pale scuffs of the old skin
+        L_, f_ = lum(rgb), 1 - horn
+        cap = np.minimum(1, (1.5 * lum(big) + 0.02) / np.maximum(L_, 0.01))
+        return rgb * (1 - f_[..., None] * (1 - cap[..., None]))
+    return L, (0.72 - 0.30 * horn).astype(np.float32), extra
 
 
 # ------------------------------------------------------------------------------------------------------------------ white gyrfalcon
@@ -312,6 +352,20 @@ def gyr_paint(B, photo):
     return L, (0.80 - 0.45 * horn).astype(np.float32), extra
 
 
+def white_vane(c):
+    """A white tail feather: even off-white, a faint shaft, nothing of the scan's ink and stains."""
+    L = lum(c[..., ::-1])
+    d = np.clip(L - cv2.GaussianBlur(L, (0, 0), 5), -0.04, 0.03)
+    return np.float32([0.865, 0.862, 0.845])[None, None] * (1 + 1.3 * d)[..., None]
+
+
+def feathered(x0, x1, dark=0.45):
+    """Where the drawn body feathers show: behind the face, on the pale parts."""
+    def f(B, rgb):
+        return smooth(x1, x0, B.x[None] + 0 * B.T) * smooth(dark - 0.1, dark + 0.1, cv2.GaussianBlur(lum(rgb), (0, 0), 6))
+    return f
+
+
 def gyr_bank():
     m = G.Maker(np.random.default_rng(11))
 
@@ -330,7 +384,7 @@ GYR_J = dict(root=(0.03, 0.085), elbow=0.165, wrist=0.29, prim=0.465, w=0.022)
 
 BIRDS = dict(
     sea_eagle=dict(
-        mats=["sea_eagle_plumage", "sea_eagle_head"], bank=bank("sea_eagle"), cells={f"r{i}": 500 for i in range(1, 7)}, rings=170, around=64,
+        mats=["sea_eagle_plumage", "sea_eagle_head"], tail_grade=white_vane, bank=bank("sea_eagle"), cells={f"r{i}": 640 for i in range(1, 7)}, rings=170, around=64,
         X=Z.EAGLE["fly"]["X"], J=Z.EAGLE["fly"]["J"], paint=eagle_paint, size=2048,
         dens=[(-34, 0.7), (10, 0.8), (22, 1.0), (30, 1.7), (44.5, 2.2)],
         profile=[(44.62, 1.05, 0.10, 0.12), (44.3, 2.35, 0.25, 0.34), (43.9, 3.10, 1.05, 0.50), (43, 4.25, 1.30, 0.80), (41, 5.05, 0.85, 1.15), (39, 4.95, 0.35, 1.45), (37.5, 5.05, -0.05, 1.90), (36.2, 5.75, -0.55, 2.75), (34.5, 6.45, -1.15, 3.45), (32.5, 6.95, -1.85, 3.95),
@@ -350,7 +404,7 @@ BIRDS = dict(
         tail=dict(names=T6, spread=16, x=-0.088, z=0.0045, base=0.013, shorter=[0, 0, 0.02, 0.03, 0.05, 0.09], arch=-0.002, droop=0.004),
         foot=(0.86, 0.34, 0.10), claw=(0.08, 0.07, 0.06), feet=talons((-9.6, 1.5, -1.9), 3.6, 0.24, ((0, 1.0), (-17, 0.95), (19, 0.85)), 6, 0.20, web=(0.86, 0.34, 0.10))),
     gannet=dict(
-        mats=["gannet_plumage", "gannet_head"], bank=bank("gannet"), cells={k: 380 for k in T6}, rings=180, around=60, X=Z.GANNET["fly"]["X"], J=Z.GANNET["fly"]["J"], paint=gannet_paint, size=2048,
+        mats=["gannet_plumage", "gannet_head"], tail_grade=white_vane, contour=dict(size=[(-33, 1.9), (0, 2.1), (14, 1.7), (22, 1.0), (30, 0.7)], shade=0.045, deep=6, where=feathered(27, 32)), bank=bank("gannet"), cells={k: 560 for k in T6}, rings=180, around=60, X=Z.GANNET["fly"]["X"], J=Z.GANNET["fly"]["J"], paint=gannet_paint, size=2048,
         dens=[(-33, 0.6), (15, 0.8), (24, 1.2), (32, 1.7), (45.3, 1.7)],
         profile=[(45.35, 0.72, 0.42, 0.08), (44.6, 1.25, 0.12, 0.33), (42, 1.95, -0.30, 0.62), (39, 2.50, -0.65, 0.92), (37, 2.92, -0.85, 1.22), (36, 3.35, -0.98, 1.70), (34.5, 3.90, -1.30, 2.45), (32.5, 4.25, -1.65, 2.95), (30, 4.3, -1.95, 3.15), (27, 4.1, -2.2, 3.15), (23, 3.9, -2.7, 3.45),
                  (18, 4.2, -3.9, 4.6), (12, 5.3, -5.9, 6.6), (4, 5.9, -7.3, 7.7), (-4, 5.4, -7.0, 7.4), (-12, 4.5, -5.7, 6.1), (-20, 3.2, -3.9, 4.5), (-27, 2.0, -2.0, 3.0), (-33, 1.1, -0.5, 1.8)],
@@ -358,7 +412,7 @@ BIRDS = dict(
         eye=dict(at=(35.15, 1.72), r=0.74, deep=0.60, iris=(0.66, 0.74, 0.76), pupil=0.32, limbus=0.93, rim=(0.36, 0.50, 0.62), skin=(0.12, 0.12, 0.13), half=(0.80, 0.76), thick=0.085, corner=1.05, look=(0.35, 0, 0)),
         tail=dict(names=T6, spread=14, x=-0.265, z=0.006, base=0.026, scale=1.0, shorter=[-0.30, -0.16, -0.02, 0.10, 0.20, 0.28], arch=-0.003, droop=0.006)),
     kittiwake=dict(
-        mats=["kittiwake_plumage", "kittiwake_head"], bank=bank("kittiwake"), cells={k: 460 for k in T6}, rings=150, around=56, X=Z.KITTI["fly"]["X"], J=Z.KITTI["fly"]["J"], paint=kittiwake_paint, size=2048,
+        mats=["kittiwake_plumage", "kittiwake_head"], tail_grade=white_vane, contour=dict(size=[(-15, 1.1), (0, 1.2), (7, 0.9), (12, 0.5)], shade=0.03, deep=4, where=feathered(9, 12)), bank=bank("kittiwake"), cells={k: 460 for k in T6}, rings=150, around=56, X=Z.KITTI["fly"]["X"], J=Z.KITTI["fly"]["J"], paint=kittiwake_paint, size=2048,
         dens=[(-15, 0.7), (6, 0.8), (10, 1.3), (18.6, 1.7)],
         profile=[(18.65, 1.20, 0.92, 0.05), (18.1, 1.62, 0.70, 0.18), (16.8, 1.95, 0.62, 0.32), (15.4, 2.25, 0.52, 0.44), (14.8, 2.70, 0.38, 0.72), (14.0, 3.25, 0.12, 1.20), (12.8, 3.65, -0.25, 1.60), (11.2, 3.70, -0.65, 1.80), (9.4, 3.40, -1.05, 1.95), (7, 3.05, -1.9, 2.5), (4, 3.0, -3.0, 3.5), (0, 2.95, -3.65, 4.0), (-4, 2.7, -3.4, 3.8),
                  (-8, 2.1, -2.5, 3.1), (-12, 1.3, -1.2, 2.1), (-15, 0.8, -0.35, 1.4)],
@@ -367,7 +421,7 @@ BIRDS = dict(
         tail=dict(names=T6, spread=16, x=-0.103, z=0.0045, base=0.018, shorter=[0.02, 0.02, 0.01, 0.0, 0.0, 0.01], arch=-0.002, droop=0.004),
         foot=(0.09, 0.08, 0.08), claw=(0.05, 0.05, 0.05), feet=talons((-11.0, 1.4, -1.9), 3.0, 0.17, ((0, 1.0), (-15, 0.95), (17, 0.85)), 5, 0.10, web=(0.09, 0.08, 0.08))),
     raven=dict(
-        mats=["raven_plumage", "raven_head"], bank=bank("raven"), cells={k: 440 for k in T6}, rings=160, around=60, X=Z.RAVEN["fly"]["X"], J=Z.RAVEN["fly"]["J"], paint=raven_paint, size=2048, body_relief=1.4, tail_grade=darker((0.66, 0.64, 0.67)),
+        mats=["raven_plumage", "raven_head"], bank=bank("raven"), cells={k: 560 for k in T6}, rings=160, around=60, X=Z.RAVEN["fly"]["X"], J=Z.RAVEN["fly"]["J"], paint=raven_paint, size=2048, body_relief=1.4, tail_grade=darker((0.66, 0.64, 0.67)),
         dens=[(-24, 0.7), (10, 0.9), (17, 1.3), (30.5, 1.7)],
         profile=[(30.55, 1.30, 1.00, 0.05), (29.9, 1.95, 0.78, 0.25), (28.6, 2.55, 0.68, 0.50), (26.8, 2.90, 0.50, 0.74), (24.8, 3.05, 0.25, 1.00), (23.4, 3.25, -0.30, 1.35), (22.2, 3.75, -0.85, 1.90), (20.5, 4.30, -1.45, 2.55), (18, 4.5, -2.1, 3.0), (15, 4.35, -3.0, 3.4), (11.5, 4.6, -4.1, 4.5), (7, 5.0, -5.2, 5.6),
                  (1, 5.2, -5.8, 6.3), (-5, 4.6, -5.3, 5.9), (-10, 3.7, -4.2, 4.9), (-15, 2.6, -2.8, 3.8), (-20, 1.6, -1.4, 2.7), (-24, 0.9, -0.45, 1.8)],
@@ -375,7 +429,7 @@ BIRDS = dict(
         eye=dict(at=(21.65, 2.78), r=0.62, deep=0.62, iris=(0.22, 0.13, 0.07), pupil=0.50, limbus=0.95, rim=(0.055, 0.052, 0.052), skin=(0.13, 0.125, 0.13), half=(0.72, 0.64), thick=0.06, corner=1.1),
         tail=dict(names=T6, spread=30, x=-0.145, z=0.008, base=0.022, shorter=[0.0, 0.03, 0.07, 0.12, 0.17, 0.24], arch=-0.003, droop=0.006)),
     gyr=dict(
-        mats=["gyrfalcon_outfit", "gyrfalcon_head"], bank=gyr_bank, cells={k: 400 for k in T6}, rings=190, around=64, X=GYR_X, J=GYR_J, paint=gyr_paint, size=2048,
+        mats=["gyrfalcon_outfit", "gyrfalcon_head"], bank=gyr_bank, tail_from={k: "r3" for k in T6}, cells={k: 640 for k in T6}, rings=190, around=64, X=GYR_X, J=GYR_J, paint=gyr_paint, size=2048,
         dens=[(-19, 0.7), (12, 0.8), (16, 1.4), (19, 2.1), (24.8, 2.4)],
         profile=[(24.82, 1.85, 1.15, 0.06), (24.5, 2.35, 1.12, 0.30), (24.0, 2.80, 1.35, 0.50), (23.6, 3.00, 1.35, 0.66), (23.3, 3.35, 1.20, 0.95), (22.9, 3.90, 0.92, 1.45), (22.4, 4.25, 0.62, 1.90), (21.9, 4.50, 0.38, 2.20), (21.2, 4.65, 0.08, 2.48), (20.2, 4.70, -0.25, 2.68), (19, 4.68, -0.62, 2.75), (17.6, 4.62, -1.2, 2.85),
                  (15.4, 4.65, -2.4, 3.3), (12, 4.85, -4.1, 4.4), (7, 5.1, -5.6, 5.6), (2.4, 5.1, -6.0, 5.9), (-2, 4.6, -5.5, 5.5), (-6.4, 3.8, -4.5, 4.7), (-10.7, 2.9, -3.0, 3.6), (-15, 1.8, -1.5, 2.6), (-19, 1.0, -0.4, 1.7)],

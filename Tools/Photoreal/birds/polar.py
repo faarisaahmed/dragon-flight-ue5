@@ -185,6 +185,49 @@ def relief(rgb, scales=((1.2, 0.5), (3.0, 1.0), (8.0, 0.8)), strength=1.0, mask=
     return n / np.linalg.norm(n, axis=2, keepdims=True)
 
 
+def contour(b, a, seed=3, soft=0.5):
+    """Small feathers of the body, laid like tiles but none like the next. b: along the bird towards the tail, a: round it, both in feather widths. -> height (0..1), shade (about 0)."""
+    b, a = np.broadcast_arrays(np.asarray(b, np.float32), np.asarray(a, np.float32))
+    b = b + 0.22 * fbm(b.shape, 220, seed) + 0.05 * fbm(b.shape, 40, seed + 1)
+    a = a + 0.22 * fbm(b.shape, 200, seed + 2) + 0.05 * fbm(b.shape, 46, seed + 3)
+    rng = np.random.default_rng(seed)
+    J = rng.normal(0, 1, (256, 256, 4)).astype(np.float32)
+    h, sh, done = np.zeros_like(b), np.zeros_like(b), np.zeros(b.shape, bool)
+    st = 0.52                                                                 # one row behind the other
+    r0 = np.floor(b / st).astype(int)
+    for k in range(4, -2, -1):                                                # the row furthest ahead lies on top
+        r = r0 - k
+        x = a + 0.5 * (r % 2)
+        i = np.floor(x).astype(int)
+        j = J[r % 256, i % 256]
+        u = (x - i - 0.5 + 0.10 * j[..., 0]) * 2
+        ln = st * (2.55 + 0.42 * j[..., 1])
+        t = (b - r * st) / ln                                                 # 0 root, 1 tip
+        end = 1 - 0.30 * np.abs(u) ** 2.2
+        m = (t < end) & ~done & (t > 0)
+        d = np.clip(end - t, 0, 1)
+        edge = np.exp(-d / 0.07)
+        hh = 0.35 + 0.65 * np.clip(t, 0, 1) - 0.18 * u ** 2 - 0.25 * edge
+        ss = 0.45 * edge - 0.5 * np.exp(-((d - 0.0) / 0.018)) - 0.35 * np.exp(-(u / 0.07) ** 2) * (t < 0.85) + 0.30 * j[..., 2] - 0.4 * np.clip(0.45 - t, 0, 1)
+        h, sh = np.where(m, hh, h), np.where(m, ss, sh)
+        done |= m
+    amp = 0.55 + 0.45 * np.clip(0.5 + 0.5 * fbm(b.shape, 160, seed + 9), 0, 1)
+    s = 0.6 + 1.6 * soft
+    return cv2.GaussianBlur(h, (0, 0), s) * amp, cv2.GaussianBlur(sh, (0, 0), s) * amp
+
+
+def bump_map(h, k):
+    """Height (in texels) to an OpenGL normal map."""
+    gx, gy = cv2.Sobel(h.astype(np.float32), cv2.CV_32F, 1, 0, ksize=3) / 8, cv2.Sobel(h.astype(np.float32), cv2.CV_32F, 0, 1, ksize=3) / 8
+    n = np.dstack([-gx * k, gy * k, np.ones_like(h)])
+    return n / np.linalg.norm(n, axis=2, keepdims=True)
+
+
+def add_normal(a, b):
+    n = np.dstack([a[..., 0] / a[..., 2] + b[..., 0] / b[..., 2], a[..., 1] / a[..., 2] + b[..., 1] / b[..., 2], np.ones(a.shape[:2])])
+    return (n / np.linalg.norm(n, axis=2, keepdims=True)).astype(np.float32)
+
+
 def skin_mesh(mb, B, weights, sg, nt, mat, rect, size, tag=0):
     """sg: stations (0..1); rect: x, y, w, h of the picture in the atlas."""
     x, y, w, h = rect

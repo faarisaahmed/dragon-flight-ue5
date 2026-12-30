@@ -107,7 +107,7 @@ def recipe():
 
 
 # ------------------------------------------------------------------------------------------------------------------------ the shader, in Blender's nodes
-def rock(t, pos, wet, bpy, part="surface", near=1024):
+def rock(t, pos, wet, bpy, part="surface", near=1024, normal=None):
     """t: view.NT; part: mask or surface (built apart, because Cycles has little room for one big tree). -> dict(mask) or dict(color, bend (world-space vector to add to the unit normal), rough, height in metres)"""
     M, V, mixc, ramp = t.math, t.vec, t.mix, t.ramp
     add, mul, sub = (lambda a, b: M("ADD", a, b)), (lambda a, b: M("MULTIPLY", a, b)), (lambda a, b: M("SUBTRACT", a, b))
@@ -132,7 +132,7 @@ def rock(t, pos, wet, bpy, part="surface", near=1024):
         return o.outputs["Color"], s.outputs[0], s.outputs[1], s.outputs[2], o.outputs["Alpha"]
     sp = t.new("ShaderNodeSeparateXYZ"); t.link(pos, sp.inputs[0]); x, y, z = sp.outputs
     ge = t.new("ShaderNodeNewGeometry")
-    nn = t.new("ShaderNodeSeparateXYZ"); t.link(ge.outputs["Normal"], nn.inputs[0]); nx, ny, nz = nn.outputs
+    nn = t.new("ShaderNodeSeparateXYZ"); t.link(normal or ge.outputs["Normal"], nn.inputs[0]); nx, ny, nz = nn.outputs
     dist = t.new("ShaderNodeCameraData").outputs["View Distance"]
     # one tap, no projection: the height slides the lookup sideways, so walls are covered too
     sx, sy = add(x, mul(z, .37)), add(y, mul(z, .61))

@@ -16,6 +16,7 @@ from scipy import ndimage
 import common as C
 import land as LD
 import splat
+import waters as WT
 
 Image.MAX_IMAGE_PIXELS = None
 sm, G, S, N, CELL = C.smooth, ndimage.gaussian_filter, C.S, C.N, C.CELL
@@ -128,7 +129,20 @@ def cover():
     snow = np.clip(.5 + lie * .28, 0, 1) * sm(20, 60, h) * (1 - home)
     snow = np.maximum(snow, sm(.2, .6, m1[..., 2]) * (1 - sm(1., 1.5, s)))
     save(O("Cover_A_4096.png"), heath * land, bog * land, stony * land, snow * land)
-    save(O("Cover_B_4096.png"), peat * land, home * land, fresh, np.maximum(wet, sm(4, 16, ha) * sm(.65, 1., s)) * land)
+    # the spray of the falls keeps the rock and the ground beside them wet
+    J = json.load(open(O("World.json"))); drip = np.zeros((n, n), np.float32)
+    for f in J["falls"]:
+        P_ = np.array(f.get("path") or [], float)
+        if len(P_) < 2:
+            continue
+        drop = P_[0, 2] - P_[-1, 2]
+        for u in np.linspace(0, 1, max(int(drop / 3), 3)):
+            q = np.interp(u * (len(P_) - 1), np.arange(len(P_)), P_[:, 0]), np.interp(u * (len(P_) - 1), np.arange(len(P_)), P_[:, 1])
+            R = 6 + f["w"] + .12 * drop * u; i0, j0 = (q[0] + S / 2) / cell, (q[1] + S / 2) / cell; m = int(R * 2 / cell) + 2; i, j = int(i0), int(j0)
+            if m < i < n - m and m < j < n - m:
+                yy, xx = np.mgrid[j - m:j + m + 1, i - m:i + m + 1]; v = np.exp(-(((xx + .5 - i0) ** 2 + (yy + .5 - j0) ** 2) * cell ** 2) / (2 * R * R)); drip[j - m:j + m + 1, i - m:i + m + 1] = np.maximum(drip[j - m:j + m + 1, i - m:i + m + 1], v)
+    wet_all = np.maximum(np.maximum(wet, sm(4, 16, ha) * sm(.65, 1., s)), drip)
+    save(O("Cover_B_4096.png"), peat * land, home * land, fresh, wet_all * land)
     low = land & (s < .7)
     NOTE("low land km2", round(low.sum() * cell ** 2 / 1e6), "means", {k: round(float(v[low].mean()), 3) for k, v in dict(heath=heath, bog=bog, stony=stony, peat=peat, fresh=fresh, wet=wet, snow=snow > .5, home=home).items()})
 
@@ -225,16 +239,15 @@ def lines():
     sl = np.hypot(*np.gradient(G(H, 1.0), CELL))
     home, F = infield(H, np.hypot(*np.gradient(H, CELL)), 4096)
     yard = __import__("world").houses(6.0)
-    V = Net()
+    V = Net(); foot = WT.feet(W)
     total = 0
     # the streams of World.json, at their own width, wider and narrower by turns
     for k, r in enumerate(W["rivers"]):
-        p = np.array([q[:4] for q in r["pts"]], float)
-        if len(p) < 3:
+        q = WT.river_line(r, k, foot)                                                                # the very line, width and pools of the water mesh
+        if q is None:
             continue
-        x, z, w = resample(p[:, 0], p[:, 1], 2.0, p[:, 3])
-        x, z = smooth_line(x, z, 3)
-        V.add(x, z, w / 2 * width(len(x), k)); total += len(x) * 2
+        x, z, half = q
+        V.add(x, z, half); total += len(x) * 2
     V.flush()
     NOTE("streams", round(total / 1000), "km")
     # drains and rills: what gathers less than a stream, down to three quarters of a hectare; a hand to a metre wide

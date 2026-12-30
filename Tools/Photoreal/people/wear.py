@@ -381,7 +381,7 @@ def pinafore(s, main, wz, half=0.225, drop=0.50, r=0.07, off=0.008):
     q = s.sheet("apron", g, 0.0165); q["T"] = {s.i0: q["x"].copy()}; q["W"] = FO.soft4(q["W"]); S_ = B.skinmats(s.idle); q["bind"] = unlbs(S_, q["W"], q["x"]); print(f"   apron: {len(q['F'])} tris cut out of the skirt's surface, {np.ptp(q['uv'].reshape(-1, 2), 0).round(2)} m", flush=True)
 
 
-def stockings(s, top=0.41, n=36):
+def stockings(s, top=0.55, n=36):
     """Her stockings: a knitted tube round each leg from the shoe up into the skirt, drawn round the skin (the old ones were a crumpled close cover that the long skirt had hidden)."""
     B = s.B; X, F, uv, pid, W = [], [], [], [], []; o = 0; zs = np.arange(B.L["ankle_z"] - 0.012, top, 0.012); A = np.linspace(0, 2 * np.pi, n, endpoint=False) + np.pi / 2
     for k, h in enumerate("lr"):
@@ -400,16 +400,11 @@ def stockings(s, top=0.41, n=36):
 
 
 def hang(s, n, wz, fem):
-    """Skirt or coat tails: weights that follow the clips (fold.py)."""
+    """Skirt or coat tails (fold.py)."""
     q = s.g[n]; B = s.B; y = q["T"][s.i0]; arms = [B.bi[b] for b in B.bones if b.startswith(("upperarm", "lowerarm", "hand"))]; free = q["W"][:, arms].sum(1) < 0.2; ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1)); f = ss((wz - 0.015 - y[:, 2]) / 0.09) * free
     if fem:                                                                      # a little more width at the hem: a working skirt has room for a long step
         low = free & (y[:, 2] < wz - 0.3); c = np.array([0, np.median(y[low, 1])]); y[:, :2] += (y[:, :2] - c) * (0.22 * ss((wz - y[:, 2]) / (wz - y[low, 2].min())) * free)[:, None]
-    kw = dict(r=0.075, hit=60, fall=0.3, tear=1.4, it=480, reach=0.26, rad=0.03, gap=0.010) if fem else dict(r=0.065, hit=50, fall=2.0, tear=1.3, it=420, reach=0.20, rad=0.03, gap=0.012, hi=1.06)
-    if s.B.id.endswith("smokeman"):                                             # his front lap is wide: it must fall between the knees, not lie across them like a board
-        kw.update(hit=32, fall=6.0)
-    q["W"], q["bind"] = FO.fit(B, B.skinmats(s.idle), y, q["F"], q["W"], f, list(FO.SKIRT), FO.KEYS_F if fem else FO.KEYS, FO.legs(B), name=n, **kw)
-    if fem:
-        q["W"], q["bind"] = FO.iron(B, B.skinmats(s.idle), y, q["F"], q["W"], np.clip(f * 3, 0, 1), FO.KEYS_F)
+    q["W"], q["bind"] = FO.iron(B, B.skinmats(s.idle), y, q["F"], FO.over_the_knee(B, y, q["W"], f), np.clip(f * 3, 0, 1), FO.KEYS_F if fem else FO.KEYS, rounds=6)
 
 
 def drawn(s, n, under, fem):

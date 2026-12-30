@@ -53,11 +53,7 @@ def bake(name):
         rock = np.maximum(rock, sm(1.02, 1.25, G(c[..., 0], 2) / np.maximum(G(c[..., 1], 2), 1e-3)))
     rock = sm(.35, .75, G(rock, 3))
     plant = 1 - rock
-    # relief in metres: the one whose slopes are those of the normals
-    slope = np.stack([-n[..., 0], n[..., 1]], -1) / np.maximum(n[..., 2:], .25)
-    gy, gx = np.gradient(G(h, 1.5)); sg = G(slope, 1.5)
-    a = float(np.percentile(np.hypot(sg[..., 0], sg[..., 1]), 80) / max(np.percentile(np.hypot(gx, gy), 80) * px, 1e-6))
-    h = (h - big(h[..., None], 5.5 * px)[..., 0]) * a                                  # nothing wider than a hummock
+    # relief: tussocks and mounds, nothing narrower than a foot (the scan's own noise would stand up as needles) or wider than a hummock; as steep as such ground is
     w = plant[..., None]
     lum = c @ np.array([.21, .72, .07], np.float32)
     s = 3.2 * px
@@ -71,18 +67,21 @@ def bake(name):
         r = r * w + rr * (1 - w)
     else:                                                                             # the stones go: plants from elsewhere in the picture over them
         hole = np.clip(G(ndimage.maximum_filter((rock > .25).astype(np.float32), 13, mode="wrap"), 3) * 1.6, 0, 1); bad = hole > .02
-        rng = np.random.default_rng(3); left = hole.copy(); R, NN, HH = r.copy(), n.copy(), h.copy()
+        rng = np.random.default_rng(3); left = hole.copy(); R, NN = r.copy(), n.copy()
         for _ in range(26):
             dj, di = rng.integers(300, N - 300, 2)
             src = np.roll(hole, (dj, di), (0, 1))
             t = left * (1 - np.clip(G((src > .02).astype(np.float32), 5) * 3, 0, 1))
             t = np.where(bad, t, 0)[..., None]
-            R += (np.roll(r, (dj, di), (0, 1)) - R) * t; NN += (np.roll(n, (dj, di), (0, 1)) - NN) * t; HH += (np.roll(h, (dj, di), (0, 1)) - HH) * t[..., 0]
+            R += (np.roll(r, (dj, di), (0, 1)) - R) * t; NN += (np.roll(n, (dj, di), (0, 1)) - NN) * t
             left = left * (1 - t[..., 0])
             if left.max() < .05:
                 break
         print(name, "stones left", round(float((left > .3).mean()), 4))
-        r, n, h = R, NN, HH
+        r, n = R, NN
+        # heights are filled from the ground round the stone: a piece from elsewhere would stand on a cliff
+        far = np.clip(G((hole > .02).astype(np.float32), .35 * px) * 2.2, 0, 1); keep = 1 - far; s = .8 * px
+        round_ = big((h * keep)[..., None], s)[..., 0] / np.maximum(big(keep[..., None], s)[..., 0], .02); h = h * keep + round_ * far
     r = np.clip(r, .12, 2.75)
     r /= r.mean((0, 1)); r = np.clip(r, 0, 2.8); r /= r.mean((0, 1))
     r /= np.maximum(big(r @ np.array([.21, .72, .07], np.float32)[:, None], 9 * px), .2) ** .85
@@ -92,8 +91,13 @@ def bake(name):
     q(srgb(r * MEAN), f"T_Low{name}_diff.jpg"); q(n * .5 + .5, f"T_Low{name}_nor_gl.jpg")
     if stones:
         q(rock, f"T_Low{name}_rock.jpg")
+    h = G(h, .17 * px); h = h - big(h[..., None], 4.5 * px)[..., 0]; s = 2.2 * float(h.std()); h = s * np.tanh(h / s)
+    gy, gx = np.gradient(h); h *= dict(Turf=.13, Tussock=.34, Heath=.34, Fell=.50)[name] / float(np.percentile(np.hypot(gx, gy), 80) * px)
+    if name != "Tussock":                                                            # one relief serves all: see lowland.tussocks()
+        return dict(tile_m=tile, scan=scan, source=f"https://polyhaven.com/a/{scan}", licence="CC0")
     h = h.reshape(2048, 2, 2048, 2).mean((1, 3)); lo, hi = float(np.percentile(h, .05)), float(np.percentile(h, 99.95))
     Image.fromarray((np.clip((h - lo) / (hi - lo), 0, 1) * 65535 + .5).astype(np.uint16)).save(os.path.join(OUT, f"T_Low{name}_disp.png"))
+    gy, gx = np.gradient(h); print(name, "slope 50 80 99.9 %", np.percentile(np.hypot(gx, gy) * px / 2, [50, 80, 99.9]).round(2))
     print(name, "metres a tile", tile, "relief", round(lo, 2), round(hi, 2), "rock", round(float(rock.mean()), 3), "mean", r.mean((0, 1)).round(3) * MEAN, flush=True)
     return dict(tile_m=tile, low_m=round(lo, 3), span_m=round(hi - lo, 3), scan=scan, source=f"https://polyhaven.com/a/{scan}", licence="CC0")
 
@@ -107,11 +111,19 @@ def hag():
     a, b, w = field(1.7, 3, 60, 1), field(1.5, 5, 90, 2), field(1.4, 2, 24, 3)
     gy, gx = np.gradient(a); d = np.abs(a) / np.maximum(np.hypot(gx, gy), 1e-3) * 64 / n          # metres to a zero line, about
     gy, gx = np.gradient(b); d2 = np.abs(b) / np.maximum(np.hypot(gx, gy), 1e-3) * 64 / n
-    wide = np.clip(.75 + .75 * w, .1, 2.6)
+    wide = np.clip(.10 + .55 * w, -.3, 2.0)
     d = np.minimum(d - wide, d2 - wide * .55 + .8 * (w < 0))
     d = G(np.clip(d, -3, 4), 1.0)
     top = sm(-.15, .55, d + .12 * field(.9, 20, 300, 4)); face = np.exp(-((d - .15) / .38) ** 2); pool = sm(.9, 1.7, -d + .35 * field(1., 6, 60, 5))
-    Image.fromarray((np.clip(np.stack([top, face, pool], 2), 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, "T_LowHag.png"))
+    top = G(top, 4.5)                                                                 # a peat face is a bank one can climb, not a row of organ pipes
+    # hummocks: rounded heads 0.7 to 1.6 m across, packed, some missing
+    g = np.random.default_rng(9); q = 3400; c = g.uniform(0, n, (q, 2)); rad = g.uniform(.38, .85, q) * n / 64; tall = np.where(g.random(q) < .3, 0, g.uniform(.45, 1, q)); K = np.zeros((n, n), np.float32)
+    for (y0, x0), r, t in zip(c, rad, tall):
+        k = int(r * 1.5) + 1; yy, xx = np.mgrid[-k:k + 1, -k:k + 1]; j, i = (int(y0) + yy) % n, (int(x0) + xx) % n
+        a_ = g.uniform(0, 3.14); u, v = xx * np.cos(a_) + yy * np.sin(a_), (yy * np.cos(a_) - xx * np.sin(a_)) * 1.25
+        K[j, i] = np.maximum(K[j, i], t * np.clip(1 - (u * u + v * v) / (r * 1.25) ** 2, 0, 1) ** .8)
+    K = G(K, .9)
+    Image.fromarray((np.clip(np.stack([top, face, pool, K], 2), 0, 1) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, "T_LowHag.png"))
     print("hag: top", round(float(top.mean()), 2), "pool", round(float(pool.mean()), 2))
     return dict(tile_m=64.0, note="made here")
 

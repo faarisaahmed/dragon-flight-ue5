@@ -113,8 +113,12 @@ def white(im, al, to=(0.88, 0.875, 0.86), p=96):
     return im * (np.float32(to)[::-1] / np.percentile(a[lum(a) > np.percentile(lum(a), 50)], p, axis=0).astype(np.float32))
 
 
-def black(im, stops, sig=45, chroma=0.35):
-    return tone(np.minimum(im, 1.9 * cv2.GaussianBlur(im, (0, 0), 25) + 0.03), stops, sig, chroma)
+def black(im, stops, sig=45, chroma=0.35, shine=1.45, calm=0.62):
+    """shine: how much brighter than its surroundings a barb may be; beyond that it is the lamp."""
+    lo = cv2.GaussianBlur(im, (0, 0), 25)
+    im = lo * (1 + calm * (im / np.maximum(lo, 0.02) - 1))
+    d = im / (shine * lo + 0.012)
+    return tone(np.minimum(im, (shine * lo + 0.012) * (1 - np.exp(-1.6 * d)) / (1 - np.exp(-1.6))), stops, sig, chroma)
 
 
 # ------------------------------------------------------------------------------------------------------------------------------ raven
@@ -125,7 +129,7 @@ def raven_grade(top, low, al, to):
     return top, low
 
 
-WINGS["raven"] = dict(top="ra55", top_box=(0.11, 0.13, 1, 0.87), low="ra59", low_box=(0.03, 0.12, 1, 0.87), low_flip=1, grade=raven_grade, rough=0.70, trans=0.15, matte="dark")
+WINGS["raven"] = dict(top="ra55", top_box=(0.11, 0.13, 1, 0.87), low="ra59", low_box=(0.03, 0.12, 1, 0.87), low_flip=1, grade=raven_grade, relief=0.62, rough=0.70, trans=0.15, matte="dark")
 WINGS["raven"]["mesh"] = dict(
     lead=(250, 1500), root_slope=0.02,
     span=[(30, 0.018), (830, 0.285), (1200, 0.405), (1845, 0.645)],
@@ -136,7 +140,7 @@ WINGS["raven"]["mesh"] = dict(
     thick=[(0.01, 0.017), (0.06, 0.0135), (0.16, 0.0105), (0.29, 0.0075), (0.36, 0.0045), (0.47, 0.001)],
     shell=(45, 1180), cover=[(45, 690), (110, 640), (210, 460), (330, 400), (600, 390), (800, 330), (950, 250), (1180, 130)],
     bounds=fan((100, 250), (780, 230), (50, 735), (990, 755), 14)
-    + [((830, 230), (1000, 500), (1048, 625), (1055, 700)), ((870, 215), (1080, 480), (1190, 690), (1215, 740)), ((910, 200), (1150, 460), (1310, 655), (1340, 700)), ((950, 185), (1210, 440), (1400, 635), (1425, 690)),
+    + [((830, 230), (965, 480), (1052, 712), (1064, 775)), ((870, 215), (1080, 480), (1190, 690), (1215, 740)), ((910, 200), (1150, 460), (1310, 655), (1340, 700)), ((950, 185), (1210, 440), (1400, 635), (1425, 690)),
        ((990, 170), (1270, 420), (1460, 600), (1530, 670)), ((1030, 155), (1300, 370), (1500, 505), (1700, 640)), ((1070, 140), (1340, 310), (1580, 420), (1825, 560)), ((1110, 125), (1400, 270), (1640, 350), (1860, 460)),
        ((1150, 110), (1450, 220), (1700, 292), (1850, 350)), ((1185, 60), (1400, 80), (1600, 145), (1860, 285))],
     roll=0.03, arch=0.03, bow=0.028, jit=0.0008, vane=0.0008, lift=0.0008, fair=dict(y=0.008, down=0.022, fwd=0.016, px=110))
@@ -190,7 +194,7 @@ def puffin_grade(top, low, al, to):
     return top, low
 
 
-WINGS["puffin"] = dict(top="ur11", top_box=(0.22, 0.25, 1, 0.80), low="ur14", low_box=(0.20, 0.28, 1, 0.78), low_flip=1, grade=puffin_grade, rough=0.72, trans=0.3)
+WINGS["puffin"] = dict(top="ur11", top_box=(0.22, 0.25, 1, 0.80), low="ur14", low_box=(0.20, 0.28, 1, 0.78), low_flip=1, grade=puffin_grade, relief=0.7, rough=0.72, trans=0.3)
 WINGS["puffin"]["mesh"] = dict(
     lead=(130, 1700), root_slope=0.0,
     span=[(60, 0.016), (480, 0.080), (780, 0.130), (1100, 0.180), (1800, 0.262)],
@@ -213,7 +217,9 @@ def kitti_grade(top, low, al, to):
         im = np.maximum(im, 0.93 * cv2.GaussianBlur(im, (0, 0), 14))          # the gull's worn, gappy coverts lie closer on this bird
         k = field(im.shape, to, (1290, 60), (1470, 640), 9, (34, 120))
         far = field(im.shape, to, (900, 0), (1250, 640), 260)[..., None]
-        pale = tone(im, st, 70, 0.2)
+        lo = cv2.GaussianBlur(im, (0, 0), 26)                                  # shadows between the ruffled feathers of the skin are no pattern of the living bird
+        im = lo * (1 + 0.55 * np.clip(im / np.maximum(lo, 0.05) - 1, -0.16, 0.12))
+        pale = tone(im, st, 34, 0.2)
         pale = pale * (1 - far * 0.55) + far * 0.55 * (pale * 0.35 + 0.65 * (0.76 if i == 0 else 0.89))    # paler towards the black
         ink = tone(im, [(0, .075, .072, .075), (.3, .11, .105, .108), (1, .15, .145, .145)], 18, 0.1)
         ink = np.minimum(ink, 0.17)

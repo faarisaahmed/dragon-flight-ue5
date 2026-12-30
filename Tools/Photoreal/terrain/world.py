@@ -393,12 +393,9 @@ def masks():
     fine = to_mask(H, 1, n8) > 0
     d = np.where(fine, -ndimage.distance_transform_edt(fine), ndimage.distance_transform_edt(~fine)) * S / n8
     Image.fromarray(np.clip((d + 24) * 2, 0, 255).astype(np.uint8)).save(O("Coast_8192.png"))
-    # the look of the ground, for the shader or the far landscape: rgb = blend of the layers' own mean colours x the freshness of the turf
-    w, wt, green = splat.cover(h, cell, X, Z, ha, sd, None, np.maximum(f, 0.8 * m3[..., 0]) * (1 - m3[..., 1]) * (1 - 0.95 * m3[..., 2]), m3[..., 1], m3[..., 2], ice_)
-    A = np.stack([w["Heath"], w["Bog"], w["Scree"], w["Rock"]], 2)
-    Image.fromarray((np.clip(A, 0, 1) * 255 + 0.5).astype(np.uint8)).save(O("Cover_A_4096.png"))
-    B = np.stack([w["Boulder"], w["Peat"], green, wt], 2)
-    Image.fromarray((np.clip(B, 0, 1) * 255 + 0.5).astype(np.uint8)).save(O("Cover_B_4096.png"))
+    # what grows where, the lines of water and tracks, the field stones: lowmaps.py (it also redraws the forest channel written above)
+    import lowmaps
+    lowmaps.forest(); lowmaps.cover(); lowmaps.lines(); lowmaps.stones()
     for f_, a, b in (("forest", o1[..., 0] / 255.0, f), ("fertility", g0, fert), ("ice", o1[..., 2] / 255.0, ice_), ("slope", m2o[..., 0] / 255.0, slope), ("firn", m2o[..., 1] / 255.0, a2[..., 1])):
         print(f"{f_:10s} mean on land: today {a[old > 0].mean():.3f}  new {b[land].mean():.3f}")
 

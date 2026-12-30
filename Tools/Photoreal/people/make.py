@@ -37,7 +37,6 @@ ORDER = ("breeks", "coat", "tunic", "kirtle", "jerkin", "mail", "apron", "bandol
 CLOTH = ORDER                                                                   # made anew; everything else of the old outfit is gear
 GAP = dict(jerkin=0.007, mail=0.003, apron=0.003, sash=0.004, bandolier=0.004, cape=0.006, hood=0.004, aventail=0.003, cloak=0.004)
 COVER = {"coat": ("jerkin", "mail", "cape"), "tunic": (), "kirtle": ("apron",), "jerkin": ("cape", "sash"), "mail": ("sash",), "sash": ("cape",), "bandolier": ("cape",), "cape": ("hood",)}
-SHORT = dict(tiund_netthrower=0.14)
 MARGIN = dict(jerkin=0.050, mail=0.050, apron=0.030, cape=0.040, sash=0.030, hood=0.030, aventail=0.035, cloak=0.060)
 BC = np.array([[4, 0, 0], [0, 4, 0], [0, 0, 4], [2, 2, 0], [0, 2, 2], [2, 0, 2], [1.4, 1.3, 1.3]]) / 4.0
 KEYS = ()                                                                       # no pose shapes any more: the bones carry the cloth
@@ -189,9 +188,6 @@ class Man:
                 s.g.setdefault(a, {})[b] = g[k]
 
     # ---------------------------------------------------------------- order of the sheets, in the pose people stand in
-        if cid in SHORT:                                                         # under a shorter coat the breeches go further up the thigh, close to the skin
-            q = s.w["breeks"]; x = q["xi"]; b = s.g["body"]; sk = lbs(s.S, b["W"].astype(float), b["x"].astype(float)); nk = vnormals(sk, b["F"]); lg = b["W"][:, [s.B.bi[k] for k in ("pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r")]].sum(1) > 0.6; top = x[:, 2].max(); t = np.clip((x[:, 2] - top + 0.15) / 0.15, 0, 1); y = x + np.outer(0.09 * t ** 1.5, [0, 0, 1])
-            d, i = cKDTree(sk[lg]).query(y, k=6); g = 1 / (d + 0.003); g /= g.sum(1, keepdims=True); on = np.einsum("nk,nki->ni", g, sk[lg][i] + 0.009 * nk[lg][i]); on[:, 2] = y[:, 2]; u = np.clip(t * 2.5, 0, 1)[:, None]; q["xi"] = y * (1 - u) + on * u; V = q["W"] * (1 - u) + np.einsum("nk,nkb->nb", g, b["W"][lg][i].astype(float)) * u; V[V < np.sort(V, 1)[:, -4][:, None]] = 0; q["W"] = V / V.sum(1, keepdims=True)
         if "kirtle" in s.w:                                                      # the neckline of the gown lies over the linen, not in it
             q = s.w["kirtle"]; x = q["xi"]; b = s.g["body"]; sk = lbs(s.S, b["W"].astype(float), b["x"].astype(float)); f = b["F"][(sk[b["F"]][..., 2] < s.B.L["neck_z"] + 0.08).all(1) & (sk[b["F"]][..., 2] > s.B.L["shoulder_z"] - 0.35).all(1)]; c = MD.Cloud(sk, f, 0.008); A = fitw.adj(q["F"], len(x)); top = x[:, 2] > s.B.L["shoulder_z"] - 0.22
             on = np.zeros(len(x), bool); on[np.unique(RM.border(q["F"]))] = True; on &= top; rd = cKDTree(x[on]).query(x)[0]; g = np.clip((0.075 - rd) / 0.045, 0, 1) * top
@@ -235,6 +231,8 @@ class Man:
                     under.append(Cloud(lbs(s.S, d["W"].astype(float), d["x"].astype(float)), mf.astype(np.int64), [], 0.004)); g = 0.005
             if n == "cloak":                                                     # it stands off the back, more the lower
                 t = np.clip((s.B.L["shoulder_z"] - 0.06 - q["xi"][:, 2]) / 0.32, 0, 1); g = g + (0.030 if s.cid.endswith("oldman") else 0.006) * t * t * (3 - 2 * t)
+                if s.cid.endswith("gaelwoman"):                                  # the shawl's collar stands off the throat, which turns inside it
+                    g = g + 0.004; T_ = s.B.tri[(s.B.co[s.B.tri][:, :, 2] > s.B.L["neck_z"] - 0.10).all(1)]; under.append(Cloud(lbs(s.S, s.B.W, s.B.co), T_, []))
             for r in range(rounds):
                 x = q["xi"]; tot = np.zeros_like(x)
                 for c in under:
@@ -262,8 +260,6 @@ class Man:
             deep = np.maximum(deep, np.where(ok, np.minimum(rd - (np.where(q["xi"][:, 2] < s.B.H("pelvis")[2] + 0.10, 0.018, MARGIN[o]) if o == "jerkin" and n == "coat" else MARGIN[o]), 0.05), -0.03))          # a coat's skirt goes on for two centimetres under the jerkin's hem, no more: it moves with it
         if "cape" in L and n in ("coat", "jerkin", "sash", "bandolier"):         # nothing of the lower layers stands up inside the hood
             r = L["cape"]["xi"][L["cape"]["rim"]]; o = lbs(s.S, np.eye(len(s.B.bones))[[s.B.bi["neck_01"]]], s.B.H("neck_01")[None])[0]; k = np.linalg.norm(r[:, :2] - o[:2], axis=1) < 0.14; x = q["xi"]; deep = np.maximum(deep, np.minimum(x[:, 2] - (np.percentile(r[k, 2], 20) - 0.035), 0.16 - np.linalg.norm(x[:, :2] - o[:2], axis=1)).clip(-0.03, 0.05))
-        if n == "coat" and s.cid in SHORT:                                       # a shorter tail: seated, the long one stood up before his chest
-            z = q["xi"][:, 2]; deep = np.maximum(deep, np.where(arm, -0.03, (np.percentile(z[~arm], 1) + SHORT[s.cid] - z).clip(-0.03, 0.05)))
         if (deep > 0).sum() < 12:
             return None
         for _ in range(10):
