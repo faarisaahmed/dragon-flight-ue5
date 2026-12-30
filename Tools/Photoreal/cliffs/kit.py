@@ -143,6 +143,47 @@ def cliff_wall_e(b, h, t):
          lean=(-.01, .035), cover=.45, slabs=(.0, .075), wedges=8, look=dict(wet=.9, mauve=.5, guano=.4), faults=[(-14., .06, 1.8), (9., -.05, -1.8)])
 
 
+# six more, lighter, so that a mountain side is not the same few walls again: other widths, heights, gullies and buttresses
+@piece
+def cliff_wall_g(b, h, t):
+    """44 m, narrow: a blunt buttress between two wet clefts."""
+    wall(b, 42., 44., (.5, .3, .8), [(-13., .10, 2.2, 9., 2., .12, .70, 12.), (12., -.09, 1.6, 9., 1., .09, .75, 16.)], butts=[(0., 10., 5., 36.)], rim=dict(A=5., bias=.2), seed=211, h=h or .11, tris=t or 900_000, cover=.7, steep=(46., 58.), slabs=(.0, .12), look=dict(green=.4, wet=.7), faults=[(5., .07, 1.3)])
+
+
+@piece
+def cliff_wall_h(b, h, t):
+    """48 m and 70 wide: a long face with a grassy bench half way and a broken top."""
+    wall(b, 70., 48., (.3, 1.2, .5), [(-24., -.06, 1.4, 9., .8, .08, .8, 22.), (-3., .09, 2.8, 12., 2.6, .13, .7, 14.), (21., -.03, 1., 8., .4, .05, .9, 28.)], rim=dict(A=7., bias=.1), seed=223, h=h or .115, tris=t or 1_000_000, depth=36., cover=.9, steep=(50., 61.), rough=1.8, slabs=(.02, .16), brow=(.6, 1.2), look=dict(green=.5, pale=.5),
+         faults=[(-14., .08, -1.5), (12., -.06, 1.5)])
+
+
+@piece
+def cliff_wall_i(b, h, t):
+    """58 m, narrow and sheer: one slab, a chimney down its left side."""
+    wall(b, 40., 58., (.2, .3, .2), [(-10., .03, 1.8, 11., 1.2, .05, .30, 6.), (14., .06, .8, 7., .4, .05, .9, 40.)], rim=dict(A=4., bias=.3), seed=239, h=h or .11, tris=t or 900_000, lean=(-.02, .03), cover=.4, slabs=(-.02, .06), look=dict(pale=.35, mauve=.55, wet=.5), faults=[(3., -.07, 1.6)])
+
+
+@piece
+def cliff_wall_j(b, h, t):
+    """70 m, 62 wide: three ribs with deep shaded gullies between them, turf on every step."""
+    wall(b, 62., 70., (.5, .6, 1.0, .4), [(-19., .05, 3., 13., 3., .11, .55, 14.), (2., -.06, 3.2, 14., 2.8, .12, .5, 10.), (22., .03, 1.6, 10., 1.4, .07, .75, 26.)], butts=[(-9., 7., 4., 60.), (12., 8., 5., 48.)], rim=dict(A=8., w=5., bias=.1, size=3.6), seed=251, h=h or .125, tris=t or 1_050_000, depth=40., most=31., cover=.85, steep=(52., 62.),
+         rough=1.7, slabs=(.0, .12), look=dict(green=.5, wet=.6, ochre=.35))
+
+
+@piece
+def cliff_wall_k(b, h, t):
+    """38 m, 46 wide: jointed and shattered, blocks below."""
+    wall(b, 46., 38., (.9, .5), [(8., .12, 2.6, 10., 2.2, .18, .6, 9.), (-14., -.05, 1., 7., .5, .07, .9, 20.)], butts=[(-4., 8., 3.5, 24.)], rim=dict(A=6., bias=.0), seed=263, h=h or .10, tris=t or 900_000, lean=(.0, .08), jit=.8, cover=.8, steep=(44., 56.), slabs=(.04, .26), brow=(.4, .9), wedges=8, foots=30, look=dict(green=.45, ochre=.45),
+         faults=[(0., .1, -1.4)])
+
+
+@piece
+def cliff_wall_l(b, h, t):
+    """52 m, 54 wide: hollowed in the middle, its two shoulders stand forward."""
+    wall(b, 54., 52., (.4, .7, .5), [(-2., .04, 2., 16., 3.4, .10, .45, 8.), (-21., -.05, .9, 8., .5, .06, .9, 30.)], butts=[(-15., 9., 5., 46.), (17., 10., 5., 40.)], rim=dict(A=7., bias=.2, size=3.), seed=277, h=h or .115, tris=t or 950_000, cover=.65, steep=(48., 60.), slabs=(.0, .14), look=dict(green=.4, mauve=.4, pale=.45),
+         faults=[(9., -.08, 1.5)])
+
+
 def band(b, W, top, seed, h, t, n=2, depth=16., **k):
     """A low ledge of one or two flows on a hillside: the strata of the land coming out; both ends run down into the slope."""
     rng = np.random.default_rng(seed)

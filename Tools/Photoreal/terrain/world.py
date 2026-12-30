@@ -1,5 +1,5 @@
 """Put the built islands together and make everything that follows from the heights: Data/Photoreal/World/ holds a full set of the
-files the importer reads from Data/World.  python3 world.py [heights] [water] [masks]   (all three by default, in that order)"""
+files the importer reads from Data/World.  python3 world.py [heights] [rock] [water] [masks]   (heights, water, masks by default, in that order; rock is the last part of heights)"""
 import importlib
 import json
 import os
@@ -12,6 +12,7 @@ from scipy import ndimage
 
 import coast
 import common as C
+import flows
 import land as LD
 import splat
 from isles import tiles
@@ -78,9 +79,19 @@ def heights():
     a, b = slice(int(j) - q, int(j) + q + 1), slice(int(i) - q, int(i) + q + 1); keep[a, b] = np.maximum(keep[a, b], np.hypot(yy, xx) * CELL < 160)
     H, shel = coast.shape(H, keep, T, big)
     np.save(os.path.join(C.CACHE, "keep.npy"), keep); np.save(os.path.join(C.CACHE, "shelter.npy"), shel.astype(np.float16))
+    C.write_r16(os.path.join(C.CACHE, "form.r16"), H)                        # before the steep land gets its rock (rock)
+    rock()
+    print(len(done), "islands built; kept as today:", [name(t) for t in T if name(t) not in done and t["names"]], f"max {H.max():.0f} m")
+
+
+def rock():
+    """the lava flows, gullies and scree of the steep land (flows.py) on the finished form"""
+    H, keep = C.read_r16(os.path.join(C.CACHE, "form.r16")), np.load(os.path.join(C.CACHE, "keep.npy"))
+    T, big = tiles(C.read_r16(OLD("Heightmap_8129.r16")))
+    H = flows.shape(H, keep, T, big, coast.exposure(H))
     C.write_r16(os.path.join(C.CACHE, "dry.r16"), H)                         # before the streams (water) and the cliff pieces (placements.py)
     save(H, keep)
-    print(len(done), "islands built; kept as today:", [name(t) for t in T if name(t) not in done and t["names"]], f"max {H.max():.0f} m")
+    flows.table()
 
 
 def coarse(H, keep):
@@ -395,4 +406,4 @@ def masks():
 if __name__ == "__main__":
     os.makedirs(C.OUT, exist_ok=True)
     for k in sys.argv[1:] or ["heights", "water", "masks"]:
-        {"heights": heights, "water": water, "masks": masks}[k]()
+        {"heights": heights, "rock": rock, "water": water, "masks": masks}[k]()

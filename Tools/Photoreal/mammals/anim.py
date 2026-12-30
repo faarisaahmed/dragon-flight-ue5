@@ -67,10 +67,10 @@ def closed(v, f):
     inv = np.unique(v.round(5), axis=0, return_inverse=True)[1].ravel(); W = inv[f]; W = W[(W[:, 0] != W[:, 1]) & (W[:, 1] != W[:, 2]) & (W[:, 0] != W[:, 2])]; e = np.sort(np.r_[W[:, [0, 1]], W[:, [1, 2]], W[:, [2, 0]]], 1); c = np.unique(e, axis=0, return_counts=True)[1]; print('  open edges', int((c == 1).sum()), flush=True); assert (c == 1).sum() <= 4, 'the body has a hole'
 
 
-def rowcol(path, rows=8):
-    """linear mean colour of the solid texels of each atlas row (row 0 is the bottom row): the skin under a card has the colour of the card"""
+def rowcol(path, rows=8, lo=0., hi=1.):
+    """linear mean colour of the solid texels of each atlas row (row 0 is the bottom row), between two heights of the cell: the skin under a card has the colour of the card"""
     a = np.asarray(Image.open(path + '_BaseColor.png').convert('RGBA'), 'f4')[::-1] / 255; h = a.shape[0] // rows; o = []
-    for i in range(rows): c = a[i * h:(i + 1) * h]; c = c[c[..., 3] > .35][:, :3]; o.append(np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4).mean(0))
+    for i in range(rows): c = a[i * h + int(lo * h):i * h + int(hi * h)]; c = c[c[..., 3] > .35][:, :3]; o.append(np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4).mean(0))
     return np.array(o)
 
 
@@ -192,12 +192,12 @@ class Animal:
 
     # ---- coat
     def groom(s, sk, budget, lod=0, seed=3, rig=None, w=None, check=True, dens=1.):
-        """cards rooted on skin sk (bind pose). rig: pose them; the hair is then combed in the pose (gravity, flattening on the ground)"""
+        """cards rooted on skin sk (bind pose). rig: pose them; the hair is then combed in the pose (gravity, flattening on the ground). field cl: the way a scan's open mouth has to go to shut"""
         rng = np.random.default_rng(seed); v, vn, f = sk['v'], sk['n'], sk['f']; ce = v[f].mean(1); fn = nrm(vn[f].mean(1)); L, W, cov, bare = s.at(ce, ['L', 'W', 'cov', 'bare'], fn); sg = s.seg(L, lod); no = (bare > .5) | (L < s.lodL[lod]); a = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1) / 2; d = np.where(no, 0, cov / (L * W)); tot = (a * d * sg * 2).sum(); k = min(1.6, budget / tot); ws = float(np.clip(k ** -.5, .8, s.wsmax[lod])); d = d * k; n = int((a * d).sum())
-        P, N, fi, b = coat.scatter(v, f, vn, d, n, rng); keys = ['L', 'W', 'bare', 'D', 'lift', 'row'] + [q for q in ('droop', 'curl', 'roll', 'hug', 'bend', 'hold') if q in s.A]; q = s.at(P, keys, N); keep = (q[2] < .45) & (q[0] > .8 * s.lodL[lod]); P, N, fi, b = P[keep], N[keep], fi[keep], b[keep]; q = {k_: a_[keep] for k_, a_ in zip(keys, q)}; n = len(P); L = q['L'] * rng.uniform(*s.jl, n); W = q['W'] * ws * rng.uniform(.8, 1.25, n); D = tangential(q['D'], N); D = nrm(D + tangential(rng.normal(size=(n, 3)), N) * s.scatter); c = np.cumsum(np.maximum(q['row'], 0), 1); row = (rng.random(n)[:, None] * c[:, -1:] > c).sum(1).clip(0, s.nrow - 1); root = P; pv, pn = v, vn; wr = (w[f[fi]] * b[..., None]).sum(1) if w is not None else None; lift = q['lift']
+        P, N, fi, b = coat.even(v, f, vn, d, n, rng); keys = ['L', 'W', 'bare', 'D', 'lift', 'row'] + [q for q in ('droop', 'curl', 'roll', 'hug', 'bend', 'hold', 'sink') if q in s.A]; q = s.at(P, keys, N); keep = (q[2] < .45) & (q[0] > .8 * s.lodL[lod]); P, N, fi, b = P[keep], N[keep], fi[keep], b[keep]; q = {k_: a_[keep] for k_, a_ in zip(keys, q)}; n = len(P); L = q['L'] * rng.uniform(*s.jl, n); W = q['W'] * ws * rng.uniform(.8, 1.25, n); D = tangential(q['D'], N); D = nrm(D + tangential(rng.normal(size=(n, 3)), N) * s.scatter); c = np.cumsum(np.maximum(q['row'], 0), 1); row = (rng.random(n)[:, None] * c[:, -1:] > c).sum(1).clip(0, s.nrow - 1); root = P; pv, pn = sk.get('vc', v), sk.get('nc', vn); P = P + s.at(P, ['cl'], N)[0] if 'cl' in s.A else P; wr = (w[f[fi]] * b[..., None]).sum(1) if w is not None else None; lift = q['lift']
         if rig is not None: P, N = dqs(rig, s.names, wr, P, N); _, D = dqs(rig, s.names, wr, root, D); N = nrm(N); D = tangential(D, N); pv, pn = dqs(rig, s.names, w, v, vn); D, L, lift = s.repose(P, N, D, L, lift, root)
-        gp = coat.surface_points(pv, f, nrm(pn), s.fstep); fd = coat.Field(*gp, h=s.fh, pad=max(.03, L.max() * .9)); seg = s.seg(L, lod); kw = dict(s.card_kw); [kw.__setitem__(k_, q[k_]) for k_ in ('droop', 'curl', 'roll', 'hug', 'bend', 'hold') if k_ in q]; print('  cards', n, 'tris', int(seg.sum() * 2), 'coverage x%.2f' % (k * ws), flush=True); cv, cn, cu, cf, ci = coat.cards(fd, P, N, D, L, W, lift, seg, rng, row, s.nrow, s.cols, **kw)
-        if check: ff = ~no; ln = L.max() if rig is not None else s.at(ce[ff], ['L'])[0]; cc = ce if rig is None else pv[f].mean(1); coat.coverage(cc[ff], np.broadcast_to(ln, ff.sum()), cv, cf, (.006, .03, .08)[lod])
+        gp = coat.surface_points(pv, f, nrm(pn), s.fstep); fd = coat.Field(*gp, h=s.fh, pad=max(.03, L.max() * .9)); seg = s.seg(L, lod); kw = dict(s.card_kw); [kw.__setitem__(k_, q[k_]) for k_ in ('droop', 'curl', 'roll', 'hug', 'bend', 'hold', 'sink') if k_ in q]; print('  cards', n, 'tris', int(seg.sum() * 2), 'coverage x%.2f' % (k * ws), flush=True); cv, cn, cu, cf, ci = coat.cards(fd, P, N, D, L, W, lift, seg, rng, row, s.nrow, s.cols, **kw)
+        if check: ff = ~no; ln = L.max() if rig is not None else s.at(ce[ff], ['L'])[0]; cc = ce if rig is None and 'vc' not in sk else pv[f].mean(1); coat.coverage(cc[ff], np.broadcast_to(ln, ff.sum()), cv, cf, (.006, .03, .08)[lod])
         o = dict(v=cv, n=cn, uv=cu, f=cf, root=root[ci], id=ci)
         if wr is not None: o['w'] = wr[ci]
         return o
@@ -224,6 +224,6 @@ class Animal:
         for l in (0, 1, 2):
             sk = lod_mesh(sk0, skin_tris[l], s.spots); sk['w'] = s.spec(sk); sk = s.trim(sk); L = [sk]
             for (v, n, f, u), bone in s.parts(np.random.default_rng(11), l): w = np.zeros((len(v), len(s.names))); [w.__setitem__((slice(None), s.names.index(b_)), k_) for b_, k_ in (bone.items() if isinstance(bone, dict) else ((bone, 1),))]; L.append(dict(v=v, n=n, uv=u, f=np.asarray(f), w=w))
-            a = merge(L); a['w'] = np.concatenate([q['w'] for q in L]); c = s.groom(sk, total[l] - len(a['f']), l, w=sk['w']); s.npz(key, name, l, a, c, mats)
+            L[0] = dict(sk, v=sk.get('vc', sk['v']), n=sk.get('nc', sk['n'])); a = merge(L); a['w'] = np.concatenate([q['w'] for q in L]); c = s.groom(sk, total[l] - len(a['f']), l, w=sk['w']); s.npz(key, name, l, a, c, mats)
     def npz(s, key, name, l, a, c, mats):
         b = s.bones; ns = list(b); np.savez(os.path.join(C, f'{key}_LOD{l}.npz'), name=name, mats=mats, bones=ns, parents=[b[n][2] or '' for n in ns], heads=[b[n][0] for n in ns], tails=[b[n][1] for n in ns], names=s.names, v=np.concatenate([a['v'], c['v']]).astype('f4'), n=nrm(np.concatenate([a['n'], c['n']])).astype('f4'), uv=np.concatenate([a['uv'], c['uv']]).astype('f4'), f=np.concatenate([a['f'], c['f'] + len(a['v'])]).astype('i4'), m=np.r_[np.zeros(len(a['f']), 'i4'), np.ones(len(c['f']), 'i4')], w=np.concatenate([a['w'], c['w']]).astype('f4'))

@@ -13,6 +13,8 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import studio as S  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import rockmat  # noqa: E402
 
 ROOT = S.ROOT
 GR = os.path.join(ROOT, "Data", "Photoreal", "Ground")
@@ -194,14 +196,19 @@ def land_material(name, d, meta, ground, detail=True):
     fd = t.math("MAXIMUM", fd, t.ramp(dist, 450, 1300))
     fine = t.math("SUBTRACT", n2.outputs[0], 0.5)
     col = nor = rough = tot = None
+    # the rock is its own recipe (rockmat.py) and decides itself where it shows; what the masks call rock is turf on its ledges, rubble where it lies flat
+    MASK, RK = rockmat.rock(t, pos, None, bpy, "mask")["mask"], rockmat.rock(t, pos, W["wet"], bpy)
+    W["Grass"] = t.math("ADD", W["Grass"], W["Rock"])                          # the masks' old Rock weight is turf: rock is decided by rockmat alone
     for ln, (key, tile) in TILE.items():
+        if ln == "Rock":
+            continue
         if os.path.exists(os.path.join(GR, key, f"T_{key}_nor_gl.jpg")):            # the shipped 4K layer; `ground` holds small drafts for the ones still baking
             ground = GR
         else:
             ground = draft
             print("draft layer in this picture:", key)
         P = os.path.join(ground, key, f"T_{key}_")
-        rock = ln == "Rock"
+        rock = False
         a = t.scaled(pos, tile)
         a2 = t.scaled(pos, tile * 4.3, 0.0 if rock else 0.7, (0.31, 0.17, 0.4))
         a3 = t.scaled(pos, tile * 9.7, 0.0 if rock else 2.2, (0.77, 0.41, 0.13))
@@ -218,23 +225,7 @@ def land_material(name, d, meta, ground, detail=True):
             c = t.mix(1.0, c, mac, blend="MULTIPLY")
             # tussock and rush: light and dark at a few metres, still there from the air
             c = t.vec("SCALE", c, scale=t.math("ADD", 1.0, t.math("ADD", t.math("MULTIPLY", fine, 1.9), t.math("MULTIPLY", t.math("SUBTRACT", tus.outputs[0], 0.5), 2.6))))
-        if rock:
-            mac = os.path.join(ROOT, "Data", "Downloads", "Textures", "CliffMacro", "T_CliffMacro_diff.jpg")
-            l1 = t.vec("DOT_PRODUCT", t.img(small(mac, 512), t.scaled(pos, 17.0), box=True), (0.3, 0.59, 0.11))
-            l2 = t.vec("DOT_PRODUCT", t.img(small(mac, 512), t.scaled(pos, 61.0, 0, (0.23, 0.23, 0.23)), box=True), (0.3, 0.59, 0.11))
-            lm = t.math("ADD", t.math("MULTIPLY", l1, 1.35), t.math("MULTIPLY", l2, 1.0))
-            lm = t.mix(t.ramp(dist, 600, 3500), t.math("MINIMUM", t.math("MAXIMUM", lm, 0.35), 1.7), 0.95, kind="FLOAT")
-            c = t.vec("SCALE", c, scale=lm)
-            # the layering is in the ground and in the kit; the colour only drifts, a rusty patch here, a paler face there
-            sep = t.new("ShaderNodeSeparateXYZ"); t.link(pos, sep.inputs[0])
-            c = t.mix(t.math("MULTIPLY", t.ramp(t.math("ADD", n2.outputs[0], t.math("MULTIPLY", n1.outputs[0], 0.4)), 0.72, 0.90), 0.5), c, t.mix(1.0, c, (1.25, 0.88, 0.70, 1), blend="MULTIPLY"))
-            c = t.mix(1.0, c, t.mix(t.ramp(n1.outputs[0], 0.35, 0.65), (1.02, 0.92, 0.74, 1), (0.98, 0.98, 0.90, 1)), blend="MULTIPLY")   # rust and lichen in broad drifts
-            mossy = t.math("MULTIPLY", t.ramp(t.math("ADD", tus.outputs[0], t.math("MULTIPLY", fine, 0.8)), 0.56, 0.70), 0.45)
-            c = t.mix(mossy, c, (0.050, 0.055, 0.022, 1))
-            flat = t.new("ShaderNodeCombineXYZ"); t.link(sep.outputs[0], flat.inputs[0]); t.link(sep.outputs[1], flat.inputs[1])
-            st = t.new("ShaderNodeTexNoise"); st.inputs["Scale"].default_value = 1 / 5.0; st.inputs["Detail"].default_value = 4; t.link(flat.outputs[0], st.inputs["Vector"])
-            c = t.mix(t.math("MULTIPLY", t.ramp(st.outputs[0], 0.55, 0.72), 0.5), c, t.mix(1.0, c, (0.52, 0.6, 0.46, 1), blend="MULTIPLY"))
-        if ln in ("Rock", "Scree"):                                                               # black and dripping beside the falls
+        if ln == "Scree":                                                               # black and dripping beside the falls
             c = t.vec("SCALE", c, scale=t.math("SUBTRACT", 1.0, t.math("MULTIPLY", t.ramp(t.math("ADD", W["wet"], t.math("MULTIPLY", fine, 0.6)), 0.35, 0.8), 0.62)))
         # the layer's own light and dark decide who wins where two meet
         k = t.math("MULTIPLY", W[ln], t.math("POWER", 2.0, t.math("MULTIPLY", t.math("SUBTRACT", t.math("DIVIDE", lum, ml), 1.0), 1.6)))
@@ -258,7 +249,7 @@ def land_material(name, d, meta, ground, detail=True):
     # tangent-space xy laid on the world (as the game does): bend the normal
     g = t.new("ShaderNodeNewGeometry")
     nxy = t.vec("SCALE", t.vec("MULTIPLY", nor, (2.0, 2.0, 0.0)), scale=t.math("SUBTRACT", 1.0, t.math("MULTIPLY", t.ramp(dist, 200, 1200), 0.85)))
-    turf = t.math("SUBTRACT", 1.0, t.math("ADD", W["Rock"], t.math("MULTIPLY", W["Scree"], 0.4)), clamp=True)
+    turf = t.math("SUBTRACT", 1.0, t.math("MULTIPLY", W["Scree"], 0.4))
     hgt = None
     for wl, amp, det in ((26.0, 4.2, 3), (7.0, 1.9, 4), (1.6, 0.62, 3), (0.5, 0.16, 2)):
         nn_ = t.new("ShaderNodeTexNoise"); nn_.inputs["Scale"].default_value = 1 / wl; nn_.inputs["Detail"].default_value = det; t.link(pos, nn_.inputs["Vector"])
@@ -269,17 +260,15 @@ def land_material(name, d, meta, ground, detail=True):
     tilt = t.math("SUBTRACT", 1.0, t.ramp(nsep.outputs[2], 0.80, 0.95))                        # sheep walks on the steep braes
     walk = t.math("PINGPONG", t.math("ADD", sepz.outputs[2], t.math("MULTIPLY", n2.outputs[0], 5.0)), 0.55)
     hgt = t.math("ADD", hgt, t.math("MULTIPLY", t.math("MULTIPLY", walk, tilt), t.math("MULTIPLY", t.math("MULTIPLY", 0.36, t.ramp(n2.outputs[0], 0.42, 0.62)), t.math("SUBTRACT", 1.0, t.ramp(dist, 250, 900)))))
-    lx = t.new("ShaderNodeMapping"); lx.inputs["Scale"].default_value = (0.09, 0.09, 0.19); t.link(pos, lx.inputs["Vector"])
-    ln_ = t.new("ShaderNodeTexNoise"); ln_.inputs["Scale"].default_value = 1.0; ln_.inputs["Detail"].default_value = 4; ln_.inputs["Roughness"].default_value = 0.55; t.link(lx.outputs[0], ln_.inputs["Vector"])
-    vx = t.new("ShaderNodeMapping"); vx.inputs["Scale"].default_value = (0.22, 0.22, 0.03); t.link(pos, vx.inputs["Vector"])
-    vn = t.new("ShaderNodeTexVoronoi"); vn.inputs["Scale"].default_value = 1.0; t.link(vx.outputs[0], vn.inputs["Vector"])
-    crag = t.math("ADD", t.math("MULTIPLY", ln_.outputs[0], 7.0), t.math("MULTIPLY", vn.outputs["Distance"], 1.6))
-    crag = t.math("MULTIPLY", crag, t.math("SUBTRACT", 1.0, t.math("MULTIPLY", t.ramp(dist, 700, 3200), 0.62)))
-    hgt = t.mix(turf, t.math("ADD", crag, t.math("MULTIPLY", hgt, 0.5)), hgt, kind="FLOAT")
+    hgt = t.math("MULTIPLY", hgt, turf)
     bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.9; bp.inputs["Distance"].default_value = 1.0
     t.link(hgt, bp.inputs["Height"])
     t.link(t.vec("NORMALIZE", t.vec("ADD", bp.outputs["Normal"], nxy)), b.inputs["Normal"])
-    hazed(t, m, b)
+    rb = t.new("ShaderNodeBsdfPrincipled"); rb.inputs["Specular IOR Level"].default_value = 0.35              # two surfaces, one mask (a lerp of the attributes in the game)
+    t.link(RK["color"], rb.inputs["Base Color"]); t.link(RK["rough"], rb.inputs["Roughness"])
+    t.link(t.vec("NORMALIZE", t.vec("ADD", t.new("ShaderNodeNewGeometry").outputs["Normal"], RK["bend"])), rb.inputs["Normal"])
+    both = t.new("ShaderNodeMixShader"); t.link(MASK, both.inputs[0]); t.link(b.outputs[0], both.inputs[1]); t.link(rb.outputs[0], both.inputs[2])
+    hazed(t, m, both)
     return m
 
 
@@ -330,7 +319,7 @@ def sea(H4, foam=True):
 FAR = {"pieces": 7000.0}                              # metres round the view centre where cliff pieces are drawn (--pieces)
 
 
-def blocks(path, cam, ground, reach=2600.0):
+def blocks(path, cam, ground, turf, reach=2600.0):
     """the pieces of cliff_placements.json near the camera (kitlite.py's light copies of the exported kit) and the field stones"""
     from mathutils import Matrix
     lite = os.path.join(S.ROOT, "Data", "Photoreal", "_cache", "terrain", "kitlite")
@@ -352,8 +341,16 @@ def blocks(path, cam, ground, reach=2600.0):
                 dst.objects = src.objects
             o = max((q for q in dst.objects if q and q.type == "MESH"), key=lambda q: len(q.data.polygons))
             base[k] = (o.data, o.matrix_world.copy())
+            for i, m_ in enumerate(o.data.materials):                               # the turf on the pieces is the land's own ground, by world position
+                if m_ and m_.name.startswith("M_CliffTurf"):
+                    o.data.materials[i] = turf
             for m_ in o.data.materials:
+                if m_ == turf:
+                    continue
                 b_ = m_ and next((q for q in m_.node_tree.nodes if q.type == "BSDF_PRINCIPLED"), None)
+                if b_ and not m_.get("hz") and b_.inputs["Base Color"].links:                                    # the kit under the same tint as the land's rock
+                    s_ = b_.inputs["Base Color"].links[0].from_socket; h_ = m_.node_tree.nodes.new("ShaderNodeVectorMath"); h_.operation = "SCALE"
+                    h_.inputs["Scale"].default_value = rockmat.R["tint"]; m_.node_tree.links.new(s_, h_.inputs[0]); m_.node_tree.links.new(h_.outputs[0], b_.inputs["Base Color"])
                 if b_ and not m_.get("hz"):
                     m_["hz"] = 1; hazed(NT(m_), m_, b_)
         me, mw = base[k]
@@ -608,7 +605,7 @@ def main():
         meadow(c0, c0[3], hn, nr, a.prep, a.plants)
     if os.path.exists(pl) and not a.noblocks:
         hd = math.radians(c0[3])
-        blocks(pl, (c0[0] + math.sin(hd) * 1300, c0[1] - math.cos(hd) * 1300), a.ground)
+        blocks(pl, (c0[0] + math.sin(hd) * 1300, c0[1] - math.cos(hd) * 1300), a.ground, o.data.materials[0])
     if a.clouds > 0:
         cloud_shadows(a.clouds)
     S.world(a.light, a.turn)

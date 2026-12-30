@@ -74,9 +74,12 @@ def raw():
     h = from_world(V); x, y, z = h.T; ay = np.abs(y); crown = np.exp(-((x + .075) / .060) ** 6) * S(.066, .078, z) * S(.078, .066, ay); nape = S(.05, .0, np.abs(x + .145)) * (z > -.03); base = S(-.060, -.070, x) * S(.045, .055, ay) * S(.080, .070, ay) * S(-.03, -.01, z) * (x > -.17); V = U.smooth(V, F, np.maximum(crown, nape), 260, .7); seam = np.maximum((y > .030) * S(.012, .004, np.abs(x + .030)), (x < -.022) * (y > 0) * S(.012, .004, np.abs(y - .040))) * (z > -.055) * (z < .09); V = U.smooth(V, F, seam, 160, .6); V = U.smooth(V, F, np.maximum(base, S(.070, .078, ay) * (z > -.02) * (x < -.06) * .5), 40, .6); t = cKDT(P); d, i = t.query(V, k=5, workers=8); w = 1 / (d + 3e-4) ** 2; Kv = (K[i] * w[..., None]).sum(1) / w.sum(1, keepdims=True); tag = T[i[:, 0]]; np.savez(p, V=V, F=F.astype('i4'), K=Kv.astype('f4'), tag=tag.astype('i1'), gap=d[:, 0].astype('f4')); return raw()
 
 
-def earturn(V, h, tag, deg):
-    """ears of the raw animal lowered about their base"""
-    w = np.isin(tag, (2, 3)) * S(.066, .092, np.abs(h[:, 1])); a = np.radians(deg) * w; sg = np.sign(h[:, 1]); y, z = np.abs(h[:, 1]) - .072, h[:, 2] - .045; return to_world(np.stack([h[:, 0], sg * (.072 + y * np.cos(a) - z * np.sin(a)), .045 + y * np.sin(a) + z * np.cos(a)], 1))
+def earturn(V, h, tag, deg, grow=1., half=.021):
+    """ears of the raw animal: the scan's torn outline made a leaf (narrow at the base, pointed), lengthened, lowered about the base to `deg` over the horizontal; and how far each point is from the ear's outline"""
+    th = np.radians(50); y, z = np.abs(h[:, 1]) - .072, h[:, 2] - .045; e = np.isin(tag, (2, 3)) & (y > -.002); a, c = y * np.cos(th) + z * np.sin(th), -y * np.sin(th) + z * np.cos(th); q = np.nonzero(e & (a > .004))[0]; A = a[q].max(); b = np.linspace(.004, A, 40); lo, hi = np.zeros(39), np.zeros(39)
+    for k in range(39): m = q[(a[q] >= b[k]) & (a[q] <= b[k + 1])]; lo[k], hi[k] = (c[m].min(), c[m].max()) if len(m) > 4 else (lo[k - 1], hi[k - 1])
+    from scipy.ndimage import gaussian_filter1d as gf
+    bc = (b[1:] + b[:-1]) / 2; mid, hw = np.interp(a, bc, gf((lo + hi) / 2, 2)), np.maximum(np.interp(a, bc, gf((hi - lo) / 2, 1.2)), .003); t = np.clip(a / A, 0, 1); leaf = half * (.52 + .48 * S(0, .38, t)) * np.clip((1 - t) / .62, 0, 1) ** .62 + .0008; c2 = np.clip((c - mid) / hw, -1.05, 1.05) * leaf; w = S(.000, .012, a) * e; a2 = a * (1 + (grow - 1) * w); c2 = c * (1 - w) + c2 * w; r = np.radians(deg); y2, z2 = a2 * np.cos(r) - c2 * np.sin(r), a2 * np.sin(r) + c2 * np.cos(r); y3, z3 = y * (1 - w) + y2 * w, z * (1 - w) + z2 * w; o = h.copy(); o[:, 0] = np.where(e, h[:, 0] - .62 * np.maximum(y3 - .004, 0), h[:, 0]); sg = np.sign(h[:, 1]); o[:, 1] = np.where(e, sg * (.072 + np.minimum(y3, .004) + .80 * np.maximum(y3 - .004, 0)), h[:, 1]); o[:, 2] = np.where(e, .045 + z3, h[:, 2]); return to_world(o), np.where(w > .5, np.minimum((1 - np.abs(np.clip((c - mid) / hw, -1, 1))) * leaf, (1 - t) * A * .5), 1.)
 
 
 def headness(h, V): return S(-.155, -.100, h[:, 0]) * S(-.150, -.095, h[:, 2]) * (V[:, 0] > .30)

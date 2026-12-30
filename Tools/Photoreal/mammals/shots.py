@@ -12,6 +12,12 @@ def wire(objs,folder):
         if 'hair' in m.name:
             a=b.inputs['Alpha']; src=a.links[0].from_node if a.links else None; print('DATA alpha linked',bool(src),src and src.type)
             mt=nt.nodes.new('ShaderNodeMath'); mt.operation='GREATER_THAN'; mt.inputs[1].default_value=.35; im=b.inputs['Base Color'].links[0].from_node; nt.links.new(im.outputs['Alpha'],mt.inputs[0]); nt.links.new(mt.outputs[0],a)      # alpha clip .35, as M_PersonCard
+def unflip():
+    '''as the importer must do it: fur normals point off the body on both sides of a card (normal x TwoSidedSign)'''
+    for mt in bpy.data.materials:
+        if not mt.use_nodes or not ('wool' in mt.name or 'fur' in mt.name or 'hair' in mt.name): continue
+        nt=mt.node_tree; b=nt.nodes.get('Principled BSDF'); N=b.inputs['Normal']; src=N.links[0].from_socket if N.links else nt.nodes.new('ShaderNodeNewGeometry').outputs['Normal']
+        ge=nt.nodes.new('ShaderNodeNewGeometry'); ma=nt.nodes.new('ShaderNodeMath'); ma.operation='MULTIPLY_ADD'; ma.inputs[1].default_value=-2; ma.inputs[2].default_value=1; nt.links.new(ge.outputs['Backfacing'],ma.inputs[0]); v=nt.nodes.new('ShaderNodeVectorMath'); v.operation='SCALE'; nt.links.new(src,v.inputs[0]); nt.links.new(ma.outputs[0],v.inputs['Scale']); VM=lambda op: (lambda n:(setattr(n,'operation',op),n)[1])(nt.nodes.new('ShaderNodeVectorMath')); d=VM('DOT_PRODUCT'); nt.links.new(v.outputs[0],d.inputs[0]); nt.links.new(ge.outputs['Incoming'],d.inputs[1]); su=nt.nodes.new('ShaderNodeMath'); su.operation='SUBTRACT'; su.use_clamp=False; su.inputs[0].default_value=.12; nt.links.new(d.outputs['Value'],su.inputs[1]); mx=nt.nodes.new('ShaderNodeMath'); mx.operation='MAXIMUM'; mx.inputs[1].default_value=0; nt.links.new(su.outputs[0],mx.inputs[0]); sc=VM('SCALE'); nt.links.new(ge.outputs['Incoming'],sc.inputs[0]); nt.links.new(mx.outputs[0],sc.inputs['Scale']); ad=VM('ADD'); nt.links.new(v.outputs[0],ad.inputs[0]); nt.links.new(sc.outputs[0],ad.inputs[1]); no=VM('NORMALIZE'); nt.links.new(ad.outputs[0],no.inputs[0]); nt.links.new(no.outputs[0],N)   # a renderer clamps N.V; Cycles would paint it black
 class Rig:
     def __init__(s,arm): s.a=arm; s.R={b.name:arm.matrix_world@b.head_local for b in arm.data.bones}; s.T={b.name:arm.matrix_world@b.tail_local for b in arm.data.bones}; s.mw=arm.matrix_world.copy()
     def head(s,n): return s.mw@s.a.pose.bones[n].head
@@ -44,6 +50,7 @@ def pose(arm,name):
     elif name=='bay':
         r.move('pelvis',(0,0,-.02)); r.pitch('pelvis',2.5); r.pitch('neck_01',-14.3); r.pitch('neck_02',-11.7); r.pitch('head',-32); r.pitch('jaw',24)
         for h,sd in ((0,'l'),(0,'r'),(1,'l'),(1,'r')): r.leg(h,sd,0,0)
+    elif name.startswith('jaw'): r.pitch('jaw',float(name[3:]))
     elif name=='curl':
         for n,(p,y) in dict(tail_01=(0,3)).items(): r.pitch(n,p); r.yaw(n,y) # the closed curl is built into the rest pose
     elif name=='sniff':
@@ -61,7 +68,7 @@ def main():
         if k in a: i=a.index(k); v=a[i+1]; del a[i:i+2]; return v
         return d
     tb=int(opt('--tb','24')); res=tuple(map(int,opt('--res','1000x700').split('x'))); smp=int(opt('--samples','40')); poses=opt('--pose','rest').split(','); gr=opt('--ground','turf'); f,out,lights,shots=a[:4]
-    S.reset(); S.cycles(res,smp).cycles.transparent_max_bounces=tb; objs=S.load(f); wire(objs,os.path.dirname(f)); arm=[o for o in objs if o.type=='ARMATURE'][0]; g=None
+    S.reset(); S.cycles(res,smp).cycles.transparent_max_bounces=tb; objs=S.load(f); wire(objs,os.path.dirname(f)); unflip(); arm=[o for o in objs if o.type=='ARMATURE'][0]; g=None
     for ps in poses:
         for pb in arm.pose.bones: pb.matrix_basis=Matrix()
         bpy.context.view_layer.update(); pose(arm,ps); lo,hi=S.bounds([o for o in objs if o.type=='MESH']); print('DATA pose',ps,'z',round(lo.z,3),round(hi.z,3))

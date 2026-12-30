@@ -18,6 +18,7 @@ from scipy.spatial import cKDTree
 
 import common as C
 import evolve
+import flows
 import isles
 from splat import noise
 
@@ -31,6 +32,8 @@ GULLY = {"cliff_gully_b": 35, "cliff_gully_a": 62}
 STACKS = {"sea_stack_a": 28, "sea_stack_b": 38, "sea_stack_c": 53, "sea_stack_d": 72, "sea_stack_e": 102}
 BELOW = 4.0                                                   # metres every piece goes on below its own z = 0
 HOLLOW = 6.0                                                  # metres the ground may lie under the turf behind: the skirt hides 3.5; a slit of 2.5 m seen from inland is better than a hole in the run seen from the sea
+SINKS = (0., 9., 18., 27., 45.)                             # let down by these, the contacts of a taller piece fall on the neighbours' (10, 27, 35, 53, 62, 80 m)
+APART = 300.0                                                # metres in which the same model (and hand) should not come back
 LAP = 7.0                                                     # metres two neighbours share
 
 
@@ -65,7 +68,8 @@ def world_json():
 
 
 class Tile:
-    def __init__(s, t, H, shel, falls):
+    def __init__(s, t, H, shel, falls, ds, used):
+        s.used = used                                         # {(piece, hand): [(x, z), ...]} of the whole world
         s.t = t
         s.n = t["names"][0] if t["names"] else f"skerry_{t['k']}"
         z = np.load(os.path.join(C.CACHE, f"tile_{s.n}.npz"))
@@ -73,12 +77,14 @@ class Tile:
         s.j0, s.i0 = j0, i0
         s.H = H[j0:j1, i0:i1].astype(np.float32)
         s.mine = z["mine"] if "mine" in z else np.ones(s.H.shape, bool)
-        s.core, s.tilt = z["keep"] > 0, z["tilt"]
-        s.pile = evolve.Pile(int(z["seed"]))
+        s.core = z["keep"] > 0
+        ax = np.arange(C.N, dtype=np.float32) * CELL - S / 2
+        s.tilt = flows.offset(*np.meshgrid(ax[i0:i1], ax[j0:j1]), G(np.minimum(ds[j0:j1, i0:i1], 1200), 6))
         s.shel = shel[j0:j1, i0:i1].astype(np.float32)
         s.sea = s.H <= 0
         s.near_core = ndimage.distance_transform_edt(~s.core) * CELL
         s.cov = np.zeros(s.H.shape, bool)
+        s.low = np.full(s.H.shape, 1e4, np.float32)           # how far down the pieces that cover a cell reach
         s.rng = np.random.default_rng(t["k"] * 7 + 5)
         s.out = []
         q = np.array([(f["x"], f["z"], f["x1"], f["z1"], f["top"], f["bottom"], f["w"]) for f in falls] or [(1e9,) * 7])
@@ -124,8 +130,23 @@ class Tile:
         while x < b - 4 and guard < 400:
             guard += 1
             h = float(np.median(ht[x:min(b, x + 22)]))
-            c = sorted((abs(np.log(h / (t * sc))) + (.10 * rng.random()) + (.30 if k == last else 0) + (.55 * max(0., abs(np.log(t / tops[last])) - .18) if last in tops else 0) + (.32 if k.startswith("col") else 0), k) for k, t in tops.items())
-            k = c[0][1]
+            wx, wz = (I[x] + oi[x] * 0 + s.i0) * CELL - S / 2, (J[x] + s.j0) * CELL - S / 2
+            best = None
+            for k_, t in tops.items():
+                for mir in (0, 1):
+                    q = s.used.get((k_, mir))
+                    near = min((np.hypot(wx - u, wz - v) for u, v in q[-400:]), default=1e9) if q else 1e9
+                    dull = 1.6 * max(0., 1 - near / APART) ** .5 + (.5 if k_ == last else 0)
+                    for sk in (SINKS if why == "sea_wall" else (0.,)):
+                        if t - sk < 7 or sk > .62 * t:
+                            continue
+                        own = (t - sk) * sc
+                        fit = abs(np.log(h / own)) if why == "sea_wall" else (3. * max(0., np.log(h / own)) + .12 * max(0., np.log(own / h)))
+                        c = 1.5 * fit + dull + .004 * sk + .08 * rng.random() + (.25 if k_.startswith("col") else 0)
+                        if best is None or c < best[0]:
+                            best = (c, k_, mir, sk)
+            _, k, mir, sk = best
+            s.used.setdefault((k, mir), []).append((wx, wz))
             w = measure(k)["w"] * sc - LAP
             # the far end: where the line has got as far away as the piece is long
             r = np.hypot(J[x:b + 1] - J[x], I[x:b + 1] - I[x]) * CELL
@@ -146,7 +167,7 @@ class Tile:
             q = np.stack([J[x:y + 1], I[x:y + 1]], 1) - p0
             push = np.clip(np.quantile(q @ o, .7) * CELL, -4, 9) + .5 - back
             c_ = (p0 + p1) / 2 + o * push / CELL
-            made.append([k, c_[0], c_[1], base if base is not None else 0., (o[1], o[0]), sc, sink, why, h])
+            made.append([k, c_[0], c_[1], base if base is not None else 0., (o[1], o[0]), sc, sink + sk * sc, why, h, mir])
             last = k
             x = y
         if ends and made:
@@ -155,7 +176,7 @@ class Tile:
                 hand = (1 if e else -1) * (1 if sg < 0 else -1)
                 h = q[8]
                 if why == "sea_wall" and h > 19 and len(made) > 1:
-                    q[0] = ENDS[hand]; q[5] = float(np.clip(h / 35, .7, 1.4))
+                    q[0] = ENDS[hand]; q[5] = float(np.clip(h / 35, .7, 1.4)); q[6] = 0.; q[9] = 0
                 ox, oz = q[4]
                 t_ = hand * (.22 if len(made) > 1 else 0.)                              # turned in, so that its outer end goes into the slope
                 q[4] = (ox * np.cos(t_) + oz * np.sin(t_), oz * np.cos(t_) - ox * np.sin(t_))
@@ -166,19 +187,33 @@ class Tile:
         a, m = np.meshgrid(np.arange(-w / 2, w / 2 + 1, 4), np.arange(-7, depth + 4, 4))
         jj = np.clip(np.round(j + (-o[1] * m + o[0] * a) / CELL).astype(int), 0, s.H.shape[0] - 1); ii = np.clip(np.round(i + (-o[0] * m - o[1] * a) / CELL).astype(int), 0, s.H.shape[1] - 1)
         c = s.core[jj, ii]
-        return not (c & ((s.H[jj, ii] < top - 1.5) | (m < depth * .62))).any()
+        return not (c & ((s.H[jj, ii] < top - .3) | (m < 6.))).any()
+
+    def under(s, j, i, o, w, depth, top, most=9.):
+        """height of the lowest protected spot in the piece, where letting it down by `most` metres at the most takes it under that spot"""
+        a, m = np.meshgrid(np.arange(-w / 2, w / 2 + 1, 4), np.arange(6, depth + 4, 4))
+        jj = np.clip(np.round(j + (-o[1] * m + o[0] * a) / CELL).astype(int), 0, s.H.shape[0] - 1); ii = np.clip(np.round(i + (-o[0] * m - o[1] * a) / CELL).astype(int), 0, s.H.shape[1] - 1)
+        h = s.H[jj, ii][s.core[jj, ii]]
+        return float(h.min()) if len(h) and top - most < h.min() < top + .3 else top + .4
+
+    def banked(s, j, i, base, o, M, sc):
+        """is there a hill behind the piece for its turf to run on into? a panel in front of a narrow horn shows its open back"""
+        a, m = np.meshgrid(np.array([-.36, -.18, 0, .18, .36]) * M["w"] * sc, np.array([.8, 1.15]) * M["depth"] * sc)
+        h = s.at(s.H, j + (-o[1] * m + o[0] * a) / CELL, i + (-o[0] * m - o[1] * a) / CELL).max(0)
+        own = base + np.interp(a[0] / sc, M["xs"], M["crest"]) * sc
+        return (h > own - 14).sum() >= 4 and (h > own - 24).all()
 
     def settle(s, made):
         """drops what would stand in a yard, keeps the rest; returns the pieces placed"""
         n = 0
-        for k, j, i, base, o, sc, sink, why, h in made:
+        for k, j, i, base, o, sc, sink, why, h, *mir in made:
             M = measure(k)
-            if not s.clear(j, i, o, M["w"] * sc * .96, M["depth"] * sc, base + M["top"] * sc):
+            if not s.clear(j, i, o, M["w"] * sc * .96, M["depth"] * sc, base - sink + M["top"] * sc):
                 continue
-            s.put(k, j, i, base, o, sc, sink, why)
+            s.put(k, j, i, base, o, sc, sink, why, **(dict(mirror=1) if mir and mir[0] else {}))
             a, m = np.meshgrid(np.arange(-M["w"] * sc / 2, M["w"] * sc / 2 + 1, 3.), np.arange(-8, M["depth"] * sc, 3.))
             jj = np.clip(np.round(j + (-o[1] * m + o[0] * a) / CELL).astype(int), 0, s.H.shape[0] - 1); ii = np.clip(np.round(i + (-o[0] * m - o[1] * a) / CELL).astype(int), 0, s.H.shape[1] - 1)
-            s.cov[jj, ii] = True
+            s.cov[jj, ii] = True; s.low[jj, ii] = np.minimum(s.low[jj, ii], base - sink - BELOW * sc)
             n += 1
         return n
 
@@ -222,7 +257,7 @@ class Tile:
                 # one scale for the run: the one the kit's own heights fit best
                 hh = h[a:b + 1:6]
                 T = np.array(list(SEA.values()), float)
-                sc = min((float(np.abs(np.log(hh[:, None] / (T[None] * c))).min(1).mean()) + .25 * abs(np.log(c)), c) for c in (.85, .92, 1., 1.1, 1.2))[1]
+                sc = min((float(np.abs(np.log(hh[:, None] / (T[None] * c))).min(1).mean()) + .25 * abs(np.log(c)), c) for c in (.96, 1., 1.05))[1]
                 edge = [a]
                 g = []
                 for x, tall in s.cuts(J, I, a, b):
@@ -261,52 +296,95 @@ class Tile:
             x += int(rng.integers(8, 22))
 
     def hills(s):
-        """ledges along the lips of the flows, and walls where a face is really tall"""
+        """walls on every step of the pile that is taller than a man-high ledge: course above course, each from end to end of its face"""
         F = np.where(s.sea, -999, s.H + s.tilt).astype(np.float32)
         lo, hi = float(F[~s.sea].min()), float(F[~s.sea].max())
         n = [0, 0]
-        for a0, T, share, strong in s.pile.flows:
-            L = a0 + share * T - .6
-            if not lo < L < hi:
+        tops = {k: v for k, v in SEA.items() if v >= 27 and k[:3] != "col"}
+        E = flows.edges()[0]
+        for below, e_ in list(zip(E[:-1], E[1:]))[::-1]:                      # from the top down: the lip decides, and a lower course goes in under the foot of the one above
+            L = e_ - 1.5
+            if not max(lo, 14) < L < hi:
                 continue
-            for line in s.lines(F, L, 14):
-                q = s.walk(line, soft=12.)
+            for line in s.lines(F, L, 8):
+                q = s.walk(line, soft=9.)
                 if q is None:
                     continue
                 J, I, oj, oi, sg = q
-                top = s.at(s.H, J - oj * 5 / CELL, I - oi * 5 / CELL)
+                top = s.at(s.H, J, I) + 1.
+                m = np.arange(0, 33, 3.)                                          # up to the lip: as far as the ground above goes on as sheer
+                U = s.at(s.H, J[:, None] - oj[:, None] * m / CELL, I[:, None] - oi[:, None] * m / CELL)
+                st = np.cumprod(ndimage.maximum_filter1d((np.diff(U, axis=1) / 3. > 1.3).astype(int), 3, axis=1), 1).sum(1)
+                rise = np.clip(ndimage.gaussian_filter1d(ndimage.median_filter(U[np.arange(len(J)), st] + 1. - top, 9, mode="nearest"), 4), 0, 40)
+                top = top + rise
                 m = np.arange(0, 48, 3.)
                 P = s.at(s.H, J[:, None] + oj[:, None] * m / CELL, I[:, None] + oi[:, None] * m / CELL)
-                st = np.cumprod(ndimage.maximum_filter1d((-np.diff(P, axis=1) / 3. > 1.0).astype(int), 2, axis=1), 1).sum(1)
+                st = np.cumprod(ndimage.maximum_filter1d((-np.diff(P, axis=1) / 3. > 1.15).astype(int), 3, axis=1), 1).sum(1)
                 low = P[np.arange(len(J)), np.clip(st, 1, len(m) - 1)]
-                h = ndimage.gaussian_filter1d(ndimage.median_filter(top - low, 11, mode="nearest"), 4)
-                steep = h / np.maximum(st * 3., 5.)
-                pat = noise(((I + s.i0) * CELL - S / 2).astype(np.float32), ((J + s.j0) * CELL - S / 2 + 3.1 * a0).astype(np.float32), 380, 51, 2)      # most steps stay bare turf and rubble
-                free = ~(s.at(s.cov.astype(np.float32), J, I) > .2) & (top > 12) & (s.at(s.mine.astype(np.float32), J, I) > .5)
-                for kind, ok, least in (("wall", (h > 30) & (steep > 1.8) & free & (pat > .1), 34), ("band", (h > 7.5) & (h <= 26) & (steep > 1.5) & free & (pat > .45), 34)):
-                    for a, b in s.runs(ok, least, 6):
-                        while a < b - 8:                                          # a run follows the dip: it is cut where its foot has moved by 3 m
-                            e = min(b, a + 24)
-                            while e < b and abs(top[e] - top[a]) < 2.2:
-                                e += 4
-                            e = min(e, b)
-                            if kind == "wall":
-                                sc = float(np.clip(np.median(h[a:e + 1]) / 40, .8, 1.15)); tops = {k: v - 6. for k, v in SEA.items() if 27 <= v <= 62 and k[:3] != "col"}
-                            else:
-                                sc = float(np.clip(np.median(h[a:e + 1]) / 8., .75, 1.5)); tops = BANDS
-                            made = s.fill(J, I, oj, oi, sg, a, e, h, tops, sc, 0., kind, back=-1.)
-                            for q_ in made:
-                                M = measure(q_[0]); j, i = q_[1], q_[2]
-                                tp = float(np.median(s.at(s.H, j - np.linspace(4, 12, 5) * q_[4][1] / CELL, i - np.linspace(4, 12, 5) * q_[4][0] / CELL)))
-                                own = float(np.median(M["crest"][len(M["crest"]) // 4: 3 * len(M["crest"]) // 4])) * sc
-                                q_[3], q_[6] = tp - own, (0. if kind == "band" else 0.)            # its turf meets the lip; what is left of it below goes into the ground
-                            c = s.falls
-                            made = [q_ for q_ in made if not len(c) or np.min(np.hypot(c[:, 1] - q_[1], c[:, 0] - q_[2])) * CELL > measure(q_[0])["w"] * sc / 2 + 5]
-                            k = s.settle(made); n[kind == "band"] += k
-                            if k and kind == "wall" and s.rng.random() < .6:
-                                x = int(s.rng.integers(a, e)); g = float(P[x, min(len(m) - 1, st[x] + 1)])
-                                s.put("talus_fan_" + "abc"[s.rng.integers(3)], J[x] + oj[x] * 3 * (st[x]) / CELL, I[x] + oi[x] * 3 * st[x] / CELL, g - .8, (oi[x], oj[x]), s.rng.uniform(.6, 1.), .3, "talus")
-                            a = e
+                h = ndimage.gaussian_filter1d(ndimage.median_filter(top - low, 9, mode="nearest"), 4)
+                steep = (h - rise) / np.maximum(st * 3., 5.)
+                h = np.minimum(h, 74.)                                             # one course of a taller face: the next one down carries it
+                back = s.low[np.clip(np.round(J - oj * 1.5).astype(int), 0, s.H.shape[0] - 1), np.clip(np.round(I - oi * 1.5).astype(int), 0, s.H.shape[1] - 1)]
+                free = (back > top - 16.) & (s.low[np.clip(np.round(J).astype(int), 0, s.H.shape[0] - 1), np.clip(np.round(I).astype(int), 0, s.H.shape[1] - 1)] > top - 16.) & (s.at(s.mine.astype(np.float32), J, I) > .5)
+                for a, b in s.runs((h > 17) & (steep > 1.45) & free, 11, 6):
+                    while a < b - 7:                                          # a run follows the dip: it is cut where its foot has moved
+                        e = min(b, a + 20)
+                        while e < b and abs(top[e] - top[a]) < 2.5:
+                            e += 4
+                        e = min(e, b)
+                        sc = float(np.clip(np.median(h[a:e + 1]) / 34, .78, 1.12))
+                        made = s.fill(J, I, oj, oi, sg, a, e, h + 5., tops, sc, 0., "wall", back=-1.)
+                        for q_ in made:
+                            M = measure(q_[0]); j, i = q_[1], q_[2]; x = int(np.argmin(np.hypot(J - j, I - i)))
+                            own = float(np.median(M["crest"][len(M["crest"]) // 4: 3 * len(M["crest"]) // 4])) * sc
+                            q_[3] = float(np.median(top[max(0, x - 7):x + 8])) + .5 - own          # its turf meets the lip; what is left of it below goes into the ground
+                            q_[3] = min(q_[3], s.under(j, i, q_[4], M["w"] * sc * .96, M["depth"] * sc, q_[3] + M["top"] * sc) - M["top"] * sc - .35)
+                        made = [q_ for q_ in made if s.banked(*q_[1:5], measure(q_[0]), sc)]
+                        c = s.falls
+                        made = [q_ for q_ in made if not len(c) or np.min(np.hypot(c[:, 1] - q_[1], c[:, 0] - q_[2])) * CELL > measure(q_[0])["w"] * sc / 2 + 5]
+                        k = s.settle(made); n[0] += k
+                        if k and s.rng.random() < .35:
+                            x = int(s.rng.integers(a, e)); g = float(P[x, min(len(m) - 1, st[x] + 1)])
+                            s.put("talus_fan_" + "abc"[s.rng.integers(3)], J[x] + oj[x] * 3 * (st[x]) / CELL, I[x] + oi[x] * 3 * st[x] / CELL, g - .8, (oi[x], oj[x]), s.rng.uniform(.6, 1.), .3, "talus")
+                        a = e
+        return n
+
+    def summits(s):
+        """the big stack under every sheer protected summit (flows.buttes), turned and let down until all its protected spots lie on it"""
+        n = 0
+        k = "sea_stack_e"; T = roof(k)
+        for q in flows.buttes(s.H, s.core)[0]:
+            if s.at(s.mine.astype(np.float32), q["j"], q["i"]) < .5:
+                continue
+            two = q["size"][0] > 66                                               # a long summit is two stacks grown together
+            sc = float(np.clip(max(q["size"][0] / (88 if two else 60), q["size"][1] / 46), .6, 1.5))
+            jj, ii = np.nonzero(s.core[max(0, int(q["j"]) - 14):int(q["j"]) + 15, max(0, int(q["i"]) - 14):int(q["i"]) + 15]); jj = jj + max(0, int(q["j"]) - 14); ii = ii + max(0, int(q["i"]) - 14)
+            far = s.H[jj, ii] > q["top"] - 8; jj, ii = jj[far], ii[far]
+            low = []
+            for w_ in ((-1, 1) if two else (0,)):
+                shift = w_ * .24 * q["size"][0] / CELL
+                cj, ci = q["j"] + q["ax"][1] * shift, q["i"] + q["ax"][0] * shift
+                best = None
+                for turn in np.r_[np.pi * (w_ > 0) + np.array([-.35, 0, .35]), np.pi * (w_ <= 0) + np.array([-.35, 0, .35])]:
+                    ang = np.arctan2(q["ax"][1], q["ax"][0]) + turn                       # the piece's own x along the longer axis of the summit
+                    cx, cz = np.cos(ang), np.sin(ang)                                     # (x, z) of the piece's x; it looks along (-cz, cx)
+                    dx, dz = (ii - ci) * CELL, (jj - cj) * CELL
+                    a, m = (dx * cx + dz * cz) / sc, (dx * -cz + dz * cx) / sc
+                    r = ndimage.map_coordinates(T, [m + 40, a + 40], order=0, mode="constant", cval=-99.)
+                    v = s.H[jj, ii][r > 20] - r[r > 20] * sc
+                    if len(v):
+                        b = float(np.quantile(v, .08)) - .3
+                        c = b + .5 * len(v)                                               # high up, and with as many of the spots on it as may be
+                        if best is None or c > best[0]:
+                            best = (c, b, (-cz, cx))
+                if best is not None:
+                    s.put(k, cj, ci, best[1], best[2], sc, 0., "butte"); n += 1; low.append(best[1])
+            if not low:
+                continue
+            best = (min(low),)
+            y, x = np.ogrid[:s.H.shape[0], :s.H.shape[1]]
+            on = np.hypot(y - q["j"], x - q["i"]) * CELL < max(q["size"]) / 2 + 10
+            s.cov |= on; s.low[on] = np.minimum(s.low[on], best[0])
         return n
 
     def litter(s, budget):
@@ -368,7 +446,7 @@ def conform(H, places, keep, log=None, cuts=False):
     its back edge on, as high as its turf; easing back to the hill over a width that suits the difference."""
     n = H.shape[0]; c = S / (n - 1)
     up, wu = np.zeros(H.shape, np.float32), np.zeros(H.shape, np.float32)
-    lid = np.full(H.shape, 1e4, np.float32); most = np.zeros(H.shape, np.float32)
+    lid = np.full(H.shape, 1e4, np.float32); most = np.zeros(H.shape, np.float32); mesh = np.full(H.shape, -999., np.float32)
     free = 1 - np.clip(ndimage.gaussian_filter((keep > 0).astype(np.float32), 9 / c) * 3.5, 0, 1); free[keep > 0] = 0
     for p in places:
         if p["piece"] not in FIT:
@@ -384,21 +462,25 @@ def conform(H, places, keep, log=None, cuts=False):
         m, a = -(dx * ox + dz * oz), dx * oz - dz * ox                    # in, and along the piece's own x
         h = H[a0:a1, b0:b1]
         foot = p["base"] - p["sink"]
-        cr = foot + np.interp(a / sc, M["xs"], M["crest"]) * sc - .25
+        cr = foot + np.interp(a / sc * (-1 if p.get("mirror") else 1), M["xs"], M["crest"]) * sc - .25
         sea_ = p["set"] in ("sea_wall", "fall")
-        lo = np.where(m < 8., foot - 1.2, foot + .6) if sea_ else max(foot + 1.2, .6)      # behind notch and caves it is land again: nothing asks for sea inside a cliff
+        lo = np.where(m < 8., max(foot, 0.) - 1.2, max(foot, 0.) + .6) if sea_ else max(foot + 1.2, .6)      # behind notch and caves it is land again: nothing asks for sea inside a cliff
         # inside
         r0 = min(D - 6., max(8., D - 14.5 * sc))                                            # behind the deepest gully
         z = np.where(m < r0, lo + .08 * np.maximum(m, 0), lo + 1. + (cr - lo - 1.) * np.clip((m - r0) / np.maximum(D - 5. - r0, 1.), 0, 1))
         on = (np.abs(a) < W / 2 - 1.) & (m > (-.6 * c if sea_ else -2.)) & (m < D - 5.)
+        bd = ndimage.map_coordinates(body(p["piece"]), [m / sc + 20, a / sc * (-1 if p.get("mirror") else 1) + 50], order=0, mode="constant", cval=-99.)
+        on &= (m < 7.) | (bd > -50)                                         # only under the mesh itself
+        sub = mesh[a0:a1, b0:b1]; np.maximum(sub, np.where(bd > -50, foot + bd * sc, -999.).astype(np.float32), out=sub)
         z = np.where(on, np.minimum(z, cr - .9), 1e4)
         sub = lid[a0:a1, b0:b1]; np.minimum(sub, z.astype(np.float32), out=sub)
         # behind
+        hill = np.maximum(cr, np.minimum(h, cr + 3.2 * np.maximum(m - (D - 5.), 0)))        # a hill that goes on up behind the turf stays: only what is lower is raised
         wd = np.clip(np.abs(cr - h) * 2.6, 14, 65)
         side = 1 - sm(W / 2 - 3., W / 2 + 6., np.abs(a))
         t = (1 - sm(0, 1, (m - (D - 5.)) / wd)) * (m >= D - 5. - c) * side
         q = t ** 10                                                         # the nearer piece decides: a mean of two heights leaves the taller one open behind
-        up[a0:a1, b0:b1] += (cr * q).astype(np.float32); wu[a0:a1, b0:b1] += q.astype(np.float32)
+        up[a0:a1, b0:b1] += (hill * q).astype(np.float32); wu[a0:a1, b0:b1] += q.astype(np.float32)
         sub = most[a0:a1, b0:b1]; np.maximum(sub, t.astype(np.float32), out=sub)
     k = most * free
     out = np.where(wu > 1e-20, H + (up / np.maximum(wu, 1e-20) - H) * k, H)
@@ -415,10 +497,27 @@ def conform(H, places, keep, log=None, cuts=False):
     # ground left standing among the cuts, a cell or two wide and banked by no piece: a needle
     ring = ndimage.uniform_filter(under.astype(np.float32), 5); op = ndimage.grey_opening(out, size=(3, 3))
     out = np.where(~under & (most < .2) & (free > .5) & (ring > .4) & (out - op > 3.) & (op > 0), op, out)
+    # a pit between two pieces that no mesh covers: the old slope again
+    for _ in range(2):
+        roof_ = np.maximum(out, mesh); full = ndimage.grey_closing(roof_, size=(5, 5))
+        out = np.where((full - roof_ > 3.5) & (H - out > 2.5) & (mesh < out - .5) & (H > 0), np.minimum(H, full - 1.), out)
     out = np.where(keep > 0, H, out)
     if log:
         log(f"  {n}: {int((np.abs(out - H) > .5).sum() * c * c / 1e4)} ha fitted to the pieces")
     return (out.astype(np.float32), under) if cuts else out.astype(np.float32)
+
+
+def body(k, _c={}):
+    """how high a piece stands on every metre: rows = metres in from its face (from -20), columns = metres across (from -50); -99 where there is none of it"""
+    if k not in _c:
+        b = open(os.path.join(KIT, k + ".glb"), "rb").read(); n = struct.unpack("<I", b[12:16])[0]; J = json.loads(b[20:20 + n]); o = 20 + n + 8; g = np.full((101, 101), -99., np.float32)
+        for m in J["meshes"]:
+            for q in m["primitives"]:
+                a = J["accessors"][q["attributes"]["POSITION"]]; v = J["bufferViews"][a["bufferView"]]
+                P = np.frombuffer(b, "<f4", a["count"] * 3, o + v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, 3)
+                np.maximum.at(g, (np.clip(np.round(-P[:, 2]).astype(int) + 20, 0, 100), np.clip(np.round(P[:, 0]).astype(int) + 50, 0, 100)), P[:, 1])
+        _c[k] = ndimage.grey_closing(g, 5)
+    return _c[k]
 
 
 def gaps(H, places, sets=("wall", "band")):
@@ -428,6 +527,22 @@ def gaps(H, places, sets=("wall", "band")):
         if p["set"] in sets and p["piece"] in FIT:
             y = np.radians(p["yaw"]); ox, oz = -np.sin(y), np.cos(y); a = np.linspace(-.4, .4, 9) * measure(p["piece"])["w"] * p["scale"]
             h = ndimage.map_coordinates(H, [(p["z"] + 3 * oz - a * ox + S / 2) / c, (p["x"] + 3 * ox + a * oz + S / 2) / c], order=1, mode="nearest")
+            g[n] = np.sort(p["base"] - p["sink"] - BELOW * p["scale"] - h)[-3]
+    # what stands on the turf of another piece does not hang
+    W = [n for n, p in enumerate(places) if p["piece"] in FIT or p["set"] == "butte"]
+    if W:
+        T = cKDTree(np.array([(places[n]["x"], places[n]["z"]) for n in W]))
+        for n in np.nonzero(g > .2)[0]:
+            p = places[n]; y = np.radians(p["yaw"]); ox, oz = -np.sin(y), np.cos(y); a = np.linspace(-.4, .4, 9) * measure(p["piece"])["w"] * p["scale"]
+            x, z = p["x"] + 3 * ox + a * oz, p["z"] + 3 * oz - a * ox; h = at(H, x, z)
+            for k in T.query_ball_point((p["x"], p["z"]), 70):
+                q = places[W[k]]
+                if W[k] == n:
+                    continue
+                M = measure(q["piece"]); u = np.radians(q["yaw"]); qx, qz = -np.sin(u), np.cos(u); dx, dz = x - q["x"], z - q["z"]
+                m, c_ = -(dx * qx + dz * qz), dx * qz - dz * qx
+                inn = (np.abs(c_) < M["w"] * q["scale"] / 2) & ((m > 2) & (m < M["depth"] * q["scale"]) if q["set"] != "butte" else np.abs(m) < 22 * q["scale"])
+                h = np.where(inn, np.maximum(h, q["base"] - q["sink"] + np.interp(c_ / q["scale"], M["xs"], M["crest"]) * q["scale"] - 1.), h)
             g[n] = np.sort(p["base"] - p["sink"] - BELOW * p["scale"] - h)[-3]
     return g
 
@@ -444,7 +559,7 @@ def backs(H, under, places):
         if p["piece"] in FIT:
             M = measure(p["piece"]); sc = p["scale"]; y = np.radians(p["yaw"]); ox, oz = -np.sin(y), np.cos(y); a = np.linspace(-.42, .42, 9) * M["w"] * sc; m = M["depth"] * sc + 1.
             x, z = p["x"] - m * ox + a * oz, p["z"] - m * oz - a * ox
-            v = (p["base"] - p["sink"] + np.interp(a / sc, M["xs"], M["crest"]) * sc - at(H, x, z))[at(u, x, z) < .5]
+            v = (p["base"] - p["sink"] + np.interp(a / sc * (-1 if p.get("mirror") else 1), M["xs"], M["crest"]) * sc - at(H, x, z))[at(u, x, z) < .5]
             if len(v) >= 3:
                 g[n] = np.quantile(v, .7)
     return g
@@ -486,7 +601,7 @@ def extent(k, _c={}):
 def stand(H, H4, keep, k4, out):
     """No hill piece may hang in the air. Judged on the ground as fitted, on both maps, because a piece lower down can take the ground from one above:
     up to 5 m short it is let down (its turf takes the hill with it), more and it is left out, with a wall that then stands alone and the rubble of both."""
-    for turn in range(6):
+    for turn in range(9):
         (A, ua), (B, ub) = conform(H, out, keep, cuts=True), conform(H4, out, k4, cuts=True)
         g = np.maximum(gaps(A, out), gaps(B, out)); hollow = np.maximum(backs(A, ua, out), backs(B, ub, out)) > HOLLOW
         wet = np.array([p["set"] in ("wall", "band") and p["base"] < -3 for p in out])      # a hill wall has no waterline
@@ -519,6 +634,52 @@ def stand(H, H4, keep, k4, out):
     return out
 
 
+def spires(H):
+    """a stack of rock round every lone spot that stands high over its surroundings (flows.tors): its top is the spot"""
+    out = []
+    rng = np.random.default_rng(12)
+    f = os.path.join(C.CACHE, "tors.json")
+    for x, z, top, low in json.load(open(f)) if os.path.exists(f) else []:
+        tall = top - low + 9
+        k = min(list(STACKS)[:4], key=lambda v: abs(np.log(STACKS[v] / tall)) + .2 * rng.random())
+        sc = float(np.clip(tall / STACKS[k], .55, 1.5))
+        yaw = float(rng.integers(0, 360))
+        out.append(dict(piece=k, x=x, z=z, base=round(top - crown(k) * sc + .1, 2), yaw=yaw, scale=round(sc, 3), sink=0.0, set="tor"))
+        a = np.arange(8) * np.pi / 4; g = float(np.sort(at(H, x + 11 * sc * np.cos(a), z + 11 * sc * np.sin(a)))[1])
+        for _ in range(2):                                                    # it goes on down until it stands: another one under it, a little wider, turned
+            p = out[-1]
+            if p["base"] - BELOW * p["scale"] < g:
+                break
+            c = min(1.5, p["scale"] * 1.12)
+            out.append(dict(p, piece="sea_stack_d", scale=round(c, 3), yaw=(p["yaw"] + 100) % 360, base=round(p["base"] + 6 - crown("sea_stack_d") * c, 2)))
+    return out
+
+
+def roof(k, _c={}):
+    """height of a stack's top on every metre round its middle, 81 x 81, rows along the way it looks"""
+    if k not in _c:
+        b = open(os.path.join(KIT, k + ".glb"), "rb").read(); n = struct.unpack("<I", b[12:16])[0]; J = json.loads(b[20:20 + n]); o = 20 + n + 8; g = np.full((81, 81), -99., np.float32)
+        for m in J["meshes"]:
+            for q in m["primitives"]:
+                a = J["accessors"][q["attributes"]["POSITION"]]; v = J["bufferViews"][a["bufferView"]]
+                P = np.frombuffer(b, "<f4", a["count"] * 3, o + v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, 3)
+                np.maximum.at(g, (np.clip(np.round(P[:, 2]).astype(int) + 40, 0, 80), np.clip(np.round(P[:, 0]).astype(int) + 40, 0, 80)), P[:, 1])
+        _c[k] = ndimage.grey_closing(g, 3)
+    return _c[k]
+
+
+def crown(k, _c={}):
+    """height of a stack's top at its middle"""
+    if k not in _c:
+        b = open(os.path.join(KIT, k + ".glb"), "rb").read(); n = struct.unpack("<I", b[12:16])[0]; J = json.loads(b[20:20 + n]); o = 20 + n + 8; P = []
+        for m in J["meshes"]:
+            for q in m["primitives"]:
+                a = J["accessors"][q["attributes"]["POSITION"]]; v = J["bufferViews"][a["bufferView"]]
+                P.append(np.frombuffer(b, "<f4", a["count"] * 3, o + v.get("byteOffset", 0) + a.get("byteOffset", 0)).reshape(-1, 3))
+        P = np.concatenate(P); _c[k] = float(np.quantile(P[np.hypot(P[:, 0], P[:, 2]) < 2.5, 1], .9))
+    return _c[k]
+
+
 def main():
     import world
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -526,26 +687,28 @@ def main():
     H = C.read_r16(os.path.join(C.CACHE, "wet.r16")); keep = np.load(os.path.join(C.CACHE, "keep.npy")); shel = np.load(os.path.join(C.CACHE, "shelter.npy"))
     W = world_json()
     T, big = isles.tiles(old)
-    out = []
+    out, used = [], {}
+    ds = (ndimage.distance_transform_edt(H > 0) * CELL).astype(np.float32)
     for t in T:
         n = t["names"][0] if t["names"] else f"skerry_{t['k']}"
         if (names and n not in names) or not os.path.exists(os.path.join(C.CACHE, f"tile_{n}.npz")):
             continue
-        s = Tile(t, H, shel, W["falls"])
-        a = s.shore(); b = s.hills(); c = s.stacks(int(round(1 + t["area"] / 7))) if a > 6 else 0
+        s = Tile(t, H, shel, W["falls"], ds, used)
+        a = s.shore(); u = s.summits(); b = s.hills(); c = s.stacks(int(round(1 + t["area"] / 7))) if a > 6 else 0
         s.litter(t["area"] * 95)
         out += s.out
-        print(f"{n:26s} shore {a:4d}  hill walls {b[0]:4d}  ledges {b[1]:4d}  stacks {c}", flush=True)
+        print(f"{n:26s} shore {a:4d}  hill walls {b[0]:4d}  ledges {b[1]:4d}  stacks {c}  summits {u}", flush=True)
     for q in W["cliffs"].get("stacks", []):
         tall = float(q.get("top", 60)); k = min(STACKS, key=lambda v: abs(np.log(STACKS[v] / tall)))
         out.append(dict(piece=k, x=q["x"], z=q["z"], base=0.0, yaw=0.0, scale=round(tall / measure(k)["top"], 3), sink=0.0, set="named_stack"))
+    out += [q for q in spires(H) if not names or any(np.hypot(q["x"] - v["x"], q["z"] - v["z"]) < 900 for v in out)]
     H4, k4 = world.coarse(H, keep); k4 = k4.astype(np.float32)
     out = stand(H, H4, keep, k4, out)
     N8, N4 = conform(H, out, keep, print), conform(H4, out, k4, print)
     out = loose(N8, N4, out)
     doc = dict(version=3, generator="Tools/Photoreal/terrain/placements.py",
                note="Metres, web axes: x east, z south (= UE Y), base = height of the piece's own z = 0 before `sink` is taken off. yaw is UE yaw (degrees, x towards y) for a mesh imported so that its face looks along local +Y "
-                    "(Blender -y, glTF +z). The world direction of the face is (-sin yaw, cos yaw) in (x, z). No piece is mirrored. Both height maps are fitted to these pieces: use them together. Pieces: Data/Photoreal/Cliffs.", counts={}, placements=out)
+                    "(Blender -y, glTF +z). The world direction of the face is (-sin yaw, cos yaw) in (x, z). mirror = 1: the same model with its x turned about (its own mesh in the game: build scale -1, 1, 1). Both height maps are fitted to these pieces: use them together. Pieces: Data/Photoreal/Cliffs.", counts={}, placements=out)
     for p in out:
         doc["counts"][p["piece"]] = doc["counts"].get(p["piece"], 0) + 1
     o = os.path.join(C.OUT, "cliff_placements.json") if not names else os.path.join(C.CACHE, "place_test.json")

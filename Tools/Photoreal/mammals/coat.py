@@ -9,7 +9,7 @@ from sd import nrm, l2s, noise, S
 
 
 @njit(fastmath=True, cache=True)
-def _cell(W, H, X, Yl, Wd, Dp, C, buf, key):
+def _cell(W, H, X, Yl, Wd, Dp, C, buf, key, NX):
     """X (n,m) strand centre in px over m steps, Yl (n) length px, Wd (n,m) width px, Dp (n) depth, C (n,m,3) colour"""
     n, m = X.shape
     for i in range(n):
@@ -25,7 +25,7 @@ def _cell(W, H, X, Yl, Wd, Dp, C, buf, key):
                     if d <= key[y, q]: continue
                     key[y, q] = d
                     for k in range(3): buf[y, q, k] = C[i, j, k] + (C[i, j + 1, k] - C[i, j, k]) * t
-                    c = 1 / math.sqrt(1 + sl * sl); buf[y, q, 3] = o * c; buf[y, q, 4] = -o * sl * c
+                    c = 1 / math.sqrt(1 + sl * sl); buf[y, q, 3] = o * c + NX[i]; buf[y, q, 4] = -o * sl * c
 
 
 def cell(rng, W, H, r, ss=3):
@@ -41,7 +41,37 @@ def cell(rng, W, H, r, ss=3):
         if not a.any(): continue
         st = r.get(key, r['stops']); T = [q[0] for q in st]; u = np.clip(t[None] + jit[a][:, None], 0, 1); col[a] = np.stack([np.interp(u, T, [q[1][c] for q in st]) for c in range(3)], 2)
     dep = np.where(g, rng.uniform(.25, 1, n), rng.uniform(0, .55, n)); col *= np.exp(rng.normal(0, r.get('tint', .12), n))[:, None, None] * (1 + rng.normal(0, .025, (n, 1, 3))); col *= (r.get('deep', .82) + (1 - r.get('deep', .82)) * dep)[:, None, None]; rd = r.get('root', .85); col *= (rd + (1 - rd) * np.minimum(1, s / .35))[..., None]
-    buf = np.zeros((h, w, 5), 'f4'); key = np.full((h, w), -1., 'f4'); _cell(w, h, x * w, L * h, wd, dep, col, buf, key); a = (key >= 0).astype('f4'); ds = lambda q: q.reshape(H, ss, W, ss, -1).mean((1, 3)); A_ = ds(a)[..., 0]; return A_, ds(buf * a[..., None]) / np.maximum(A_, 1e-6)[..., None]
+    buf = np.zeros((h, w, 5), 'f4'); key = np.full((h, w), -1., 'f4'); u_ = np.clip((x0 - (.5 + (cx[k] - .5) * sp)) / (.5 * sp / K), -1, 1); dome = r.get('dome', 0.); dep = dep + .5 * dome * (1 - u_ ** 2); _cell(w, h, x * w, L * h, wd, dep, col, buf, key, u_ * dome); a = (key >= 0).astype('f4'); ds = lambda q: q.reshape(H, ss, W, ss, -1).mean((1, 3)); A_ = ds(a)[..., 0]; return A_, ds(buf * a[..., None]) / np.maximum(A_, 1e-6)[..., None]
+
+
+@njit(fastmath=True, cache=True)
+def _stamp(W, H, X, Y, Wd, Dp, C, NX, NY, buf, key):
+    """strands of any path: X, Y (n,m) centre, Wd width, Dp depth, NX, NY slope of the lock they belong to"""
+    n, m = X.shape
+    for i in range(n):
+        for j in range(1, m - 1):
+            w = max(.5, Wd[i, j] * .5); tx = X[i, j + 1] - X[i, j - 1]; ty = Y[i, j + 1] - Y[i, j - 1]; l = math.sqrt(tx * tx + ty * ty) + 1e-9; ax = -ty / l; ay = tx / l; R = int(w) + 1; cx = X[i, j]; cy = Y[i, j]
+            for y in range(int(cy) - R, int(cy) + R + 1):
+                if y < 0 or y >= H: continue
+                for x in range(int(cx) - R, int(cx) + R + 1):
+                    if x < 0 or x >= W: continue
+                    dx = x + .5 - cx; dy = y + .5 - cy
+                    if dx * dx + dy * dy > w * w: continue
+                    d = Dp[i, j]
+                    if d <= key[y, x]: continue
+                    key[y, x] = d; o = (dx * ax + dy * ay) / w
+                    for k in range(3): buf[y, x, k] = C[i, j, k]
+                    buf[y, x, 3] = o * ax * .7 + NX[i, j]; buf[y, x, 4] = o * ay * .7 + NY[i, j]
+
+
+def curlcell(rng, W, H, r, ss=2):
+    """a lamb's wool: comma and ring curls. curls, rad (px), n strands in each, w, band (half width of a curl's lock, px), c colour, turns"""
+    w, h = W * ss, H * ss; buf = np.zeros((h, w, 5), 'f4'); key = np.full((h, w), -1., 'f4'); K = r['curls']; ys = np.linspace(r.get('y0', .30), .80, K) + rng.normal(0, .02, K); xs = .5 + np.where(np.arange(K) % 2 == rng.integers(2), 1, -1) * rng.uniform(.10, .24, K); m = 110; c = np.array(r['c'])
+    for q in range(K):
+        n = r['n']; R0 = r['rad'] * ss * rng.uniform(.75, 1.2); sg = rng.choice([-1., 1.]); cx, cy = xs[q] * w, ys[q] * h; t = np.linspace(0, 1, m); st = .30; turns = rng.uniform(*r.get('turns', (.85, 1.35))); a = np.clip((t - st) / (1 - st), 0, 1) * turns * 2 * np.pi; rad = R0 * (1 - .62 * np.clip((t - st) / (1 - st), 0, 1) ** .8); a0 = rng.normal(0, .35); px = cx + sg * rad * np.cos(a - a0 - .2); py = cy + rad * np.sin(a - a0 - .2); k = t < st; j0 = int(k.sum()); u = (1 - t[k] / st)[:, None]; e = np.array([px[j0], py[j0]]); d = np.array([px[j0 + 1], py[j0 + 1]]) - e; d /= np.linalg.norm(d) + 1e-9; L = min(1.7 * R0, max(e[1] - 2, 4)); g = e - d * u * L * .8 + np.array([-sg * .25 * R0, 0]) * u ** 2; px[k], py[k] = g[:, 0], g[:, 1]
+        T = np.stack([np.gradient(px), np.gradient(py)], 1); T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-9; Nr = np.stack([-T[:, 1], T[:, 0]], 1); o = rng.uniform(-1, 1, n); bd = r['band'] * ss * (.55 + .6 * np.minimum(1, t * 3)) * np.clip((1.04 - t) / .45, 0, 1) ** .7; wob = r.get('wob', .12) * np.sin(t[None] * rng.uniform(10, 26, n)[:, None] + rng.uniform(0, 6.28, n)[:, None]); of = (o[:, None] + wob) * bd[None]; X = px[None] + Nr[None, :, 0] * of; Y = py[None] + Nr[None, :, 1] * of; tip = rng.uniform(.80, 1., n)[:, None]; Wd = r['w'] * ss * np.where(t[None] < tip, np.clip((tip - t[None]) / .15, .25, 1), 0); on = t[None] < tip
+        dep = (.10 + .75 * (q + 1) / K * .3 + .30 * (1 - o ** 2) + rng.uniform(0, .12, n))[:, None] + .16 * t[None]; dep = np.where(on, dep, -2.); sh = np.exp(rng.normal(0, r.get('tint', .08), n))[:, None] * (.80 + .20 * (1 - np.abs(of) / np.maximum(bd, 1e-6)[None]).clip(0, 1)) * (.88 + .12 * t[None]); C = c[None, None] * sh[..., None] * (1 + rng.normal(0, .02, (n, 1, 3))); sl = np.clip(of / np.maximum(bd, 1e-6)[None], -1, 1) * r.get('slope', .8); _stamp(w, h, X, Y, Wd, dep, C, sl * Nr[None, :, 0], sl * Nr[None, :, 1], buf, key)
+    a = (key >= 0).astype('f4'); ds = lambda q: q.reshape(H, ss, W, ss, -1).mean((1, 3)); A_ = ds(a)[..., 0]; return A_, ds(buf * a[..., None]) / np.maximum(A_, 1e-6)[..., None]
 
 
 def bleed(im, a, it=40):
@@ -67,8 +97,8 @@ def atlas(path, rows, cols=8, cw=256, ch=512, seed=1, rough=.6, nstr=.8, gain=1.
     for j, r in enumerate(rows):
         for i in range(cols):
             q = dict(r); 
-            if i >= cols - r.get('sparse', 1): q.update(n=max(6, int(r['n'] * .22)), n2=0, clumps=2, lmin=.7, tint=.15)
-            A, B = cell(np.random.default_rng([seed, j, i]), cw, ch, q); A = A * ragged(np.random.default_rng([seed, j, i, 7]), cw, ch); A[:, :2] = 0; A[:, -2:] = 0; sl = (slice(j * ch, (j + 1) * ch), slice(i * cw, (i + 1) * cw)); RGB[sl] = bleed(B[..., :3], A); AL[sl] = A; n = np.stack([B[..., 3] * nstr, B[..., 4] * nstr, np.sqrt(np.clip(1 - (B[..., 3] ** 2 + B[..., 4] ** 2) * nstr ** 2, .1, 1))], 2); n[A < .03] = (0, 0, 1); N[sl] = n / np.linalg.norm(n, axis=2, keepdims=True); R[sl] = (1., rough[j] if isinstance(rough, (list, tuple)) else rough, 0)
+            if i >= cols - r.get('sparse', 1) and 'curls' not in r: q.update(n=max(6, int(r['n'] * .22)), n2=0, clumps=2, lmin=.7, tint=.15)
+            A, B = (curlcell if 'curls' in q else cell)(np.random.default_rng([seed, j, i]), cw, ch, q); A = A * ragged(np.random.default_rng([seed, j, i, 7]), cw, ch); A[:, :2] = 0; A[:, -2:] = 0; sl = (slice(j * ch, (j + 1) * ch), slice(i * cw, (i + 1) * cw)); RGB[sl] = bleed(B[..., :3], A); AL[sl] = A; n = np.stack([B[..., 3] * nstr, B[..., 4] * nstr, np.sqrt(np.clip(1 - (B[..., 3] ** 2 + B[..., 4] ** 2) * nstr ** 2, .1, 1))], 2); n[A < .03] = (0, 0, 1); N[sl] = n / np.linalg.norm(n, axis=2, keepdims=True); R[sl] = (1., rough[j] if isinstance(rough, (list, tuple)) else rough, 0)
     save = lambda a, s, m: Image.fromarray((np.clip(a, 0, 1)[::-1] * 255 + .5).astype('u1'), m).save(path + s, compress_level=6); save(np.concatenate([l2s(RGB), np.clip(AL * gain, 0, 1)[..., None]], 2), '_BaseColor.png', 'RGBA'); save(N * .5 + .5, '_Normal.png', 'RGB'); save(R[::4, ::4], '_ORM.png', 'RGB')
 
 
@@ -87,6 +117,27 @@ def surface_points(v, f, vn, step, rng=None):
 def scatter(v, f, vn, dens, n, rng):
     """n roots spread evenly by area times density, whatever the triangulation"""
     a = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1) / 2 * dens; c = np.cumsum(a); u = (np.arange(n) + rng.random(n)) / n * c[-1]; i = np.minimum(np.searchsorted(c, u), len(f) - 1); r = np.sqrt(rng.random(n)); q = rng.random(n); b = np.stack([1 - r, r * (1 - q), r * q], 1); return (v[f[i]] * b[..., None]).sum(1), nrm((vn[f[i]] * b[..., None]).sum(1)), i, b
+
+
+@njit(cache=True)
+def _darts(nb, ds, r, o, dead):
+    keep = np.zeros(len(o), np.bool_)
+    for i in o:
+        if dead[i]: continue
+        ok = True
+        for k in range(nb.shape[1]):
+            if ds[i, k] < r[i] and keep[nb[i, k]]: ok = False; break
+        keep[i] = ok
+    return keep
+
+
+def even(v, f, vn, dens, n, rng, over=5):
+    """like scatter, but no root close to another: random roots leave bald spots between heaps"""
+    from scipy.spatial import cKDTree
+    P, N, i, b = scatter(v, f, vn, dens, n * over, rng); k = min(40, len(P)); d, nb = cKDTree(P).query(P, k=k, workers=8); d = np.where((N[nb] * N[:, None]).sum(2) > .3, d, 9.); d[:, 0] = 9.; q = dens[i] / dens.max(); sp = 1 / np.sqrt(np.maximum(q, 1e-6)); a = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1) / 2; r0 = np.sqrt((a * dens / dens.max()).sum() / n); lo, hi = .2 * r0, 1.3 * r0; o = rng.permutation(len(P)); dead = np.zeros(len(P), bool)
+    for _ in range(14):
+        m = (lo + hi) / 2; keep = _darts(nb, d, m * sp, o, dead); lo, hi = (m, hi) if keep.sum() > n else (lo, m)
+    return P[keep], N[keep], i[keep], b[keep]
 
 
 @njit(fastmath=True, cache=True)
