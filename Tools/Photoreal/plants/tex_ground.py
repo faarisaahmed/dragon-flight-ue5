@@ -1,4 +1,4 @@
-"""Mats under the plants, tiling, 2K = 0.5 m: pl_thatch (moss with old grass laid over it) and pl_peat (wet peat, sphagnum, dead rush).
+"""Mats under the plants, tiling, 2K = 0.5 m: pl_thatch (moss with old grass laid over it).
 Moss from ambientCG Moss001 / Moss004 (CC0 scans); the straws are painted one by one with the blade atlas' own colours."""
 import numpy as np
 from PIL import Image, ImageDraw
@@ -56,20 +56,6 @@ def main():
     col, hh = straws(base.astype(np.float32), h.astype(np.float32), 1700, STRAW, rng)
     ao = np.clip(.45 + .8 * (hh - ndi.gaussian_filter(hh, 14, mode="wrap") + .25), .3, 1)
     T.save("pl_thatch", np.clip(col * .72, .008, .7).astype(np.float32), T.normal(ndi.gaussian_filter(hh, 1, mode="wrap") * 26, 1.5, wrap=True), np.full((S, S), .88, np.float32), ao=ao)
-
-    c, h = T.acg("Moss004", "Color", size=(S, S)), T.acg("Moss004", "Displacement", data=True, size=(S, S))
-    c1, h1 = T.acg("Moss001", "Color", size=(S, S)), T.acg("Moss001", "Displacement", data=True, size=(S, S))
-    l = T.lum(c)[..., None]; l = np.clip(l / l.mean(), .2, 2.5)
-    k = T.smooth_(T.noise((S, S), 520, 8, 5), .1, 1.1)[..., None]
-    sph = l * (np.array([.095, .105, .026]) * (1 - k) + np.array([.085, .042, .024]) * k)      # sphagnum: olive, wine red here and there
-    fib = T.lum(c1)[..., None]; fib = np.clip(fib / fib.mean(), .15, 3) ** 1.2
-    pt = fib * np.array([.036, .024, .015])                                                    # raw peat: fibrous, nearly black
-    w = T.smooth_(T.noise((S, S), 300, 12, 6) + (h - h.mean()) * 4, -.55, .45)[..., None]
-    base = np.clip(sph * w + pt * (1 - w), .006, .4)
-    hh = (h * w[..., 0] + (h1 * .5 - .1) * (1 - w[..., 0])).astype(np.float32)
-    col, hh = straws(base.astype(np.float32), hh, 2300, [(.24, .17, .085), (.16, .095, .05), (.10, .060, .034), (.30, .23, .12), (.07, .045, .028)], rng, W=(3, 7))
-    ro = np.clip(.82 - .22 * (1 - w[..., 0]) * T.smooth_(-T.noise((S, S), 200, 15, 3), -.2, .8), .3, .95)
-    T.save("pl_peat", np.clip(col * .9, .006, .6).astype(np.float32), T.normal(ndi.gaussian_filter(hh, 1, mode="wrap") * 30, 1.4, wrap=True), ro.astype(np.float32), ao=np.clip(.4 + .8 * hh, .25, 1))
 
     # pl_moss: the body of the moss cushions and mats (ambientCG Moss003, olive)
     c, h = T.acg("Moss003", "Color", size=(S, S)), T.acg("Moss003", "Displacement", data=True, size=(S, S))

@@ -44,10 +44,16 @@ def skin(cid, kind, head, body, S, P):
     return np.clip(a, 0, 255).astype(np.uint8), body
 
 
+IRIS = {"tiund_lagleader": (0.47, 0.50, 0.50), "tiund_netthrower": (0.38, 0.47, 0.54), "tiund_thrownetter": (0.44, 0.34, 0.21), "tiund_hornman": (0.44, 0.46, 0.35), "tiund_smokeman": (0.34, 0.23, 0.15),
+        "tiund_watch": (0.42, 0.47, 0.38), "islander_woman": (0.40, 0.49, 0.47), "islander_gaelwoman": (0.43, 0.37, 0.24), "islander_oldman": (0.53, 0.57, 0.58)}          # nine pairs of eyes, not four times the same blue
+
+
 def eye(cid, a):
     """Whites less white, darker into the corners and up under the lid (v up; the iris is the disc in the middle)."""
     S = a.shape[0]; y, x = np.mgrid[0:S, 0:S] / (S - 1) - 0.5; r = np.hypot(x, y); white = np.clip((r - 0.225) / 0.03, 0, 1)
     k = 1 - white * (0.13 + 0.20 * np.clip((np.abs(x) - 0.27) / 0.2, 0, 1)) - 0.34 * np.clip((-y - 0.06) / 0.16, 0, 1) * (1 - 0.4 * white)
+    a = a.astype(np.float32); L = a @ np.array([0.3, 0.55, 0.15], np.float32); t = np.array(IRIS[cid], np.float32); t = t / (t @ np.array([0.3, 0.55, 0.15])); w = (0.72 * np.clip((0.250 - r) / 0.012, 0, 1))[..., None]
+    a = a * (1 - w) + (L[..., None] * t) * w
     return np.clip(a * k[..., None] * (1 - white[..., None] * np.array([0, 0.012, 0.03])), 0, 255).astype(np.uint8)
 
 

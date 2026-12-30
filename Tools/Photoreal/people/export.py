@@ -1,6 +1,6 @@
-"""Step 4 (Blender, cpu): the game files. One skinned mesh per LOD on the unchanged 53 bones, as FBX (with the pose shapes) and GLB (pictures inside).
+"""Step 5 (Blender, cpu): the game files. One skinned mesh per LOD on the unchanged 53 bones, as FBX (with the pose shapes) and GLB (pictures inside).
 
-  python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/people/export.py -- <id>[,<id>] [--lods 0,1,2]      <id>_c.npz + <id>_m.npz -> Data/Photoreal/People/
+  python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/people/export.py -- <id>[,<id>] [--lods 0,1,2]      <id>_c.npz -> Data/Photoreal/People/
 Export settings are those of Tools/People/build_people.py, plus shape keys and the vertex colour.
 """
 import json
@@ -140,8 +140,8 @@ def decimate(p, target):
 def pieces(cid, lod):
     P = np.load(os.path.join(C.CACHE, cid + "_c.npz"), allow_pickle=True)["P"].item()
     if lod:
-        g = np.load(os.path.join(C.CACHE, cid + "_m.npz"))
-        P["outfit"] = {k.split(".", 1)[1]: g[k] for k in g.files if k.startswith(f"outfit{lod}.")}
+        P["outfit"] = P[f"outfit{lod}"]
+    P.pop("outfit1", None); P.pop("outfit2", None)
     out = {}
     for n, p in P.items():
         p = dict(p)

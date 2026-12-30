@@ -1,8 +1,7 @@
 """Step 7: writes Data/Photoreal/People/MANIFEST_people.json from the exported files and the output of check.py.
 
-  python3 Tools/Photoreal/people/manifest.py <check log> <poke report>      (lines "CHECK {json}"; lines of cull.py --report)
+  python3 Tools/Photoreal/people/manifest.py <check log>      (lines "CHECK {json}"; the motion check comes from <id>_poke.json, cull.py --report)
 """
-import ast
 import glob
 import json
 import os
@@ -16,7 +15,7 @@ for l in open(sys.argv[1]):
     if l.startswith("CHECK "):
         d = json.loads(l[6:]); chk[os.path.basename(d["file"])] = d
 
-poke = {l.split()[1]: ast.literal_eval(l[l.index("{"):]) for l in open(sys.argv[2]) if " after: " in l}
+poke = {c: json.load(open(os.path.join(C.CACHE, c + "_poke.json"))) for c in C.IDS}
 
 
 def png(p):
@@ -34,20 +33,21 @@ tex = {os.path.basename(p): {"size": png(p), "MB": round(os.path.getsize(p) / 1e
 M = {
     "domain": "the nine people, bodies and clothes joined",
     "frame": "As the files they replace: same names, same 53 bones, parents and rest pose, so all clips in Data/People/Anims fit unchanged. At most 4 bones per vertex.",
-    "rebuild": "Tools/Photoreal/people: gather.py (bl.py --cpu), then each.sh mend.py, each.sh cull.py, each.sh tex.py (bl.py --cmd bash), export.py (bl.py --cpu), view.py (bl.py, pictures), check.py --old, manifest.py. Sources: People/parts (blends and textures). People/parts does not need to ship.",
+    "rebuild": "Tools/Photoreal/people: gather.py (bl.py --cpu), then with bl.py --cmd <venv python> mend.py (fittings, scarves, hair), wear.py (every garment as an even sheet, draped, with its bone weights: remesh.py), make.py (cloth order, hidden cloth away, hems, atlas and its painting), cull.py (face.py: expression and bearing; what is never seen or comes through goes), tex.py (look.py), then export.py (bl.py --cpu), cull.py --report, view.py (bl.py, pictures), check.py --old, manifest.py. Sources: People/parts (blends and textures). People/parts does not need to ship.",
     "slots": {"known to the importer": ["<id>_skin", "<id>_eyes", "<id>_lashes", "<id>_brows", "<id>_beard", "<id>_hair", "<id>_outfit", "<id>_outfit_masked"], "new, LOD0 only": ["<id>_cornea"]},
-    "vertex data": {"UVMap": "atlas", "metric": "second uv set in metres, for the tiling thread maps", "detail": "vertex colour: R wool, G linen, B hide", "shape keys": "pose_sit, pose_cower, pose_kneel_tend: cloth shaped for those clips, 0 to 1 with the clip"},
+    "vertex data": {"UVMap": "atlas", "metric": "second uv set in metres, for the tiling thread maps (wool: times 1.7, a finer thread, so the tile sizes below stay as they are)", "detail": "vertex colour: R wool, G linen, B hide", "shape keys": "pose_sit, pose_cower, pose_kneel_tend: an improvement only: cloth shaped for those clips, 0 to 1 with the clip. Without them the bone weights alone fold the skirts (all review pictures are made without)"},
     "textures": "PNG, metal-rough, OpenGL normals (the importer flips green). ORM = occlusion, roughness, metal. skin atlas: left half head, right half body. skin_Scatter R = how far light goes in. Hair alpha is ready for a clip at 0.35 or a dither.",
     "importer_needs": [
         "cornea: a master of its own (translucent or thin, IOR 1.45, roughness 0.03, no shadow); until then hide the slot",
         "skin: Subsurface Profile with the strength from <id>_skin_Scatter R, two specular lobes; 8192 x 4096 maps must not be capped",
         "hair, beard, brows, lashes: Hair shading model, two-sided, tangent along v, dithered mask",
-        "import morph targets (bImportMorphTargets is false today) and drive pose_sit / pose_cower / pose_kneel_tend with those clips; recompute tangents on the outfit sections (skin cache) or the light on a seated skirt is wrong",
+        "optional: import morph targets (bImportMorphTargets is false today) and drive pose_sit / pose_cower / pose_kneel_tend with those clips; recompute tangents on the outfit sections (skin cache) or the light on a seated skirt is wrong",
         "import vertex colours and custom normals, MikkTSpace tangents",
         "outfit: OD_Wadmal (tile 0.094 m), OD_Linen (0.1 m), OD_Hide (0.25 m) Normal and Tone on uv set 'metric', masked by the vertex colour, faded out beyond 3 m; cloth fuzz from R + G",
         "eyes: <id>_eyes_Normal.png for the wet film",
     ],
-    "motion_check": {"what": "skin or hair showing through the cloth, cm2 per side view, worst frame of each clip (cull.py --report)", "people": poke},
+    "faces and bearing": "every person has an own rest expression, gaze and bearing (head, neck, shoulders, fingers) laid into the rest mesh; the rest pose of the bones is unchanged (face.py)",
+    "motion_check": {"what": "cm2 per side view, worst frame of each clip (cull.py --report): skin or hair showing through cloth; a garment showing through the one worn over it as [in the open cloth, within 15 mm of the upper garment's hem or armhole]; pairs: mean over all clips", "people": poke},
     "files": files, "texture_files": tex,
     "credits": [s["credit_required"] for s in H["sources"] if s.get("credit_required")],
     "sources": {"bodies and heads": H["sources"], "clothes": O["sources"]},

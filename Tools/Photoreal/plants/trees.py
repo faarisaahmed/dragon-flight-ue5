@@ -610,8 +610,8 @@ def birch(seed=1, H=5.2, stems=5, lean=.34, sprays=2700, name="birch", n=4, R=1.
 
     def vm(r0, s, d):
         if r0 > .022:
-            e = butt * 1.15
-            return np.where(d < e, .005 + d / e * .145, fold(pp(d - e), .15, .58))
+            e = .469 if butt > .6 else .156          # black fissured bark up to here, folded back and forth in its narrow band so that it is not stretched
+            return np.where(d < e, fold(pp(d), .004, .075), fold(pp(d - e), .075, .58))
         return fold(pp(s) + rng.random(), .66, .97)
     draw_wood(g, "pl_bark_birch", X, r, runs, dep, rng, vm, H, rep=.50, flare=.9, bump=.16, ds=.05)
     stubs(g, rng, "pl_deadwood", X, r, runs, dep, 16, vm)
@@ -646,6 +646,41 @@ def rowan(seed=1, H=4.6, stems=3, lean=.30, nt=620, berries=.30, R=1.6, butt=.7,
     stamp_tips(g, [rowan_twig(seed * 10 + 20 + j, .13, 4, fine=False) for j in range(4)], Q[~b & ~hi], D[~b & ~hi], rng, .5, (.85, 1.15), .22, cz=ao[~b & ~hi], up=.05)
     if b.any():
         stamp_tips(g, [rowan_twig(seed * 10 + 7 + j, .13, 3, True, fine=True) for j in range(3)], Q[b], D[b], rng, .5, (.85, 1.15), .15, cz=ao[b])
+    return g
+
+
+def pine_card(k, L, seed):
+    """One drawn spray (cell k of pl_pine) on a bent 4 x 2 sheet, its stem on the Y axis."""
+    r = np.random.default_rng(seed)
+    S, X = np.meshgrid(np.linspace(0, 1, 5), np.linspace(-1, 1, 3), indexing="ij")
+    z = (.10 * np.sin(S * 2.6) * r.choice([-1, 1]) + .10 * (np.abs(X) ** 1.5) * r.choice([-1, 1])) * L
+    p = np.stack([X * L / 2, S * L - .03 * L, z], -1).reshape(-1, 3)
+    i = np.arange(15).reshape(5, 3)
+    a, b, e, f = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    t = np.concatenate([np.stack([a, b, e], 1), np.stack([a, e, f], 1)])
+    uv = np.stack([(k % 2) * .5 + .25 + .249 * X, .5 - (k // 2) * .5 + .002 + .496 * S], -1).reshape(-1, 2)
+    return Geo().add("pl_pine", p, norm(P.vnormals(p, t) + np.stack([X * .7, 0 * X + .3, 0 * X], -1).reshape(-1, 3)), uv, np.stack([.2 + .8 * S, 0 * S + .5, 0 * S + .5, .55 + .45 * S], -1).reshape(-1, 4), t)
+
+
+def pine_shoot(seed, L=.12, pairs=44):
+    """A Scots pine shoot: needles two by two, 5-7 cm long and 1.6 mm wide, blue-green, crowded into a brush behind a resinous bud. +Y."""
+    r = np.random.default_rng(seed)
+    g = Geo()
+    q = path(r, [0, 0, 0], [0, 1, .25], L, 5, .12, up=.5)
+    s = np.linspace(0, 1, 5)
+    tube_v(g, "pl_bark_pine", q[None], np.linspace(.0040, .0030, 5)[None], 5, 1, (.80 + .1 * s)[None], (s * .25)[None], r, None)
+    t = 1 - .92 * ((np.arange(pairs) + .5) / pairs) ** 1.15
+    c, d = [np.array(x) for x in zip(*[interp(q, k) for k in t])]
+    root, dr = [], []
+    for i in range(pairs):
+        for sg in (-1, 1):
+            root.append(c[i]); dr.append(perp(r, d[i], np.clip(1.02 - .62 * t[i] ** 3 + r.normal(0, .14), .12, 1.3), i * 2.39996 + sg * .13))
+    root, dr = np.array(root), norm(np.array(dr) + [0, 0, .10])
+    m = len(root)
+    old = np.repeat(t < .28, 2)
+    diamonds(g, "pl_bloom", root, dr, r.normal(0, 1, (m, 3)) + [0, 0, .6], r.uniform(.050, .072, m) * np.where(old, .85, 1), .00185, np.where(old, r.choice([23, 23, 28], m), r.choice([21, 21, 22, 23], m)), mid=.30, fold=-.35, bend0=.25, bends=.35, phase=np.repeat(r.random(pairs), 2), tint=.42 + .22 * np.repeat(t, 2) + r.normal(0, .10, m), curl=r.normal(0, .07, m), rnd=.8)
+    b = q[-1:]
+    needles(g, "pl_needle", b, norm(q[-1] - q[-2])[None], np.array([[0, 0, 1.0]]), .017, .0062, 5, bend0=.3, bends=0)
     return g
 
 
@@ -700,6 +735,23 @@ def pine(seed=1, H=9.0, lean=.34, nt=1650, R=2.6, plates=13, bare=.34, rad=1.0):
     o = np.argsort(-ao + rng.normal(0, .15, n))[:int(n * .20)]
     stamp_tips(g, [pine_shoot(seed * 10 + j, .11 + .012 * j, 40) for j in range(5)], Q[o], D[o], rng, .5, (1.0, 1.4), .0, cz=ao[o], up=.15, bend0=.35, bends=.45)
     return g
+
+
+BOX = [(.306, .128, .689, .955), (.808, .150, .632, .960), (.483, .172, .2245, .600), (.789, .162, .171, .548)]      # the scanned twigs: stem u, half width, v0, v1
+
+
+def spruce_card(k, L, seed, flat=1.0):
+    """One scanned twig on a bent 4 x 2 sheet, its stem on the Y axis, side twigs hanging a little."""
+    r = np.random.default_rng(seed)
+    uc, hw, v0, v1 = BOX[k]
+    w = L * 2 * hw / (v1 - v0)
+    S, X = np.meshgrid(np.linspace(0, 1, 5), np.linspace(-1, 1, 3), indexing="ij")
+    z = -.10 * S ** 2 * L - .16 * np.abs(X) ** 1.4 * w * flat + .015 * L * np.sin(S * 5 + r.random() * 6)
+    p = np.stack([X * w / 2, S * L, z], -1).reshape(-1, 3)
+    i = np.arange(15).reshape(5, 3)
+    a, b, e, f = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
+    t = np.concatenate([np.stack([a, b, e], 1), np.stack([a, e, f], 1)])
+    return Geo().add("pl_spruce", p, norm(P.vnormals(p, t) + np.stack([X * .6, 0 * X + .1, 0 * X], -1).reshape(-1, 3)), np.stack([uc + hw * X, v0 + (v1 - v0) * S], -1).reshape(-1, 2), np.stack([.2 + .8 * S, 0 * S + .5, 0 * S + .5, .75 + .25 * S], -1).reshape(-1, 4), t)
 
 
 def spruce(seed=1, H=8.0, lean=.10, flag=.62, R=1.9, gap=.30):

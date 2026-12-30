@@ -1,6 +1,6 @@
-"""Step 2 (numpy + numba, in the outfits venv): what of the skin and hair is ever seen, what pushes through the clothes; LOD0 pieces.
+"""Step 3 (numpy + numba, in the outfits venv): what of the skin and hair is ever seen, what pushes through the clothes; LOD0 pieces.
 
-  python3 Tools/Photoreal/bl.py --cmd <C.PY> Tools/Photoreal/people/cull.py <id>[,<id>] [--report]     <id>_m.npz -> <id>_c.npz
+  python3 Tools/Photoreal/bl.py --cmd <C.PY> Tools/Photoreal/people/cull.py <id>[,<id>] [--report]     <id>_n.npz -> <id>_c.npz
 Everything is drawn (ids and depths) from ten sides in 45 frames of the game's clips, plus closer views of the head and the hands. A skin or hair
 face that is never rightly seen goes (a border of two rings stays); the hidden border is drawn in by 3 mm so that it cannot come through.
 """
@@ -13,6 +13,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "outfits")]
 import common as C  # noqa: E402
+import face as FA  # noqa: E402
 from body import Body  # noqa: E402
 from rast import raster  # noqa: E402
 from seen import pose4, sparse  # noqa: E402
@@ -33,21 +34,19 @@ def views(B, clip, f):
 
 
 def load(cid, lod=0):
-    z = np.load(os.path.join(C.CACHE, cid + "_m.npz"))
+    z = np.load(os.path.join(C.CACHE, cid + "_n.npz"))
     P = {}
     for k in z.files:
         a, _, b = k.partition(".")
         if b:
             P.setdefault(a, {})[b] = z[k]
     out = P.pop(f"outfit{lod}")
-    for q in ("outfit0", "outfit1", "outfit2"):
-        P.pop(q, None)
     P["outfit"] = out
     return P, [str(b) for b in z["bones"]]
 
 
 def scan(B, P, frames=FR):
-    names = list(P)
+    names = [k for k in P if k not in ("outfit0", "outfit1", "outfit2")]
     x = np.vstack([P[n]["x"] for n in names]).astype(float); W = np.vstack([P[n]["W"] for n in names]).astype(float)
     off = np.r_[0, np.cumsum([len(P[n]["x"]) for n in names])]
     F = np.vstack([P[n]["F"] + o for n, o in zip(names, off)]).astype(np.int64)
@@ -105,6 +104,35 @@ def scan(B, P, frames=FR):
     return r, area
 
 
+RANK = dict(shift=1, breeks=1, hose=1, coat=2, tunic=2, kirtle=2, apron=3, jerkin=4, mail=4, sash=5, aventail=6, cape=6, cloak=6, hood=7)
+
+
+def layers(B, P, frames=FR):
+    """Cloth through cloth: cm2 per side view of a garment that shows although the one worn over it lies, face to us, less than 22 mm behind it.
+    A forearm laid on the trunk is not counted. What lies within 15 mm of the upper garment's hem or armhole, where cloth meets cloth, is told apart.
+    Worst frame of each clip as (in the open cloth, at an edge), and the worst pairs of garments in the open cloth."""
+    o = P["outfit"]; pn = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(o["parts"]))]; rk = np.array([RANK.get(n, 0) for n in pn])[o["part"]]; F = o["F"].astype(np.int64); x, W = o["x"].astype(float), o["W"].astype(float)
+    dom = np.array([b.split("_")[0] for b in B.bones])[W[F].sum(1).argmax(1)]; fore = np.isin(dom, ["lowerarm", "hand"]); idx, w4 = sparse(W); per, pairs = {}, {}; ok, ko = np.zeros(len(F), np.int64), np.zeros(len(F), np.int64)
+    from scipy.spatial import cKDTree
+    edge = np.zeros(len(F), bool)
+    for g in set(o["part"][rk > 1]):
+        m = np.nonzero(o["part"] == g)[0]; _, w = np.unique(np.round(x[F[m]].reshape(-1, 3), 5), axis=0, return_inverse=True); T = w.reshape(-1, 3); e = np.sort(np.concatenate([T[:, [0, 1]], T[:, [1, 2]], T[:, [2, 0]]]), 1); u, k = np.unique(e, axis=0, return_counts=True); r = np.zeros(w.max() + 1, bool); r[u[k == 1].ravel()] = True; q = x[F[m]].reshape(-1, 3)
+        if r.any():
+            edge[m] = (cKDTree(q[r[w.ravel()]]).query(q)[0] < 0.015).reshape(-1, 3).any(1)
+    for clip, f in frames:
+        X = pose4(B.skinmats(B.clip_loc(clip, f)), idx, w4, x); n = np.cross(X[F[:, 1]] - X[F[:, 0]], X[F[:, 2]] - X[F[:, 0]]); c, span, (Wp, Hp), az = views(B, clip, f)[0]; k = Hp / span; tot = 0
+        for a_, e_ in az:
+            a, e = np.radians(a_), np.radians(e_); d = np.array([np.sin(a) * np.cos(e), -np.cos(a) * np.cos(e), np.sin(e)]); r = np.array([np.cos(a), np.sin(a), 0.0]); q = X - c; S = np.stack([Wp / 2 + q @ r * k, Hp / 2 - q @ np.cross(d, r) * k, -(q @ d)], 1); front = n @ d > 0
+            t1, _, z1 = raster(S, F, Hp, Wp); r1 = np.where(t1 >= 0, rk[np.maximum(t1, 0)], 0); bad = np.zeros(t1.shape, bool); by = np.zeros(t1.shape, int)
+            for g in sorted(set(rk[rk > 1])):
+                sub = np.nonzero((rk == g) & front)[0]; t2, _, z2 = raster(S, F[sub], Hp, Wp); i2 = sub[np.maximum(t2, 0)]; m = (t2 >= 0) & (r1 > 0) & (r1 < g) & front[np.maximum(t1, 0)] & (z2 - z1 < 0.022) & (z2 >= z1) & ~(fore[np.maximum(t1, 0)] & ~fore[i2]) & ~bad; bad |= m; by[m] = i2[m] + 1
+            rim = bad & edge[np.maximum(by - 1, 0)]; bad &= ~rim; tot = tot + np.array([bad.sum(), rim.sum()]); i, j = t1[bad], by[bad] - 1; ko += np.bincount(t1[bad | rim], minlength=len(F)); ok += np.bincount(t1[(t1 >= 0) & ~bad & ~rim], minlength=len(F))
+            for key, cnt in zip(*np.unique(o["part"][i] * 1000 + o["part"][j], return_counts=True)):
+                pairs[key] = pairs.get(key, 0) + cnt
+        t = tot / len(az) / (k / 100) ** 2; per[clip] = [max(a, round(float(b), 2)) for a, b in zip(per.get(clip, (0, 0)), t)]
+    s = 1 / (12 * (380 / 100 / 1.025) ** 2 * len(frames)); return ok, ko, per, {f"{pn[a // 1000]} through {pn[a % 1000]}": round(float(v * s), 2) for a, v in sorted(pairs.items(), key=lambda t: -t[1])[:4]}
+
+
 def rings(F, n, keep, k):
     v = np.zeros(n, bool); v[F[keep].ravel()] = True
     for _ in range(k):
@@ -120,47 +148,6 @@ def take(p, keep):
         if k in q:
             q[k] = q[k][u]
     return q
-
-
-def refine(p, names, room, sag=0.0005):
-    """Rounder outlines: edges of the named parts whose surface bows more than sag get a point on the curve of their normals."""
-    pn = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(p["parts"]))]
-    for _ in range(3):
-        on = np.isin(p["part"], [i for i, n in enumerate(pn) if n in names]); F = p["F"]; x = p["x"].astype(float); N = p["N"].astype(float)
-        e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); m = len(F)
-        u, inv = np.unique(np.sort(e, 1), axis=0, return_inverse=True); inv = inv.ravel()
-        a, b = np.concatenate([N[:, 0], N[:, 1], N[:, 2]]), np.concatenate([N[:, 1], N[:, 2], N[:, 0]])
-        sw = e[:, 0] > e[:, 1]; a, b = np.where(sw[:, None], b, a), np.where(sw[:, None], a, b)
-        cnt = np.bincount(inv); na, nb = np.zeros((len(u), 3)), np.zeros((len(u), 3)); np.add.at(na, inv, a); np.add.at(nb, inv, b)
-        la, lb = np.linalg.norm(na, axis=1) / cnt, np.linalg.norm(nb, axis=1) / cnt; na /= np.maximum(np.linalg.norm(na, axis=1, keepdims=True), 1e-9); nb /= np.maximum(np.linalg.norm(nb, axis=1, keepdims=True), 1e-9)
-        d = x[u[:, 1]] - x[u[:, 0]]; b_ = ((d * na).sum(1)[:, None] * na - (d * nb).sum(1)[:, None] * nb) / 8 * -1            # cubic on the two tangent planes, at the middle
-        L = np.linalg.norm(d, axis=1); bow = np.linalg.norm(b_, axis=1); b_ *= np.minimum(1, 0.12 * L / np.maximum(bow, 1e-12))[:, None]
-        same = np.ones(len(u), bool); q = np.zeros(len(u), bool); q[inv[np.tile(on, 3)]] = True
-        ok = q & (la > 0.95) & (lb > 0.95) & (cnt == 2) & (L > 0.006) & (bow > sag)
-        order = np.argsort(-bow * ok)[: max(0, int(room / 2))]; go = np.zeros(len(u), bool); go[order] = ok[order]
-        if not go.any():
-            break
-        new = np.full(len(u), -1); new[go] = len(x) + np.arange(go.sum())
-        for k in ("x", "W", "sit", "cower", "kneel_tend"):
-            if k in p:
-                mid = 0.5 * (p[k][u[go, 0]] + p[k][u[go, 1]]); p[k] = np.vstack([p[k], (mid + b_[go] if k == "x" else mid).astype("f4")])
-        M = new[inv].reshape(3, m).T; T, S, B3 = [], [], []                                # per corner: barycentric rows of the old triangle
-        I = np.eye(3); H = np.array([[.5, .5, 0], [0, .5, .5], [.5, 0, .5]])
-        for pat in range(1, 8):
-            f = np.nonzero((M[:, 0] >= 0) * 1 + (M[:, 1] >= 0) * 2 + (M[:, 2] >= 0) * 4 == pat)[0]
-            if not len(f):
-                continue
-            c = {0: (lambda t: F[t, 0]), 1: (lambda t: F[t, 1]), 2: (lambda t: F[t, 2]), 3: (lambda t: M[t, 0]), 4: (lambda t: M[t, 1]), 5: (lambda t: M[t, 2])}; w = np.vstack([I, H])
-            for t in {1: ((0, 3, 2), (3, 1, 2)), 2: ((0, 1, 4), (0, 4, 2)), 4: ((0, 1, 5), (5, 1, 2)), 3: ((3, 1, 4), (0, 3, 4), (0, 4, 2)), 6: ((4, 2, 5), (0, 1, 4), (0, 4, 5)), 5: ((0, 3, 5), (3, 1, 2), (3, 2, 5)), 7: ((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5))}[pat]:
-                T.append(np.stack([c[j](f) for j in t], 1)); S.append(f); B3.append(np.tile(w[list(t)], (len(f), 1, 1)))
-        k = (M < 0).all(1); T, S, B3 = np.vstack(T), np.concatenate(S), np.concatenate(B3)
-        for q_ in ("N", "uv", "uv2", "col"):
-            p[q_] = np.concatenate([p[q_][k], np.einsum("fij,fjk->fik", B3, p[q_][S]).astype("f4")])
-        nl = p["N"]; p["N"] = nl / np.maximum(np.linalg.norm(nl, axis=2, keepdims=True), 1e-9)
-        for q_ in ("mi", "part"):
-            p[q_] = np.concatenate([p[q_][k], p[q_][S]])
-        p["F"] = np.concatenate([F[k], T.astype(F.dtype)]); room -= len(p["F"]) - m
-    return p
 
 
 def thin(p, names, drop, cosn=0.985):
@@ -235,34 +222,14 @@ def thin(p, names, drop, cosn=0.985):
     return take(p, alive)
 
 
-def upright(p, B):
-    """Shading normals that point away from (or into) their own face, left where cloth was folded or moved, would render as black tears.
-    They are taken from the faces round them, in the pose people stand in, and never lean further than 70 degrees."""
-    names = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(p["parts"]))]
-    F, N, M = p["F"], p["N"].astype(float), np.einsum("vb,bij->vij", p["W"].astype(float), np.asarray(B.skinmats(B.clip_loc("idle", 0)), float)[:, :3])
-    x = np.einsum("vij,vj->vi", M[:, :, :3], p["x"].astype(float)) + M[:, :, 3]; A = M[F][:, :, :, :3]
-    g = np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]); a = np.linalg.norm(g, axis=1); g /= np.maximum(a, 1e-12)[:, None]
-    n = np.einsum("fkij,fkj->fki", A, N); n /= np.maximum(np.linalg.norm(n, axis=2, keepdims=True), 1e-9); dot = np.einsum("fkj,fj->fk", n, g); bad = (dot < 0.34) & (p["mi"] != 2)[:, None] & (a > 1e-9)[:, None]
-    wide = np.isin(np.asarray(p["part"]), [i for i, q in enumerate(names) if q in ("cloak", "cape")]); bad |= wide[:, None] & (a > 1e-9)[:, None]                       # broad smooth cloth: all of it anew
-    w = np.unique(np.round(p["x"], 5), axis=0, return_inverse=True)[1].reshape(-1)[F]; f = np.repeat(np.arange(len(F)), 3); order = np.argsort(w.ravel(), kind="stable"); start = np.searchsorted(w.ravel()[order], np.arange(w.max() + 2)); new = n.copy()
-    for i, k in np.argwhere(bad):
-        v = w[i, k]; q = f[order[start[v]:start[v + 1]]]; q = q[g[q] @ g[i] > 0.2]; m = (g[q] * a[q][:, None]).sum(0); m /= np.linalg.norm(m) + 1e-12; c = m @ g[i]
-        if c < 0.34:
-            t = m - c * g[i]; m = 0.34 * g[i] + 0.94 * t / (np.linalg.norm(t) + 1e-12)
-        new[i, k] = m
-    back = np.einsum("fkji,fkj->fki", A, new); back /= np.maximum(np.linalg.norm(back, axis=2, keepdims=True), 1e-9); N[bad] = back[bad]; p["N"] = N.astype("f4"); print(f"   normals set upright: {int(bad.any(1).sum())} faces")
-    return p
-
-
-ROUND = ("cap", "kerchief", "nal", "nal_brim", "hood", "cape", "aventail", "sash", "mask", "shoe_l", "shoe_r", "coat", "tunic", "mail", "jerkin", "kirtle", "breeks", "kertail", "sash_end0", "sash_end1", "sash_knot")
-
-
 def run(cid, report):
     B = Body(cid)
     P, bones = load(cid)
     assert bones == B.bones
     if report:
         P = {k: v for k, v in np.load(os.path.join(C.CACHE, cid + "_c.npz"), allow_pickle=True)["P"].item().items()}
+    if not report:
+        FA.express(cid, P); FA.bearing(cid, P, B)                        # everybody's own face and bearing
     if not report:                                                     # first what the clothes were cut for: CONTRACT.md groups, MANIFEST_outfits.json limits
         J = json.load(open(os.path.join(C.PARTS, "MANIFEST_outfits.json")))["people"][cid]
         b = P["body"]; x = b["x"]
@@ -272,15 +239,20 @@ def run(cid, report):
                 g |= b["g." + q]
         t = b["g.hide_torso"] | b["g.hide_collar"]
         g |= b["g.hide_torso"] & (x[:, 2] < J["delete_hide_torso_and_collar_only_below_z"]) | t & (np.abs(x[:, 0]) > J["delete_hide_torso_and_collar_also_beyond_x"])
+        if cid in ("islander_woman", "islander_gaelwoman"):               # nothing of the legs is there inside the long skirt
+            lg = b["W"][:, [B.bi[k] for k in ("pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r")]].sum(1) > 0.5; g |= lg & (x[:, 2] > 0.40)
         keep = ~g[b["F"]].all(1)
         for q in ("F", "N", "uv", "uv2", "col", "mi"):
             b[q] = b[q][keep]
     r, area = scan(B, P)
     print(f"[cull] {cid} {'after' if report else 'before'}: skin or hair through the cloth, cm2 per side view, worst frame of each clip {area}", flush=True)
     if report:
-        return area
+        _, _, per, pairs = layers(B, P); print(f"[cull] {cid} cloth through cloth, cm2 per side view, worst frame {per}; mean by pair {pairs}", flush=True)
+        json.dump(dict(skin_through_cloth_cm2=area, cloth_through_cloth_cm2=per, pairs_mean_cm2=pairs), open(os.path.join(C.CACHE, cid + "_poke.json"), "w")); return area
     out = {}
     for n, p in P.items():
+        if n not in r:
+            out[n] = p; continue                                         # the coarser levels of the clothes
         s, k = r[n]
         F = p["F"]
         if n == "outfit":
@@ -317,15 +289,21 @@ def run(cid, report):
                 keep = np.where(ball, keep, d[F].max(1) < 0.0035)
         out[n] = take(p, keep)
         print(f"   {n}: {len(F)} -> {int(keep.sum())} tris", flush=True)
-    n0 = len(out["outfit"]["F"]); room = 88800 - sum(len(p["F"]) for p in out.values())
-    if room < 1500:                                                    # over the limit, or none left for round headgear
-        out["outfit"] = thin(out["outfit"], ("kirtle", "apron", "tunic", "coat", "cloak"), 1500 - room); room = 88800 - sum(len(p["F"]) for p in out.values()); n0 = len(out["outfit"]["F"])
-    for names, sg, sh in ((ROUND[:5], 0.0002, 0.5), (ROUND, 0.0004, 1)):
-        out["outfit"] = refine(out["outfit"], names, (room - (len(out["outfit"]["F"]) - n0)) * sh, sg)
-    out["outfit"] = upright(out["outfit"], B)
-    print(f"   outfit rounded: {n0} -> {len(out['outfit']['F'])}")
+    tot = sum(len(p["F"]) for n, p in out.items() if n not in ("outfit1", "outfit2"))
+    for k in range(3):                                                 # cloth that comes through what is worn over it more often than it is rightly seen goes
+        ok, ko, per, pairs = layers(B, out); q = out["outfit"]; go = ko > 0.6 * ok; x = q["x"]
+        a = np.zeros(len(x)); c = np.zeros(len(x))                     # whole patches, not single triangles
+        for j in range(3):
+            np.add.at(a, q["F"][:, j], go); np.add.at(c, q["F"][:, j], 1)
+        v = a / np.maximum(c, 1); go = (v[q["F"]].mean(1) > 0.5) & (ok < 40 + 1.5 * ko) | go; print(f"   cloth through cloth (open, edge) {per}; {pairs}; {int(go.sum())} faces of the lower one taken away", flush=True)
+        if go.sum() < 5:
+            break
+        out["outfit"] = take(q, ~go)
+    tot = sum(len(p["F"]) for n, p in out.items() if n not in ("outfit1", "outfit2"))
+    if tot > 89400:                                                    # over the limit: flat cloth gives some back
+        out["outfit"] = thin(out["outfit"], ("kirtle", "apron", "tunic", "coat", "cloak", "jerkin", "mail", "sash", "cape", "breeks"), tot - 89400)
     np.savez_compressed(os.path.join(C.CACHE, cid + "_c.npz"), P=np.array(out, dtype=object), bones=np.array(bones))
-    print(f"[cull] {cid} total {sum(len(p['F']) for p in out.values())} tris", flush=True)
+    print(f"[cull] {cid} total {sum(len(p['F']) for n, p in out.items() if n not in ('outfit1', 'outfit2'))} tris", flush=True)
 
 
 if __name__ == "__main__":

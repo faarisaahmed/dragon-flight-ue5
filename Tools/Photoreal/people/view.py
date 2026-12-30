@@ -2,6 +2,7 @@
 must), poses it with frames of the game's clips and photographs it in the shared studio.
 
   python3 Tools/Photoreal/bl.py Tools/Photoreal/people/view.py -- <list file> [res] [samples] [out dir]
+Pose shapes are off, as in the game today (its importer does not load them); SHAPES=1 in the environment puts them on.
 A line: <id> <clip:frame|bind> <light> <name> <where> <dist> <az> <el> [lens] [lod]     where = full|bust|face|head|chest|waist|feet|hand_l|hand_r|x,y,z
 """
 import os
@@ -87,6 +88,12 @@ def cornea(cid, name):
     return q.m
 
 
+def brow(cid, name):
+    """Brow hairs lie on the skin: plain masked shading with the normal of the file, as a game does it."""
+    q = NT(name); b, L = q.b, q.l; c = q.tex(f"{cid}_brows.png", packed=True); L(c.outputs[0], b.inputs["Base Color"]); L(c.outputs[1], b.inputs["Alpha"]); b.inputs["Roughness"].default_value = .55; b.inputs["Specular IOR Level"].default_value = .3
+    return q.m
+
+
 def hair(cid, name, k, rough=.13):
     """Fibre shading along the strip (v), alpha as a dithered mask."""
     q = NT(name); q.t.nodes.remove(q.b); L = q.l
@@ -146,7 +153,7 @@ def dress(cid, ob):
         n = s.material.name.split(".")[0]
         k = n[len(cid) + 1:]
         s.material = (skin(cid, n + "_v") if k == "skin" else eyes(cid, n + "_v") if k == "eyes" else cornea(cid, n + "_v") if k == "cornea"
-                      else outfit(cid, n + "_v", k == "outfit_masked") if k.startswith("outfit") else hair(cid, n + "_v", k, .30 if k in ("brows", "lashes") else .16))
+                      else outfit(cid, n + "_v", k == "outfit_masked") if k.startswith("outfit") else brow(cid, n + "_v") if k == "brows" else hair(cid, n + "_v", k, .30 if k in ("brows", "lashes") else .16))
 
 
 def pose(rig, B, clip, f):
@@ -227,7 +234,7 @@ def main(a):
             KEEP.clear(); rig, ob = put(cid, int(lod)); B = Body(cid); last = [cid, lod, None, None]
         c, _, f = clip.partition(":")
         if clip != last[2]:
-            pose(rig, B, c, int(f or 0)); shapes(ob, c); bpy.context.view_layer.update(); bake(rig, ob, B, c, int(f or 0))
+            pose(rig, B, c, int(f or 0)); shapes(ob, c, float(os.environ.get("SHAPES", 0))); bpy.context.view_layer.update(); bake(rig, ob, B, c, int(f or 0))
         if light != last[3]:
             S.world(light)
         last = [cid, lod, clip, light]
