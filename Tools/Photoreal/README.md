@@ -21,6 +21,13 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   apron of fallen blocks and turf creeping up the ledges. No rock anywhere may read as masonry. The land review judges this by name;
   whoever works on the land or the final scenes after that review fixes it, keeping the plug's place and rough height.
 
+- **Land repair under way (30 December, from 17:00).** The land review (`_review/pass3/land_after.json`, 5.8) still sees a castle, cone
+  spikes and mounds. One worker is changing the height maps, cliffs, placements and rock now. Whoever builds the final scenes: write
+  the code and do the scenes that show little land first (village lane, hunters' camp), and render land only once the file
+  `Data/Photoreal/_cache/land_ready` exists (look for it now and then with one long wait, not with many short ones). After that, read
+  the land manifest again: maps, placements and recipe have changed. If it is not there after four hours, go on with what there is
+  and say so.
+
 ## The bar
 - **Approved look (29 December 2026):** the user saw `_review/progress_5_*.jpg`, liked the style overall and singled out the
   buildings. The stone and turf houses and the log hall (`progress_5_village.jpg`) are the standard: match every other area to
