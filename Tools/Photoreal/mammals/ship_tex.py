@@ -1,7 +1,7 @@
 """Cached skin maps and card atlases -> T_*.png beside the FBX files.  ship_tex.py hound sheep_ewe sheep_ram sheep_lamb"""
 import sys, os; from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE))); C = os.path.join(ROOT, 'Data/Photoreal/_cache/mammals'); OUT = os.path.join(ROOT, 'Data/Photoreal/Animals')
-T = dict(hound=('T_Elkhound', 4096, 'hound_fur', 'T_Elkhound_Fur'), sheep_ewe=('T_Sheep_Ewe', 2048, 'sheep_fur', 'T_Sheep_Fur'), sheep_ram=('T_Sheep_Ram', 2048, 'sheep_fur', 'T_Sheep_Fur'), sheep_lamb=('T_Sheep_Lamb', 2048, 'sheep_fur', 'T_Sheep_Fur'))
+T = dict(hound=('T_Elkhound', 4096, 'hound_fur', 'T_Elkhound_Fur'), sheep_ewe=('T_Sheep_Ewe', 2048, 'wool', 'T_Sheep_Fur'), sheep_ram=('T_Sheep_Ram', 2048, 'wool', 'T_Sheep_Fur'), sheep_lamb=('T_Sheep_Lamb', 2048, 'wool', 'T_Sheep_Fur'))
 for k in sys.argv[1:]:
     n, s, f, g = T[k]
     for a, b in (('BC', 'BaseColor'), ('NRM', 'Normal'), ('ORM', 'ORM')):

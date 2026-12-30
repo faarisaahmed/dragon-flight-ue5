@@ -69,7 +69,7 @@ def heap(key, rng):
             oi = nt.nodes.new("ShaderNodeObjectInfo"); r = nt.nodes.new("ShaderNodeValToRGB"); L = nt.links.new
             r.color_ramp.elements[0].color, r.color_ramp.elements[1].color = (.50, .50, .52, 1), (1.0, .97, .92, 1)
             q = r.color_ramp.elements.new(.80); q.color = (1.0, .96, .90, 1); q = r.color_ramp.elements.new(.86); q.color = (1.0, .74, .58, 1); q = r.color_ramp.elements.new(.93); q.color = (1.45, 1.42, 1.36, 1)
-            L(oi.outputs["Random"], r.inputs[0]); mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs[0].default_value = 1; mx.clamp_result = False
+            dv = nt.nodes.new("ShaderNodeMath"); dv.operation = "DIVIDE"; dv.inputs[1].default_value = 999; L(oi.outputs["Object Index"], dv.inputs[0]); L(dv.outputs[0], r.inputs[0]); mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"; mx.inputs[0].default_value = 1; mx.clamp_result = False
             # a stone rolled by the sea is one even grey with a fine grain: the scan's broad pale clouds go, its cracks and grain stay
             hs = nt.nodes.new("ShaderNodeHueSaturation"); hs.inputs["Saturation"].default_value = .22; hs.inputs["Value"].default_value = 1; L(src, hs.inputs["Color"])
             g_ = nt.nodes.new("ShaderNodeGamma"); g_.inputs[1].default_value = .30 if "sea" in n else .55; L(hs.outputs[0], g_.inputs[0])
@@ -117,10 +117,12 @@ def heap(key, rng):
         sub = H[J, I]; H[J, I] = np.where(ins, np.maximum(sub, z + cap * .9), sub)
         made += 1
         x, y = (i + .5) * cell, (j + .5) * cell
+        mg = a.max() + 6 * hi                                                 # and as many beyond the border as can take light from it
+        tint = int(rng.integers(1000))                                         # the copies over the border are the same stone: the same grey
         for dx in (-T, 0, T):
             for dy in (-T, 0, T):
-                if -a.max() < x + dx < T + a.max() and -a.max() < y + dy < T + a.max():
-                    o = bpy.data.objects.new("s", me); o.matrix_world = Matrix.Translation((x + dx, y + dy, z)) @ R @ Matrix.Diagonal((sc, sc * f_[1], sc * f_[2], 1)) @ m0
+                if -mg < x + dx < T + mg and -mg < y + dy < T + mg:
+                    o = bpy.data.objects.new("s", me); o.pass_index = tint; o.matrix_world = Matrix.Translation((x + dx, y + dy, z)) @ R @ Matrix.Diagonal((sc, sc * f_[1], sc * f_[2], 1)) @ m0
                     bpy.context.scene.collection.objects.link(o)
     bpy.ops.mesh.primitive_plane_add(size=T * 3, location=(T / 2, T / 2, 0))
     m = bpy.data.materials.new("floor"); m.use_nodes = True

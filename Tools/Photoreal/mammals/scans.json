@@ -100,7 +100,7 @@
  "bear_model": {
   "uid": "de751e45fb6449c5ac41f214fc696ce6",
   "title": "Bear",
-  "maker": "Jacob Kjærgård",
+  "maker": "Jacob Kj\u00e6rg\u00e5rd",
   "licence": "CC BY 4.0",
   "page": "https://sketchfab.com/3d-models/de751e45fb6449c5ac41f214fc696ce6"
  },
@@ -131,5 +131,12 @@
   "maker": "alban",
   "licence": "CC BY 4.0",
   "page": "https://sketchfab.com/3d-models/86e41f6425814ddb86a65aca03056980"
+ },
+ "seal_bcl": {
+  "uid": "6306b7044434443084f7a7fdd25fc350",
+  "title": "Seal - BCL",
+  "maker": "calder84",
+  "licence": "CC BY 4.0",
+  "page": "https://sketchfab.com/3d-models/6306b7044434443084f7a7fdd25fc350"
  }
 }

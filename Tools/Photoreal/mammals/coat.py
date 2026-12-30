@@ -30,7 +30,7 @@ def _cell(W, H, X, Yl, Wd, Dp, C, buf, key):
 
 def cell(rng, W, H, r, ss=3):
     """r: n, w (px), stops [(t, rgb)...] | under: n2, stops2, len2 | lmin, lmax, clumps, pinch, spread, wave (px), waves, coh, kink, tint, ends (blunt 0 .. tapering 1), root_dark"""
-    w, h = W * ss, H * ss; m = 40; t = np.linspace(0, 1, m); n1, n2 = r['n'], r.get('n2', 0); n = n1 + n2; g = np.arange(n) >= n2; K = r.get('clumps', 3); cx = (np.arange(K) + .5 + rng.uniform(-.3, .3, K)) / K; cl = rng.uniform(r.get('cl', .8), 1, K); sp = r.get('spread', .86); x0 = .5 + (rng.random(n) - .5) * sp; k = np.abs(x0[:, None] - (.5 + (cx - .5) * sp)[None] + rng.normal(0, .05, (n, K))).argmin(1); pin = np.where(g, r.get('pinch', .5), r.get('pinch', .5) * .8) * rng.uniform(.6, 1.05, n); tip = .5 + (cx[k] - .5) * sp * .92; L = np.where(g, rng.uniform(r.get('lmin', .6), r.get('lmax', .98), n), rng.uniform(.35, 1, n) * r.get('len2', .6)) * cl[k]; lean = rng.normal(0, r.get('lean', .05), n)
+    w, h = W * ss, H * ss; m = 72; t = np.linspace(0, 1, m); n1, n2 = r['n'], r.get('n2', 0); n = n1 + n2; g = np.arange(n) >= n2; K = r.get('clumps', 3); cx = (np.arange(K) + .5 + rng.uniform(-.3, .3, K)) / K; cl = rng.uniform(r.get('cl', .8), 1, K); sp = r.get('spread', .86); x0 = .5 + (rng.random(n) - .5) * sp; k = np.abs(x0[:, None] - (.5 + (cx - .5) * sp)[None] + rng.normal(0, .05, (n, K))).argmin(1); pin = np.where(g, r.get('pinch', .5), r.get('pinch', .5) * .8) * rng.uniform(.6, 1.05, n); tip = .5 + (cx[k] - .5) * sp * .92; L = np.where(g, rng.uniform(r.get('lmin', .6), r.get('lmax', .98), n), rng.uniform(.35, 1, n) * r.get('len2', .6)) * cl[k]; lean = rng.normal(0, r.get('lean', .05), n)
     x = x0[:, None] + (tip - x0)[:, None] * pin[:, None] * t[None] ** r.get('pp', 1.3) + lean[:, None] * t[None] ** 2
     A = r.get('wave', 0.) / W; f = r.get('waves', 2.); coh = r.get('coh', .7); pc = rng.uniform(0, 6.28, K); ph = np.where(rng.random(n) < coh, pc[k] + rng.normal(0, .35, n), rng.uniform(0, 6.28, n)); fr = (1 + rng.normal(0, .06, K))[k] * (1 + rng.normal(0, .03, n)); s = t[None] * L[:, None]; x = x + A * rng.uniform(.6, 1.2, n)[:, None] * np.sin(s * f * 6.283 * fr[:, None] + ph[:, None]) * np.minimum(1, t * 3)
     if r.get('kink'): x = x + r['kink'] / W * np.sin(s * f * 3.3 * 6.283 + rng.uniform(0, 6.28, n)[:, None]) * np.minimum(1, t * 4)
@@ -108,17 +108,17 @@ def _march(D, lo, h, P, N, T, L, lift, bend, droop, hug, sink, seg, curl, cph, K
             u = (j - .5) / seg[i]; a = lift[i] * (1 - bend[i] * u); cs = math.cos(a); sn = math.sin(a); cu = curl[i] * math.sin(cph[i] + u * 5.0); dx = tx * cs + nx * sn + bx * cu; dy = ty * cs + ny * sn + by * cu; dz = tz * cs + nz * sn + bz * cu - droop[i] * u; r = st / math.sqrt(dx * dx + dy * dy + dz * dz); x += dx * r; y += dy * r; z += dz * r; e = h * .7
             gx = _sd(D, lo, h, x + e, y, z) - _sd(D, lo, h, x - e, y, z); gy = _sd(D, lo, h, x, y + e, z) - _sd(D, lo, h, x, y - e, z); gz = _sd(D, lo, h, x, y, z + e) - _sd(D, lo, h, x, y, z - e); g = math.sqrt(gx * gx + gy * gy + gz * gz)
             if g > e * .5:
-                gx /= g; gy /= g; gz /= g; d = _sd(D, lo, h, x, y, z); w = hug[i] * L[i] * (j / seg[i])
+                gx /= g; gy /= g; gz /= g; d = _sd(D, lo, h, x, y, z); t_ = j / seg[i]; pr = 1 - (1 - t_ / .4) ** 2 if t_ < .4 else 1 - .8 * ((t_ - .4) / .6) ** 1.4; pr = pr if hold[i] < 5 else t_; w = hug[i] * L[i] * pr
                 if d < w: x += gx * (w - d); y += gy * (w - d); z += gz * (w - d)
-                w = .0015 + hold[i] * L[i] * (j / seg[i])
-                if d > w: w = .85 * (d - w); x -= gx * w; y -= gy * w; z -= gz * w
+                w = .0008 + hold[i] * L[i] * pr
+                if d > w: w = .95 * (d - w); x -= gx * w; y -= gy * w; z -= gz * w
                 nx = nx * .35 + gx * .65; ny = ny * .35 + gy * .65; nz = nz * .35 + gz * .65; g = 1 / math.sqrt(nx * nx + ny * ny + nz * nz + 1e-12); nx *= g; ny *= g; nz *= g; q = tx * nx + ty * ny + tz * nz; tx -= q * nx; ty -= q * ny; tz -= q * nz; g = 1 / math.sqrt(tx * tx + ty * ty + tz * tz + 1e-12); tx *= g; ty *= g; tz *= g; bx = ny * tz - nz * ty; by = nz * tx - nx * tz; bz = nx * ty - ny * tx
             Q[i, j] = (x, y, z); M[i, j] = (nx, ny, nz)
     return Q, M
 
 
 def cards(fd, P, N, D, L, W, lift, seg, rng, row, nrow, cols, sparse=1, fly=.08, roll=12., bend=.6, droop=0., hug=.10, sink=.001, curl=0., widen=1., nmix=.16, round_=.22, mirror=True, flymul=1.18, hold=9.):
-    """L, W metres; lift degrees; hug, hold: least and greatest height of the tip over the skin, in lengths: a coat that follows the body never shows the undersides of its cards; row: atlas row per card. returns v, n, uv, f, card id"""
+    """L, W metres; lift degrees; hug, hold: least and greatest height of the tip over the skin, in lengths: an arch that comes back to the skin at the tip, so that no side shows the undersides of its cards; row: atlas row per card. returns v, n, uv, f, card id"""
     n = len(P); b_ = lambda a: np.broadcast_to(np.asarray(a, float), n).astype('f8').copy(); T = nrm(D - (D * N).sum(1, keepdims=True) * N); T = nrm(T + np.cross(N, T) * rng.normal(0, .10, n)[:, None]); fl = rng.random(n) < fly; L = b_(L) * np.where(fl, flymul, 1.); seg = np.broadcast_to(seg, n).astype('i8').copy(); K = int(seg.max()); lf = np.radians(b_(lift) * rng.uniform(.7, 1.3, n) * np.where(fl, 1.4, 1.)); Q, M = _march(fd.D, fd.lo, fd.h, P.astype('f8'), N.astype('f8'), T, L, lf, b_(bend), b_(droop), b_(hug), b_(sink), seg, b_(curl) * rng.choice([-1., 1.], n), rng.uniform(0, 3., n), K, b_(hold))
     col = np.where(fl, rng.integers(cols - sparse, cols, n), rng.integers(0, cols - sparse, n)); mi = (rng.random(n) < .5) if mirror else np.zeros(n, bool); ro = np.radians(rng.normal(0, 1, n) * b_(roll)); Vs, Ns, Us, Fs, Is = [], [], [], [], []; base = 0; W = b_(W)
     for k in np.unique(seg):

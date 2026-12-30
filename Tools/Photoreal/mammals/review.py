@@ -11,13 +11,13 @@ SET = dict(
  elkhound_rest=('SK_Elkhound_LOD0.fbx', 'curl', 'sun', '3qr,close:.47:0:.60:.95:150:6'),
  elkhound_bay=('SK_Elkhound_LOD0.fbx', 'bay', 'overcast', '3qr,close:.44:0:.65:.95:130:2'),
  elkhound_lod1=('SK_Elkhound_LOD1.fbx', 'trot', 'overcast', '3qr'), elkhound_lod2=('SK_Elkhound_LOD2.fbx', 'trot', 'overcast', '3qr'),
- white_bear=('white_bear.glb', None, 'overcast', '3qr,side,close:1.12:.1:.84:1.7:125:5'), white_bear_s=('white_bear.glb', None, 'sun', '3qr'),
- seal_pup=('seal_pup.glb', None, 'overcast', '3qr,side,close:.44:.1:.24:.95:125:9'), seal_pup_s=('seal_pup.glb', None, 'sun', '3qr'),
- seal_cow_a=('grey_seal_cow_a.glb', None, 'overcast', '3qr,close:.76:.1:.48:1.3:125:7'), seal_cow_b=('grey_seal_cow_b.glb', None, 'overcast', '3qr'),
- seal_bull_a=('grey_seal_bull_a.glb', None, 'sun', '3qr,close:.98:.2:.55:1.7:125:6'), seal_bull_b=('grey_seal_bull_b.glb', None, 'overcast', '3qr,side'),
- ewe=('sheep_ewe_stand.glb', None, 'overcast', '3qr,side,close:.46:0:.68:1.0:125:5'), ewe_graze=('sheep_ewe_graze.glb', None, 'sun', '3qr'), ewe_lie=('sheep_ewe_lie.glb', None, 'overcast', '3qr'),
- ram=('sheep_ram_stand.glb', None, 'overcast', '3qr,close:.47:0:.76:1.25:125:5'), ram_graze=('sheep_ram_graze.glb', None, 'sun', '3qr'), ram_lie=('sheep_ram_lie.glb', None, 'overcast', '3qr'),
- lamb=('sheep_lamb_stand.glb', None, 'overcast', '3qr,side,close:.24:0:.42:.62:125:5'), lamb_graze=('sheep_lamb_graze.glb', None, 'overcast', '3qr'), lamb_lie=('sheep_lamb_lie.glb', None, 'sun', '3qr'),
+ white_bear=('white_bear.glb', None, 'overcast', '3qr,side,close:1.2:.12:1.06:1.8:120:4'), white_bear_s=('white_bear.glb', None, 'sun', '3qr'),
+ seal_pup=('seal_pup.glb', None, 'overcast', '3qr,side,close:.45:.05:.18:.75:115:8'), seal_pup_s=('seal_pup.glb', None, 'sun', '3qr'),
+ seal_cow_a=('grey_seal_cow_a.glb', None, 'overcast', '3qr,close:.72:.08:.42:1.1:115:6'), seal_cow_b=('grey_seal_cow_b.glb', None, 'overcast', '3qr'),
+ seal_bull_a=('grey_seal_bull_a.glb', None, 'sun', '3qr,close:.95:.15:.5:1.5:115:6'), seal_bull_b=('grey_seal_bull_b.glb', None, 'overcast', '3qr,side'),
+ ewe=('sheep_ewe_stand.glb', None, 'overcast', '3qr,side,close:.5:.03:.56:1.0:115:4'), ewe_graze=('sheep_ewe_graze.glb', None, 'sun', '3qr'), ewe_lie=('sheep_ewe_lie.glb', None, 'overcast', '3qr'),
+ ram=('sheep_ram_stand.glb', None, 'overcast', '3qr,close:.5:.03:.60:1.2:115:4'), ram_graze=('sheep_ram_graze.glb', None, 'sun', '3qr'), ram_lie=('sheep_ram_lie.glb', None, 'overcast', '3qr'),
+ lamb=('sheep_lamb_stand.glb', None, 'overcast', '3qr,side,close:.27:.02:.345:.6:115:4'), lamb_graze=('sheep_lamb_graze.glb', None, 'overcast', '3qr'), lamb_lie=('sheep_lamb_lie.glb', None, 'sun', '3qr'),
  sk_ewe=('SK_Sheep_Ewe_LOD0.fbx', 'trot', 'overcast', '3qr'), sk_ram_lod1=('SK_Sheep_Ram_LOD1.fbx', 'trot', 'overcast', '3qr'), sk_lamb=('SK_Sheep_Lamb_LOD0.fbx', 'trot', 'overcast', '3qr'), sk_ewe_lod2=('SK_Sheep_Ewe_LOD2.fbx', 'trot', 'overcast', '3qr'))
 
 

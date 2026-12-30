@@ -81,6 +81,11 @@ def cover(H, cell, X, Z, ha, sd, scree=None, forest=None, volc=0.0, moor=0.0, ic
     w["Boulder"] = np.clip(boulder, 0, 1) * (left - w["Sand"])
     w["Shingle"] = shore * (left - w["Sand"] - w["Boulder"])
     left = np.clip(left - w["Sand"] - w["Boulder"] - w["Shingle"], 0, 1)
+    if cell < 9:                                                                # the bed of a stream: washed gravel, stones where it falls faster
+        bed = sm(16, 34, ha + 6 * n4) * (1 - sm(0.45, 0.8, s)) * left
+        st = sm(0.10, 0.28, s + 0.03 * n3)
+        w["Shingle"] = w["Shingle"] + bed * (1 - st); w["Boulder"] = w["Boulder"] + bed * st
+        left = left - bed
     # snow lies where the wind drops it and the sun does not reach: hollows, the lee (north-east) side, gully floors, the foot of faces.
     # the height only decides how much of that ground still holds it; the edge follows metre-scale relief, broken 0.5 to 5 m
     base_ = np.maximum(snowl, 110.0)
@@ -89,8 +94,8 @@ def cover(H, cell, X, Z, ha, sd, scree=None, forest=None, volc=0.0, moor=0.0, ic
     wide = np.clip((G(H, 45 / cell) - H) / 14.0, -1, 1)
     gut = sm(1.2, 5, ha) * sm(0.35, 0.65, s)
     have = 1.9 * (H + 45 * n1 + 25 * n2 - base_) / 130.0
-    lie = np.clip(have, -1.5, 1.7) + 0.95 * hollow + 0.70 * wide + 0.65 * shade + 0.8 * gut * sm(-1.4, -0.3, have) + 0.42 * n2 + 0.40 * n3 + 0.36 * n4
-    snow = sm(0.30, 0.62, lie - 0.55) * (1 - sm(0.76, 1.02, s + 0.05 * n3)) * sm(-1.45, -0.9, have) * sm(25, 60, H)
+    lie = np.clip(have, -1.5, 1.7) + 0.95 * hollow + 0.70 * wide + 0.65 * shade + 0.8 * gut * sm(-1.4, -0.3, have) + 0.42 * n2 + 0.62 * n3 + 0.60 * n4
+    snow = sm(0.10, 0.85, lie - 0.60) * (1 - sm(0.76, 1.02, s + 0.05 * n3)) * sm(-1.45, -0.9, have) * sm(25, 60, H)
     snow = np.maximum(snow, sm(0.2, 0.6, ice) * (1 - sm(1.0, 1.5, s)))
     late = sm(-0.35, 0.30, lie - 0.55) * sm(-1.45, -0.9, have) * (1 - snow)                        # ground just come out from under it: flat dead straw
     for q in w:
@@ -99,18 +104,18 @@ def cover(H, cell, X, Z, ha, sd, scree=None, forest=None, volc=0.0, moor=0.0, ic
     left = left * (1 - snow)
     wet = np.clip(sm(3, 22, ha) * (1 - sm(0.25, 0.6, s)) + sm(0.02, 0.09, -curv) * 0.5 * (1 - sm(0.3, 0.7, s)), 0, 1)
     wet = np.maximum(wet, sm(4, 16, ha) * sm(0.65, 1.0, s)).astype(np.float32)                  # the rock a stream falls down: black and dripping, moss at the edges
-    fo = 0.0 if forest is None else 0.85 * sm(0.15, 0.95, forest + 0.20 * n3 + 0.16 * n4) * sm(0.02, 0.15, forest)
+    fo = 0.0 if forest is None else 0.85 * sm(0.30, 0.95, forest + 0.20 * n3 + 0.16 * n4) * sm(0.22, 0.50, forest)          # needles and leaves lie only under trees
     w["Forest"] = left * fo
     left = left - w["Forest"]
     bog = sm(0.35, 0.95, wet + 0.14 * n2 + 0.14 * n3 + 0.12 * n4 + 0.25 * moor) * (1 - sm(0.09, 0.22, s))
     w["Bog"] = left * bog * 0.95
     left = left - w["Bog"]
-    peat = bog * sm(1.0, 1.5, n3 + 0.4 * n2) * sm(0.02, 0.06, s)       # hags: bare black banks
+    peat = bog * sm(0.75, 1.3, n3 + 0.4 * n2) * sm(0.02, 0.06, s)       # hags: bare black banks
     w["Peat"] = w["Bog"] * peat
     w["Bog"] = w["Bog"] - w["Peat"]
     w["Peat"] = np.maximum(w["Peat"], wear * left)
     left = np.clip(left - np.maximum(wear * left, 0), 0, 1)
-    heath = 0.85 * sm(0.05, 1.30, 0.03 + 0.20 * n2 + 0.16 * n1 + 0.24 * n3 + 0.28 * n4 + sm(80, 330, H) * 0.34 - wet * 0.6 + 0.45 * moor - 0.3 * sm(0.25, 0.6, big) - 0.35 * (1 - sm(20, 160, sd)) + 1.2 * np.clip(curv, -0.1, 0.12))
+    heath = 0.90 * sm(0.0, 1.05, 0.13 + 0.20 * n2 + 0.16 * n1 + 0.24 * n3 + 0.28 * n4 + sm(80, 330, H) * 0.34 - wet * 0.6 + 0.45 * moor - 0.3 * sm(0.25, 0.6, big) - 0.35 * (1 - sm(20, 160, sd)) + 1.2 * np.clip(curv, -0.1, 0.12))
     w["Heath"] = left * heath
     w["Grass"] = left * (1 - heath)
     tot = sum(w.values())

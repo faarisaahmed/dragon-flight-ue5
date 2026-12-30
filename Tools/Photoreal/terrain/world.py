@@ -10,6 +10,7 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
+import coast
 import common as C
 import land as LD
 import splat
@@ -73,23 +74,48 @@ def heights():
         j, i = C.ij(x, z); q = int(r1 / CELL) + 2; a, b = slice(int(j) - q, int(j) + q + 2), slice(int(i) - q, int(i) + q + 2)
         yy, xx = np.ogrid[a, b]; w_ = 1 - sm(r0, r1, np.hypot(yy - j, xx - i) * CELL)
         H[a, b] = np.where(keep[a, b] > 0, H[a, b], H[a, b] + (old[a, b] - H[a, b]) * w_)
-    C.write_r16(O("Heightmap_8129.r16"), H)
-    H = C.read_r16(O("Heightmap_8129.r16"))
-    png16(O("Heightmap_8129.png"), H)
-    np.save(os.path.join(C.CACHE, "keep.npy"), keep)
-    # the 4033 grid the game's own code reads (11.16 m): the mean round each vertex, today's value where the ground is kept
+    j, i = C.ij(4230.0, 6962.0); q = int(165 / CELL); yy, xx = np.ogrid[-q:q + 1, -q:q + 1]            # the clearing at Lundr is a stage: as it is
+    a, b = slice(int(j) - q, int(j) + q + 1), slice(int(i) - q, int(i) + q + 1); keep[a, b] = np.maximum(keep[a, b], np.hypot(yy, xx) * CELL < 160)
+    H, shel = coast.shape(H, keep, T, big)
+    np.save(os.path.join(C.CACHE, "keep.npy"), keep); np.save(os.path.join(C.CACHE, "shelter.npy"), shel.astype(np.float16))
+    C.write_r16(os.path.join(C.CACHE, "dry.r16"), H)                         # before the streams (water) and the cliff pieces (placements.py)
+    save(H, keep)
+    print(len(done), "islands built; kept as today:", [name(t) for t in T if name(t) not in done and t["names"]], f"max {H.max():.0f} m")
+
+
+def coarse(H, keep):
+    """the 4033 grid the game's own code reads (11.16 m): the mean round each vertex, today's value where the ground is kept"""
     n = 4033
     g = np.arange(n) * (N - 1) / (n - 1)
     gg = np.meshgrid(g, g, indexing="ij")
     H4 = ndimage.map_coordinates(ndimage.gaussian_filter(H, 0.55), gg, order=1)
     k4 = ndimage.map_coordinates(keep, gg, order=1) > 0.97
-    o4 = np.fromfile(OLD("Heightmap_4033.r16"), "<u2").reshape(n, n).astype(np.float32)
-    o4 = (o4 - 32768) / 32
+    o4 = C.read_r16(OLD("Heightmap_4033.r16"))
     H4 = np.where(k4, o4, H4)
-    H4 = np.where((ndimage.map_coordinates(H, gg, order=1) <= 0) & (H4 > 0) & ~k4, -0.1, H4)
-    C.write_r16(O("Heightmap_4033.r16"), H4)
-    png16(O("Heightmap_4033.png"), H4)
-    print(len(done), "islands built; kept as today:", [name(t) for t in T if name(t) not in done and t["names"]], f"max {H.max():.0f} m")
+    return np.where((ndimage.map_coordinates(H, gg, order=1) <= 0) & (H4 > 0) & ~k4, -0.1, H4).astype(np.float32), k4
+
+
+def save(H, keep, H4=None):
+    """both maps, both formats"""
+    C.write_r16(O("Heightmap_8129.r16"), H); png16(O("Heightmap_8129.png"), H)
+    H4 = coarse(H, keep)[0] if H4 is None else H4
+    C.write_r16(O("Heightmap_4033.r16"), H4); png16(O("Heightmap_4033.png"), H4)
+
+
+def waypoints():
+    """way points of the villages' paths stand on the new ground (doors, squares, gates, racks and boats have not moved)"""
+    old, H = C.read_r16(OLD("Heightmap_8129.r16")), C.read_r16(O("Heightmap_8129.r16"))
+    p = O("Settlements.json"); J = json.load(open(OLD("Settlements.json"))); worst, steep = 0.0, [0, 0, 0]
+    so, sn = (np.hypot(*np.gradient(q, CELL)) for q in (old, H))
+    for s_ in J["settlements"]:
+        for nd in s_["paths"]["nodes"]:
+            if nd[3] == "path":
+                j, i = C.ij(nd[0], nd[1])
+                v = float(ndimage.map_coordinates(H, [[j], [i]], order=1)[0])
+                worst = max(worst, abs(v - nd[2])); nd[2] = round(v, 2)
+                steep = [steep[0] + 1, steep[1] + int(so[int(j), int(i)] > .675), steep[2] + int(sn[int(j), int(i)] > .675)]
+    json.dump(J, open(p, "w"), separators=(",", ":"), ensure_ascii=False)
+    print("path way points", steep[0], "too steep to walk (34 degrees):", steep[1], "->", steep[2], f" largest change of height {worst:.0f} m")
 
 
 def tool(path, *a):
@@ -133,7 +159,8 @@ def houses(grow=0.0, n=N):
 def water():
     W = json.load(open(OLD("World.json")))
     old = C.read_r16(OLD("Heightmap_8129.r16"))
-    H = C.read_r16(O("Heightmap_8129.r16"))
+    H = C.read_r16(os.path.join(C.CACHE, "dry.r16"))
+    save(H, np.load(os.path.join(C.CACHE, "keep.npy")))
     T, big = tiles(old)
     rivers, falls = [], []
     yd = houses(7.0); yard = (yd, ndimage.distance_transform_edt(yd, return_distances=False, return_indices=True))
@@ -236,18 +263,6 @@ def water():
     for f in ("Places.json", "Settlements.json", "Hunt.json", "Masks_4096.png", "Masks2_4096.png", "Masks3_4096.png", "GroundNoise_1024.png"):
         if os.path.exists(OLD(f)):
             shutil.copyfile(OLD(f), O(f))
-    # way points of the villages' paths stand on the new ground (doors, squares, gates, racks and boats have not moved)
-    p = O("Settlements.json"); J = json.load(open(p)); worst, steep = 0.0, [0, 0, 0]
-    so, sn = (np.hypot(*np.gradient(q, CELL)) for q in (old, H))
-    for s_ in J["settlements"]:
-        for nd in s_["paths"]["nodes"]:
-            if nd[3] == "path":
-                j, i = C.ij(nd[0], nd[1])
-                v = float(ndimage.map_coordinates(H, [[j], [i]], order=1)[0])
-                worst = max(worst, abs(v - nd[2])); nd[2] = round(v, 2)
-                steep = [steep[0] + 1, steep[1] + int(so[int(j), int(i)] > .675), steep[2] + int(sn[int(j), int(i)] > .675)]
-    json.dump(J, open(p, "w"), separators=(",", ":"), ensure_ascii=False)
-    print("path way points", steep[0], "too steep to walk (34 degrees):", steep[1], "->", steep[2], f" largest change of height {worst:.0f} m")
     np.save(os.path.join(C.CACHE, "flow_ha.npy"), flow)
     print(total, "streams,", joined, "of them join another;", len(keepers), "kept", len(falls), "falls, tallest", max((f["top"] - f["bottom"] for f in falls), default=0), sum(len(r["pts"]) for r in keepers), "points")
     ice(H)
@@ -267,6 +282,11 @@ def water():
         n = max(L["w"], L["h"])
         box.append(dict(level=L["level"], x0=round((L["i0"] + (L["w"] - n) / 2) * L["cell"] - S / 2, 1), z0=round((L["j0"] + (L["h"] - n) / 2) * L["cell"] - S / 2, 1), s=L["cell"], n=n, area=L["area"], depth=L["depth"]))
     W["lakes"] = box
+    keep = np.load(os.path.join(C.CACHE, "keep.npy"))
+    H = coast.carve(H, keep, W["rivers"])
+    C.write_r16(os.path.join(C.CACHE, "wet.r16"), H)
+    save(H, keep)
+    waypoints()
     json.dump(W, open(p, "w"), separators=(",", ":"))
 
 

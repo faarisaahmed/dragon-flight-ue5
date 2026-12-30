@@ -29,7 +29,7 @@ R = {
     "Scree": (5.0, [("rocks_ground_01", 0.45, 1.0, 1, 3.1), ("gray_rocks", 0.35, 1.6, 2, 3.1), ("rock_ground_02", 0.20, 1.0, 3, 3.1)], (0.098, 0.092, 0.084), 0.60, 1.3, (0.70, 0.95)),
     "Sand": (6.0, [("coast_sand_03", 0.62, 1.0, 1, 3.1), ("damp_beach_sand_02", 0.38, 1.0, 3, 0.4)], (0.052, 0.0505, 0.0455), 1.0, 1.45, (0.30, 0.88)),
     "Forest": (4.0, [("forrest_ground_03", 0.55, 1.0, 1, 3.1), ("forest_leaves_02", 0.25, 0.8, 2, 3.1), ("forrest_ground_01", 0.20, 1.0, 3, 3.1)], (0.062, 0.052, 0.029), 0.45, 1.2, (0.75, 0.97)),
-    "Snow": (9.0, [("snow_02", 0.6, 2.0, 2, 0.4), ("snow_02", 0.4, 3.2, 5, 3.1)], (0.76, 0.785, 0.82), 0.15, 0.55, (0.40, 0.75)),
+    "Snow": (9.0, [("snow_02", 0.6, 2.0, 2, 0.4), ("snow_02", 0.4, 3.2, 5, 3.1)], (0.655, 0.675, 0.705), 0.15, 0.75, (0.45, 0.80)),
 }
 
 
@@ -78,7 +78,7 @@ def tnoise(wl, seed, oct=4):
 
 
 BAKED = {   # key: target mean linear albedo, share of the way there, contrast, roughness (top, hollows)
-    "Grass": ((0.096, 0.101, 0.033), 0.85, 1.05, (0.74, 0.93)), "Heath": ((0.070, 0.066, 0.030), 0.8, 1.05, (0.78, 0.95)), "Mud": ((0.070, 0.062, 0.025), 0.8, 1.05, (0.48, 0.85)),
+    "Grass": ((0.096, 0.101, 0.033), 0.85, 1.05, (0.92, 0.99)), "Heath": ((0.070, 0.066, 0.030), 0.8, 1.05, (0.92, 0.99)), "Mud": ((0.070, 0.062, 0.025), 0.8, 1.05, (0.66, 0.95)),
     "Shingle": ((0.088, 0.085, 0.080), 0.8, 0.95, (0.50, 0.85)), "Boulder": ((0.074, 0.071, 0.066), 0.8, 0.95, (0.60, 0.90)),
 }
 
@@ -109,17 +109,42 @@ def baked(key):
     L_ = np.maximum(c @ LUM, 1e-4)
     c = c * (np.clip(L_ / L_.mean(), 0.05, 6) ** (con - 1))[..., None]
     k = v.shape[0] / T
-    big = ndimage.gaussian_filter(c, (0.45 * k, 0.45 * k, 0), mode="wrap")                 # no dark or light patch big enough to be counted as the tile repeats
+    big = wide(c, 0.45 * k)                 # no dark or light patch big enough to be counted as the tile repeats
     c = c / np.maximum(big / big.mean((0, 1)), 0.3) ** 0.55
     c = c * (0.45 + 0.55 * np.clip(v / max(v.mean(), 0.05), 0, 1.35))[..., None]              # the shade between the stems and stones, which the shader cannot know from far
     if key in ("Heath", "Grass", "Mud"):                                                       # once more with the shade in it: heather patches come from the splat, not from the tile
-        big = ndimage.gaussian_filter(c, (0.55 * k, 0.55 * k, 0), mode="wrap")
+        big = wide(c, 0.55 * k)
         c = c / np.maximum(big / big.mean((0, 1)), 0.3) ** 0.8
     c = np.clip(c * (np.array(target) / c.mean((0, 1))) ** way, 0.002, 0.92)
     lo, hi = np.percentile(h, (0.5, 99.7))
     q = np.clip((h - lo) / (hi - lo), 0, 1)
     r = rr[1] + (rr[0] - rr[1]) * np.clip(v * 1.2, 0, 1)
     save(key, c, n, np.clip(v * 1.15, 0, 1), r, q, T, [], made_from="Data/Photoreal/" + ("Plants" if key in ("Grass", "Heath", "Mud") else "Cliffs (boulder_*)"), disp_m=round(float(hi - lo), 3))
+
+
+def wide(c, sg):
+    """a very wide wrapped blur, done on an eighth of the picture"""
+    q = c.reshape(c.shape[0] // 8, 8, c.shape[1] // 8, 8, -1).mean((1, 3))
+    q = ndimage.gaussian_filter(q, (sg / 8, sg / 8, 0), mode="wrap")
+    n = q.shape[0]; g = (np.arange(c.shape[0]) + .5) / 8 - .5; i = np.floor(g).astype(int); f = (g - i).astype(np.float32)[:, None, None]
+    q = q[i % n] * (1 - f) + q[(i + 1) % n] * f; f = f[:, 0][None]
+    return q[:, i % n] * (1 - f) + q[:, (i + 1) % n] * f
+
+
+def again(key):
+    """the shipped turf layers without their bakes: matt (grass has no sheen from above), and no patch over a metre and a half to be counted"""
+    f = os.path.join(C.GROUND, key, f"T_{key}_"); J = json.load(open(os.path.join(C.GROUND, "layers.json")))[key]
+    if J.get("matt"):
+        return
+    c = srgb2lin(np.asarray(Image.open(f + "diff.jpg").convert("RGB"), np.float32) / 255); k = c.shape[0] / J["tile_m"]; m = c.mean((0, 1))
+    for sg, p in ((.8, .85), (.35, .5)):
+        big = wide(c, sg * k); c = c / np.maximum(big / big.mean((0, 1)), .3) ** p
+    c *= m / c.mean((0, 1))
+    Image.fromarray(np.clip(lin2srgb(c) * 255 + .5, 0, 255).astype(np.uint8)).save(f + "diff.jpg", quality=93, subsampling=0)
+    a = np.asarray(Image.open(f + "arm.jpg").convert("RGB"), np.float32) / 255; g = a[..., 1]; lo, hi = np.percentile(g, (1, 99)); r0, r1 = BAKED[key][3]
+    a[..., 1] = r0 + np.clip((g - lo) / max(hi - lo, .02), 0, 1) * (r1 - r0)
+    Image.fromarray(np.clip(a * 255 + .5, 0, 255).astype(np.uint8)).save(f + "arm.jpg", quality=92, subsampling=0)
+    p = os.path.join(C.GROUND, "layers.json"); q = json.load(open(p)); q[key]["matt"] = True; json.dump(q, open(p, "w"), indent=1); print(key, "matt and flat")
 
 
 def basalt():
@@ -131,11 +156,16 @@ def basalt():
     ch = c / np.maximum(L_, 1e-4)[..., None]; cm = c.mean((0, 1)) / L_.mean()
     t = np.array((0.074, 0.070, 0.065), np.float32); tl = float(t @ LUM)
     c = np.clip((t / tl) * (1 + 0.6 * (ch / cm - 1)) * (np.clip(L_ / L_.mean(), 0.05, 4) ** 1.15)[..., None] * tl, 0.004, 0.9)
+    k = N / 7.0                                                              # no block bigger than half a metre may be counted across a hillside
+    for sg, p in ((1.0, .8), (.45, .55)):
+        big = wide(c, sg * k); c = c / np.maximum(big / big.mean((0, 1)), .3) ** p
     h = np.clip(0.75 * o[..., 0] + 0.25 * np.clip(L_ / L_.mean() / 2, 0, 1), 0, 1)
     save("Basalt", c, n, o[..., 0], np.clip(o[..., 1], 0.5, 0.95), h, 7.0, [], made_from="Data/Photoreal/Cliffs/rock/T_BasaltBlock")
 
 
 def make(key):
+    if key in ("Grass", "Heath", "Mud") and not os.path.exists(os.path.join(C.CACHE, f"bake_{key}.npz")):
+        return again(key)
     if key in BAKED:
         return baked(key)
     if key == "Basalt":

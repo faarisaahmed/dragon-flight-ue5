@@ -171,6 +171,32 @@ def band_c(b, h, t):
     band(b, 32., 4., 833, h or .045, t or 700_000, n=1, depth=13., wedges=10, most=4.5, foots=60)
 
 
+@piece
+def cliff_wall_f(b, h, t):
+    """76 m, broken above: a leaning shoulder of grass on one side, a deep chimney, a buttress that stops halfway."""
+    wall(b, 60., 76., (.5, .8, .3, 1.4, .4), [(17., -.06, 1.8, 10., 2., .06, .50, 40.), (-20., .10, .8, 12., .4, .05, .95, 44.), (1., .03, .6, 7., .3, .03, .7, 58.)], caves=[(16., 2.4, 8., 6.), (-9., 1.6, 4., 4.)], butts=[(-6., 13., 3.5, 38.)], rim=dict(A=7., w=5., bias=.2, size=3.4), seed=139, h=h or .10, tris=t or 1_700_000,
+         depth=30., lean=(-.02, .05), cover=.75, steep=(46., 57.), rough=1.6, slabs=(.0, .11), brow=(.35, .9), hinge=(.5, .9), wedges=9, saddle=.4, look=dict(wet=.6, mauve=.35, guano=.45, green=.45), faults=[(8., .08, -2.2), (-24., -.05, 1.8)])
+
+
+def low_cliff(b, W, top, seed, h, t, **k):
+    """A low rocky shore: one or two flows over the sea, half of it fallen."""
+    rng = np.random.default_rng(seed)
+    wall(b, W, top, (), seed=seed, h=h, tris=t, depth=22., most=11., flows=thin(top + 4., 2, rng, ["Jointed", "Ledge", "Block"], .35), crest=.7, land=.16, notch=2., face=(3., 10.), step=(.6, 2.4), cover=.85, steep=(44., 56.), slabs=(.03, .32), brow=(.5, 1.2), hinge=(.4, .85), widths=(3., 11.), wedges=9, foots=60,
+         rim=dict(A=3.2, w=2.4, bias=.25, size=1.7), end=(.8, .12, .5, .6), look=dict(green=.5, ochre=.4, pale=.45), **k)
+
+
+@piece
+def cliff_low_a(b, h, t):
+    """58 m long, 16 m high, with a geo."""
+    low_cliff(b, 58., 16., 866, h or .065, t or 1_200_000, gullies=[(-11., .1, 1.6, 6., 3., .3, .9, 6.), (13., -.1, .8, 5., .5, .2, .9, 7.)], caves=[(-11., 1.6, 3.5, 4.)])
+
+
+@piece
+def cliff_low_b(b, h, t):
+    """54 m long, 11 m high."""
+    low_cliff(b, 54., 11., 877, h or .06, t or 1_100_000, gullies=[(6., .12, 1., 5., 1., .3, .9, 4.)])
+
+
 def tail(b, side, seed, h, t):
     """46 m: where a wall ends. 35 m high at one side, down to nothing at the other."""
     lo = lambda x: 40. * ss(-9., 23., side * x + 2.5 * torch.sin(x * .31 + seed)) ** 1.25
@@ -207,7 +233,7 @@ def shaped(b, ring, top, back, seed, h, tris, land_dir=None, look=None, crest=1.
     K = R.Rock(rings, sh, fl, seed, win=win, warp=warp, foot=foot, topfn=base, closed=closed, cut=cut, prism=prism, fall=rim, planes=erode.Planes(planes) if len(planes) else None, blocky=blocky)
     a = np.concatenate(rings)
     z1 = float(K.smooth[-1].max()) + 2.5
-    b.rock(K, (*(a.min(0) - pad), zmin), (*(a.max(0) + (pad if back_y is None else np.array([pad, 1.5]))), z1), h, tris, dict(look or {}, tide=tide, cap=cap), buried=buried)
+    b.rock(K, (*(a.min(0) - pad), zmin), (*(a.max(0) + (pad if back_y is None else np.array([pad, 1.5]))), z1), h, tris, dict(look or {}, tide=tide), buried=buried)
     zt = 9. if tide else .5
     if prism:
         zt = fl[prism["flow"]]["top"] * .92
@@ -284,7 +310,7 @@ def sea_stack_a(b, h, t):
 @piece
 def sea_stack_b(b, h, t):
     """38 m, a blade (Reynisdrangar): two great fractures meet in a ragged edge that rises to one end."""
-    stack(b, 40., 11.5, 8.5, (.5, .4, .4), 112, h or .065, t or 1_500_000, tilt=(.0, .0), n=8, lean=(.0, .05), swap={0: "Block", 3: "Ledge"}, rim=dict(A=5., w=3., bias=.2, size=2.4, wob=2.4), planes=[(8., 80., 19., 7.), (176., 62., 20., 6.), (96., 80., 18., 5.6), (-82., 75., 18., 5.4), (-140., 66., 22., 6.5)], cap=.4, cover=.3, look=dict(guano=.55, ochre=.5, gold=.95))
+    stack(b, 40., 11.5, 8.5, (.5, .4, .4), 112, h or .065, t or 1_500_000, tilt=(.0, .0), n=8, lean=(.0, .05), swap={0: "Block", 3: "Ledge"}, rim=dict(A=5., w=3., bias=.2, size=2.4, wob=2.4), planes=[(8., 80., 19., 7.), (176., 62., 20., 6.), (96., 80., 18., 5.6), (-82., 75., 18., 5.4), (-140., 66., 22., 6.5)], cap=.4, cover=.3, look=dict(guano=.55, ochre=.5, gold=.95, cap=.5))
 
 
 @piece
@@ -296,13 +322,13 @@ def sea_stack_c(b, h, t):
 @piece
 def sea_stack_d(b, h, t):
     """72 m, the witch (Kellingin): a long wall of rock whose back climbs to a narrow leaning peak, with a lower head at its foot."""
-    stack(b, 74., 21., 11., (.8, .4, .6, .6, .4), 134, h or .095, t or 1_700_000, tilt=(.1, .05), n=10, lean=(.0, .05), face=(5., 12.), step=(.6, 2.4), rim=dict(A=8., w=4., bias=.2, size=3.4, wob=3.4, sh=[(180., 10., 34., .5)]), planes=[(182., 55., 42., 4.), (4., 84., 36., 15.5), (92., 79., 34., 7.6), (-88., 77., 34., 7.4), (-130., 68., 44., 7.), (60., 72., 56., 9.)], cap=.4, cover=.4, look=dict(guano=.5, wet=.6, gold=.7))
+    stack(b, 74., 21., 11., (.8, .4, .6, .6, .4), 134, h or .095, t or 1_700_000, tilt=(.1, .05), n=10, lean=(.0, .05), face=(5., 12.), step=(.6, 2.4), rim=dict(A=8., w=4., bias=.2, size=3.4, wob=3.4, sh=[(180., 10., 34., .5)]), planes=[(182., 55., 42., 4.), (4., 84., 36., 15.5), (92., 79., 34., 7.6), (-88., 77., 34., 7.4), (-130., 68., 44., 7.), (60., 72., 56., 9.)], cap=.4, cover=.4, look=dict(guano=.5, wet=.6, gold=.7, cap=.5))
 
 
 @piece
 def sea_stack_e(b, h, t):
     """102 m, the landmark (Stac Lee): a blunt leaning wedge, sheer on one side, its broad slanting back white with gannets."""
-    stack(b, 104., 34., 23., (1.0, .5, .6, .8, .4, .5, .4), 157, h or .125, t or 1_900_000, tilt=(.16, .10), n=11, lean=(.0, .045), face=(6., 17.), step=(1., 4.), rim=dict(A=9., w=6., bias=.1, size=4.6, wob=5.), planes=[(184., 60., 58., 16.), (2., 93., 50., 28.), (88., 77., 50., 17.5), (-86., 74., 50., 17.), (-140., 64., 62., 17.), (40., 70., 84., 20.), (190., 32., 97., -4.)], look=dict(guano=1.0, pale=.4, wet=.6, gold=.35), cap=.35, cover=.25, capr=2.0, foots=8)
+    stack(b, 104., 34., 23., (1.0, .5, .6, .8, .4, .5, .4), 157, h or .125, t or 1_900_000, tilt=(.16, .10), n=11, lean=(.0, .045), face=(6., 17.), step=(1., 4.), rim=dict(A=9., w=6., bias=.1, size=4.6, wob=5.), planes=[(184., 60., 58., 16.), (2., 93., 50., 28.), (88., 77., 50., 17.5), (-86., 74., 50., 17.), (-140., 64., 62., 17.), (40., 70., 84., 20.), (190., 32., 97., -4.)], look=dict(guano=1.0, pale=.4, wet=.6, gold=.35, cap=.8), cap=.35, cover=.25, capr=2.0, foots=8)
 
 
 @piece
@@ -355,19 +381,19 @@ def crag(b, top, a, bb, seed, h, tris, n, sets, tilt=(.2, .1), turn=0., foots=0,
 @piece
 def crag_a(b, h, t):
     """12 m, a broken buttress with a grass shelf."""
-    crag(b, 12., 7., 5.5, 201, h or .04, t or 900_000, 3, ["Jointed", "Ledge"], foots=26, tilt=(.12, .22), rim=dict(sh=[(190., 3., 8.4, .7)]))
+    crag(b, 12., 7., 5.5, 201, h or .04, t or 900_000, 3, ["Jointed", "Ledge"], foots=40, tilt=(.12, .22), planes=[(196., 58., 7., 4.), (-82., 76., 6., 4.6), (88., 58., 8., 3.6), (12., 80., 6., 6.)])
 
 
 @piece
 def crag_b(b, h, t):
     """17 m, a tall narrow buttress."""
-    crag(b, 17., 5.6, 4.6, 212, h or .04, t or 1_000_000, 3, ["Jointed", "Ledge", "Block"], foots=22, tilt=(-.3, .15), rim=dict(A=4., sh=[(10., .8, 13., 1.3), (-80., 2., 14., 1.6)]))
+    crag(b, 17., 5.6, 4.6, 212, h or .04, t or 1_000_000, 3, ["Jointed", "Ledge", "Block"], foots=36, tilt=(-.3, .15), rim=dict(A=4.), planes=[(8., 62., 10., 3.6), (172., 84., 8., 4.8), (-85., 77., 8., 3.8), (95., 66., 10., 3.), (-40., 66., 11., 4.)])
 
 
 @piece
 def crag_d(b, h, t):
     """7 m, a long low scarp."""
-    crag(b, 6.5, 11., 4.2, 234, h or .036, t or 900_000, 2, ["Ledge", "Jointed"], foots=34, tilt=(.04, .16), rim=dict(A=2.4, sh=[(185., 6., 4.2, .3)]))
+    crag(b, 6.5, 11., 4.2, 234, h or .036, t or 900_000, 2, ["Ledge", "Jointed"], foots=50, tilt=(.04, .16), rim=dict(A=2.4), planes=[(-92., 74., 3., 3.4), (90., 40., 5., 1.), (184., 50., 3., 7.5), (-4., 56., 3., 8.)])
 
 
 # ------------------------------------------------------------------------------------------------ columns

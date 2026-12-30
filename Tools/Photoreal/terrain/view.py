@@ -533,6 +533,19 @@ def meadow(cam, head, hn, meta, prep, reach):
             SC.put("PL_" + KIT[k][rng.integers(len(KIT[k]))], x, -z, float(y) - 0.02, rng.random() * 6.28, rng.uniform(0.95, 1.15), tuple(nn))
             got += 1
     print("plant patches:", got)
+    # the woods of the forest mask (the game's scatter plants them from the same picture), so that no forest floor lies bare in a review
+    F, wood = A["Forest"], [k for k in ("pine_wind_a", "pine_wind_b", "spruce_wind_a", "spruce_wind_b", "birch_a", "birch_b", "birch_c") if os.path.exists(os.path.join(S.ROOT, "Data/Photoreal/Plants", f"PL_{k}.glb"))]
+    far, st, trees = float(os.environ.get("TREES", 260)), 6.5, 0
+    for j in range(-int(far / st), int(far / st) + 1):
+        for i in range(-int(far / st), int(far / st) + 1):
+            x, z = cam[0] + (i + rng.uniform(-.45, .45)) * st, cam[1] + (j + rng.uniform(-.45, .45)) * st; r = math.hypot(x - cam[0], z - cam[1])
+            if not wood or r > far or r < 4 or (x - cam[0]) * math.sin(hd) - (z - cam[1]) * math.cos(hd) < 0.5 * r:
+                continue
+            u, v = (x - meta["x0"]) / meta["cell"], (z - meta["z0"]) / meta["cell"]; a, b = int(v), int(u)
+            m = F.shape[0] - 1; w = F[int((z - meta["z0"]) / e * m), int((x - meta["x0"]) / e * m)]
+            if rng.random() < w * 1.1 - .15:
+                SC.put("PL_" + wood[rng.integers(len(wood))], x, -z, float(hn[a:a + 2, b:b + 2].min()) - .1, rng.random() * 6.28, rng.uniform(.7, 1.15)); trees += 1
+    print("trees:", trees)
 
 
 def cloud_shadows(cover, z=2600.0):

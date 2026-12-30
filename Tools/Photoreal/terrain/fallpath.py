@@ -84,6 +84,8 @@ for f in W["falls"]:
                     if e - 8 < a < e + OUT - 0.5: best = max(best, a)
         s.append(best)
     s = np.maximum.accumulate(np.maximum(np.array(s) + 0.7, 0.55 * np.sqrt(np.maximum(f["top"] - ys, 0))))
+    if len(s) > 5:                                                      # water falls in one curve: the kinks go, but never back into the rock
+        k = np.convolve(np.pad(s, 4, mode="edge"), np.hanning(11)[1:-1] / np.hanning(11).sum(), "valid"); s = np.maximum.accumulate(np.maximum(k, s - .3))
     q = np.array([x, z]) + d * (s[0] - 1.6)
     brow = float(np.clip(below(*q, f["top"] + 7, near), f["top"] - 1, f["top"] + 6.5)) + 0.2                          # over the rock's own brow
     path = [[*q, brow]] + [[x + d[0] * a, z + d[1] * a, y] for a, y in zip(s, ys)]

@@ -141,6 +141,11 @@ def merge(L):
     return dict(v=np.concatenate(V), n=np.concatenate(N), uv=np.concatenate(U), f=np.concatenate(F))
 
 
+def refit(P, F, B, D, g, tris=24000):
+    """move a mesh from the joints it was made with (B) to other joints (D) with bone-heat weights; returns the new points and the weights"""
+    names = [b for b in B if b != 'root']; v, f = simplify(P, F, tris); W = heat(v, f, B, names); d, i = cKDTree(v).query(P, k=8, workers=8); w = np.maximum(1 - d / (d[:, -1:] + 1e-6), 1e-4) ** 2 / (d + 1e-3 * np.ptp(P[:, 0])); W = (W[i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1); return U.bonefit(P, W, names, B, D, g) / W.sum(1, keepdims=True), W, names
+
+
 class Animal:
     hair = (('streak', .014, .0009, 12), ('fine', .007, .00040, 8)); nrow = 8; cols = 8; scatter = .20; jl = (.72, 1.18); sizes = dict(tris=60000, tex=4096); slot = '_fur'; patch = dict(); card_kw = dict(); fh = .0045; fstep = .004; spots = (); lodL = (0, .010, .014); wsmax = (1.6, 2.4, 4.5); weights = None; lash = None
 
@@ -197,7 +202,7 @@ class Animal:
         if wr is not None: o['w'] = wr[ci]
         return o
     def repose(s, P, N, D, L, lift, root): return D, L, lift
-    def seg(s, L, lod): return (np.where(L < .010, 1, np.where(L < .045, 2, 3)) if lod == 0 else np.where(L < .05, 1, 2)).astype(int)
+    def seg(s, L, lod): return (np.where(L < .010, 1, np.where(L < .016, 2, np.where(L < .045, 3, 4))) if lod == 0 else np.where(L < .05, 1, 2)).astype(int)
 
     # ---- files
     def static(s, path, name, tex, budget, pose=None, seed=3, flat=None, extra=None):
@@ -212,12 +217,13 @@ class Animal:
         if flat is not None: [q.__setitem__('v', flat(q['v'])) for q in P]
         cb = os.path.join(C, tex); mats = [dict(name=name + '_skin', bc=cb + '_BC.jpg', nr=cb + '_NRM.jpg', orm=cb + '_ORM.jpg'), dict(name=name + s.slot, bc=s.atlas + '_BaseColor.png', nr=s.atlas + '_Normal.png', orm=s.atlas + '_ORM.png', mask=True, cut=.35)]; glb.write(path, name, P, mats); V = np.concatenate([q['v'] for q in P]); print('DATA', os.path.basename(path), 'tris', [len(q['f']) for q in P], 'bounds', V.min(0).round(3), V.max(0).round(3), 'MB %.1f' % (os.path.getsize(path) / 1e6), flush=True)
 
+    def trim(s, sk): return sk
     def lods(s, key, name, tex, mats, skin_tris=(18000, 7000, 2400), total=(59000, 20000, 6500)):
         """cache/<key>_LOD<n>.npz for fbx_out.py"""
         z = np.load(os.path.join(C, tex + '_skin.npz')); sk0 = {k: z[k] for k in z.files}
         for l in (0, 1, 2):
-            sk = lod_mesh(sk0, skin_tris[l], s.spots); sk['w'] = s.spec(sk); L = [sk]
-            for (v, n, f, u), bone in s.parts(np.random.default_rng(11), l): w = np.zeros((len(v), len(s.names))); w[:, s.names.index(bone)] = 1; L.append(dict(v=v, n=n, uv=u, f=np.asarray(f), w=w))
+            sk = lod_mesh(sk0, skin_tris[l], s.spots); sk['w'] = s.spec(sk); sk = s.trim(sk); L = [sk]
+            for (v, n, f, u), bone in s.parts(np.random.default_rng(11), l): w = np.zeros((len(v), len(s.names))); [w.__setitem__((slice(None), s.names.index(b_)), k_) for b_, k_ in (bone.items() if isinstance(bone, dict) else ((bone, 1),))]; L.append(dict(v=v, n=n, uv=u, f=np.asarray(f), w=w))
             a = merge(L); a['w'] = np.concatenate([q['w'] for q in L]); c = s.groom(sk, total[l] - len(a['f']), l, w=sk['w']); s.npz(key, name, l, a, c, mats)
     def npz(s, key, name, l, a, c, mats):
         b = s.bones; ns = list(b); np.savez(os.path.join(C, f'{key}_LOD{l}.npz'), name=name, mats=mats, bones=ns, parents=[b[n][2] or '' for n in ns], heads=[b[n][0] for n in ns], tails=[b[n][1] for n in ns], names=s.names, v=np.concatenate([a['v'], c['v']]).astype('f4'), n=nrm(np.concatenate([a['n'], c['n']])).astype('f4'), uv=np.concatenate([a['uv'], c['uv']]).astype('f4'), f=np.concatenate([a['f'], c['f'] + len(a['v'])]).astype('i4'), m=np.r_[np.zeros(len(a['f']), 'i4'), np.ones(len(c['f']), 'i4')], w=np.concatenate([a['w'], c['w']]).astype('f4'))

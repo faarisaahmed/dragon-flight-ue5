@@ -341,7 +341,7 @@ def paint(K, P, F, info, look):
     if L["guano"] > 0:
         zone = ss(-.1, .5, fb(.06, .06, .09, 3, 214, 7.) + (L["guano"] - .5)) * ss(9., 15., zd + 3 * mid)
         # they sit on sills and block tops: white there, and in fans that run down from each and fade over a few metres
-        seat = ss(.45, .85, N[:, 2]) * ss(-.25, .45, fb(.22, .22, .22, 3, 226)) * torch.where(f == len(K.f) - 1, L.get("cap", .45), 1.)
+        seat = ss(.45, .85, N[:, 2]) * ss(-.25, .45, fb(.22, .22, .22, 3, 226)) * torch.where(f == len(K.f) - 1, L.get("cap", .06), 1.)
         dn = droppings(P, seat * zone)
         lines = .35 + .65 * ss(-.25, .5, S.fbm(torch.stack([x * 1.9, y * 1.9, z * .13], 1), 4, 215) * 2)
         g = torch.maximum(seat * zone * (.75 + .25 * fine), dn * lines * ss(.65, .3, N[:, 2]))

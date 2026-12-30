@@ -45,7 +45,7 @@ def pose(arm,name):
         r.move('pelvis',(0,0,-.02)); r.pitch('pelvis',2.5); r.pitch('neck_01',-14.3); r.pitch('neck_02',-11.7); r.pitch('head',-32); r.pitch('jaw',24)
         for h,sd in ((0,'l'),(0,'r'),(1,'l'),(1,'r')): r.leg(h,sd,0,0)
     elif name=='curl':
-        for n,(p,y) in dict(tail_01=(16,0),tail_02=(14,3),tail_03=(24,5),tail_04=(38,8)).items(): r.pitch(n,p); r.yaw(n,y) # hound_fur.TAIL_CURL
+        for n,(p,y) in dict(tail_01=(0,3)).items(): r.pitch(n,p); r.yaw(n,y) # the closed curl is built into the rest pose
     elif name=='sniff':
         r.pitch('neck_01',13); r.pitch('neck_02',11); r.pitch('head',26)
         for h,sd in ((0,'l'),(0,'r'),(1,'l'),(1,'r')): r.leg(h,sd,0,0)
