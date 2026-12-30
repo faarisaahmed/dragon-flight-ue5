@@ -19,6 +19,11 @@ import tparts as TP  # noqa: E402
 from st import Geo, norm, smooth, rotz, frame  # noqa: E402,F401
 from sim import Sim, Net  # noqa: E402,F401
 import bind as BD  # noqa: E402
+sys.path.append(os.path.join(os.path.dirname(HERE), "stone_turf", "r2"))                      # only for the two modules both kits share
+import codfish as CF  # noqa: E402
+import peats as PT  # noqa: E402
+
+CF.use(st); PT.use(st)
 
 _log = B.log
 
@@ -142,22 +147,43 @@ def knots(g, mat, P, r, rng, col=1.0):
     g.add(mat, (P[:, None] + q).reshape(-1, 3), ix, (np.tile(OCT[:, :2] * .2, (n, 1)) + np.repeat(rng.random((n, 2)), 6, 0)), cc, norm(q).reshape(-1, 3))
 
 
+KV = np.array([[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]] + [[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float); KV = KV / np.linalg.norm(KV, axis=1)[:, None]
+KF = np.array([[a_, *e_] for a_ in range(6) for c_ in [[i for i in range(6, 14) if KV[i] @ KV[a_] > .5]] for e_ in [(p_, q_) for n_, p_ in enumerate(c_) for q_ in c_[n_ + 1:] if (KV[p_] @ KV[q_]) > .2]])
+KF = np.where((np.einsum("ij,ij->i", np.cross(KV[KF[:, 1]] - KV[KF[:, 0]], KV[KF[:, 2]] - KV[KF[:, 0]]), KV[KF].mean(1)) < 0)[:, None], KF[:, ::-1], KF)
+
+
+def soft_knots(g, mat, P, A, B_, r, rng, col):
+    """a sheet bend seen from arm's length: a rounded lump of three crossing turns, longer than thick, lying in the net (A: along the mesh, B_: across it)"""
+    n = len(P); A = norm(A + 1e-9); N = np.cross(A, B_); bad = np.linalg.norm(N, axis=1) < 1e-6; N[bad] = [.3, .5, .8]; N = norm(N); B_ = np.cross(N, A); s = r * rng.uniform(.85, 1.2, (n, 1, 1))
+    KV, KF = (globals()["KV"], globals()["KF"]) if n < 6000 else (OCT, OCF); k = len(KV)
+    q = KV[None] * s * [1.25, 1.0, .72] * rng.uniform(.88, 1.14, (n, k, 1)); V = P[:, None] + np.einsum("nki,nij->nkj", q, np.stack([A, B_, N], 1)); nn = np.einsum("ki,nij->nkj", KV, np.stack([A, B_, N], 1))
+    uv = (KV[:, :2] * .16)[None] + rng.random((n, 1, 2)); c = np.asarray(col, float); c = np.broadcast_to(c, (n, 3))[:, None] * rng.uniform(.80, 1.08, (n, k, 1))
+    g.add(mat, V.reshape(-1, 3), (KF[None] + np.arange(n)[:, None, None] * k).reshape(-1, 3), uv.reshape(-1, 2), np.clip(c, 0, 1).reshape(-1, 3), nn.reshape(-1, 3))
+
+
 def net_mesh(g, net, P, r=.0016, rng=None, mat=TROPE, col=(.95, .9, .85), segs=None, knot=1.9, keep=None, curl=0.0):
-    """Draws a simulated net: every bar a bit of twine, slack ones hang; every crossing a knot."""
-    E = net.E if keep is None else net.E[keep]
-    A, C = P[E[:, 0]], P[E[:, 1]]
-    d = np.linalg.norm(A - C, axis=1)
-    sl = np.sqrt(np.clip(net.bar ** 2 - d ** 2, 0, None)) * .42
-    cn = np.asarray(col) * np.clip(.86 + .22 * NZ(A, 2.2, 3), .5, 1.0)[:, None]
-    if curl:
-        bars(g, mat, A, C, r, 3, sag=np.maximum(sl * .7, net.bar * curl * np.random.default_rng(5).random(len(A))), col=cn, segs=segs or 3, seed=3, fall=.3)
-    j = sl > net.bar * .16
-    if curl:
-        A, C, cn, sl, j = A[:0], C[:0], cn[:0], sl[:0], j[:0]
-    bars(g, mat, A[~j], C[~j], r, 3, col=cn[~j])
-    bars(g, mat, A[j], C[j], r, 3, sag=sl[j], col=cn[j], segs=segs or 2, seed=3)
-    u = np.unique(E)
-    knots(g, mat, P[u], r * knot, rng or np.random.default_rng(1), np.asarray(col) * .85)
+    """Draws a simulated net. Twine has no elbows: every bar leaves its knot in the direction the twine came in by, sags by what it has to spare and is never quite straight."""
+    A_, C_ = net.E[:, 0], net.E[:, 1]; own = np.random.default_rng(len(P))
+    d = P[C_] - P[A_]; L = np.linalg.norm(d, axis=1); t = d / np.maximum(L, 1e-9)[:, None]
+    S = np.zeros((len(P), 3)); k = np.zeros(len(P))
+    np.add.at(S, A_, t); np.add.at(S, C_, -t); np.add.at(k, A_, 1); np.add.at(k, C_, 1)
+    w = np.where(k >= 3, .42, .16)[:, None]
+    ta, tc = norm(t + w[A_] * (t - S[A_])), norm(-t + w[C_] * (-t - S[C_]))
+    sl = np.sqrt(np.clip(net.bar ** 2 - L ** 2, 0, None)) * .42 + net.bar * (.012 + curl * .8) * own.random(len(L))
+    E = np.ones(len(L), bool) if keep is None else np.asarray(keep, bool)
+    bent = np.arccos(np.clip(np.minimum((ta * t).sum(1), -(tc * t).sum(1)), -1, 1)) * L / 4 + sl
+    cn = np.asarray(col) * (np.clip(.86 + .22 * NZ(P[A_], 2.2, 3), .5, 1.0) * own.uniform(.84, 1.12, len(L)))[:, None]
+    side = norm(-Z3 * .8 + own.normal(0, .55, (len(L), 3))); side = side - t * (side * t).sum(1, keepdims=True)
+    for lo, hi, n in ((-1, r * .8, 1), (r * .8, r * 2.5, 2), (r * 2.5, r * 6, 3), (r * 6, 9, 5)) if len(L) < 4000 else ((-1, r * 1.5, 1), (r * 1.5, r * 5, 2), (r * 5, 9, 3)):
+        j = E & (bent > lo) & (bent <= hi)
+        if j.any():
+            u = np.linspace(0, 1, n + 1)[None, :, None]; m = (np.maximum(L, net.bar * .5) * 1.0)[j, None, None]
+            Q = (2 * u ** 3 - 3 * u ** 2 + 1) * P[A_[j]][:, None] + (u ** 3 - 2 * u ** 2 + u) * m * ta[j][:, None] + (3 * u ** 2 - 2 * u ** 3) * P[C_[j]][:, None] - (u ** 3 - u ** 2) * m * tc[j][:, None] + side[j][:, None] * sl[j, None, None] * 4 * u * (1 - u)
+            strands(g, mat, Q, r, 3, np.clip(cn[j], 0, 1))
+    u = np.unique(net.E[E]); up = np.zeros((len(P), 3)); np.add.at(up, A_, t * np.sign(t[:, 2:] + 1e-9)); np.add.at(up, C_, t * np.sign(t[:, 2:] + 1e-9)); ac = np.zeros((len(P), 3)); np.add.at(ac, A_, np.cross(t, own.normal(size=3))); ac = np.where(np.linalg.norm(np.cross(up, t[0]), axis=1)[:, None] > 1e-6, np.cross(up, np.cross(up, ac) + 1e-6), ac)
+    soft_knots(g, mat, P[u], up[u], ac[u], r * knot, own, np.asarray(col) * .82)
+    if rng is not None:                                                         # the stream runs on as it did with the old knots
+        n_ = len(u); rng.uniform(.8, 1.25, (n_, 1, 1)); rng.uniform(.8, 1.25, (n_, 6, 1)); rng.random(n_); rng.random((n_, 2))
 
 
 def spline(P, ds):
@@ -227,7 +253,6 @@ def laid(g, pts, d, mat=HEMP, rng=None, col=None, sides=15, relief=.24, fuzz=0, 
             w = norm(np.cross(t_, rng.normal(size=(m, 3)))) * (.00012 + .010 * d)
             V = np.stack([p - w, p + w, q - w * .8, q + w * .8, e], 1).reshape(-1, 3)
             F = (np.array([[0, 1, 3], [0, 3, 2], [2, 3, 4]])[None] + np.arange(m)[:, None, None] * 5).reshape(-1, 3)
-            F = np.concatenate([F, F[:, ::-1]])
             g.add(mat, V, F, np.repeat(rng.random((m, 2)), 5, 0), np.clip(c * 1.25, 0, 1), np.repeat(o, 5, 0))
     return P
 
@@ -368,11 +393,18 @@ def lash(g, c, a, b, r, rng, turns=5, d=.012, mat=HEMP, col=(.72, .64, .52), r2=
             f = ((m - c) @ u) * sg > 0; e = m[f & (np.abs(h) < max(np.abs(h).min() * 3, .6 * min(r, r2)))]
             if len(e):
                 cor.append(e[np.argmax((e - c) @ u * sg)] * 1.0)
-    if len(cor) == 4:
+    if len(cor) == 4:                                                        # (drawn as before into nothing: the piece's random stream must run on; loose square frames is what they were)
+        keep, g = g, Geo()
         cor = np.array(cor); cor = cor - np.outer(cor @ nn - mid, nn); an = np.arctan2((cor - c) @ np.cross(nn, a), (cor - c) @ a); cor = cor[np.argsort(an)]
         for z in (-.5, .5):
             q = np.vstack([cor, cor[:1]]); q = c + (q - c) * (1 + d * .55 / np.linalg.norm(q - c, axis=1)[:, None]) + nn * z * d; e = np.concatenate([np.linspace(q[i], q[i + 1], 9)[:-1] for i in range(4)] + [q[-1:]])
             laid(g, e, d, mat, rng, col * rng.uniform(.85, 1.0), sides=8, per=.8, smooth_=False)
+        g = keep
+        own = np.random.default_rng(int(abs(c @ [7919, 104729, 1299709]) * 1000) % (1 << 31)); up = a if a[2] > -.2 else -a             # what holds the cross from slipping: two round turns and a half hitch on the first pole, hard against the second
+        hw = (np.abs((sb - pb) @ up)).max() / max(np.sin(ang), .4); w_ = 2.3 * d; pos = ca + up * (hw + turns * d * .55 + w_ * .5)
+        lo_, hi_ = BD.span(qa, fa, pos)
+        if lo_ < -w_ * .5 and hi_ > w_ * .5:
+            seizing(g, pos, up, r, w_, d, own, mat, col, tail=False)
     if tail and last is not None:
         i = np.argmax((last - c) @ nn + .02 * ((last - c) @ Z3) + (0 if abs(nn[2]) < .7 else 0)); i = min(max(i + 3, 0), len(last) - 1); tails(g, last[i], nn, a, d, rng, mat, col)
 

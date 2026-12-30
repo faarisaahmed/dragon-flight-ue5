@@ -2,6 +2,7 @@
    bl.py --cmd python3 harbour/contact.py [--draft] [--json out.json] name [name ...] | all
 FLOAT  a group of parts that touch each other but neither the ground (z < 2 cm) nor anything that does. Gap allowed: TOL.
 CROSS  points of one part deeper than DEEP inside another solid part, and out again on the far side (joints and seizings are listed too: read, do not count).
+ROPE   a rope longer than 0.6 m one end of which touches nothing (more than 1.5 cm clear, not on the ground): a guy that misses what it holds.
 Grass (pl_*) and hair or net cards are left out: they are rooted or laid by their own code."""
 import json
 import os
@@ -93,8 +94,21 @@ def test(f, verbose=True):
         w = np.nonzero(~own & (np.abs(Q - m) < r).all(1))[0]; w = w if len(w) < 200000 else w[rng.permutation(len(w))[:200000]]
         d["gap"] = round(float(cKDTree(Q[w]).query(q)[0].min()), 3) if len(w) else 9
     out["floats"] = [d for d in out["floats"] if d.get("gap", 9) > max(TOL, h0 * .8) and not (d["size"] < .07 and d["mats"] == ["HammeredIron"])]         # a rivet's head and rove, 1.5 cm apart through a plank, are not a fault
+    size = np.linalg.norm(hi - lo, axis=1); out["ropes"] = []
+    line = [i for i in np.nonzero(size > .6)[0] if any(s in names[mat[i]] for s in ("Rope", "Hemp"))]
+    if line:
+        od = np.argsort(ql, kind="stable"); a0, a1 = np.searchsorted(ql[od], line), np.searchsorted(ql[od], line, "right")
+        for i, u, v in zip(line, a0, a1):
+            q = Q[od[u:v]]; c = q.mean(0); w_ = np.linalg.eigh(np.cov((q - c).T))[1][:, 2]; s_ = (q - c) @ w_
+            if np.ptp(s_) < .9 * size[i]:
+                continue                                                                                 # a coil, a loop
+            for e in (q[s_.argmin()], q[s_.argmax()]):
+                if e[2] < .03:
+                    continue
+                m = (np.abs(Q - e) < .06).all(1) & (ql != i); d_ = float(np.linalg.norm(Q[m] - e, axis=1).min()) if m.any() else .06
+                if d_ > max(.015, h0):
+                    out["ropes"].append(dict(size=round(float(size[i]), 2), gap=round(d_, 3), at=np.round(e, 2).tolist()))
     # crossing: only solid, larger parts
-    size = np.linalg.norm(hi - lo, axis=1)
     hard = np.array([not any(s in names[m] for s in SOFT) for m in mat]) & (size > .08)
     cand = np.nonzero(hard)[0]
     if len(cand) > 350:
@@ -127,7 +141,9 @@ def test(f, verbose=True):
         out["cross"].sort(key=lambda d: -d["deep"] * d["share"])
     if verbose:
         fl = out["floats"]
-        print(f"[contact] {name}: {nl} parts, {len(fl)} floating groups, {len(out['cross'])} crossings", flush=True)
+        print(f"[contact] {name}: {nl} parts, {len(fl)} floating groups, {len(out['ropes'])} loose rope ends, {len(out['cross'])} crossings", flush=True)
+        for d in out["ropes"][:4]:
+            print(f"   ROPE {d['size']} m, end {d['gap'] * 100:.0f} cm clear at {d['at']}")
         for d in fl[:8]:
             print(f"   FLOAT size {d['size']:.2f} gap {d.get('gap')} n{d['n']} at {d['at']} {d['mats']}")
         for d in out["cross"][:5]:

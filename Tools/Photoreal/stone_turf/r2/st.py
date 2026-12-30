@@ -485,7 +485,8 @@ def board(g, mat, a, b, w, t, up, rng, col=None, nl=None, nw=4, wear=.004, cup=.
     o = rng.random(2)
     if mat in ("ST_Boards", "ST_Planks"):                                   # one drawn board per modelled board: face on one, back on the next
         kb = int(rng.integers(14)); mu = rng.choice([-1, 1])
-        zz_ = np.clip(R[:, 0] / w * 1.0, -.5, .5) * min(1.0, w / .143) * mu
+        ab = np.abs(R[:, 0]); sd_ = np.where(ab > w / 2 - e * .5, w / 2 + np.where(R[:, 1] > 0, .4 * e, t - 1.6 * e), ab)      # how far from the middle of the face, going round the arris
+        zz_ = np.sign(R[:, 0]) * sd_ / (w + 2 * t) * min(1.0, (w + 2 * t) / .143) * mu
         us = (kb + .5 + zz_ * .93) / 14
         UV = np.stack([np.repeat(us[None], nl, 0), (X * rng.choice([-1, 1])) / tl * rng.uniform(.8, 1.2) + o[1]], -1)
     else:

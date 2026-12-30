@@ -77,66 +77,28 @@ def herringrack(rng):
     return g
 
 
-def peat(rng, l=.30, w=.125, h=.085):
-    """A cut peat, dried: a brick gone bent, twisted and hollow, corners knocked off, splits along its layers. Box of six sheets."""
-    n = (17, 9, 7); out = []
-    sz = np.array([l, w, h]) / 2 * rng.uniform(.80, 1.14, 3); sd = rng.random() * 60; bend = rng.normal(0, .014); tw = rng.normal(0, .16); tp = rng.normal(0, .08, 2); cut = rng.normal(size=3) * [1, .7, .5]; cut = norm(cut); lim = rng.uniform(.80, 1.15)
-    for ax in range(3):
-        i, j = [k for k in range(3) if k != ax]
-        for s in (-1, 1):
-            a, b = np.meshgrid(np.linspace(-1, 1, n[i]), np.linspace(-1, 1, n[j]), indexing="ij")
-            q = np.zeros(a.shape + (3,)); q[..., i], q[..., j], q[..., ax] = a, b, s
-            e = np.sort(np.abs(q), -1)[..., 1]                                      # how near an edge
-            k = q @ cut / 1.3; q = q - cut * np.maximum(0, k - lim)[..., None] * 1.3                          # a corner lost
-            p = q * sz * (1 - .13 * smooth(e, .70, 1.0))[..., None]; p[..., 1] *= 1 + tp[0] * q[..., 0]; p[..., 2] *= 1 + tp[1] * q[..., 0]
-            lay_ = .0035 * np.abs(np.sin(p[..., 2] * 260 + 4 * NZ(p * 14 + sd, 1.0, 1))) * (np.abs(q[..., 2]) < .97)
-            p = p + norm(q) * ((.0085 * NZ(p * 16 + sd, 1.0, 3) + .0045 * NZ(p * 60 + sd, 1.0, 2) - lay_ - .010 * smooth(e, .75, 1) * np.clip(NZ(p * 26 + sd + 9, 1.0, 2) + .35, 0, 1)))[..., None]
-            p[..., 1] *= 1 - .09 * (1 - q[..., 0] ** 2); p[..., 2] += bend * (1 - q[..., 0] ** 2)
-            t = tw * q[..., 0]; p = np.stack([p[..., 0], p[..., 1] * np.cos(t) - p[..., 2] * np.sin(t), p[..., 1] * np.sin(t) + p[..., 2] * np.cos(t)], -1)
-            nn = np.zeros(3); nn[ax] = s
-            out.append((p, q[..., (i, j)] * sz[[i, j]], nn))
-    return out
-
-
 def peatstack(rng):
-    """Dried peats: the outside built like a wall, each course leaning the other way, loose ones heaped on top; a creel of them beside."""
-    g = Geo()
-    temp = [peat(rng) for _ in range(30)]; fib = []; PF = "HB_PeatFace"
+    """Dried peats, built like a wall outside and heaped loose on top (stone_turf/r2/peats.py, the same as beside the houses); a creel of them beside."""
+    g = Geo(); PT = H.PT
+    lay = PT.Layer(g, rng, "ST_Peat")
+    L, D, H0 = 2.5, 1.25, 1.18
+    a = np.linspace(0, 2 * np.pi, 111)[:-1]; e = lambda v: np.sign(v) * np.abs(v) ** .72  # noqa: E731
 
-    def lay(c, M, v, k=1.0):
-        c = np.asarray(c, float); o = rng.random(2); M = np.asarray(M) @ rotz(rng.normal(0, .07)); hue = np.array([1.0, rng.uniform(.88, 1.0), rng.uniform(.72, .95)])
-        for p, uv, nn in temp[int(rng.integers(30))]:
-            st.sheet(g, PF, p * k @ M.T + c, uv / st.tile(PF) + o, np.clip(v * .62, .3, 1.1) * hue, out=M @ nn)
-        if rng.random() < .35:
-            fib.append(c + M @ (np.array([.14 * rng.choice([-1, 1]), 0, .02]) * k))
-    L, D, H0 = 2.5, 1.25, 1.16
-    # peats stand on edge against the heap, long faces out, course over course; the slant drifts along the wall and now and then turns over, as in a hand-built stack
-    prof = lambda f: (1 - .10 * f - .34 * f ** 4)  # noqa: E731
-    plan = lambda t, l, d: np.array([np.sign(np.cos(t)) * abs(np.cos(t)) ** .72 * l / 2, np.sign(np.sin(t)) * abs(np.sin(t)) ** .72 * d / 2])  # noqa: E731
-    z, kk, s0 = .085, 0, rng.random() * 40
-    while z < H0:
-        f = z / H0; l, d = L * prof(f), D * prof(f) * (1 - .14 * f); tt_ = np.linspace(0, 2 * np.pi, 1400); C = np.array([plan(t, l, d) for t in tt_]); arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(C, axis=0), axis=1))]; u = rng.uniform(0, .05)
-        while u < arc[-1] - .03:
-            j = min(int(np.searchsorted(arc, u)), 1398); T_ = norm(np.append(C[min(j + 1, 1399)] - C[max(j - 1, 0)], 0)); O_ = np.cross(T_, Z3)
-            ph = np.pi / 2 - (.62 + .22 * float(NZ(np.array([[C[j, 0] * .9, C[j, 1] * .9, z * .8 + s0]]), 1.0, 2)[0])) * (1 if (kk % 5) < 3 else -1) + rng.normal(0, .09)
-            ax = norm(T_ * np.cos(ph) + Z3 * np.sin(ph) - O_ * (.12 + .5 * f ** 3 + rng.normal(0, .05))); yy = norm(O_ - ax * (O_ @ ax)); M = np.stack([ax, yy, np.cross(ax, yy)], 1)
-            lay(np.append(C[j] - O_[:2] * (.085 + rng.normal(0, .014)), z + rng.normal(0, .016)), M, rng.uniform(.52, .95) * (1 - .15 * (1 - f)))
-            u += rng.uniform(.084, .106) / abs(np.sin(ph))
-        z += .150; kk += 1
-    for zz, q_ in ((.36, .72), (.74, .64), (.98, .46)):                                                                                              # no light through the heap
-        B.beam(g, (-L * q_ * .5, 0, zz * .82), (L * q_ * .5, 0, zz * .82), D * q_ * .92, .42, rng, mat="Peat", col=(.08, .07, .06), checks=0)
-    for i in range(230):                                                         # the top thrown on loose and rounded over
-        a, r = rng.random() * 6.283, np.sqrt(rng.random()); x, y = np.cos(a) * r * L * .315, np.sin(a) * r * D * .23
-        lay([x, y, H0 - .10 + .25 * (1 - r ** 2) + rng.uniform(-.05, .02)], rotz(rng.random() * 6.3) @ tilt(rng.normal(0, .34), rng.normal(0, .28)), rng.uniform(.60, 1.1))
-    for i in range(20):
-        a = rng.random() * 6.28; lay([np.cos(a) * (L * .5 + rng.uniform(.05, .22)), np.sin(a) * (D * .5 + rng.uniform(.06, .20)), .042], rotz(rng.random() * 6.3) @ tilt(rng.normal(0, .06), rng.normal(0, .06)), rng.uniform(.75, 1.2), rng.uniform(.6, 1.0))
-    H.basket(g, At((1.62, .30, 0), (0, 1, 0)), rng, lambda z: .18 + .06 * z, .32, n=22, r=.005, pitch=.010, stake=.0065)
-    for i in range(20):
-        a = rng.random() * 6.28; r = .13 * np.sqrt(rng.random())
-        lay([1.62 + np.cos(a) * r, .30 + np.sin(a) * r, .10 + .014 * i], rotz(rng.random() * 6) @ tilt(rng.normal(0, .4), rng.normal(0, .5)), rng.uniform(.8, 1.25), .85)
-    F = np.array(fib); i = np.repeat(np.arange(len(F)), 8)
-    T.blades(g, rng, F[i] + rng.normal(0, .02, (len(i), 3)), rng.random(len(i)) * 6.28, rng.uniform(.03, .08, len(i)), rng.uniform(.0014, .0026, len(i)), rng.uniform(.3, 1.7, len(i)), rng.uniform(.2, 1.4, len(i)), rng.choice(T.DEAD, len(i)), 3, paint=.75)
-    grass(g, [(-1.25, .5), (1.25, .5), (0, .66), (-.6, .64), (.6, .64), (1.62, .3), (-.9, -.62), (.3, -.64), (1.0, -.6)], rng, 34, .22)
+    def ring(z):
+        f = np.clip(z / H0, 0, 1.1); k = 1 - .10 * f - .30 * f ** 4
+        return np.column_stack([e(np.cos(a)) * L / 2 * k, e(np.sin(a)) * D / 2 * k * (1 - .14 * f)])
+    top = PT.wall(lay, rng, ring, H0)
+    PT.heart(g, "ST_Peat", ring, top, dome=.16)
+    PT.heap(lay, rng, ring, top - .02, .17)
+    for i in range(18):                                                         # fallen ones
+        t = rng.random() * 6.28; y_ = rng.random() * 6.28
+        lay([np.cos(t) * (L * .5 + rng.uniform(.08, .26)), np.sin(t) * (D * .5 + rng.uniform(.10, .24)), .042], [np.cos(y_), np.sin(y_), rng.normal(0, .05)], [rng.normal(0, .08), rng.normal(0, .08), 1], rng.uniform(.5, .95))
+    H.basket(g, At((1.66, .30, 0), (0, 1, 0)), rng, lambda z: .18 + .06 * z, .32, n=22, r=.005, pitch=.010, stake=.0065)
+    for i in range(12):
+        t = i * 2.4; r = .10 * np.sqrt((i % 5) / 5); y_ = rng.random() * 6.28
+        lay([1.66 + np.cos(t) * r, .30 + np.sin(t) * r, .08 + .028 * i], [np.cos(y_), np.sin(y_), rng.normal(0, .25)], [rng.normal(0, .3), rng.normal(0, .3), 1], rng.uniform(.62, .82))
+    lay.shag(T)
+    grass(g, [(-1.25, .5), (1.25, .5), (0, .66), (-.6, .64), (.6, .64), (1.66, .3), (-.9, -.62), (.3, -.64), (1.0, -.6)], rng, 34, .22)
     return g
 
 
@@ -591,8 +553,8 @@ def midden(rng):
 
     def shade(u, v, z):
         a = smooth(NZ(np.stack([u * 1.9, v * 1.9, 0 * u + 12], -1), 1.0, 3), .10, .75)[..., None]                             # tipped ash
-        return (1 - a) * np.array([1.0, .96, .90]) + a * np.array([3.4, 3.4, 3.5])
-    f = GR.patch(g, rng, (0, 0), 1.12, .92, "HB_Muck", h=.03, col=.95, form=form, k=.55, res=.016, shade=shade, tufts=1.4, steep=True)
+        return (1 - a) * np.array([1.0, .96, .90]) + a * np.array([1.45, 1.45, 1.5])
+    f = GR.patch(g, rng, (0, 0), 1.12, .92, "HB_Muck", h=.03, col=.80, form=form, k=.9, res=.012, shade=shade, tufts=1.4, steep=True)
     # shells lie in drifts, hollow side down more often than not; thousands small, so they are thinned copies
     names, pr = ("limpet", "mussel", "cockle"), (.55, .36, .09)
     n = 1700; dr = rng.normal(0, .42, (14, 2)) * [.95, .75]

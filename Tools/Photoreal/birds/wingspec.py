@@ -129,7 +129,7 @@ def raven_grade(top, low, al, to):
     return top, low
 
 
-WINGS["raven"] = dict(top="ra55", top_box=(0.11, 0.13, 1, 0.87), low="ra59", low_box=(0.03, 0.12, 1, 0.87), low_flip=1, grade=raven_grade, relief=0.62, rough=0.70, trans=0.15, matte="dark")
+WINGS["raven"] = dict(top="ra55", top_box=(0.11, 0.13, 1, 0.87), low="ra59", low_box=(0.03, 0.12, 1, 0.87), low_flip=1, grade=raven_grade, relief=0.62, rough=0.82, trans=0.15, matte="dark")
 WINGS["raven"]["mesh"] = dict(
     lead=(250, 1500), root_slope=0.02,
     span=[(30, 0.018), (830, 0.285), (1200, 0.405), (1845, 0.645)],
@@ -194,7 +194,7 @@ def puffin_grade(top, low, al, to):
     return top, low
 
 
-WINGS["puffin"] = dict(top="ur11", top_box=(0.22, 0.25, 1, 0.80), low="ur14", low_box=(0.20, 0.28, 1, 0.78), low_flip=1, grade=puffin_grade, relief=0.7, rough=0.72, trans=0.3)
+WINGS["puffin"] = dict(top="ur11", top_box=(0.22, 0.25, 1, 0.80), low="ur14", low_box=(0.20, 0.28, 1, 0.78), low_flip=1, grade=puffin_grade, relief=0.7, rough=0.82, trans=0.3)
 WINGS["puffin"]["mesh"] = dict(
     lead=(130, 1700), root_slope=0.0,
     span=[(60, 0.016), (480, 0.080), (780, 0.130), (1100, 0.180), (1800, 0.262)],

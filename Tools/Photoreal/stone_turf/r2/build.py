@@ -897,9 +897,9 @@ def gable_roof(g, rng, x0, x1, hy, ze, zr, seed=0, thick=.20, dens=1.0, L=1.0, n
             _bark(g, rng, (E if sg < 0 else E[::-1]) - [0, 0, thick * .97], o)
         T.lip(g, rng, E, o, L=.25 * L, per=150 / wide, wide=wide)
         if poles:                                                     # the eaves pole that holds the sods, on wooden hooks
-            q = E + o @ np.array([[1, 0, 0], [0, 1, 0]]) * .045 - [0, 0, thick * .80]
+            q = E + o @ np.array([[1, 0, 0], [0, 1, 0]]) * .078 - [0, 0, thick * .97 - .072]             # lies on the bark, against the torn face of the sods: neither comes up through it
             from scipy.ndimage import gaussian_filter1d as gf                 # a pole is stiff: it does not follow every tussock
-            q = gf(q, len(q) / 7, axis=0, mode="nearest"); q[:, 2] -= .02
+            q = gf(q, len(q) / 5, axis=0, mode="nearest"); q[:, 2] -= .02
             q[:, 0] = E[:, 0]
             i = np.linspace(0, len(q) - 1, 26).astype(int)
             st.tube(g, "Driftwood", q[i] + rng.normal(0, .004, (26, 3)), np.linspace(.045, .034, 26), 10, st.wood_tint(rng, .75, .95), wob=.12)
@@ -2072,7 +2072,7 @@ def square_a(name="square_a"):
     R.tub(g, R.At((sx - .85, sy - .75, .955), (0, 1, 0)), rng, r=.13, h=.20, staves=11, hoops=(.2, .8)); R.tub(g, R.At((sx - .48, sy - .80, .955), (0, 1, 0)), rng, r=.10, h=.24, staves=10, hoops=(.2, .8))
     for k in range(5):                                                      # coils of rope
         c = np.linspace(0, 6.283 * 3, 60)
-        st.rope(g, np.stack([sx + .15 + k * .30 + np.cos(c) * (.105 - .001 * c), sy - .78 + rng.normal(0, .05) + np.sin(c) * (.105 - .001 * c), .97 + c * .0022], 1), .020, "HempRope" if k % 2 else "TarredRope", 7, st.wood_tint(rng, .85, 1.0)) if k < 4 else None
+        st.rope(g, np.stack([sx - .20 + (k % 2) * .27 + np.cos(c) * (.105 - .001 * c), sy - .78 + (k > 1) * .012 + rng.normal(0, .05) + np.sin(c) * (.105 - .001 * c), .968 + (k > 1) * .058 + c * .0022], 1), .020, "HempRope" if k % 2 else "TarredRope", 7, st.wood_tint(rng, .85, 1.0)) if k < 4 else None
     R.tub(g, R.At((sx + 1.75, sy + .4, 0), (0, 1, 0)), rng, r=.27, h=.70); R.tub(g, R.At((sx + 1.62, sy - .42, 0), (0, 1, 0)), rng, r=.24, h=.64, water=.9)
     for (x, y, an) in ((-3.5, 2.5, .4), (-1.0, 4.2, -.2), (2.4, 3.6, .1)):
         _bench(g, rng, (x, y), an, mix=mix)
@@ -2083,10 +2083,9 @@ def square_a(name="square_a"):
         a = k * .785
         X.loose(g, (-1.8 + np.cos(a) * .36, -4.8 + np.sin(a) * .36), rng.uniform(.26, .36), rng, mix, z=.0, sink=.1)
     # the day's things on the counter and round it: stockfish in a bundle, creels, a quern, a cod rail against the stall
-    k = FI.cod(2)
-    for i in range(9):
-        M_ = st.rotz(np.pi / 2 + rng.normal(0, .12)) @ np.array([[1, 0, 0], [0, 0, 1], [0, -1, 0.0]]) @ st.rotz(rng.choice([0, np.pi]) + rng.normal(0, .15))
-        g.join(k.moved(M_ * rng.uniform(1.0, 1.2), (sx + 1.05 + rng.normal(0, .06), sy - .70 + rng.normal(0, .05), .985 + .022 * i)))
+    M_.CF.pile(g, M_.fork(rng), (sx + .60, sy - .73), (1, 0), .40, 11, z=.955)                       # between the rope and the post, all of it on the boards
+    for i in range(9):                                                       # (what stood here before drew these numbers; everything after it stays as it was)
+        rng.normal(0, .12); rng.choice([0, np.pi]); rng.normal(0, .15); rng.uniform(1.0, 1.2); rng.normal(0, .06); rng.normal(0, .05)
     st.pole(g, "LogBarkless", (sx - 1.28, sy + .80, 1.72), (sx + 1.28, sy + .80, 1.74), .028, rng, sides=8, bow=0, col=(.95, .9, .84), tmat="EndGrain")
     FI.rail(g, rng, (sx - 1.1, sy + .80, 1.72), (sx + .2, sy + .80, 1.73), .028, step=(.13, .20))
     for q, w_ in (((2.1, 4.35), .30), ((-3.1, 2.15), .24)):

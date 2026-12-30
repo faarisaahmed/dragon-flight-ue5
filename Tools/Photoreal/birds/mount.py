@@ -36,6 +36,22 @@ class Mount:
         self._s, self._x, self.W, self.H, self.power = c / c[-1], q, W, H, power
         self.lift = None
         self.wing = wing
+        self.head = None
+
+    def lend(self, sp, at, pitch, scale, blend, X):
+        """The head of the flying bird of the same species on this body: one skin, the two outlines grow into one another over blend (cm from the bill tip). X: that distance -> the flying bird's x."""
+        import flyspec
+        S = flyspec.BIRDS[sp]
+        F = P.Polar(fly2.wedge(S["profile"], S["tail"]), S["dens"], 2048, 1761, 2048, S.get("bumps", ()), S.get("power", (2.0, 2.0)))
+        e, a = S["eye"], np.radians(pitch)
+        R = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+        o = np.array([self.face * (at[0] - self.g[0]) / self.ppc, 0, (self.g[1] - at[1]) / self.ppc])
+        c0 = np.array([e["at"][0], 0, e["at"][1]])
+        put = lambda p: ((p - c0) @ R.T) * scale + o  # noqa: E731
+        self.head = (F, X, blend, put)
+        c, n = F.spot(*e["at"], e["r"] * e.get("deep", 0.72))
+        self.head_eye = dict(e, c=put(c) * CM, n=n @ R.T, r=e["r"] * scale)
+
 
     def X(self, s):
         return np.interp(s, self._s, self._x)
@@ -49,7 +65,14 @@ class Mount:
     def raw(self, s, t):
         r, co, si = self.frame(*np.broadcast_arrays(s, t))
         uv = (r[..., 0:2] + r[..., 2:4]) / 2 + (r[..., 0:2] - r[..., 2:4]) / 2 * co[..., None]
-        return np.stack([self.face * (uv[..., 0] - self.g[0]) / self.ppc, r[..., 4] * si, (self.g[1] - uv[..., 1]) / self.ppc], -1), uv
+        p = np.stack([self.face * (uv[..., 0] - self.g[0]) / self.ppc, r[..., 4] * si, (self.g[1] - uv[..., 1]) / self.ppc], -1)
+        if self.head:
+            F, X, b, put = self.head
+            s_, t_ = np.broadcast_arrays(np.asarray(s, float), np.asarray(t, float))
+            d = self.X(s_)
+            k = smooth(b[1], b[0], d).astype(float)[..., None]
+            p = p * (1 - k) + put(F.at(F.s_of(np.interp(d, *X)), t_) / CM) * k
+        return p, uv
 
     def normal(self, s, t):
         e = 2e-3
@@ -196,7 +219,7 @@ def drape(mb, B, n, rows, way, seed=5, lift=0.05):
             r = B.f(dc)
             hw, hh = r[:, 4], np.maximum(np.hypot(r[:, 0] - r[:, 2], r[:, 1] - r[:, 3]) / 2 / B.ppc, 0.3)
             rad = np.hypot(hw * np.cos(th), hh * np.sin(th))
-            T_ = th + u / np.maximum(rad, 0.6)[:, None]
+            T_ = th + np.clip(u / np.maximum(rad, 0.6)[:, None], -0.62, 0.62)
             S_ = np.repeat(s_of(dc)[:, None], 5, 1)
             P_ = B.at(S_, T_)
             N = B.normal(S_, T_)
@@ -204,7 +227,7 @@ def drape(mb, B, n, rows, way, seed=5, lift=0.05):
             P_ = P_ + way * over + N * (0.0004 + lift * 0.01 * smooth(0, 0.6, t))[:, None, None]
             n2 = unit(np.cross(np.gradient(P_, axis=0), np.gradient(P_, axis=1)))
             n2 *= np.where((n2 * N).sum(-1, keepdims=True) < 0, -1, 1)
-            src = s_of(np.minimum(d, end - 0.3) - 0.35 * L * smooth(0, 1, t) - 0.2)
+            src = s_of(np.minimum(d - 0.35 * L * smooth(0, 1, t) - 0.2, end - 0.06 * B.d[-1] + 0.02 * L * t))
             uv = np.stack(np.broadcast_arrays(src[:, None], 1 - (np.mod(T_ + np.pi, TAU) / TAU) * B.H / n), -1)
             if np.ptp(uv[..., 1]) > 0.4:
                 continue
@@ -229,12 +252,17 @@ def folded(mb, B, n, group):
             C_ = root + ax * t[:, None] * (1 - back / L)
             C_ = C_ + np.array([0, 0, -1.0]) * group.get("sag", 0.6) * CM * (4 * t * (1 - t))[:, None]
             tg = unit(np.gradient(C_, axis=0))
-            nr = unit(F - tg * (F * tg).sum(1, keepdims=True))
+            roll = group.get("roll", 0.0) * k                                       # the upper ones turn over the back
+            Z_ = unit(np.array([0, 0, 1.0]) - tg * tg[:, 2:])                      # away from the back
+            Y_ = np.array([0, 1.0, 0]) - tg * tg[:, 1:2]
+            G = F * (1 - roll) + np.array([0, 0, 1.0]) * roll
+            nr = unit(Y_ * G[:, 1:2] + Z_ * G[:, 2:])
+            C_ = C_ - np.array([0, 1.0, 0]) * (group.get("in", 0.0) * k * CM * (1 - 0.4 * t))[:, None]
             up = np.cross(nr, tg)
-            up *= np.where(up[:, 2:] < 0, -1, 1)                                   # towards the back
-            C_ = C_ + up * (group["rise"] * k * CM * (1 - 0.55 * t))[:, None] + nr * (group.get("gap", 0.045) * k * CM + group.get("off", 0.0) * CM) * (1 if s > 0 or not group.get("cross") else 1)
+            up *= np.where(((Z_ - 0.6 * Y_) * up).sum(1, keepdims=True) < 0, -1, 1)                                   # towards the back
+            C_ = C_ + up * (group["rise"] * k * CM * smooth(-0.15, 0.35, t) * (1 - 0.45 * t))[:, None] + nr * (group.get("gap", 0.045) * k * CM + group.get("off", 0.0) * CM) * (1 if s > 0 or not group.get("cross") else 1)
             if group.get("cross"):                                                # the right wing's tips lie over the left's
-                C_ = C_ + nr * CM * (group["cross"] * (0.5 if s < 0 else -0.5) * smooth(0.35, 0.8, t))[:, None]
+                C_ = C_ + nr * CM * (group["cross"] * (0.5 if s < 0 else -0.5) * smooth(group.get("over", 0.35), group.get("over", 0.35) + 0.45, t))[:, None]
             W = group["width"] * CM * (0.72 + 0.28 * smooth(0, 0.3, t))
             u = np.linspace(-0.5, 0.5, 4)
             P_ = C_[:, None] + up[:, None] * (u[None, :, None] * W[:, None, None]) - nr[:, None] * (0.05 * W[:, None] * (2 * u[None]) ** 2)[..., None]
@@ -273,8 +301,8 @@ def foot(mb, n, skin, horn, ankle, knee, sole, fwd, L, spread, r, web=False, cla
     nn, m = ((12, 12), (7, 8), (4, 5))[lv]
     t = np.linspace(0, 1, nn)
 
-    def put(p, rad, cell, sq=1.0, nut=None):
-        V = A.tube(p, rad, n=m, squash=sq, bumps=nut)
+    def put(p, rad, cell, sq=1.0, nut=None, up=(0, 0, 1)):
+        V = A.tube(p, rad, up=up, n=m, squash=sq, bumps=nut)
         N = unit(V - p[:, None] + 1e-9)
         x, y, w, h = cell
         u_, v_ = np.meshgrid(np.linspace(0.03, 0.97, V.shape[1]), np.linspace(0.03, 0.97, len(p)))
@@ -301,7 +329,7 @@ def foot(mb, n, skin, horn, ankle, knee, sole, fwd, L, spread, r, web=False, cla
         nd = unit(np.array([0, 0, -1.0]) + dq * dq[2])
         cv = q[-1] - dq * r * 0.35 + dq * (c * np.sin(1.35 * w))[:, None] * 0.85 + nd * (c * (1 - np.cos(1.35 * w)))[:, None] * 0.75 * down
         cv[:, 2] = np.maximum(cv[:, 2], sole + 0.0004) if grip == 0 else cv[:, 2]
-        put(cv, r * 0.56 * (1.02 - w ** 1.4), horn)
+        put(cv, r * 0.56 * (1.02 - w ** 1.4), horn, up=np.cross(dq, nd))
     if web:
         x, y, w_, h_ = skin
         for i, j in ((0, 1), (1, 2)):
@@ -359,7 +387,10 @@ def build(name):
     S = mountspec.BIRDS[name]
     out = os.path.join(C, name)
     n = S.get("size", 4096)
-    B = Mount(S["rows"], S["ppc"], S["ground"], S["face"], n, int(n * 0.70), S.get("dense", ()), S.get("wing"), S.get("power", 2.2)).table()
+    B = Mount(S["rows"], S["ppc"], S["ground"], S["face"], n, int(n * 0.70), S.get("dense", ()), S.get("wing"), S.get("power", 2.2))
+    if "head" in S:
+        B.lend(**S["head"])
+    B.table()
     im = S["photo"]()
     # nothing of the wall behind: inside the outline a little, and what the bird's own test keeps; the rest is filled from the bird
     al = np.zeros(im.shape[:2], np.uint8)
@@ -400,7 +431,7 @@ def build(name):
     hrgb, hn, hr = full(rgb, 0.0), full(nrm, 0.0), full(rough, 0.5)
     hn[B.H:] = [0, 0, 1]
     y0, k = B.H + 6, n // 8
-    e = S["eye"]
+    e = B.head_eye if B.head else S["eye"]
     hrgb[y0:y0 + k, 4:4 + k], hr[y0:y0 + k, 4:4 + k] = P.eye_picture(k, e["iris"], e.get("pupil", 0.45), e.get("limbus", 0.95))
     lw, lh = n // 4, n // 28
     rim, sk = (np.float32(c)[::-1] for c in (e["rim"], e["skin"]))
@@ -432,6 +463,7 @@ def build(name):
         w = np.linspace(0, 1, tw)[None]
         u, v = f[:, 2:3] * (1 - w) + f[:, :1] * w, f[:, 3:4] * (1 - w) + f[:, 1:2] * w
         c = S["paint"](None, cv2.remap(im, u.astype(np.float32), v.astype(np.float32), cv2.INTER_CUBIC))[0]
+        c = S["thigh_grade"](c) if "thigh_grade" in S else c
         hrgb[y0:y0 + th, tx:tx + tw], hn[y0:y0 + th, tx:tx + tw], hr[y0:y0 + th, tx:tx + tw] = c, P.relief(c), 0.8
     fly2.save(out + "_head", hrgb, hn, hr)
     # ---- masked atlas: the wing's free end from the same photograph, tail feathers
@@ -514,11 +546,14 @@ def build(name):
         a = np.radians(t["dip"])
         R = np.array([[np.cos(a), 0, -np.sin(a)], [0, 1, 0], [np.sin(a), 0, np.cos(a)]])
         mb.merge(T, lambda v: v @ R.T + o, lambda v: v @ R.T)
-    if e["at"][0] == "d":                                                     # given as cm from the bill tip and share of the head's height
+    if B.head:
+        e = B.head_eye
+        S = dict(S, eye=e)
+    elif e["at"][0] == "d":                                                     # given as cm from the bill tip and share of the head's height
         q = B.f(e["at"][1])
         e = dict(e, at=tuple(q[2:4] * (1 - e["at"][2]) + q[0:2] * e["at"][2]))
-    c, no = B.spot(*e["at"], e["r"] * e.get("deep", 0.62))
-    no = unit(no + np.array(e.get("look", (0.1, 0, 0)), float))
+    c, no = (e["c"], e["n"]) if B.head else B.spot(*e["at"], e["r"] * e.get("deep", 0.62))
+    no = unit(no + np.array(e.get("look", (0.15 if B.head else 0.1, 0, 0)), float))
     for s in (1, -1):
         P.eyeball(mb, c * [1, s, 1], no * [1, s, 1], e["r"] * CM, (4, y0, k, k), n, {"root": 1.0}, 1, nr=8, na=28)
         P.lid(mb, c * [1, s, 1], no * [1, s, 1], e["r"] * CM, e.get("half", (0.78, 0.7)), e.get("thick", 0.07) * CM, (ex, y0, lw, lh), n, {"root": 1.0}, 1, e.get("tilt", 0.0) * s, corner=e.get("corner", 1.08))

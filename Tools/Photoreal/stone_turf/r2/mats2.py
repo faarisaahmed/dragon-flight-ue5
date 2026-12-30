@@ -63,14 +63,14 @@ def peat():
     w, ok = _faces()
     q = quilt([w], [ok], N, 210, 60, 9, 300)
     ql = q.mean(-1, keepdims=True); ql = ql / ql.mean()
-    c = tone(flat(c, 120), .062, .72, .9, (1.24, .985, .775))
+    c = tone(flat(c, 120), .088, .72, .9, (1.42, .955, .665))
     s = np.clip(.45 + .5 * nz(r, 60), 0, 1)[..., None]
-    c = c * (1 - s) + tone(q, .062, 1.0, .9, (1.24, .985, .775)) * s
+    c = c * (1 - s) + tone(q, .088, 1.0, .9, (1.42, .955, .665)) * s
     l = c.mean(-1, keepdims=True); m = ndi.gaussian_filter(l[..., 0], 14, mode="wrap")[..., None]
     c = c * np.minimum(1, m * 1.9 / np.maximum(l, 1e-4))                            # pale litter in the photograph would repeat
-    c = c * .8 + c.mean(-1, keepdims=True) * A(1.26, .98, .76) * .2
+    c = c * .8 + c.mean(-1, keepdims=True) * A(1.42, .95, .66) * .2
     h = np.clip(.5 + .28 * (ql[..., 0] - 1), 0, 1)
-    out("ST_Peat", c / c.mean() * .062, addn(n, norm_h(g_(h, 1.0), 7), .8), orm(np.clip(.55 + h * .6, .35, 1), .97), "Cut and dried peat: dark red-brown, rootlets, crumbs.", .8, LAU[:1] + ACG("Ground048"), hm=.02)
+    out("ST_Peat", c / c.mean() * .080, addn(n, norm_h(g_(h, 1.0), 7), .8), orm(np.clip(.55 + h * .6, .35, 1), .97), "Cut and dried peat: dark red-brown, rootlets, crumbs.", .8, LAU[:1] + ACG("Ground048"), hm=.02)
 
 
 def straw():
@@ -105,47 +105,64 @@ def planks():
 
 def cod():
     """U 0..0.5 the skin (0.25 = the back, 0 and 0.5 the belly), 0.5..0.9 the flesh inside (0.7 = the backbone), 0.9..1 fins, rays along U; V 0 tail .. 1 neck. One fish is about .60 m long and .30 m round."""
-    r = np.random.default_rng(21)
+    r = np.random.default_rng(31)
     an = lambda sv, su: (lambda x: (x - x.mean()) / x.std())(ndi.gaussian_filter(r.random((N, N)).astype("f4"), (sv, su), mode="wrap"))  # noqa: E731
     ln = lambda x: x[..., None]  # noqa: E731
     ss = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))  # noqa: E731
     U, V = np.meshgrid((np.arange(N) + .5) / N, (np.arange(N) + .5) / N)
-    k = np.abs(U * 4 - 1)
-    # leathery wrinkles: ridges of warped noise, coarse along the body and a fine net between them
-    wx, wy = 26 * an(38, 38), 26 * an(38, 38)
+    k = np.abs(U * 4 - 1)                                                             # 0 back .. 1 belly
+    wx, wy = 14 * an(44, 44) + 4 * an(12, 12), 14 * an(44, 44) + 4 * an(12, 12)
     warp = lambda x: ndi.map_coordinates(x, [np.arange(N)[:, None] + wy, np.arange(N)[None] + wx], order=1, mode="wrap")  # noqa: E731
-    w1 = 1 - np.clip(np.abs(warp(an(46, 13))) * 1.25, 0, 1); w2 = 1 - np.clip(np.abs(warp(an(12, 7))) * 1.3, 0, 1); w3 = 1 - np.clip(np.abs(an(4, 3.4)) * 1.3, 0, 1)
-    back, flank, belly = A(.150, .131, .092), A(.285, .252, .180), A(.44, .385, .275)
-    a = ss(k + .07 * an(44, 30), .10, .50); b = ss(k + .08 * an(60, 40), .48, .86)
+    # muscle segments under the shrunken skin: narrow W-shaped bands, one every 11 mm, never all the way and never evenly strong
+    zig = lambda q: np.interp(q, [0, .22, .46, .72, 1.0], [0, .9, .1, 1.0, .5])  # noqa: E731
+    seg = lambda q, d: .5 + .5 * np.cos(2 * np.pi * (V * 52 - zig(q) * 2.6 + .16 * an(46, 30) + d))  # noqa: E731
+    vis = np.clip(.40 + .55 * an(70, 60), 0, 1)
+    # skin: leathery, fine creases along the fish and a grain of tiny scales
+    wr = 1 - np.clip(np.abs(an(34, 13)) * 1.2, 0, 1); wr2 = 1 - np.clip(np.abs(an(9, 5)) * 1.3, 0, 1); gr = an(1.7, 1.5)
+    back, flank, belly = A(.108, .096, .074), A(.262, .238, .188), A(.445, .412, .335)
+    a = ss(k + .05 * an(44, 30), .14, .50); b = ss(k + .06 * an(60, 40), .50, .84)
     c = back * (1 - ln(a)) + (flank * (1 - ln(b)) + belly * ln(b)) * ln(a)
-    # the brown lattice of spots of a cod, faded, over back and flank
-    sp = np.clip((warp(an(7, 6)) + .7 * an(3, 3) - .1) / 1.6, 0, 1) * ss(1 - k, .22, .65)
-    c = c * (1 - .34 * ln(sp) * A(.78, 1.0, 1.22))
-    side = np.exp(-((k - (.44 + .10 * ss(V, .55, .95))) / .020) ** 2) * (.75 + .25 * an(30, 9)).clip(0, 1)
-    c = c * (1 - .62 * ln(side)) + A(.50, .455, .36) * .62 * ln(side)
-    grs = np.clip((an(26, 26) + .5 * an(7, 7) - 1.35) / .6, 0, 1)                    # salt and dried slime, dull white
-    c = c * (1 - .35 * ln(grs)) + A(.48, .46, .40) * .35 * ln(grs)
-    oil = np.clip((an(80, 34) - .7) / .9, 0, 1)
-    c = c * (1 - .40 * ln(oil) * A(.55, 1.0, 1.3))
-    c = c * np.exp(ln(.16 * (w1 - .5) + .10 * (w2 - .5) + .05 * an(2, 2)))
-    h = 1.3 * w1 + .55 * w2 + .22 * w3 - .5 * sp
-    # flesh: cream to amber, muscle flakes as wide chevrons that have shrunk apart, blood dark along the bone
+    sp = ss(warp(an(8, 7)) + .55 * an(3, 3), .55, 1.5) * ss(1 - k, .30, .62)             # the cod's spots, faded, denser to the back
+    c = c * (1 - .42 * ln(sp) * A(.80, 1.0, 1.15))
+    side = np.exp(-((k - (.47 - .12 * ss(V, .50, .90) + .008 * an(40, 90))) / .013) ** 2) * np.clip(.75 + .3 * an(30, 9), 0, 1)     # the pale side line
+    c = c * (1 - .55 * ln(side)) + A(.50, .47, .39) * .55 * ln(side)
+    m_ = seg(k, 0) * vis * ss(k, .06, .2) * (1 - .5 * ss(k, .8, 1))
+    c = c * np.exp(ln(.10 * (m_ - .4)))
+    grs = ss(an(30, 20) + .5 * an(6, 6), 1.2, 2.2)                                       # dried slime and salt, dull white
+    c = c * (1 - .30 * ln(grs)) + A(.50, .485, .43) * .30 * ln(grs)
+    oil = ss(an(90, 34), .5, 1.7)                                                        # yellowed by its own oil
+    c = c * (1 - .30 * ln(oil) * A(.35, .8, 1.5))
+    c = c * np.exp(ln(.07 * (wr - .5) + .06 * (wr2 - .5) + .055 * gr))
+    h = -.55 * wr - .34 * wr2 + .34 * m_ + .13 * gr
+    # flesh: dry muscle, straw to amber, fibres along the fish in uneven cords, split between; the gut wall is a dark skin in rags; blood beside the bone
     kf = np.abs((U - .7) / .2)
-    f = A(.50, .395, .225) * (1 - ln(ss(kf, .2, 1)) * A(.18, .26, .38))
-    ch = (V * 15 + kf * 1.5 + .30 * an(70, 60) + .10 * an(14, 14)) % 1
-    ch = np.exp(-((ch - .5) / (.05 + .035 * an(50, 40).clip(-1, 1))) ** 2) * (.55 + .45 * an(24, 20)).clip(0, 1)
-    f = f * (1 - .42 * ln(ch) * A(.7, 1.0, 1.3)) * np.exp(ln(.09 * an(36, 22) + .05 * an(5, 5)))
-    bone = np.exp(-((kf + .02 * an(40, 9)) / .11) ** 2)
-    f = f * (1 - .74 * ln(bone) * A(.72, 1.0, 1.12)) * (1 - .34 * ln(np.clip((an(34, 24) - .9) / .8, 0, 1)) * A(.5, 1.0, 1.25))
-    hf = -1.3 * ch + .5 * an(9, 7) + .5 * bone
-    # fins: thin dry skin between rays
+    fib = .8 * an(75, 3.2) + .6 * an(30, 2.4); fib2 = an(22, 1.4); cord = an(120, 22)
+    f = A(.505, .425, .292) * (1 - ln(ss(an(110, 40), -.3, 1.6)) * A(.08, .20, .34))
+    f = f * np.exp(ln(.09 * cord + .085 * fib + .07 * fib2 + .06 * an(6, 6) + .10 * an(40, 30)))
+    crk = ss(-fib - .3 * cord, 1.9, 2.6)                                                # it split along the grain
+    f = f * (1 - .45 * ln(crk) * A(.8, 1.0, 1.10))
+    br = ss(seg(kf, .3) * np.clip(.35 + .5 * an(40, 34), 0, 1), .45, .95) * ss(kf, .16, .3)      # only here and there does a flake edge show
+    f = f * (1 - .20 * ln(br))
+    mem = ss(kf + .16 * an(50, 26) + .05 * an(9, 9), .66, .80) * ss(V, .30, .42) * ss(an(60, 34) + 1.1, 0, .8)
+    f = f * (1 - ln(mem) * .80) + A(.085, .074, .062) * .80 * ln(mem) * np.exp(ln(.25 * an(6, 6)))
+    blood = np.exp(-((kf - .11 + .02 * an(40, 40)) / .055) ** 2) * np.clip(.55 + .5 * an(50, 12), 0, 1)
+    f = f * (1 - .72 * ln(blood) * A(.72, 1.02, 1.10))
+    ver = np.abs(((V * 50 + .06 * an(20, 60)) % 1) - .5) * 2                              # vertebrae, 12 mm each: pale drums, dark joints
+    bone = ss(-kf, -.075, -.045)
+    bone = bone * ss(an(60, 12), -1.1, .4)                                              # half of it still lies under dry flesh
+    f = f * (1 - ln(bone)) + (A(.44, .375, .262) * (1 - .40 * ln(ss(ver, .60, .95))) * np.exp(ln(.12 * an(7, 5)))) * ln(bone)
+    hf = .55 * fib + .25 * fib2 + .4 * cord - 1.3 * crk - .30 * br + bone * (1.3 - 1.1 * ss(ver, .5, .95)) - .7 * blood + .5 * mem * an(7, 5)
+    # fins: brown dry skin between rays
     t = (U - .9) / .1
     ray = np.abs(((V * 95 + .10 * an(40, 30)) % 1) - .5) * 2
-    fin = A(.235, .190, .120) * (1 - ln(ss(ray, .35, .9)) * .55) * np.exp(ln(.12 * an(12, 12))) * (1 - .35 * ln(ss(t, .5, 1)))
-    hr = 1.1 * (1 - ray)
+    fin = A(.150, .108, .066) * (1 + .55 * ln(ss(ray, .55, .95))) * np.exp(ln(.16 * an(12, 12))) * (1 - .45 * ln(ss(t, .35, 1)))
+    hr = 1.1 * ray
     s_, z_ = U < .5, U >= .9
+    neck = ln((~s_ & ~z_) & (V > .955))                                                # the chopped face
+    f = np.where(neck, A(.33, .245, .150) * np.exp(ln(.22 * an(6, 6) + .12 * an(18, 18))), f); hf = np.where(neck[..., 0], 1.1 * an(5, 5), hf)
     c = np.where(ln(z_), fin, np.where(ln(s_), c, f)); h = np.where(z_, hr, np.where(s_, h, hf))
-    out("ST_Cod", c, norm_h(g_(h, 1.1) * .02, 120), orm(np.clip(.80 + .10 * g_(h, 2), .4, 1), np.clip(np.where(s_, .52, .66) + .08 * an(12, 12), .32, .92)), "Wind-dried cod: U 0..0.5 skin (0.25 = the back), 0.5..0.9 flesh (0.7 = the backbone), 0.9..1 fins; V tail to neck. Drawn, no photograph in it.", 1.0, [])
+    rough = np.where(s_, .50 + .06 * gr + .10 * (1 - vis), .70 - .10 * mem) + .04 * an(12, 12)
+    out("ST_Cod", np.clip(c, .012, .62), norm_h(g_(h, 1.0) * .02, 105), orm(np.clip(.86 + .09 * g_(h, 2), .4, 1), np.clip(rough, .36, .92)), "Wind-dried cod: U 0..0.5 skin (0.25 = the back), 0.5..0.9 flesh (0.7 = the backbone), 0.9..1 fins; V tail to neck. Drawn, no photograph in it.", 1.0, [])
 
 
 ALL = dict(sod=sodcut, peat=peat, straw=straw, planks=planks, cod=cod)

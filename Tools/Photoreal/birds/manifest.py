@@ -33,7 +33,7 @@ def photos(n):
 
 FOL = "Up to three slots per bird: *_plumage and *_parts opaque, *_feathers masked and two-sided (alpha in BaseColor A, cut 0.4). OpenGL normals (flip green), ORM. The glb brings its textures. M_VillageSurface clamps roughness at 0.75 and is one-sided: use a new master. Nanite on."
 FISH = "Opaque, one slot. Needs roughness down to 0.25 (wet skin), so not M_VillageSurface as it is."
-SKN = "Skeletal import of LOD0-2 (today only LOD0/1 of the falcon). Two slots: *_plumage (gyrfalcon_outfit) masked and two-sided with T_*_Trans as transmission mask; *_head opaque with the T_*_Head textures. Same 19 bones for every bird."
+SKN = "Skeletal import of LOD0-2 (today only LOD0/1 of the falcon). Two slots: *_plumage (gyrfalcon_outfit) masked and two-sided with T_*_Trans as transmission mask; *_head opaque with the T_*_Head textures. Same 19 bones for every bird, bones and rests of the falcon as in falcon_stats.json. Falcon in the stoop: DragonFalcon.cpp's angles (humerus 38 back and 14 down, forearm 40 forward, hand 55 back) leave the wing half open; humerus 72, forearm 60, hand 75 is the tightest at which it stays whole. Pictures of both: _review/pass3/birds/gyr_stoop.jpg."
 STD = "Two slots: *_head opaque (body, eyes, legs), *_plumage masked and two-sided (wing tips and tail, alpha in BaseColor A, cut 0.4). OpenGL normals (flip green), ORM. The glb brings its textures. M_VillageSurface clamps roughness at 0.75 and is one-sided: use a new master. Nanite on."
 FLK = "Two slots on the body (*_plumage masked and two-sided, *_head opaque), one on each wing."
 REPL = {"gyrfalcon_perched": "Data/Hunt/gyrfalcon_perched.glb", "herring_body": "Data/Wildlife/herring_body.glb", **{f"{b}_{p}": f"Data/Wildlife/{b}_{p}.glb" for b in ("gannet", "kittiwake") for p in ("body", "wing_l", "wing_r")}}
@@ -42,8 +42,8 @@ REPL = {"gyrfalcon_perched": "Data/Hunt/gyrfalcon_perched.glb", "herring_body": 
 # second round: birds made from museum photographs (wingphoto.PHOTOS); wings, then body
 NEW = dict(gyrfalcon="ow243 ow320 gyr_side gyr_top gyr_low", gannet="sg22 sg23 noga_side noga_top noga_low", kittiwake="gu25 gu26 kitti_mount kitti_side kitti_top kitti_low", puffin="ur11 ur14 atpu_mount atpu_side atpu_top atpu_low",
            raven="ra55 ra59 raven_mount raven_top raven_low", seaeagle="ea107 ea110 wte_side wte_front wte_back")
-STAND = dict(gyrfalcon_perched="gyr_perch", gannet_standing="noga_mount noga_side", gannet_sitting="noga_mount noga_side", kittiwake_standing="kitti_mount", kittiwake_sitting="kitti_mount", kittiwake_on_nest="kitti_mount",
-             puffin_standing="atpu_mount", raven_standing="raven_mount", sea_eagle_perched="wte_mount wte_side")
+STAND = dict(gyrfalcon_perched="gyr_perch gyr_side gyr_top gyr_low ow243", gannet_standing="noga_mount noga_side sg22", gannet_sitting="noga_mount noga_side sg22", kittiwake_standing="kitti_mount", kittiwake_sitting="kitti_mount", kittiwake_on_nest="kitti_mount",
+             puffin_standing="atpu_mount", raven_standing="raven_mount ra55", sea_eagle_perched="wte_mount wte_side")
 TAILS = dict(FEATHERS, gyrfalcon="GYRF")
 STAND_IN = dict(gyrfalcon="Its open wing is a snowy owl's, regraded.", gannet="Its open wing is a snow goose's, reshaped and regraded.", kittiwake="Its open wing is a ring-billed gull's, regraded.",
                 puffin="Its open wing is a common guillemot's, shortened and regraded.", seaeagle="Its open wing is a bald eagle's, regraded.", raven="Wing and body are of the species.")
@@ -60,7 +60,7 @@ def shots(keys):
 
 def src(n, flying=False):
     if n in STAND:
-        return "Outline, relief and plumage made here from photographs of mounted specimens: " + shots(STAND[n]) + ". Eyes, legs and feet made here; tail feathers: U.S. Fish & Wildlife Service Feather Atlas, public domain: " + TAILS[n.split("_")[0].replace("sea", "seaeagle")] + "." + (" The nest is laid stem by stem." if "nest" in n else "")
+        return "Outline, relief and plumage made here from photographs of mounted specimens: " + shots(STAND[n]) + ". Eyes, legs and feet made here; closed wing tips of falcon, gannet and raven from the open wing of the same name; tail feathers: U.S. Fish & Wildlife Service Feather Atlas, public domain: " + TAILS[n.split("_")[0].replace("sea", "seaeagle")] + "." + (" The nest is laid stem by stem." if "nest" in n else "")
     q = n.lower().split("_")[0]
     if flying and q in NEW:
         return "Mesh made here; plumage from photographs of museum specimens: " + shots(NEW[q]) + ". " + STAND_IN[q] + " Tail feathers: U.S. Fish & Wildlife Service Feather Atlas (https://www.fws.gov/lab/featheratlas/), public domain: " + TAILS[q] + "."

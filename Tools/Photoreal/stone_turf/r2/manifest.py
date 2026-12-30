@@ -51,7 +51,7 @@ for s in sorted(used):
     for q in (own.get(s) or shared.get(s) or {}).get("sources", []):
         src.setdefault(q["id"], dict(**{k: q[k] for k in q if k != "id"}, used_in=[]))["used_in"].append(s)
 json.dump(dict(
-    about="Stone-and-turf buildings. Made by Tools/Photoreal/stone_turf/r2 (build.py, shared parts mend.py; numpy, no scans of buildings). Metres, glTF Y up, front = +X, origin on the ground, as the files they replace.",
+    about="Stone-and-turf buildings. Made by Tools/Photoreal/stone_turf/r2 (build.py, shared parts mend.py, codfish.py, peats.py; numpy, no scans of buildings). Metres, glTF Y up, front = +X, origin on the ground, as the files they replace.",
     importer=[
         "Textures are NOT embedded: every image is a relative path (../Materials/<Set>/T_<Set>_*_2K.jpg, ../Plants/textures/*). Import each picture once and map slots by name: PR_<Set> -> MI_PR_<Set> (Data/Photoreal/Materials/MANIFEST*.json), pl_* -> the plant kit's materials (Data/Photoreal/Plants/MANIFEST_plants.json).",
         "COLOR_0 is PAINT in every slot of these files, pl_* included: linear RGB that multiplies the base colour (age, damp, soot, depth of joints, one tone per stone). This differs from the plant kit's own files, where COLOR_0 is data; the pl_* instances used here need a switch for it.",
@@ -62,6 +62,7 @@ json.dump(dict(
         "Normal maps are OpenGL (+Y): flip green on import.",
         "bothy_a and bothy_b: the peat stack now stands against the long wall on the +Y side (x -.25), no longer beside the door; move its collision box if it had one. naust_a and naust_b: the shingle and the wear strokes inside now stop at the back wall.",
         "Material sets new in this round, to be imported like the others: ST_SodCut, ST_SodMoss, ST_Peat, ST_Straw, ST_Planks, ST_Cod. The buildings no longer use ST_TurfOld, ST_TurfRust, ST_PeatDry, ST_Thatch, ST_Stockfish and ST_Boards.",
+        "ST_Cod and ST_Peat carry new pictures under their old names (dried cod and peats were rebuilt): import both sets again. ST_Cod's sheet: U 0-.5 skin, .5-.9 flesh, .9-1 fins; V above .955 the cut neck.",
         "Collision: do not use these meshes as they are. Use boxes/hulls from the old kit; the footprints agree.",
         "Doors, smoke holes and fires: kit_stone_turf_sockets.json (same format as Data/Village/kit_norse_sockets.json).",
         "The ground is not part of the files apart from low patches of trodden earth, paving and shingle that dip below z = 0: place on ground levelled to a few centimetres, or let the terrain blend."],

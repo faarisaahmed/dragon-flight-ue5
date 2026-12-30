@@ -2,7 +2,7 @@
 goes round, cut by the plane of the turn, so it cannot hover and cannot cut in. Used by hb.lash, hb.seizing and hb.hoop."""
 import numpy as np
 
-SOFT = ("Rope", "pl_", "Net", "Trodden", "Mud", "Muck", "Turf", "Water", "Hair", "Mat", "LogEnd", "EndGrain", "LogCut", "Hay", "Straw", "Moss", "Peat", "DryCod", "StockFish", "DryHerring", "Real", "Sail", "Skin", "Grey", "Basalt", "Gneiss", "Fieldstone", "Tar_")
+SOFT = ("Rope", "pl_", "Net", "Trodden", "Mud", "Muck", "Turf", "Water", "Hair", "Mat", "LogEnd", "EndGrain", "LogCut", "Hay", "Straw", "Moss", "Peat", "DryCod", "StockFish", "_Cod", "DryHerring", "Real", "Sail", "Skin", "Grey", "Basalt", "Gneiss", "Fieldstone", "Tar_")
 _C = {}
 LOG = []                                                                      # what had to be guessed, or does not touch
 

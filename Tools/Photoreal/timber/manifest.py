@@ -26,7 +26,7 @@ out = dict(
     files=files,
     material_slots=dict(list=slots, rule="PR_<Set> uses the shared set Data/Photoreal/Materials/<Set>; pl_<name> uses Data/Photoreal/Plants/textures/<name>_*", own_sets="Materials/MANIFEST_timber.json"),
     textures="external, by relative address, never inside the .glb; the files name the 2K pictures, 4K versions lie beside them",
-    sockets="kit_timber_sockets.json: same format as Data/Village/kit_norse_sockets.json (fire, smoke, door, ridgeH) with one new key, hearth: where a fire indoors would stand",
+    sockets="kit_timber_sockets.json: same format as Data/Village/kit_norse_sockets.json (fire, smoke, door, ridgeH) with two new keys, hearth: where the embers lie, and lights: the lamps of the room (name, at, colour, watts)",
     importer_must=[
         "read .glb files whose pictures are external files, and map each slot PR_<Set> / pl_<name> to one shared material instance instead of importing a copy per building",
         "multiply base colour by the vertex colour COLOR_0 (linear, 0..1): all weathering, soot, tar, damp and contact shade is in it",
@@ -34,11 +34,13 @@ out = dict(
         "PR_ST_Earth and PR_ST_Shingle are alpha tested (mask, cut at .5): base colour alpha times vertex alpha",
         "pl_* slots carry wind weight in TEXCOORD_1 and should let light through the blade (subsurface or two-sided foliage model, picture *_trans)",
         "new slots in this round: PR_ST_SodCut, PR_ST_SodMoss and PR_ST_Cod (sets in Materials/MANIFEST_stone_turf.json); PR_HB_DryCod and PR_ST_TurfOld are no longer used here",
+        "PR_HB_Embers glows: emissive colour = T_HB_Embers_Emissive_2K.jpg times KHR_materials_emissive_strength (14) in the .glb; without it the hearths are black",
+        "rooms: kit_timber_sockets.json now has 'lights' for every house with a hearth, and the same lamps stand in the .glb (KHR_lights_punctual; a static mesh import drops them). hearth_*: warm point light, always on, cast shadows, a little flicker. day_smokehole_* and day_door: cool, by day only, scaled with the sky; leave them out where Lumen carries the daylight in by itself. 'watts' are Blender watts for a sky of radiance 1; start at about 60 lumen per watt and set by eye against auto exposure. Without lamps the rooms are black",
         "take door, smoke and ridge heights from kit_timber_sockets.json for these names",
         "collision: complex as simple is too heavy; use a few boxes for walls, roof and deck (the houses are hollow and the doors stand ajar)",
     ],
     sources=dict(geometry="own work", TB_OldLog="own work plus fine colour detail from CC0 scans (Driftwood, LogBarkless, Poly Haven old_planks_02)", TB_Board="as TB_OldLog", TB_Trodden="lighter copy of ST_Earth", TB_Carve="own work", TB_LogEnd="own work plus colour detail from the CC0 scan behind EndGrain",
-                 shared_sets="see Materials/MANIFEST.json and MANIFEST_stone_turf.json (CC0)", boat_and_fish="PR_HB_*: the faering and split cod of the harbour kit (Village/MANIFEST_harbour.json)", plants="see Plants/MANIFEST_plants.json", reference_photos="looked at only, never shipped: _refs/timber/SOURCES.txt"))
+                 cod="stone_turf/r2/codfish.py, set ST_Cod", PR_HB_Embers="own work (harbour)", shared_sets="see Materials/MANIFEST.json and MANIFEST_stone_turf.json (CC0)", boat_and_fish="PR_HB_*: the faering and split cod of the harbour kit (Village/MANIFEST_harbour.json)", plants="see Plants/MANIFEST_plants.json", reference_photos="looked at only, never shipped: _refs/timber/SOURCES.txt"))
 json.dump(out, open(f"{V}/MANIFEST_timber.json", "w"), indent=1)
 print(len(files), "files", round(sum(f["mb"] for f in files.values())), "MB,", slots)
 for n, f in files.items():

@@ -81,18 +81,28 @@ def puffin_nape(B, rgb, rough):
     X, T = B.x[None], np.abs(np.degrees(B.T))
     on = (smooth(4.12, 4.35, X) * smooth(11.5, 10.0, X))[..., None]
     rgb = rgb * (1 - on) + on * F.black_nape(rgb, X, T, F.rag(B, 24, 9), PUFFIN_CAP)
-    k = (smooth(9.5, 11.0, X) * smooth(20, 18, X) * smooth(62, 48, T + 6 * F.rag(B, 40, 10)))[..., None]
+    k = (smooth(9.5, 11.0, X) * smooth(np.interp(X, [9, 18, 21, 27], [62, 62, 74, 80]), np.interp(X, [9, 18, 21, 27], [48, 48, 58, 64]), T + 6 * F.rag(B, 40, 10)))[..., None]
     L = lum(rgb)
     g = np.clip(L / np.maximum(cv2.GaussianBlur(L, (0, 0), 16), 0.02), 0.78, 1.25)[..., None]
-    return rgb * (1 - 0.85 * k) + 0.85 * k * np.float32([0.142, 0.133, 0.134]) * g, rough
+    g = g * (1 - smooth(18, 20, X)[..., None]) + smooth(18, 20, X)[..., None] * (1 + 0.5 * (g - 1))
+    k = np.maximum(0.85, smooth(17, 19, X)[..., None]) * k
+    return rgb * (1 - k) + k * np.float32([0.142, 0.133, 0.134]) * g, rough
+
+
+def raven_brow(B, rgb, rough):
+    """The dusty line over the old mount's brow and other pale scuffs."""
+    L, lo = lum(rgb), lum(cv2.GaussianBlur(np.minimum(rgb, 0.24), (0, 0), 22))
+    k = smooth(4.0, 5.0, B.x[None])
+    return rgb * (1 - k[..., None] + k[..., None] * np.minimum(1, (1.45 * lo + 0.01) / np.maximum(L, 0.01))[..., None]), rough
 
 
 def gannet_white(B, rgb, rough):
     """Buff cap without the photograph's burnt edge; the body white, its feathers drawn in later, a little soiled below and behind."""
     X, T, L = B.x[None], np.abs(B.T), lum(rgb)
     r = F.rag(B, 60, 11)
-    face = smooth(12.6, 11.0, X + 2.2 * smooth(1.35, 1.9, T))
-    g = smooth(9.5, 12.0, X + 0.3 * r) * smooth(27.0, 14.5, X + 1.0 * r) * (0.30 + 0.70 * smooth(2.2, 0.7, T + 0.05 * r))
+    r = r + (r[::-1] - r) * 0.5 * smooth(2.6, 3.1, T)                             # the halves meet on the breast
+    face = smooth(12.6, 11.0, X + 2.2 * smooth(1.35, 1.9, T)) * np.maximum(smooth(0.45, 0.85, T), smooth(9.6, 9.0, X))
+    g = smooth(8.6, 10.2, X + 0.3 * r) * smooth(27.0, 14.5, X + 1.0 * r) * (0.30 + 0.70 * smooth(2.2, 0.7, T + 0.05 * r))
     c = np.float32([0.862, 0.878, 0.885]) * (1 - g[..., None]) + np.float32([0.54, 0.745, 0.875]) * g[..., None]
     d = np.clip(L / np.maximum(cv2.GaussianBlur(L, (0, 0), 7), 0.1) - 1, -0.05, 0.05)
     dirt = np.clip(0.5 + 0.5 * F.rag(B, 260, 5), 0, 1) * (0.35 + 0.65 * smooth(1.6, 2.6, T)) * smooth(24, 40, X) + 0.5 * smooth(66, 80, X) * np.clip(0.4 + 0.5 * F.rag(B, 120, 6), 0, 1)
@@ -105,17 +115,23 @@ def gannet_white(B, rgb, rough):
     return np.clip(rgb * (1 - k) + k * c * (1 + 0.8 * d)[..., None], 0, 0.9), rough
 
 
+GYR_X = ([0, 0.9, 1.9, 2.9, 3.9, 5.0, 6.05, 7.6, 9.4, 11.2, 14, 42.4], [24.82, 24.35, 23.75, 23.2, 22.55, 21.45, 20.25, 18.7, 17.0, 15.2, 12, -17])
+
+
+def pale(c):
+    """Thighs: the shadow the old photograph has in front goes, the bars stay."""
+    L = np.maximum(lum(c), 0.05)
+    lo = cv2.GaussianBlur(np.maximum(L, cv2.GaussianBlur(L, (0, 0), 25)), (0, 0), 60)
+    return np.clip(c * (0.80 / np.maximum(lo, 0.2))[..., None], 0, 0.88)
+
+
 def gyr_like_flying(B, rgb, rough):
     """Face, throat, breast, belly and the middle of the back come from the picture of the flying falcon, which was made from square views of three skins; the wings stay as this specimen's."""
     f = cv2.imread(os.path.join(A.CACHE, "gyr_flying_head_BaseColor.png")).astype(np.float32) / 255
     S = F.BIRDS["gyr"]
     P_ = Polar(fly2.wedge(S["profile"], S["tail"]), S["dens"], f.shape[1], int(f.shape[1] * 0.86), f.shape[1], S.get("bumps", ()), S.get("power", (2.0, 2.0)))
-    d = np.interp(B.x, [0, 0.9, 1.9, 2.9, 3.9, 5.0, 6.05, 7.6, 9.4, 11.2, 14, B.d[-1]], [24.82, 24.35, 23.75, 23.2, 22.55, 21.45, 20.25, 18.7, 17.0, 15.2, 12, -17])
+    d = np.interp(B.x, *GYR_X)
     t = np.degrees(np.abs(B.T))
-    ey = np.degrees(np.arctan2(1, 0.0) - np.arcsin(np.clip((2.84 - 2.25) / 2.45, -1, 1)))      # where round the head the flying bird's eye sits
-    w = (smooth(3.2, 4.6, B.x) * smooth(10.5, 8.0, B.x))[None]
-    t2 = np.interp(t, [0, 62, 110, 180], [0, ey, 118, 180]).astype(np.float32)
-    t = t * (1 - w) + t2 * w
     v = ((np.radians(t) * np.sign(B.T) + np.pi) / (2 * np.pi) * P_.H - 0.5).astype(np.float32)
     u = np.repeat((P_.s_of(d) * P_.W - 0.5).astype(np.float32)[None], B.H, 0)
     new = cv2.remap(f, u, v, cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
@@ -211,20 +227,21 @@ BIRDS = dict(
               ((1700, 737), (2045, 1499), 2.95), ((1598, 846), (2094, 1570), 3.1), ((1512, 981), (2141, 1656), 3.3), ((1441, 1158), (2187, 1778), 3.7), ((1407, 1351), (2202, 1961), 4.3), ((1245, 1544), (2149, 2169), 4.9), ((1075, 1676), (2030, 2372), 5.2), ((926, 1834), (1837, 2550), 5.2),
               ((869, 2022), (1573, 2694), 4.8), ((812, 2204), (1263, 2768), 4.0), ((745, 2376), (994, 2727), 2.9), ((692, 2499), (811, 2621), 1.7), ((659, 2590), (694, 2616), 0.7)],
         wing=dict(poly=[(1344, 1707), (1304, 1849), (1212, 2011), (1111, 2133), (969, 2346), (867, 2458), (766, 2550), (644, 2631), (644, 2478), (786, 2204), (847, 2011), (898, 1839), (1040, 1676), (1212, 1554), (1324, 1595)], h=0.40, soft=120, sharp=18),
+        drape=dict(rows=[(21.5, 3.2, -75, 75, 7, 1.7), (23.6, 3.4, -65, 65, 6, 1.6)], dip=48, lift=0.03),
         sheet=[((908, 2072), (1090, 2154), 1.3, 3.7), ((826, 2214), (989, 2326), 1.1, 3.0), ((755, 2357), (867, 2468), 0.8, 2.2), ((694, 2489), (776, 2570), 0.5, 1.4), ((654, 2590), (694, 2626), 0.3, 0.7)],
         bank=bank("puffin"), tail=dict(names=T6, spread=8, base=0.010, shorter=[0, 0, .02, .03, .05, .09], arch=-0.001, root=(857, 2448), dip=48),
         eye=dict(at=(2040, 931), r=0.50, iris=(0.22, 0.14, 0.09), pupil=0.50, rim=(0.52, 0.14, 0.09), skin=(0.62, 0.61, 0.60), half=(0.76, 0.66), thick=0.055, corner=1.12),
         foot=(0.86, 0.36, 0.10), claw=(0.08, 0.07, 0.06), feet=legs(1.3, -1.2, 1.9, 0.60, 5.4, -0.5, L=4.2, r=0.33, web=True, toes=TOES[:3], claw=0.16)),
     raven_standing=dict(
-        id="raven", fold=(0.42, 2.2, 6.5), photo=lambda: photo("raven_mount"), keep=lambda im: (im[..., 1] - im[..., 2] < 0.028) | (im.max(-1) < 0.06), paint=raven, ppc=52, ground=(2010, 2545), face=-1, relief=1.4, dense=[(0, 1.9), (11, 1.7), (17, 1.0), (75, 0.9)],
+        id="raven", fold=(0.42, 2.2, 6.5), photo=lambda: photo("raven_mount"), keep=lambda im: (im[..., 1] - im[..., 2] < 0.028) | (im.max(-1) < 0.06), paint=raven, repaint=raven_brow, ppc=52, ground=(2010, 2545), face=-1, relief=1.4, dense=[(0, 1.9), (11, 1.7), (17, 1.0), (75, 0.9)],
         rows=[((848, 594), (848, 602), .05), ((866, 521), (890, 599), .28), ((925, 445), (945, 592), .50), ((1010, 410), (1010, 588), .72), ((1110, 393), (1097, 586), 1.0), ((1192, 376), (1118, 655), 1.45), ((1245, 322), (1108, 735), 2.05), ((1352, 244), (1105, 825), 2.75), ((1520, 225), (1120, 925), 3.2),
               ((1648, 316), (1142, 1035), 3.6), ((1756, 460), (1172, 1145), 4.2), ((1886, 610), (1212, 1265), 5.0), ((2036, 712), (1280, 1395), 5.7), ((2186, 845), (1382, 1532), 6.2), ((2346, 978), (1540, 1680), 6.4), ((2506, 1098), (1760, 1840), 6.1), ((2666, 1210), (2030, 2005), 5.4), ((2826, 1312), (2340, 2120), 4.4),
               ((2986, 1440), (2640, 2130), 3.3), ((3126, 1570), (2870, 2030), 2.3), ((3266, 1702), (3080, 1965), 1.6), ((3400, 1815), (3260, 2010), 1.35), ((3540, 1915), (3450, 2050), 1.1), ((3670, 2005), (3625, 2078), 0.8)],
         wing=dict(poly=[(1392, 1090), (1400, 1240), (1445, 1390), (1729, 1508), (2045, 1665), (2401, 1785), (2797, 1862), (3074, 1922), (3400, 2060), (3400, 1760), (3120, 1580), (2826, 1330), (2506, 1120), (2186, 865), (2000, 730), (1800, 760), (1520, 850), (1420, 960)], h=0.95, soft=150, sharp=26),
         closed=dict(wing="raven", groups=[
-            dict(feathers=[22, 21, 20, 19, 18, 17, 16], root=(2960, 1650, 4.7), tip=(4010, 2200, -0.7), step=1.7, rise=0.35, width=3.6, face=((1, 0.3), (0.35, 1)), cross=0.4, sag=0.2),
-            dict(feathers=[8, 7, 6, 5, 4, 3], root=(2700, 1400, 5.6), tip=(3560, 1900, 1.2), step=1.5, rise=0.85, width=4.6, face=((1, 0.5), (0.4, 1)), off=0.5, sag=-0.5)]),
-        drape=dict(rows=[(41, 10, -80, 80, 7, 3.6), (46, 10, -75, 75, 6, 3.3), (50, 9, -70, 70, 5, 3.0), (46, 10, 115, 245, 6, 3.4), (51, 9, 120, 240, 5, 3.0)]),
+            dict(feathers=[22, 21, 20, 19, 18, 17, 16], root=(2900, 1720, 3.9), tip=(4010, 2200, -0.7), step=1.7, rise=0.2, width=3.6, face=((1, 0.3), (0.35, 1)), cross=0.4, sag=0.2),
+            dict(feathers=[8, 7, 6, 5, 4, 3], root=(2640, 1335, 2.9), tip=(3580, 1845, 1.9), step=1.5, rise=0.12, width=4.6, face=((0.8, 0.8), (0.3, 1)), off=0.35, sag=-0.1, roll=0.16, cross=0.3, over=-0.2, **{"in": 0.6})]),
+        drape=dict(rows=[(33, 10, -60, 60, 6, 3.8), (37, 11, -50, 50, 5, 3.8), (41, 12, -80, 80, 7, 3.6), (46, 10, -75, 75, 6, 3.3), (50, 9, -70, 70, 5, 3.0), (46, 10, 115, 245, 6, 3.4), (51, 9, 120, 240, 5, 3.0)]),
         bank=bank("raven"), tail=dict(names=T6, spread=7, base=0.020, shorter=[0.0, 0.03, 0.07, 0.12, 0.17, 0.24], arch=-0.003, root=(3010, 1850), dip=25), tail_grade=darker((0.66, 0.64, 0.67)),
         eye=dict(at=(1254, 360), r=0.70, iris=(0.22, 0.13, 0.07), pupil=0.50, rim=(0.055, 0.052, 0.052), skin=(0.13, 0.125, 0.13), half=(0.72, 0.64), thick=0.055, corner=1.1),
         foot=(0.085, 0.08, 0.085), claw=(0.06, 0.06, 0.065), feet=legs(1.6, -1.8, 2.7, 1.0, 9.6, -0.6, L=6.0, r=0.50, toes=[(-26, 0.80, 3), (0, 1.0, 4), (26, 0.75, 2), (180, 0.62, 1)], claw=0.30),
@@ -238,7 +255,7 @@ BIRDS = dict(
         repaint=gannet_white, contour=dict(size=[(10, 0.6), (18, 0.8), (30, 1.4), (45, 2.1), (80, 2.1)], shade=0.05, deep=9, soft=1.6, where=lambda B, rgb: smooth(12.5, 16, B.x[None] + 0 * B.T)),
         closed=dict(wing="gannet", groups=[
             dict(feathers=[25, 24, 23, 22, 21, 20, 19], root=(1990, 2150, 4.9), tip=(905, 2425, -1.3), step=2.5, rise=0.30, width=3.0, face=((1, 0.35), (0.35, 1)), cross=0.5, sag=0.5, grade=ink),
-            dict(feathers=[7, 6, 5, 4, 3], root=(2140, 1950, 5.6), tip=(1420, 2262, 1.3), step=1.9, rise=0.85, width=4.4, face=((1, 0.5), (0.45, 1)), off=0.55, sag=-0.5, grade=clean_white)]),
+            dict(feathers=[7, 6, 5, 4, 3], root=(2140, 2060, 5.0), tip=(1420, 2262, 2.2), step=1.9, rise=0.16, width=4.8, face=((0.8, 0.8), (0.3, 1)), off=0.4, sag=-0.1, roll=0.18, cross=0.3, over=-0.2, **{"in": 1.35}, grade=clean_white)]),
         drape=dict(rows=[(70, 11, -80, 80, 7, 3.6), (74.5, 11, -70, 70, 6, 3.3), (72, 10, 118, 242, 6, 3.4), (76, 10, 125, 235, 5, 3.0)]),
         bank=bank("gannet"), tail=dict(names=T6, spread=8, base=0.022, shorter=[-0.30, -0.16, -0.02, 0.10, 0.20, 0.28], arch=-0.003, root=(1700, 2330), dip=17),
         eye=dict(at=("d", 10.15, 0.59), r=0.74, iris=(0.66, 0.74, 0.76), pupil=0.32, limbus=0.93, rim=(0.36, 0.50, 0.62), skin=(0.12, 0.12, 0.13), half=(0.80, 0.76), thick=0.085, corner=1.05, look=(0.3, 0, 0)),
@@ -261,13 +278,13 @@ BIRDS["gyr_perched"] = dict(
           ((800, 98), (960, 265), 2.85), ((762, 140), (957, 312), 2.9), ((735, 190), (955, 365), 3.2), ((705, 243), (951, 425), 4.0), ((655, 268), (936, 500), 5.0), ((590, 305), (903, 572), 5.8), ((525, 360), (862, 640), 6.1), ((460, 435), (808, 715), 6.1), ((400, 510), (755, 800), 5.7),
           ((352, 600), (700, 880), 5.0), ((332, 690), (600, 935), 4.2), ((340, 775), (500, 945), 3.0), ((355, 840), (430, 920), 1.6)],
     wing=dict(poly=[(795, 345), (782, 390), (740, 450), (690, 510), (640, 570), (560, 640), (470, 705), (400, 780), (300, 800), (285, 690), (345, 600), (395, 510), (455, 430), (535, 350), (610, 298), (700, 285), (770, 300)], h=0.65, soft=70, sharp=9),
-    repaint=gyr_like_flying,
+    repaint=gyr_like_flying, thigh_grade=pale, head=dict(sp="gyr", at=(853, 129), pitch=9, scale=1.10, blend=(5.6, 9.4), X=GYR_X),
     closed=dict(wing="gyr", groups=[
-        dict(feathers=[22, 21, 20, 19, 18, 17, 16], root=(395, 640, 5.2), tip=(140, 1105, 0.5), step=1.9, rise=0.35, width=3.0, face=((1, 0.1), (0.6, 0.8)), cross=0.4, sag=0.1, grade=browned),
-        dict(feathers=[8, 7, 6, 5, 4, 3], root=(455, 545, 5.9), tip=(240, 905, 2.0), step=1.4, rise=0.80, width=3.8, face=((1, 0.2), (0.7, 0.7)), off=0.45, sag=-0.3, grade=browned)]),
-    drape=dict(rows=[(31, 8, -80, 80, 7, 3.2), (34.5, 8, -75, 75, 6, 3.0), (33, 8, 112, 248, 7, 3.2), (36.5, 8, 118, 242, 6, 3.0)]), loose=dict(rows=6, per=9, L=2.6, **{"from": 3}),
+        dict(feathers=[22, 21, 20, 19, 18, 17, 16], root=(440, 700, 3.6), tip=(140, 1105, 0.6), step=1.9, rise=0.22, width=3.0, face=((1, 0.3), (0.4, 1)), cross=0.9, over=-0.1, sag=0.1, **{"in": 0.38}, grade=browned)]),
+    drape=dict(rows=[(25, 9, -72, 72, 7, 3.6), (28.5, 9.5, -80, 80, 7, 3.4), (31.5, 10, -80, 80, 7, 3.2), (33, 13, -50, 50, 5, 4.0), (34.5, 10, -70, 70, 6, 3.0), (36, 11, -55, 55, 5, 3.6), (31, 6, 112, 248, 7, 3.0), (34.5, 5.5, 118, 242, 6, 2.8)]), loose=dict(rows=6, per=9, L=2.6, **{"from": 3}),
     bank=F.gyr_bank, tail_from={k: "r3" for k in T6}, tail=dict(names=T6, spread=10, base=0.020, shorter=[0.0, 0.0, 0.01, 0.02, 0.04, 0.08], arch=-0.022, root=(405, 850), dip=63),
-    eye=dict(at=(853, 129), r=0.72, iris=(0.13, 0.08, 0.05), pupil=0.50, limbus=0.98, rim=(0.50, 0.47, 0.30), skin=(0.40, 0.38, 0.33), half=(0.80, 0.70), thick=0.075, corner=1.1),
+    eye=dict(at=(853, 129), r=0.72, iris=(0.13, 0.08, 0.05), pupil=0.50, limbus=0.98, rim=(0.70, 0.58, 0.16), skin=(0.50, 0.47, 0.34), half=(0.80, 0.70), thick=0.075, corner=1.1),
+    contour=dict(size=[(5, 0.5), (10, 0.8), (16, 1.2), (42, 1.6)], shade=0.045, deep=5, soft=1.6, where=lambda B, rgb: smooth(6, 9, B.x[None]) * smooth(0.45, 0.65, lum(rgb))),
     foot=(0.74, 0.62, 0.20), claw=(0.07, 0.065, 0.06), feet=legs(0.3, -0.6, 2.0, 1.2, 5.6, -3.3, L=5.0, r=0.50, grip=0.55, toes=[(-28, 0.80, 3), (0, 1.0, 4), (28, 0.78, 2), (180, 0.60, 1)], claw=0.34),
     thigh=[((650, 765), (470, 830), 2.7, 3.0), ((646, 880), (478, 905), 2.6, 2.9), ((638, 980), (505, 985), 2.05, 2.5), ((630, 1040), (540, 1048), 1.5, 2.2), ((625, 1075), (568, 1084), 1.05, 2.05), ((618, 1094), (585, 1098), 0.7, 2.0)])
 

@@ -342,6 +342,19 @@ def width(n, k):
 
 
 # ------------------------------------------------------------------------------------------------------------------------ stones
+def clear_paths(rows, wide=2.0):
+    """no stone within two metres and its own size of the ways people walk: a wall has a gap there"""
+    from scipy.spatial import cKDTree
+    way = []
+    for s in json.load(open(O("Settlements.json")))["settlements"]:
+        q = s.get("paths") or {}; n = q.get("nodes") or []
+        for a, b in (l[:2] for l in q.get("links") or []):
+            u = np.linspace(0, 1, max(int(np.hypot(n[a][0] - n[b][0], n[a][1] - n[b][1])), 1) + 1)[:, None]; way.append((1 - u) * np.array(n[a][:2], float) + u * np.array(n[b][:2], float))
+    R = np.array(rows, float); d, _ = cKDTree(np.concatenate(way)).query(R[:, :2]); keep = d > wide + R[:, 4]
+    NOTE("stones on the paths taken away", int((~keep).sum()))
+    return [r for r, k in zip(rows, keep) if k]
+
+
 def stones():
     """rows: x, z, y of the ground, yaw, scale, piece"""
     H = C.read_r16(O("Heightmap_8129.r16")); sl = np.hypot(*np.gradient(G(H, 1.0), CELL))
@@ -392,6 +405,7 @@ def stones():
     o = rng.permutation(len(X))[:150000]; X, Z, d = X[o], Z[o], d[o]
     put(X, Z, d, d * rng.uniform(.12, .38, len(d)))
     NOTE("boulders", len(rows) - n0)
+    rows = clear_paths(rows)
     json.dump(dict(version=1, note="Tools/Photoreal/terrain/lowmaps.py. rows: x, z, y of the pivot (already sunk), yaw degrees, scale, index into pieces. Nanite instances, streamed per cell; with displacement on, add the displaced height at x, z.", pieces=pieces, rows=rows), open(O("field_placements.json"), "w"), separators=(",", ":"))
 
 

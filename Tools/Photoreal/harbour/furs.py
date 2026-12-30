@@ -8,7 +8,7 @@ norm, NZ, smooth = H.norm, H.NZ, H.smooth
 CARD, WOOL, COAT = "HB_HairCards", "HB_WoolMat", "HB_CoatMat"
 
 
-def cards(g, rng, P, N, D, L, W, rows=(1, 2, 3), lift=.45, droop=.8, col=(1, 1, 1), segs=3, soft=.75, thin=False, mat=None):
+def cards(g, rng, P, N, D, L, W, rows=(1, 2, 3), lift=.45, droop=.8, col=(1, 1, 1), segs=3, soft=.75, thin=False, mat=None, roll=.35):
     """locks rooted at P on a surface with normal N, lying along D (any vectors, flattened to the surface). rows: 0 straight, 1 wavy, 2 single locks, 3 double locks.
     lift: how steeply they leave the skin; droop: how far they bend back to it; soft: share of the skin's own normal in the shading."""
     P, N = np.asarray(P, float), norm(np.asarray(N, float)); n = len(P)
@@ -22,7 +22,7 @@ def cards(g, rng, P, N, D, L, W, rows=(1, 2, 3), lift=.45, droop=.8, col=(1, 1, 
     an[:, -1] = a0 * (1 - droop)
     C = P[:, None] + D[:, None] * (x * L[:, None])[..., None] + N[:, None] * (z * L[:, None] - .0015)[..., None]
     w = W[:, None, None] * .5 * np.array([-1, 1])[None, None]
-    roll = rng.normal(0, .35, n)[:, None]; S2 = S * np.cos(roll) + N * np.sin(roll)
+    ro = rng.normal(0, roll, n)[:, None]; S2 = S * np.cos(ro) + N * np.sin(ro)          # hair lying close (roll small) never shows the back of a card: that comes out black
     V = C[:, :, None] + S2[:, None, None] * w[..., None]
     k = rng.integers(0, 7 if not thin else 8, n); r = rng.choice(rows, n); fl = rng.random(n) < .5
     u = np.stack([np.where(fl, k + .97, k + .03), np.where(fl, k + .03, k + .97)], 1) / 8
@@ -100,10 +100,10 @@ def coat(g, rng, P, col, n, L=.045, W=.030, lay=None, s=1, lift=(.02, .10), soft
     p, N, q, ti, tj = on(P, rng, n, dens); N = N * s
     if c.ndim == 3:
         c = c[(q[:, 0] * (a - 1)).round().astype(int), (q[:, 1] * (b - 1)).round().astype(int)]
-    c = np.clip(np.broadcast_to(c, (n, 3)) * rng.uniform(.84, 1.12, (n, 1)), 0, 1)
+    c = np.clip(np.broadcast_to(c, (n, 3)) * rng.uniform(.93, 1.06, (n, 1)), 0, 1)
     D = norm(lay(p, N)) + rng.normal(0, .13, (n, 3))
     k = L * rng.uniform(.7, 1.3, n)
-    cards(g, rng, p + N * .002, N, D, k, W * rng.uniform(.7, 1.3, n), rows, lift=rng.uniform(*lift, n), droop=1.0, col=c, segs=2 if cmat is None else 3, soft=soft, mat=cmat)
+    cards(g, rng, p + N * .002, N, D, k, W * rng.uniform(.7, 1.3, n), rows, lift=rng.uniform(*lift, n), droop=1.0, col=c, segs=2 if cmat is None else 3, soft=soft, mat=cmat, roll=.07)
     from scipy.spatial import cKDTree                                            # no hair through the skin: what would lie behind the sheet is laid on it
     e = g.p[cmat or CARD][-1]; q = np.asarray(e[0], float); S_ = norm(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)) + 1e-12).reshape(-1, 3) * s; d_, i = cKDTree(P.reshape(-1, 3)).query(q); h = ((q - P.reshape(-1, 3)[i]) * S_[i]).sum(1)
     q = q + S_[i] * np.where(d_ < .05, np.maximum(clear - h, 0), 0)[:, None]; g.p[cmat or CARD][-1] = (q.astype("f4"),) + tuple(e[1:])

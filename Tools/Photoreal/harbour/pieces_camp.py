@@ -35,14 +35,14 @@ def net_rack(rng):
         lash(g, r1_(x), (1, 0, 0), Z3, .040, rng, turns=6, d=.013, r2=.068)
         H.seizing(g, r0_(x) - [0, 0, .20], Z3, .068, .07, .012, rng, tail=True)
     for a, b, dr, ov, kd in ((-2.3, -.18, 1.42, 1.30, "bark"), (.2, 2.28, 1.72, 1.15, "old")):
-        net, x = N.hung(g, r0_(a), r0_(b), rng, drop=dr, over=ov, rail=.062, wood=.052, kind=kd, open_=.13, bar=.10, r=.0026, bunch=.7)
+        net, x = N.hung(g, r0_(a), r0_(b), rng, drop=dr, over=ov, rail=.062, wood=.052, kind=kd, open_=.13, bar=.10, r=.0019, bunch=.7)
         for row in (0, -1):
             k = net.k[:, row]
             for i in range(2, net.nw - 1, 3):
                 N.sinker(g, x[k[i]] - [0, 0, .035], rng, .028)
-    N.hung(g, r1_(-2.0), r1_(-.9), rng, drop=.62, over=.5, rail=.050, wood=.042, kind="pale", open_=.12, bar=.07, r=.002)
+    N.hung(g, r1_(-2.0), r1_(-.9), rng, drop=.62, over=.5, rail=.050, wood=.042, kind="pale", open_=.12, bar=.07, r=.0015)
     H.laid(g, H.spline([r1_(x_) + np.array([0, dy, dz]) for x_, dy, dz in ((1.2, .050, .02), (1.25, .062, -.25), (1.4, .062, -.46), (1.55, .062, -.25), (1.60, .050, .02), (1.62, 0, .053), (1.66, -.054, -.1), (1.8, -.062, -.33), (1.95, -.062, -.1), (2.0, -.04, .035))], .02), .022, HEMP, rng, (.62, .54, .43), sides=10, fuzz=60, per=.4)
-    N.heap(g, (.75, .62, 0), .32, .19, rng, n=(44, 30), bar=.09, r=.0024, floats=0, stones=8, kind="old")
+    N.heap(g, (.75, .62, 0), .32, .19, rng, n=(44, 30), bar=.09, r=.0017, floats=0, stones=8, kind="old")
     grass(g, [(-2.4, 0), (0, 0), (2.4, 0), (.75, .62)], rng, 26, .26)
     return g
 
@@ -738,7 +738,7 @@ def fleyg(g, rng, folded=True):
     net.put(s, P, fx)
     s.run(130, 12, damp=3.0)
     x = s.x
-    H.net_mesh(g, net, x, .0024, rng, HEMP, (.42, .30, .21), segs=2, curl=.10)
+    H.net_mesh(g, net, x, .0018, rng, HEMP, (.42, .30, .21), segs=2, curl=.10)
     for row in (0, nh - 1):
         q = x[net.k[:, row]]
         st.rope(g, H.spline(q[::2], .015), .007, HEMP, 6, (.42, .32, .24))

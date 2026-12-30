@@ -9,7 +9,7 @@ PALE = (.80, .72, .58)
 
 
 def twine(kind):
-    return dict(bark=(HEMP, (.36, .235, .150)), old=(HEMP, (.46, .40, .33)), pale=(HEMP, (.80, .74, .62)), tar=(TROPE, (.75, .72, .70)))[kind]
+    return dict(bark=(HEMP, (.36, .262, .185)), old=(HEMP, (.44, .39, .33)), pale=(HEMP, (.80, .74, .62)), tar=(TROPE, (.75, .72, .70)))[kind]
 
 
 def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark", rail=.045, ground=None, tie=.30, foot=True, side=1, over=0.0, floats=0, wind=0.0, steps=260, caps=(), lift=(), hang=.05, bunch=.8, swag=0.0, wood=None):
@@ -77,7 +77,7 @@ def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark
         def hug(p):
             c = mid(p); v = p - c; d = np.linalg.norm(v, axis=-1, keepdims=True); up = v[..., 2:] > -.012; return c + v / np.maximum(d, 1e-6) * np.where(up, np.clip(d, w0, w0 + .004), np.maximum(d, w0))
         near = lambda p: np.linalg.norm(p - mid(p), axis=-1) < rail + .035  # noqa: E731
-        k_ = near(x); x = x.copy(); x[k_] = hug(x[k_]); e0, e1 = x[net.E[:, 0]], x[net.E[:, 1]]; nr = near(e0) | near(e1); t = np.linspace(0, 1, 7)[None, :, None]; P_ = e0[nr][:, None] * (1 - t) + e1[nr][:, None] * t; H.strands(g, mat, hug(P_), r, 3, np.repeat(np.asarray(col, float)[None], len(P_), 0)); keep = ~nr
+        k_ = near(x); x = x.copy(); x[k_] = hug(x[k_]); e0, e1 = x[net.E[:, 0]], x[net.E[:, 1]]; nr = near(e0) | near(e1); t = np.linspace(0, 1, 5)[None, :, None]; P_ = e0[nr][:, None] * (1 - t) + e1[nr][:, None] * t; H.strands(g, mat, hug(P_), r, 3, np.repeat(np.asarray(col, float)[None], len(P_), 0)); keep = ~nr
     H.net_mesh(g, net, x, r, rng, mat, col, keep=keep)
     head, ft = x[net.k[:, 0]], x[net.k[:, -1]]
     lm, lc = (TROPE, (1, .92, .85)) if kind != "pale" else (HEMP, (.8, .74, .62))
@@ -133,7 +133,7 @@ def heap(g, c, R0, h, rng, n=None, bar=.046, r=.0012, kind="bark", floats=8, sto
         e = g.p[m][-1]; kp = (d.ravel() < (.90 if floor else 1.10)); tt = e[4][kp[e[4]].all(1)]; j = np.unique(tt); q = np.zeros(len(e[0]), int); q[j] = np.arange(len(j)); g.p[m][-1] = tuple(x[j] for x in e[:4]) + (q[tt], None)
     lm, lc = (TROPE, (1, .92, .85)) if kind != "pale" else (HEMP, (.8, .74, .62)); top = []
     for k in range(layers):
-        gather = rng.uniform(.34, .60); ext = rng.uniform(.95, 1.25) * (1 - .06 * k) * R0; nw, nh = int(2 * ext / (2 * bar * gather)) + 2, int(2 * ext / (bar * np.sqrt(1 - gather ** 2) * .92)) + 2; yaw = rng.random() * 6.283; ca, sa = np.cos(yaw), np.sin(yaw); off = rng.normal(0, .13, 2) * R0; ks = rng.random() * 40
+        gather = rng.uniform(.34, .60) * .62; ext = rng.uniform(.95, 1.25) * (1 - .06 * k) * R0; nw, nh = int(2 * ext / (2 * bar * gather)) + 2, int(2 * ext / (bar * np.sqrt(1 - gather ** 2) * .92)) + 2; yaw = rng.random() * 6.283; ca, sa = np.cos(yaw), np.sin(yaw); off = rng.normal(0, .13, 2) * R0; ks = rng.random() * 40
 
         def lay_(U, V):                                                             # U, V in -1..1
             pin = 1 - .45 * np.exp(-((V - .5 * np.sin(ks)) / .45) ** 2)                      # pulled together like a waist
@@ -145,7 +145,7 @@ def heap(g, c, R0, h, rng, n=None, bar=.046, r=.0012, kind="bark", floats=8, sto
         for d in (-.5, .5):
             ok = (u0 + d >= 0) & (u0 + d <= nw - .5) & (j < nh - 1); A = u0[ok][:, None] + d * sgm[None]; V = j[ok][:, None] + sgm[None]; L_ = lay_(A / (nw - .5) * 2 - 1, V / (nh - 1) * 2 - 1); H.strands(g, mat, L_, r, 3, np.clip(col * rng.uniform(.75, 1.3, (len(L_), 1)) * tone[k], 0, 1)); top.append(L_[:, ::3].reshape(-1, 3))
             if d > 0:
-                H.knots(g, mat, L_[:, 0], r * 1.9, rng, col * .85)
+                H.soft_knots(g, mat, L_[:, 0], L_[:, 1] - L_[:, 0], np.roll(L_[:, 1] - L_[:, 0], 1, 0) + [1e-4, 0, 2e-4], r * 1.9, np.random.default_rng(len(L_)), col * .85); n_ = len(L_); rng.uniform(.8, 1.25, (n_, 1, 1)); rng.uniform(.8, 1.25, (n_, 6, 1)); rng.random(n_); rng.random((n_, 2))
         if line and k >= layers - 2:                                                       # the two last layers show their edges
             for V_, d, num in ((-.86, .010, floats), (.86, .008, stones)) if k == layers - 1 else ((-.80, .010, floats // 2), (.70, .008, stones // 2)):
                 t = np.linspace(-1, 1, 160); y = lay_(t, 0 * t + V_ + .05 * np.sin(t * 5 + ks)); y[:, 2] += d * .5; y = H.spline(y, .012); H.laid(g, y, d * min(1, R0 / .3), lm, rng, lc, sides=8, fuzz=20, per=.45); num = min(num, int(len(y) * .012 / .19))

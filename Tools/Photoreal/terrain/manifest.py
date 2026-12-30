@@ -33,7 +33,7 @@ WHAT = {
 n_pieces = len(json.load(open(os.path.join(C.OUT, "cliff_placements.json")))["placements"])
 files = []
 for f in sorted(os.listdir(C.OUT)):
-    if f.startswith("MANIFEST") or f.startswith("."):
+    if f.startswith(("MANIFEST", ".")) or os.path.isdir(os.path.join(C.OUT, f)):
         continue
     p = os.path.join(C.OUT, f)
     e = dict(file=rel(p), what=WHAT.get(f, ""), MB=round(os.path.getsize(p) / 1e6, 1))
@@ -61,7 +61,7 @@ def lowland_recipe():
         noise="T_RockNoise.png laid at %s metres (channels are independent noises)" % (LO.P["noise"],), near_detail_fades_m=LO.P["near"], detail_mean=LO.P["tex"],
         order=["1 heath, bog, stony: map + noise of 57, 9 and 2 m, a ramp about a tenth wide: hard but ragged borders", "2 palette by freshness: lush, fresh, olive, straw; ling, bloom; ochre, rush, moss; moss and rush along every drain; hay strips in the home field",
                "3 drone scans T_Low*, each laid twice by patches of some tens of metres and quarter turns; the close-up layers over them under 42 m", "4 bare ground: hags, tracks, terracette risers, banks, gravel beds and bars", "5 shore: sand under 0.055, shingle, boulders over 0.30 of slope; tide mark and weed at 1.9 m",
-               "6 snow from Cover_A.a with noise: thin and dirty at the rim, 0.53-0.58 linear at most, wet dark ground beside it", "7 the rock material on top; its mask reads the normal of the bare height map, or every hummock turns into rock"],
+               "6 snow from Cover_A.a with noise: thin and dirty at the rim, 0.40-0.46 linear at most (old summer snow), wet dark ground beside it", "7 the rock material on top; its mask reads the normal of the bare height map, or every hummock turns into rock"],
         height="metres, along Z: tussocks (T_LowTussock_disp twice, never switched between patches: that leaves steps) + hummocks 0.24 + terracettes 0.16 - stream cut (0.35 + 0.30 half width, at most 1.1; a gravel bar a third of it) - hags 0.8 - tracks 0.07 + snow up to 0.95. Do not add noise with fine octaves to it: it stands up as needles.",
         specular="0.05 / 0.08 of the Unreal input's 0.5: plants hide their own gloss; more than that greys the land against the sun", hag_picture="T_LowHag: R top of the peat, G bare face, B pool, A hummocks; 64 m a tile")
 

@@ -1,4 +1,4 @@
-"""Cut the pieces a Blender view needs out of a heightmap.  prep.py out_dir heightmap.r16|old x z [radius_m] [--tile name]
+"""(No longer needed for pictures: view.py reads the shipped maps itself since round three.) Cut the pieces a Blender view needs out of a heightmap.  prep.py out_dir heightmap.r16|old x z [radius_m] [--tile name]
 near: the game's own grid (5.54 m) for radius_m round (x, z); far: the whole world at 44 m; both with layer weights as PNGs."""
 import json
 import os

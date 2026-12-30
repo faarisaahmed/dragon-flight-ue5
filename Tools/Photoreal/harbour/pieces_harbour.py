@@ -220,7 +220,7 @@ def netrack_a(rng):
     N.hung(g, r1(-5.6), r1(-4.0), rng, drop=.7, over=.62, rail=.05, kind="pale", open_=.10, bar=.045)
     N.hung(g, r1(3.5), r1(5.2), rng, drop=.75, over=.7, rail=.05, kind="pale", open_=.11, bar=.05)
     # floats on a line over the lower rail, a heap, a cask with stones
-    N.heap(g, (.85, .1, 0), .50, .34, rng, floats=9, stones=5)
+    N.heap(g, (.85, .1, 0), .50, .34, rng, floats=9, stones=5, layers=4)
     H.rest(g, lambda k_: O.coil(k_, (.95, -1.35, .0), rng, R0=.23, d=.022, turns=5, layers=3, tail=[(1.3, -1.7, .02), (1.35, -2.1, .02)]))
     H.cask(g, At((.55, 6.62, -.02), (1, .2, 0)), rng, r=.31, h=.66, top="open", liquid=("HB_Tar", .55, 1.0), col=(.5, .8))
     grass(g, [(0, y, 0) for y in ys] + [(1.35, y, 0) for y in ys] + [(.55, 6.62, 0)], rng, 26, .24)
@@ -230,8 +230,7 @@ def netrack_a(rng):
 def fishes(g, rng, a, b, r, step=(.085, .14), kind="HB_DryCod", s=(.95, 1.25), pair=True, dens=.96, side=None, low=False):
     """Split cod in pairs, tied tail to tail over the pole a-b (fish.py); herring are threaded one by one."""
     if kind == "HB_DryCod":
-        import fish
-        return fish.hang(g, rng, a, b, r, step, s, dens, low)
+        return H.CF.rail(g, np.random.default_rng(int(rng.integers(1 << 31))), a, b, r, step, (s[0] * .90, s[1] * .92), dens, rope=st.rope, low=low)
     k = N_fish(kind)
     a, b = np.asarray(a, float), np.asarray(b, float)
     ax = norm(b - a); L = np.linalg.norm(b - a); q = np.cross(ax, Z3)
@@ -753,7 +752,7 @@ def slingframe_a(rng):
         st.tube(g, LB, H.spline([p0 - d * .10, p0, (p0 + p1) / 2 + [0, sg * .05, -.02], p1, p1 + (p1 - p0) * .06], .03), .0125, 7, H.withy(rng, .5, .7), cap=True, tmat="HB_LogEndC", uoff=rng.random()); H.seizing(g, p1 + [0, 0, .010], norm(p1 - p0), .024, .04, .006, rng, tail=False, col=(.6, .5, .4))
     H.seizing(g, tip - d * .82, d, .06, .10, .010, rng, col=(.5, .43, .34))
     fl = lambda q: zb_(q[..., 0], q[..., 1]) + .006  # noqa: E731
-    k = Geo(); N.heap(k, c + [0, 0, .02], .235, .16, rng, bar=.065, r=.0019, floats=0, stones=0, line=True, kind="old", squash=(1.0, 1.12), floor=(fl, c[0] - 1, c[0] + 1, c[1] - 1, c[1] + 1, .02)); g.join(k)
+    k = Geo(); N.heap(k, c + [0, 0, .02], .235, .16, rng, bar=.065, r=.0015, floats=0, stones=0, line=True, kind="old", squash=(1.0, 1.12), floor=(fl, c[0] - 1, c[0] + 1, c[1] - 1, c[1] + 1, .02)); g.join(k)
     V_ = np.concatenate([q_[0] for ps in k.p.values() for q_ in ps])
     for i in range(9):
         a0 = i / 9 * 6.283 + rng.normal(0, .10); rr = rng.uniform(.62, .74); p = c + [np.cos(a0) * ra * rr, np.sin(a0) * rb * rr, 0]; j = np.hypot(V_[:, 0] - p[0], V_[:, 1] - p[1]) < .025; p[2] = max(fl(p) + .026, np.quantile(V_[j, 2], .8) + .020 if j.any() else 0); N.sinker(g, p, rng, .043)
@@ -774,7 +773,7 @@ def slingframe_a(rng):
     H.seizing(g, e_, d, .06, .10, .030, rng, col=(.6, .53, .44), tail=False)
     H.laid(g, st.catenary(te, under + [0, 0, .035], .012, 14), .034, HEMP, rng, (.6, .53, .44), sides=12, fuzz=60, per=.4); H.seizing(g, te + (under - te) * .90, under - te, .017, .06, .007, rng, tail=False)
     # spare nets, weights, a handspike or two
-    N.heap(g, (1.25, -1.62, .0), .42, .22, rng, floats=0, stones=9, bar=.085, r=.002, kind="old")
+    N.heap(g, (1.25, -1.62, .0), .42, .22, rng, floats=0, stones=9, bar=.085, r=.0015, kind="old")
     H.rest(g, lambda k_: O.coil(k_, (-.9, 1.45, 0), rng, R0=.22, d=.028, turns=5, layers=2, mat=HEMP, col=(.6, .53, .44)))
     B.log(g, (.2, 1.02, .02), (1.75, 1.32, .05), .05, .046, rng, HW, checks=1, col=tint(rng, .7, .9), taper=.15)
     grass(g, [(np.cos(a) * 2.72, np.sin(a) * 2.72) for a in np.arange(14) * .45], rng, 14, .2)
@@ -891,7 +890,7 @@ def hide_a(rng):
     sc = np.zeros_like(y)                                                                            # scorch marks
     for i in range(14):
         cy, ch, r = rng.uniform(-1.0, 1.0), rng.uniform(.3, 1.6), rng.choice([.012, .018, .03, .07])
-        sc = np.maximum(sc, rng.uniform(.4, 1) * smooth(np.hypot((y - cy) * rng.uniform(.8, 1.3), h - ch) * (1 + .8 * NZ(q * 9 + i, 1.0, 3)), r, r * .3))
+        sc = np.maximum(sc, rng.uniform(.4, 1) * smooth(np.hypot((y - cy) * rng.uniform(.8, 1.3), h - ch) * (1 + .5 * np.clip(NZ(q * 9 + i, 1.0, 3), -1, 1)), r, r * .3))
     hair = hair * (1 - .88 * sc)[..., None]
     q2 = np.stack([y, h, 0 * y + 60], -1); mem = smooth(NZ(q2 * [3.2, 1.7, 1], 1.0, 4) + .5 * edge, .22, .42)[..., None]; vn = np.exp(-(np.abs(NZ(q2 * [1.9, 1.3, 1] + 30, 1.0, 2)) / .018) ** 2)[..., None]
     fl = np.array([1.0, .84, .66]) * np.ones(P.shape) * (1 - .30 * vn * np.array([.6, 1, .9])); fl = fl * (1 - mem) + mem * np.array([1.0, .93, .80]) * (1 + .10 * NZ(q2 * [14, 5, 1], 1.0, 2))[..., None]; scr_ = NZ(np.stack([y * 38, h * 2.2, 0 * y], -1), 1.0, 2)      # the flesh side: rags of fat and web the scraper has left, old veins, its strokes
@@ -900,8 +899,8 @@ def hide_a(rng):
     import furs
     cl = np.clip(.5 + .8 * NZ(np.stack([y * 16, h * 5, 0 * y], -1), 1.0, 2), 0, 1); e0 = np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0]) @ nx
     lay = lambda p, N_: np.stack([0 * p[:, 1], np.tanh(p[:, 1] * 5) * .8 + .5 * NZ(p * 2.2, 1.0, 2), -.75 + .3 * NZ(p * 2.6 + 9, 1.0, 2)], 1)  # noqa: E731
-    furs.coat(g, rng, P + nx * .006, np.clip(hair * 1.45, .02, 1), 15000, L=.034, W=.026, lay=lay, s=1 if e0 > 0 else -1, dens=1 - .8 * sc, uv=np.stack([y + .3 * h * np.sign(y), h], -1), mat="HB_FellMat", cmat="HB_FellCards", rows=(0, 1, 2), tile=.25, lift=(.03, .16))
-    furs.coat(g, rng, P + nx * .007, np.clip(hair * .80, .02, 1), 6000, L=.056, W=.022, lay=lay, s=1 if e0 > 0 else -1, lift=(.05, .18), dens=cl * (.35 + wetz), cmat="HB_FellCards", rows=(2, 3))
+    furs.coat(g, rng, P + nx * .006, np.clip(hair * 1.45, .02, 1), 15000, L=.036, W=.034, lay=lay, s=1 if e0 > 0 else -1, dens=1 - .8 * sc, uv=np.stack([y + .3 * h * np.sign(y), h], -1), mat="HB_FellMat", cmat="HB_FellCards", rows=(0, 1, 2), tile=.25, lift=(.03, .16))
+    furs.coat(g, rng, P + nx * .007, np.clip(hair * 1.25, .02, 1), 5000, L=.050, W=.026, lay=lay, s=1 if e0 > 0 else -1, lift=(.05, .18), dens=cl * (.35 + wetz), cmat="HB_FellCards", rows=(2, 3))
     # lacing through slits, uneven, to the poles
     for sd, n in (("t", 13), ("b", 13), ("l", 9), ("r", 9)):
         i = np.linspace(4, (nu if sd in "tb" else nv) - 5, n).astype(int)
@@ -1036,7 +1035,14 @@ def decoy_a(rng):
         for i in np.linspace(0, Q.shape[0] - 1, 13).astype(int):               # robands: a hitch through the cloth and round the pole
             p, c_ = Q[i, 0], pole(Q[i, 0][1]); f_ = BD.pole(g, c_, np.array([0, 1.0, 0]), .22, r=.05); hx_, hz_ = (.052, .052) if f_ is None else np.ptp(f_[2], axis=0)[[0, 2]] / 2 + .0035; a = np.linspace(-2.5, 2.5, 22)
             q = c_ + np.stack([np.cos(a) * hx_, .006 * np.sin(a), np.sin(a) * hz_], 1); H.laid(g, np.vstack([p + [-.012, .004, .008], q[::-1], p + [-.012, -.004, -.010], p + [-.012, .004, .008], p + [-.03, .02, -.05]]), .009, HEMP, rng, (.55, .46, .34), sides=6, per=.6)
-        e = Q[:, -1]
+        e, own = Q[:, -1].copy(), np.random.default_rng(77 + s)
+        cl = np.concatenate([v[0].reshape(-1, 3) for m_, ps in g.p.items() if "Sail" in m_ for v in ps if np.median(np.linalg.norm(np.cross(v[0][v[4][:, 1]] - v[0][v[4][:, 0]], v[0][v[4][:, 2]] - v[0][v[4][:, 0]]), axis=1)) > 1e-4]).astype(float)          # the cloth as it was sewn, not as it was planned
+        for i in (0, Q.shape[0] // 4, Q.shape[0] // 2, 3 * Q.shape[0] // 4, Q.shape[0] - 1):
+            c_ = cl[np.argmin(((cl - e[i]) ** 2).sum(1))]; inn = norm(Q[i, -4] - Q[i, -1]); ed_ = norm(Q[min(i + 1, len(Q) - 1), -1] - Q[max(i - 1, 0), -1])
+            for o_ in (-.007, .007):                                            # an eye: two turns through a hole a finger's breadth inside the hem and round its edge
+                H.ring(g, c_ + inn * .012 + ed_ * o_, ed_, .022, .0055, own, n=14, sides=6, mat=HEMP, col=.62)
+            H.ring(g, c_ - inn * .016, norm(ed_ + inn * .4), .011, .0055, own, n=12, sides=6, mat=HEMP, col=.58)
+            e[i] = c_ - inn * .012
         for i in (0, Q.shape[0] // 4, Q.shape[0] // 2, 3 * Q.shape[0] // 4, Q.shape[0] - 1):
             gp = np.array([e[i][0] - .55, e[i][1] * 1.02, 0.0])
             if i in (Q.shape[0] // 2, Q.shape[0] - 1):

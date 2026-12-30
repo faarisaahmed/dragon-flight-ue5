@@ -1,6 +1,7 @@
-"""A skinned bird bent the way the game bends it, for quick looks. python3 posed.py <name> <out name> stoop|fold|up|down|glide
+"""A skinned bird bent the way the game bends it, for quick looks. python3 posed.py <name> <out name> stoop|tuck|up|down|glide
 
-The stoop is DragonFalcon.cpp's own: humerus swept back 38 degrees and lowered 14, forearm forward 40, hand back 55."""
+The stoop is DragonFalcon.cpp's own: humerus swept back 38 degrees and lowered 14, forearm forward 40, hand back 55. tuck is what we would
+set there: the tightest angles at which the wing still lies closed (with four bones to a wing the secondaries cannot fan in any further)."""
 import json
 import os
 import sys
@@ -9,7 +10,7 @@ import numpy as np
 
 import avian as A
 
-POSES = dict(stoop=[(38, -14), (-40, 0), (55, 0), (0, 0)], fold=[(62, -10), (-118, 0), (128, 0), (0, 0)], up=[(0, 38), (0, -10), (10, 9), (0, 10)], down=[(0, -34), (0, 9), (0, -9), (0, -9)], glide=[(0, 6), (0, 0), (16, 0), (0, 0)])
+POSES = dict(stoop=[(38, -14), (-40, 0), (55, 0), (0, 0)], tuck=[(72, -14), (-60, 0), (75, 0), (4, 0)], up=[(0, 38), (0, -10), (10, 9), (0, 10)], down=[(0, -34), (0, 9), (0, -9), (0, -9)], glide=[(0, 6), (0, 0), (16, 0), (0, 0)])
 
 
 def rot(sweep, lift, g):

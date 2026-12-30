@@ -43,6 +43,25 @@ def stretched(g):
 TRIS = float(os.environ.get("TB_TRIS", 1.45e6))
 
 
+def lamps(M):
+    """Point lights for a room with a hearth: the fire (one lamp for each metre of it) and, by day only, what falls in through the smoke holes and the door. watts: for a sky of radiance 1, see the manifest"""
+    L, H.LIT["hearth"] = H.LIT["hearth"], None
+    holes, H.LIT["holes"] = H.LIT["holes"], []
+    door, H.LIT["door"] = H.LIT["door"], None
+    if L is None:
+        return []
+    x, y, z, a = L
+    n = max(1, int(round(a * 1.1)))
+    r = [(f"hearth_{i + 1}", (x + (2 * (i + .5) / n - 1) * a * .7, y, z + .42), (1.0, .62, .33), FIRE * (1 + a) / n) for i in range(n)]
+    r += [(f"day_smokehole_{i + 1}", (q[0], q[1], q[2]), (.86, .94, 1.0), DAY) for i, q in enumerate(holes)]
+    if door is not None:
+        r.append(("day_door", tuple(door), (.92, .96, 1.0), DAY * .3))
+    return [(k, M @ np.asarray(p, float) + [0, 0, GROUND], c, w) for k, p, c, w in r]
+
+
+FIRE, DAY = 40.0, 36.0
+
+
 def finish(g, name, front, smoke=None, door=None, ridge=None, hearth=None):
     a = {"+x": 0, "+y": -np.pi / 2, "-y": np.pi / 2}[front]
     M = st.rotz(a)
@@ -64,11 +83,14 @@ def finish(g, name, front, smoke=None, door=None, ridge=None, hearth=None):
     g = g.moved(M, (0, 0, GROUND))
     f = lambda q: None if q is None else [round(float(v), 2) for v in M @ np.asarray(q, float) + [0, 0, GROUND]]  # noqa: E731
     p = os.path.join(OUT, name + ".glb")
-    n = st.write(p, name, g)
+    lm = lamps(M)
+    n = st.write(p, name, g, lm)
     lo, hi = g.bounds()
     d = dict(fire=None, smoke=f(smoke), door=f(door), ridgeH=round(float(ridge) + GROUND, 2), groundZ=GROUND)
     if hearth is not None:
         d["hearth"] = f(hearth)
+    if lm:
+        d["lights"] = [dict(name=k, at=[round(float(v), 2) for v in q], color=c, watts=round(w, 1)) for k, q, c, w in lm]
     for fn, v in (("sockets", d), ("stats", dict(tris=n, min=[round(float(x), 2) for x in lo], max=[round(float(x), 2) for x in hi], groundZ=GROUND, materials=[st.slot(m) for m in sorted(g.p)],
                                                 glbMB=round(os.path.getsize(p) / 1e6, 2), slots={st.slot(k): c for k, c in g.tris(True).items()}))):
         q = os.path.join(OUT, f"kit_timber_{fn}.json")

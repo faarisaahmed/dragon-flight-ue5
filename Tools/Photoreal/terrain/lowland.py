@@ -15,7 +15,7 @@ LAY = json.load(open(os.path.join(GR, "layers.json")))
 P = dict(
     lush=(.042, .056, .018), fresh=(.052, .058, .021), olive=(.055, .053, .022), straw=(.094, .076, .033), flush=(.068, .074, .023), rush=(.030, .036, .016),
     heath=(.038, .030, .018), ling=(.034, .037, .018), bloom=(.088, .057, .063), ochre=(.064, .050, .025), moss=(.058, .027, .014), peat=(.020, .014, .010), soil=(.040, .030, .020),
-    stone=(.082, .077, .070), gravel=(.072, .068, .061), sand=(.078, .073, .066), wrack=(.032, .024, .014), snow=(.53, .55, .585), firn=(.27, .25, .21),
+    stone=(.082, .077, .070), gravel=(.072, .068, .061), sand=(.078, .073, .066), wrack=(.032, .024, .014), snow=(.40, .42, .455), firn=(.20, .185, .155),
     noise=(310., 57., 9., 2.1), tex=.35, near=(14., 42.))
 
 
@@ -110,7 +110,7 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False):
         out["height"] = (tussocks() * (.14 + .86 * gentle) * calm * (1. - lip) * (1. - .8 * soft) + knob * .24 + lines) * (1. - .85 * cover) + deepsnow * .95 if not surface else None
         if not surface:
             return out
-    out["bump"] = lines + knob * .34 + deepsnow * .7
+    out["bump"] = lines + knob * .24 + deepsnow * .7
     # ---- colour of the plants
     dry = .86 - .72 * M["fresh"] + h_(m1) * .78 + h_(b[1]) * .62 + h_(f2) * .52 + h_(g1) * .20 - home * .06 + home * h_(f3) * .9 + home * h_(m3) * .7
     turf = mix(ramp(dry, .74, .92), mix(ramp(dry, .40, .56), mix(ramp(dry, .30, .16), P["fresh"], P["lush"]), P["olive"]), P["straw"])
@@ -159,7 +159,7 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False):
     # snow: a thin grey rim with the plants through it, soil and grit on what has lain longest, a wet dark border where it has just gone
     col = col * (1. - .28 * ramp(sn, .36, .47))
     thin = ramp(sn + (1. - c.lum(det)) * .05 + h_(g2) * .07, .475, .535)
-    dirt = ramp(sn, .74, .50) * (.35 + .65 * ramp(f2 + h_(g1) * .7, .36, .62)) * .75 + ramp(m2 + h_(f3) * .5, .52, .70) * .22
+    dirt = ramp(sn, .74, .50) * (.35 + .65 * ramp(f2 + h_(g1) * .7, .36, .62)) * .75 + ramp(m2 + h_(f3) * .5, .46, .70) * .45
     sno = mix(c.sat(dirt), P["snow"], P["firn"]) * (norm("Snow") * .5 + .5) * (.94 + h_(f1) * .16)
     col = mix(thin, col, sno)
     # ---- normals: x east, y north, as slopes

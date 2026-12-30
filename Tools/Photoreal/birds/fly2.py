@@ -244,7 +244,7 @@ def tail_coverts(mb, B, t, L, n, weights, lv=0):
                 z, _ = surf(X, np.clip(y, -hw[:, None], hw[:, None]), sg)
                 z = z + (zt + sg * 0.012 * L / 18 - z) * smooth(xe + 0.02 * ln, xe - 0.18 * ln, X)       # down onto the vanes
                 lift = (0.02 + 0.015 * k + 0.03 * smooth(0.0, 0.5, s)) * L / 18
-                under = smooth(xe + 0.05 * ln, xe - 0.1 * ln, X) * 0.02 * L / 18      # over the vanes, which arch a little
+                under = smooth(xe + 0.05 * ln, xe - 0.1 * ln, X) * ((0.02 if lv < 2 else 0.05) * L / 18 + (sg < 0) * t.get("dz", 0.0011 * L * CM) * 100 * len(t["names"]))      # below the whole fan, over the vanes, which arch a little
                 P_ = np.stack([X, y, z + sg * (lift[:, None] * (1 - 0.35 * u ** 2) * (1 - 0.9 * smooth(0.5, 1, s))[:, None] + under)], -1) * CM
                 N = np.cross(np.gradient(P_, axis=0), np.gradient(P_, axis=1))
                 N = P.unit(N)

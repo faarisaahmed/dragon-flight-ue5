@@ -85,31 +85,61 @@ def bone():
 
 
 def fell():
-    """HB_FellCards: 8 x 4 cards of straight hair, 25 to 45 hairs each, no two of a length, tapering; upper two rows dense, lower two thin tufts. HB_FellMat: the same hair lying close, 0.25 m, tips toward -V."""
+    """HB_FellCards: 8 x 4 cards of straight hair; upper two rows dense (some 170 hairs), lower two open tufts. Every hair tapers to its own length and starts at its own height, so no card has a straight end; tone goes by the hair.
+    HB_FellMat: the same hair lying close, 0.25 m, tips toward -V."""
     from PIL import Image, ImageDraw
-    n, ss = 2048, 2; rng = np.random.default_rng(31); N_ = n * ss; im, sh = Image.new("L", (N_, N_), 0), Image.new("L", (N_, N_), 128); D, E = ImageDraw.Draw(im), ImageDraw.Draw(sh); cw, ch = N_ / 8, N_ / 4
+    n, ss = 2048, 4; rng = np.random.default_rng(31); cw, ch = n * ss // 8, n * ss // 4; al, sh = np.zeros((n, n), "f4"), np.zeros((n, n), "f4")
     for r in range(4):
         for c in range(8):
-            m = int(rng.integers(95, 125) if r < 2 else rng.integers(30, 48)); lay = rng.normal(0, .05); knots = rng.uniform(.18, .82, 5)
-            for i in range(m):
-                x0 = (rng.uniform(.10, .90) if r < 2 else rng.normal(.5, .09)); kn = knots[np.abs(knots - x0).argmin()]; l = np.clip(rng.beta(5, 1.9) * 1.02, .35, .97) * (1 - .22 * abs(x0 - .5)); b = rng.normal(0, .05) + lay + (kn - x0) * .55; b2 = rng.normal(0, .035)
-                t = np.linspace(0, 1, 12); x = (c + np.clip(x0 + b * t ** 1.5 + b2 * np.sin(t * 3.1), .02, .98)) * cw; y = (r + 1) * ch - 3 - t * l * (ch - 8); w0 = rng.uniform(6.0, 9.5); g = int(np.clip(rng.normal(150, 34), 60, 240))
-                for j in range(11):
-                    w = max(1, int(round(w0 * (1 - .82 * t[j] ** 1.6)))); D.line([(x[j], y[j]), (x[j + 1], y[j + 1])], fill=255, width=w); E.line([(x[j], y[j]), (x[j + 1], y[j + 1])], fill=int(g * (.62 + .45 * t[j])), width=w)
-    a = np.asarray(im.resize((n, n), Image.BOX), "f4") / 255; q = np.asarray(sh.resize((n, n), Image.BOX), "f4") / 255; fillv = gaussian_filter(q * a, 9) / (gaussian_filter(a, 9) + 1e-3); q = q * a + (1 - a) * np.where(gaussian_filter(a, 9) > .01, fillv, .5)
-    c = np.clip(q * 1.05, .1, 1)[..., None] * np.array([.72, .70, .66], "f4")
-    save("HB_FellCards", c.astype("f4"), gaussian_filter(q, .7) * .0010, .3 / n, rough=.62, alpha=np.clip(a * 1.5, 0, 1), tiles=False, two=True, tile=1.0, note="Straight hair on masked cards, 8 x 4, tips up.", src=OWN)
-    n = 2048; im = Image.new("L", (n, 2 * n), 70); D = ImageDraw.Draw(im); dirn = .28 * tnoise(rng, n, n, 4, 4); K = 80000; ys = np.sort(rng.random(K))[::-1]; xs = rng.random(K); cl = tnoise(rng, n, n, 34, 16)                       # laid from the tail end up, so each lies on the one below it like thatch
-    par = [(rng.normal(0, .07), rng.uniform(70, 190), rng.normal(150, 26), rng.normal(0, .0016), int(rng.choice([1, 2, 2, 3]))) for _ in range(K)]
+            im, tn = Image.new("L", (cw, ch), 0), Image.new("L", (cw, ch), 128); D, E = ImageDraw.Draw(im), ImageDraw.Draw(tn)
+            m = int(rng.integers(150, 190) if r < 2 else rng.integers(38, 60)); lean = rng.normal(0, .05); tips = np.sort(rng.uniform(.14, .86, 7 if r < 2 else 3)); sd = .20 if r < 2 else .10
+            for i in range(m):                                                      # in locks: hairs run together towards a few points
+                x0 = np.clip(rng.normal(.5, sd), .08, .92); kn = tips[np.abs(tips - x0).argmin()]; ed = 1 - (abs(x0 - .5) / .5) ** 2; l = np.clip(rng.beta(4, 2.2), .22, .97) * (.52 + .48 * ed); y0 = rng.random() ** 2 * .26; b = rng.normal(0, .022) + lean + (kn - x0) * rng.uniform(.25, .75); b2 = rng.normal(0, .022)
+                t = np.linspace(0, 1, 15); x = np.clip(x0 + b * t ** 1.4 + b2 * np.sin(t * 3.1), .03, .97) * cw; y = ch * (1 - .012 - y0 * .8 - t * l * (.965 - y0 * .8)); w0 = rng.uniform(6.5, 10.5); g = np.clip(rng.normal(148, 26), 70, 235)
+                for j in range(14):
+                    w = max(1, int(round(w0 * min(1, .35 + t[j] * 5) * (1 - t[j] ** 1.8) + .8))); p = [(x[j], y[j]), (x[j + 1], y[j + 1])]; D.line(p, fill=255, width=w); E.line(p, fill=int(g * (.66 + .40 * t[j])), width=w + 6)
+            a_ = np.asarray(im.resize((cw // ss, ch // ss), Image.BOX), "f4") / 255; q = np.asarray(tn.resize((cw // ss, ch // ss), Image.BOX), "f4") / 255; f = [gaussian_filter(a_, s_) + 1e-4 * 10 ** -k_ for k_, s_ in enumerate((2, 8, 40))]; hard = np.asarray(im.resize((cw // ss, ch // ss), Image.BOX), "f4") / 255 > .85
+            q0 = q; fill = np.full_like(q, q[hard].mean())                          # the hair's own tone carried out into the empty part, or the edges go dark in the smaller pictures
+            for s_ in (24, 8, 2.5):
+                w_ = gaussian_filter(hard.astype("f4"), s_); fill = np.where(w_ > .02, gaussian_filter(q0 * hard, s_) / np.maximum(w_, .02), fill)
+            q = np.where(a_ > .5, q0, fill); y1, x1 = r * ch // ss, c * cw // ss; al[y1:y1 + ch // ss, x1:x1 + cw // ss] = a_; sh[y1:y1 + ch // ss, x1:x1 + cw // ss] = q
+    c = np.clip(sh * 1.05, .1, 1)[..., None] * np.array([.72, .70, .66], "f4")
+    save("HB_FellCards", c.astype("f4"), gaussian_filter(sh, .7) * .0010, .3 / n, rough=.62, alpha=np.clip(al * 1.7, 0, 1), tiles=False, two=True, tile=1.0, note="Straight hair on masked cards, 8 x 4, tips up.", src=OWN)
+    n = 2048; im = Image.new("L", (n, 2 * n), 70); D = ImageDraw.Draw(im); dirn = .17 * tnoise(rng, n, n, 3, 3); K = 90000; ys = np.sort(rng.random(K))[::-1]; xs = rng.random(K); cl = tnoise(rng, n, n, 26, 9); lk = tnoise(rng, n, n, 40, 12)                       # laid from the tail end up, so each lies on the one below it like thatch
+    par = [(rng.normal(0, .045), rng.uniform(110, 260), rng.normal(150, 22), rng.normal(0, .0009), int(rng.choice([1, 2, 2, 3]))) for _ in range(K)]
     for y0, x0, (da, l, g, cv, w) in [(y_ + o, x_, p_) for o in (1, 0) for y_, x_, p_ in zip(ys, xs, par)]:
-        i, j = int(y0 * n) % n, int(x0 * n) % n; a = dirn[i, j] + da + .06 * cl[i, j]; g = np.clip(g + 12 * cl[i, j], 60, 240); X, Y = x0 * n, y0 * n
+        i, j = int(y0 * n) % n, int(x0 * n) % n; a = dirn[i, j] + da + .09 * cl[i, j]; g = np.clip(g + 13 * lk[i, j], 60, 240); X, Y = x0 * n, y0 * n
         for k in range(4):
             X2, Y2 = X + np.sin(a) * l / 4, Y + np.cos(a) * l / 4; a += cv * l; f = int(np.clip(g * (.50 + .20 * k), 20, 250))
             for ox in (0, -n, n) if (X2 > n - 3 or X2 < 3) else (0,):
-                D.line([(X + ox, Y), (X2 + ox, Y2)], fill=f, width=w)
+                D.line([(X + ox, Y), (X2 + ox, Y2)], fill=f, width=max(1, w - (k == 3)))
             X, Y = X2, Y2
     q = np.asarray(im, "f4")[n // 4: n // 4 + n] / 255; q = np.roll(q, n // 4, 0); q = q / q.mean(); c = np.clip(.40 * q ** 1.05, .06, .75)[..., None] * np.array([1.02, 1.0, .95], "f4")
     save("HB_FellMat", c.astype("f4"), gaussian_filter(q, .8, mode="wrap") * .00045, .25 / n, rough=np.clip(.72 - .1 * (q - 1), .4, 1), occ=np.clip(.55 + .4 * q, .3, 1), tile=.25, note="Straight hair lying close, tips toward -V.", src=OWN)
+
+
+def muck():
+    """HB_Muck: midden earth. Photographed soil, black with ash and rot, full of crushed shell and splinters of bone."""
+    from PIL import Image, ImageDraw
+    n = 2048; d = M2.PH + "brown_mud_dry/"; c, h, a = lin(img(d + "diff.jpg", (n, n))), img(d + "disp.png", (n, n), gray=True), img(d + "arm.jpg", (n, n)); rng = np.random.default_rng(12); T = 1.2
+    hm = (h - h.mean()) / (h.max() - h.min()) * .055; L = (c @ np.array([.2126, .7152, .0722], "f4"))[..., None]; c = np.clip(L + (c - L) * .55, .002, 1); c = c / np.median(L)
+    ash = smooth(tnoise(rng, n, n, 5, 5) + .5 * tnoise(rng, n, n, 22, 22), .55, 2.2)[..., None]; c = np.clip(.044 * c ** .85 * np.array([1.10, 1.0, .86], "f4") * (1 + .14 * tnoise(rng, n, n, 7, 7))[..., None], .012, .20); c = c * (1 - .55 * ash) + .55 * ash * np.array([.085, .080, .074], "f4") * np.clip(L / np.median(L), .5, 1.6)
+    ss = 2; N = n * ss; col, hi = Image.new("RGB", (N, N), 0), Image.new("L", (N, N), 0); al = Image.new("L", (N, N), 0); D, E, F = ImageDraw.Draw(col), ImageDraw.Draw(hi), ImageDraw.Draw(al); dr = tnoise(rng, 256, 256, 6, 6); px = N / T
+    pal = np.array([[196, 188, 172], [178, 166, 146], [150, 156, 166], [104, 112, 128], [186, 160, 128], [168, 142, 104]], float)
+    for i in range(15000):
+        x, y = rng.random(2) * N
+        if rng.random() > smooth(dr[int(y / N * 256), int(x / N * 256)], -1.6, 1.2) * .85 + .15:
+            continue
+        s_ = min(rng.lognormal(np.log(.0046), .55), .017) * px / 2; m = int(rng.integers(5, 9)); an = np.sort(rng.random(m)) * 6.283; el = rng.uniform(.35, .9); ro = rng.random() * 6.283; q = np.column_stack([np.cos(an), np.sin(an) * el]) * rng.uniform(.75, 1.15, (m, 1)) * s_; q = q @ np.array([[np.cos(ro), np.sin(ro)], [-np.sin(ro), np.cos(ro)]]); t = np.clip(pal[int(rng.choice(6, p=[.28, .24, .16, .14, .10, .08]))] * rng.uniform(.42, .92), 0, 255)
+        for ox in (0, -N, N):
+            for oy in (0, -N, N):
+                if -30 * ss < x + ox < N + 30 * ss and -30 * ss < y + oy < N + 30 * ss:
+                    p = [(a_ + x + ox, b_ + y + oy) for a_, b_ in q]; D.polygon(p, fill=tuple(int(v) for v in t)); E.polygon(p, fill=int(rng.uniform(110, 240))); F.polygon(p, fill=int(rng.uniform(170, 255)))
+    f = np.asarray(col.resize((n, n), Image.BOX), "f4") / 255; al = np.asarray(al.resize((n, n), Image.BOX), "f4") / 255; e = np.asarray(hi.resize((n, n), Image.BOX), "f4") / 255; f = np.clip(f / np.maximum(al, .05)[..., None], 0, 1) ** 2.2
+    soil = smooth(tnoise(rng, n, n, 190, 190) + .5 * tnoise(rng, n, n, 60, 60), .2, 1.4); al = np.clip(al * 1.15, 0, 1) * (1 - .7 * soil); sh = np.clip(gaussian_filter(al, 2.2, mode="wrap") * 1.3, 0, 1)                               # earth clings to them
+    c = c * (1 - .35 * sh)[..., None] * (1 - al[..., None]) + f * al[..., None]; hm = hm + gaussian_filter(e * al, .8, mode="wrap") * .0016
+    save("HB_Muck", np.clip(c, .012, .6).astype("f4"), hm, T / n, k=.8, occ=np.clip(a[..., 0] * (1 - .25 * sh * (1 - al)), .3, 1), rough=np.clip(.90 - .22 * al, .4, 1), tile=T, note="Midden earth: black soil with ash, crushed shell and bone.", src=M2.SRC("brown_mud_dry") + OWN)
+    M2.relief("HB_Muck", gaussian_filter(hm, 1.5, mode="wrap"), T)
 
 
 def straw():
@@ -205,7 +235,7 @@ def chart():
     save("HB_Chart", np.clip(c, .02, .75).astype("f4"), nor=(n_ * .5 + .5).astype("f4"), rough=np.clip(.70 + .05 * mott + .10 * ink - .16 * touch, .3, .95), tile=1.0, tiles=False, note="Drawing of the isles on skin; fits stickchart_a only.", src=[dict(id="RawHide", licence="CC0, see RawHide"), dict(id="own drawing", licence="own work")])
 
 
-SETS = dict(straw=straw, bone=bone, fell=fell, chart=chart, stockfish=stockfish, rope=rope, tarpool=tarpool)
+SETS = dict(muck=muck, straw=straw, bone=bone, fell=fell, chart=chart, stockfish=stockfish, rope=rope, tarpool=tarpool)
 if __name__ == "__main__":
     for k_ in sys.argv[1:] or SETS:
         SETS[k_]()

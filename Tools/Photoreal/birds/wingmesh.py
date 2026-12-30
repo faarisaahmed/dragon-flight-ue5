@@ -242,6 +242,8 @@ class Wing:
             q = self.rib(i, vv, np.full((len(vv), 1), 0.5))[:, 0]
             in_front = q[:, 1] < self.pic(np.stack([(u_ := self.unpic(q))[:, 0], self.cov(u_[:, 0])], -1))[:, 1]
             f["vc"] = float(vv[np.nonzero(in_front)[0].max()]) if in_front.any() else 0.0
+            if i == n - 1:                                                        # along the leading edge the cover line says nothing: like its neighbour
+                f["vc"] = min(f["vc"], F[i - 1]["vc"])
             f["vt"] = float(max(t, f["vc"] + 0.2))
             f["v0"] = max(0.0, f["vc"] - 0.34 * (f["vt"] - f["vc"]))
             f["px"] = float(np.linalg.norm(np.diff(self.rib(i, np.linspace(f["v0"], f["vt"], 30), np.full((30, 1), 0.5))[:, 0], axis=0), axis=1).sum())

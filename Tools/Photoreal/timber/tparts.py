@@ -268,7 +268,7 @@ def door(g, at, w, h, rng, ajar=.0, jamb=.15, mat=SP, col=(.66, .95), iron=True,
         if carve:
             carve(g, at, s * (w / 2 + k), jamb * 1.45, h, rng)
         else:
-            B.beam(g, a, b, jamb * rng.uniform(.95, 1.1), .20, rng, up=at.v(0, 1, 0), col=tint(rng, *jambcol), checks=3, ds=.05, p=4.0)
+            B.beam(g if jamb > .01 else Geo(), a, b, jamb * rng.uniform(.95, 1.1), .20, rng, up=at.v(0, 1, 0), col=tint(rng, *jambcol), checks=3, ds=.05, p=4.0)
     e = jamb * 1.9 if lintel is None else lintel
     B.beam(g, at(-w / 2 - e, .012, h + .13), at(w / 2 + e, .012, h + .13 + rng.normal(0, .01)), .22, .22, rng, col=tint(rng, *jambcol), checks=3, ds=.05, p=4.0)
     if sill:                                                        # threshold, trodden hollow in the middle
@@ -600,8 +600,30 @@ def floor(g, x1, x2, y1, y2, z, rng, mat="TB_Trodden", col=.95, hw=None):
     st.sheet(g, mat, P, np.stack([X_, Y_], -1) / st.tile(mat), col)
 
 
+LIT = dict(hearth=None, holes=[], door=None)                    # where light comes into a room or is made there; timber.finish() writes lamps for it
+
+
+def embers(g, rng, c, a, b, z):
+    """the live middle of a hearth: broken charcoal, glowing in its cracks (slot PR_HB_Embers, written with its own light)"""
+    from stones import icosphere
+    v0, f0 = icosphere(1)
+    v0 = np.sign(v0) * np.abs(v0) ** .62
+    for _ in range(int(np.clip(330 * a * b, 90, 330))):
+        t, r = rng.random() * 6.283, np.sqrt(rng.random())
+        s = rng.uniform(.035, .085)
+        v = v0 * s / 2 * [1.4, 1, .7] * (1 + .22 * NZ(v0 * 1.6 + rng.random(3) * 50, 1.0, 2))[:, None]
+        M = st.frame(x=norm(rng.normal(size=3)), y=norm(rng.normal(size=3)))
+        v = v @ M.T
+        p, n, f, sd = st.split_box(v, st.vnormals(v, f0), f0)
+        q = p + rng.random(3)
+        uv = np.where((sd == 0)[:, None], q[:, [1, 2]], np.where((sd == 1)[:, None], q[:, [0, 2]], q[:, :2])) / st.tile("HB_Embers")
+        g.add("HB_Embers", p + [c[0] + np.cos(t) * r * a, c[1] + np.sin(t) * r * b, z + .06 + .05 * (1 - r * r) * rng.random()], f, uv, 1.0, n)
+
+
 def hearth(g, rng, c, a=.75, b=.5, z=0.0):
-    """A stone-ringed fireplace on the floor: ash, charcoal, a few half-burnt logs."""
+    """A stone-ringed fireplace on the floor: ash, live embers, a few half-burnt logs."""
+    embers(g, M_.fork(rng), c, a * .60, b * .58, z)
+    LIT["hearth"] = (c[0], c[1], z, a)
     n = max(8, int(2 * (a + b) * 1.6 / .30))
     for t in np.arange(n) / n * 2 * np.pi:
         X.loose(g, (c[0] + a * np.cos(t), c[1] + b * np.sin(t)), rng.uniform(.24, .36), rng, z=z - .04, sink=.1)
@@ -639,6 +661,7 @@ def fleece(g, rng, at, **k):
 def homely(g, rng, at, z=-.05, d=1.15, w=1.7, fish=True, side=1, h=1.95):
     """What the light from the door falls on: a bench with a sheepskin, a cask, cod under the roof. at: the door (x across, y out), z: floor."""
     b = R.At(at(-side * .15, -d - .55, z + .44), at.v(0, 1, 0))
+    LIT["door"] = at(0, -.8, 1.25)
     B.plank(g, b(-w / 2, 0, -.03), b(w / 2, 0, -.03), .40, .05, (0, 0, 1), rng, SP, (1, .97, .9), splits=1)
     for x in (-w / 2 + .2, w / 2 - .2):
         B.plank(g, b(x, 0, -.44), b(x, 0, -.055), .34, .05, at.v(1, 0, 0), rng, SP, (.95, .92, .86), splits=0)
@@ -772,6 +795,7 @@ def hole(x, w=.95, d=.62):
 def louvre(g, rng, rf, x, w=.95, d=.62, h=.42, soot=True, lift=.0):
     """A smoke hole astride the ridge under its own little two-sided roof on short posts. The roof below is open: one looks down on to the ridge beam."""
     zr = float(rf.ridge(np.array(x))) + lift
+    LIT["holes"].append((x, 0.0, zr - .80))
     c = np.array([.50, .41, .33])
     for sx in (-1, 1):
         for sy in (-1, 1):
@@ -1015,7 +1039,7 @@ def cut_rect(k, rects):
         k.p[m] = q
 
 
-def turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=True, hold="pole", budget=.75e6, cover=.80, green=.0, tall=1.0, holes=(), ends=(True, True)):
+def _turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=True, hold="pole", budget=.75e6, cover=.80, green=.0, tall=1.0, holes=(), ends=(True, True), back=0.0):
     """Sods on birch bark: a matted, tussocky skin (round 2 of the stone kit), straw and green in patches, its cut edge showing at eaves and gables with
     grass hanging over, held by a pole on wooden crooks. budget: triangles for the grass."""
     F = T.Sward(40 + seed, green - .07)
@@ -1023,7 +1047,7 @@ def turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=
     nx = max(12, int((rf.x2 - rf.x1) / .12))
     x = np.linspace(rf.x1 + (.055 if ends[0] else .01), rf.x2 - (.055 if ends[1] else .01), nx)          # the sods' ragged ends stay behind the wind boards
     u = np.linspace(-1, 1, 81)
-    d = np.abs(u)[None] * (rf.len(x)[:, None] - .045)
+    d = np.abs(u)[None] * (rf.len(x)[:, None] - .045 - back)
     P = np.where((u < 0)[None, :, None], rf.at(x[:, None], d, -1, thick), rf.at(x[:, None], d, 1, thick))
     y = np.sign(u)[None] * d / np.sqrt(1 + rf.slope(x)[:, None] ** 2)
     P[..., 1] = y + (P[..., 1] - y) * smooth(d, .0, .5)                                                    # rounded over the ridge
@@ -1043,7 +1067,9 @@ def turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=
         o = np.repeat([[0, float(sg)]], len(E), 0)
         T.sod_edge(k, rng, E, o, h=thick * .86, seed=seed + e)
         T.lip(k, rng, E, o, L=.25 * L, per=150 / wide * (.5 if FAST else 1), wide=min(wide, 1.6))
-        if bark:
+        if bark and back:
+            eave_bark(k, rng, rf, sg)
+        elif bark:
             BT._bark(k, rng, (E if sg < 0 else E[::-1]) - [0, 0, thick * .92], o)
         if hold:
             eaves_pole(k, rng, rf, sg, pole, hooks, thick, hold)
@@ -1060,6 +1086,36 @@ def turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=
     cut_rect(k, holes)
     g.join(k)
     return S
+
+
+def eave_bark(g, rng, rf, sg):
+    """The birch bark under the sods where a pole holds them: it lies on the boards, runs under the pole and hangs torn over the edge of the boards. It never comes up through the pole."""
+    x, k, tl = rf.x1 + .03, 0, st.tile("BirchBark")
+    while x < rf.x2 - .10:
+        w = rng.uniform(.18, .55)
+        if rng.random() < .66:
+            u = np.linspace(x, min(x + w, rf.x2 - .02), 15)
+            q = lambda f, c: NZ(np.stack([u * f, 0 * u + x * 3.1, 0 * u + c], -1), 1.0, 2)  # noqa: E731
+            L_ = np.clip(rng.uniform(.030, .058) * (1 + .45 * q(7, 0)) + .006 * q(45, 3), .010, .072)
+            v = np.linspace(0, 1, 9)
+            y = -.12 + (L_[:, None] + .12) * v
+            y0 = np.clip(y, 0, None)
+            up = .003 + .0022 * (k % 3) - rng.uniform(1.0, 5.0) * y0 ** 2 * 3 + (.004 * q(9, 9))[:, None] * v
+            P = rf.at(u[:, None], rf.len(u)[:, None] + y, sg, up)
+            uv = np.stack(np.broadcast_arrays(y / tl + rng.random(), u[:, None] / tl), -1)
+            c = np.clip(np.array(tint(rng, .36, .62)) * [1.0, .84, .66] * (1 - .30 * v[None, :, None] ** 6) + 0 * P, 0, 1)
+            nn = np.array([0, 0, .002])
+            st.sheet(g, "BirchBark", P, uv, c, out=(0, 0, 1)); st.sheet(g, "BirchBark", P - nn, uv, c * [.95, .74, .55], out=(0, 0, -1))
+            st.sheet(g, "BirchBark", np.stack([P[:, -1], P[:, -1] - nn], 1), np.stack([uv[:, -1], uv[:, -1] + [.002, 0]], 1), c.mean((0, 1)) * [.95, .74, .55], out=(0, sg, 0))
+        x += w * rng.uniform(.72, .95) + (rng.random() < .2) * rng.uniform(.05, .30); k += 1
+
+
+def turf_roof(g, rng, rf, **k):
+    """The sods end behind the eaves pole and lean on it (their torn face used to come out through it); the grass hangs over it. The building's own random stream runs on as with the old roof."""
+    hold, pole = k.get("hold", "pole"), k.get("pole", .075)
+    if hold is None:
+        return _turf_roof(g, rng, rf, **k)
+    return _turf_roof(g, M_.fork(rng, lambda q: _turf_roof(q, rng, rf, **k)), rf, back=pole * (.62 if k.get("thick", .18) > .2 else 1.15), **k)
 
 
 # ------------------------------------------------------------------------------------------------ fish, coils, walls

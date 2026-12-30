@@ -1,14 +1,16 @@
 """The repaired shared parts of pass 2, used by BOTH building kits (stone_turf/r2/build.py and timber/tparts.py), so that every building gets the same repair:
   firewood, billet      split wood packed by cells: billets touch and never pass through each other, growth rings centred on the pith
-  cod, cod_rail         wind-dried cod: skin, side line, open belly, flared collar, folded fins
+  cod, cod_rail         wind-dried cod, see codfish.py (the harbour uses the same fish)
   klambra               herringbone turf: blocks that stand out unevenly, flat torn strips between them, root hair, no stretched sides
   band, sod_edge        the grass skin turned down over the cut edge (no slit, no open tube at a gable), crumbling sods below it
-  peat_stack            dried peats: tapered, bent, cracked, shaggy
+  peat_stack            dried peats, see peats.py (the harbour uses the same)
   lash                  a rope drawn tight round any two poles, knot and frayed tail
 Everything works on the st / turf / stones modules of the kit that imports it."""
 import numpy as np
 from scipy import ndimage as ndi
 
+import codfish as CF
+import peats as PT
 import st
 import stones as X
 import turf as T
@@ -208,168 +210,68 @@ def chunk(g, rng, a, d, r=.06, mats=("SilverPine", "LogBarkless", "EndGrain"), *
 
 
 # ------------------------------------------------------------------------------------------------ dried cod
-_cod = {}
+CF.use(st); PT.use(st)
+cod = CF.cod
 
 
-def cod(i):
-    """Hangs from the origin (the tie round the tail stock) down -Z, back to -X."""
-    if i not in _cod:
-        _cod[i] = _make_cod(i)
-    return _cod[i]
-
-
-def _make_cod(i):
-    r = np.random.default_rng(3300 + i)
-    nz = st.Noise(3310 + i)
-    g = Geo()
-    L = r.uniform(.50, .66)
-    n, m = 40, 27
-    t = np.linspace(0, 1, n)
-    v = np.linspace(-1, 1, m)
-    T_, V = np.meshgrid(t, v, indexing="ij")
-    dep = np.interp(t, [0, .05, .14, .32, .55, .78, .93, 1], np.array([.013, .012, .017, .030, .043, .050, .050, .046])) * r.uniform(.9, 1.12)     # half height, back to belly
-    wid = np.interp(t, [0, .05, .14, .32, .55, .78, .93, 1], np.array([.007, .007, .010, .017, .022, .024, .024, .022])) * r.uniform(.8, 1.15)      # half thickness
-    a0 = r.uniform(.30, .40)
-    gape = smooth(t, a0, a0 + r.uniform(.28, .40)) * r.uniform(.55, 1.15)                          # the slit belly, dried open
-    a = V * (np.pi - .02 - gape[:, None])                                                         # 0 = the back
-    P0 = np.stack([-np.cos(a) * dep[:, None], np.sin(a) * wid[:, None], -T_ * L], -1)
-    # it shrank on its bones: the flanks fall in between back and belly, a groove along the side line, dents
-    q = np.stack([np.sin(a) * 1.4, -np.cos(a) * 1.4, T_ * 4.5], -1)
-    fall = np.exp(-((np.abs(a) - 1.05) / .42) ** 2) * smooth(T_, .10, .35)
-    y = P0[..., 1] * (1 - (.30 + .25 * nz(q + 40, .8, 2)) * fall)
-    k = 1 + smooth(T_, .02, .2) * (.13 * nz(q, 1.0, 3) + .08 * nz(q * [2.4, 2.4, 1.3] + 9, 1.0, 2))
-    x = P0[..., 0] * k; y = y * k
-    # the belly walls: thin flaps that rolled in or out, the collar behind the missing head flares into horns
-    fl = smooth(np.abs(V), .60, 1.0) * smooth(gape, .1, .8)[:, None]
-    o1, o2 = r.uniform(-.5, 1.3, 2)
-    oo = np.where(V > 0, o1, o2) + .7 * nz(np.stack([V * 2, T_ * 3.2, 0 * T_ + 30], -1), 1.0, 2)
-    sgn = np.sign(V)
-    y = y + sgn * fl * wid[:, None] * 1.15 * oo
-    x = x - fl * dep[:, None] * .20 * (1 + nz(q + 60, 1.2, 2))
-    col = smooth(T_, .80, 1.0)
-    y = y * (1 + .55 * col * r.uniform(.3, 1.2)); x = x * (1 + .16 * col)
-    horn = np.exp(-((np.abs(V) - .62) / .17) ** 2) * r.uniform(.03, .075) * np.where(V > 0, r.uniform(.5, 1.2), r.uniform(.5, 1.2))
-    z = P0[..., 2] - smooth(T_, .78, 1.0) * (horn - .020 * np.exp(-(V / .3) ** 2) + .014 * nz(np.stack([V * 6, 0 * V, 0 * V + 7], -1), 1.0, 2))
-    b, b2, tw = r.normal(0, .022), r.normal(0, .015), r.normal(0, .55)
-    th = tw * T_ ** 1.3
-    c, s = np.cos(th), np.sin(th)
-    P = np.stack([x * c - y * s + b * np.sin(np.pi * T_), x * s + y * c + b2 * np.sin(np.pi * T_ * 1.3), z], -1)
-    N = norm(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)))
-    if ((P - P.mean(1, keepdims=True)) * N).sum() < 0:
-        N = -N
-    tone = r.uniform(.80, 1.0) * np.array([1.0, r.uniform(.96, 1.0), r.uniform(.90, .99)])
-    vv = lambda T_: T_ * .955 + .02  # noqa: E731
-    dent = np.clip(1 + 1.1 * nz(q, 1.0, 3), .72, 1.0)
-    _sheet(g, COD, P, np.stack([.25 + V * .245, vv(T_)], -1), dent[..., None] * tone, out=N)
-    s0 = int(n * a0)
-    th_ = (.0018 + .0065 * smooth(T_, .1, .5) * (1 - .8 * np.abs(V) ** 2.5))[..., None]
-    I = P - N * th_
-    dk = (1 - .30 * (1 - smooth(gape, .0, .6))[:, None] - .16 * (1 - np.abs(V)))[..., None] * tone
-    _sheet(g, COD, I[s0:], np.stack([.70 + V * .195, vv(T_)], -1)[s0:], dk[s0:], out=-N[s0:])
-    for e, sg in ((0, -1), (-1, 1)):                                                              # the cut edges
-        E = np.stack([P[s0:, e], I[s0:, e]], 1)
-        _sheet(g, COD, E, np.stack([np.stack([np.full(n - s0, .515), vv(t[s0:])], -1), np.stack([np.full(n - s0, .525), vv(t[s0:])], -1)], 1), .92 * tone, out=np.repeat(np.gradient(P, axis=1)[s0:, e][:, None] * sg, 2, 1))
-    E = np.stack([P[-1], I[-1]], 1)
-    _sheet(g, COD, E, np.stack([np.stack([.70 + v * .19, 0 * v + .955], -1), np.stack([.70 + v * .19, 0 * v + .97], -1)], 1), .85 * tone, out=(0, 0, -1))
-
-    def fin(root, dirs, h, v0, sw, stiff=.010):
-        """a dried fin: lies back along the body, crumpled, its edge torn"""
-        k_ = len(root)
-        j = np.linspace(0, 1, 5)
-        cr = np.stack([nz(np.stack([np.arange(k_) * 1.1 + v0 * 50, 0 * np.arange(k_) + w * 1.6, 0 * np.arange(k_) + i], -1), 1.0, 2) for w in j], 1)
-        h = h * (1 + .30 * nz(np.stack([np.arange(k_) * 2.3, 0 * np.arange(k_) + v0 * 30, 0 * np.arange(k_)], -1), 1.0, 1))
-        sd = norm(np.cross(dirs, np.gradient(root, axis=0)))
-        Q = root[:, None] + dirs[:, None] * (j[None] * h[:, None])[..., None] + sd[:, None] * (cr * stiff * j[None])[..., None] + np.array([0, 0, -1.0]) * (sw * j[None] * h[:, None])[..., None]
-        uv = np.stack(np.broadcast_arrays(.905 + .09 * j[None], (v0 + .20 * np.arange(k_) / k_)[:, None]), -1)
-        nn = norm(np.cross(np.gradient(Q, axis=0), np.gradient(Q, axis=1)))
-        for sg in (1, -1):
-            _sheet(g, COD, Q + nn * .0011 * sg, uv, tone * np.linspace(1, .86, 5)[None, :, None], out=nn * sg)
-    mid = m // 2
-    for (p0, p1, h) in ((.17, .33, .020), (.37, .58, .024), (.63, .80, .026)):                      # on the back, folded down against it
-        j = np.where((t > p0) & (t < p1))[0]
-        w = np.sin(np.linspace(.5, 2.7, len(j)))
-        fin(P[j, mid] - N[j, mid] * .003, norm(N[j, mid] + np.array([0, r.normal(0, .5), 0])), h * w * r.uniform(.5, 1.0), p0, r.uniform(.5, 1.3))
-    for (p0, p1, h) in ((.15, .27, .017),):
-        j = np.where((t > p0) & (t < p1))[0]
-        p = (P[j, 0] + P[j, -1]) / 2
-        fin(p, norm(np.stack([0 * j + 1.0, 0 * j + r.normal(0, .4), 0 * j], -1)), h * np.sin(np.linspace(.5, 2.7, len(j))), .5, r.uniform(.5, 1.2))
-    f = np.linspace(-1, 1, 9)                                                                       # the tail above the tie: closed like a fan, its lobes curling
-    root = np.stack([f * .012, .003 * np.sin(f * 3), 0 * f - .012], -1)
-    d = norm(np.stack([f * r.uniform(.25, .50), .16 * np.sin(f * 4 + i) + r.normal(0, .1), 0 * f + 1.0], -1))
-    fin(root, d, .062 + .022 * np.abs(f), .75, 0, .014)
-    return g
-
-
-def cod_rail(g, rng, a, b, r, step=(.12, .19), s=(.85, 1.15), dens=.92, d=.005, mat="HempRope", **_):
-    """Pairs tied by the tail stock and thrown over the pole a-b, close together, each pair at its own height."""
-    q_ = child(rng)
-    a, b = np.asarray(a, float), np.asarray(b, float)
-    L = np.linalg.norm(b - a); ax = (b - a) / L
-    q = np.array([-ax[1], ax[0], 0]) / np.hypot(*ax[:2])
-    up = np.array([0, 0, 1.0])
-    x = .06
-    while x < L - .05:
-        if q_.random() < dens:
-            dz = q_.uniform(.015, .055)
-            base = q_.normal(0, .5)
-            for sd in (1, -1):
-                z = q_.uniform(*s)
-                p = a + ax * (x + q_.normal(0, .008)) + q * sd * (r + .010) - up * (dz + q_.uniform(0, .02))
-                A, B = q_.normal(0, .05, 2)
-                ca, sa, cb, sb = np.cos(A), np.sin(A), np.cos(B), np.sin(B)
-                M = st.rotz(np.arctan2(ax[1], ax[0]) + sd * np.pi / 2 + base + q_.normal(0, .45)) @ np.array([[1, 0, 0], [0, ca, -sa], [0, sa, ca]]) @ np.array([[cb, 0, sb], [0, 1, 0], [-sb, 0, cb]])
-                o = cod(int(q_.integers(9))).moved(M * z, p)
-                c = q_.uniform(.82, 1.0) * np.array([1, 1 + q_.normal(0, .012), 1 + q_.normal(0, .03)])
-                for m in o.p:
-                    o.p[m] = [w[:3] + (np.clip(w[3] * c, 0, 1),) + tuple(w[4:]) for w in o.p[m]]
-                g.join(o)
-                # two turns of twine round the tail stock
-                k = np.linspace(0, 2 * np.pi * 2.2, 26)
-                st.rope(g, p + np.column_stack([np.cos(k) * .0135, np.sin(k) * .0095, -.004 - k * .0007]) @ st.rotz(np.arctan2(M[1, 0], M[0, 0])).T, d * .8, mat, 5, (.72, .66, .55))
-            k = np.linspace(-.5 * np.pi, .5 * np.pi, 9)                               # and the bight over the pole, down to both tails
-            for o_ in (-.005, .005):
-                top = a + ax * (x + o_) + q * (np.sin(k) * (r + d * .5))[:, None] + up * (np.cos(k) * (r + d * .5))[:, None]
-                st.rope(g, np.vstack([[top[0] - up * (dz + .01)], top, [top[-1] - up * (dz + .01)]]), d, mat, 5, (.80, .74, .62))
-        x += q_.uniform(*step)
-    return g
+def cod_rail(g, rng, a, b, r, **k):
+    return CF.rail(g, child(rng), a, b, r, **k)
 
 
 # ------------------------------------------------------------------------------------------------ turf walls
-def klambra(g, place, L, H, rng, z0=.0, hc=(.22, .28), wb=(.17, .36), strip=(.040, .062), tufts=1.0, res=1.0, skip=None, seed=0, mossy=-.42):
-    """Herringbone turf (klambra) after Laufas: leaning spade-cut blocks, each standing out or back by a few centimetres, joints that have opened and crumbled, long flat strips of sod with
-    torn edges between the courses, dead grass and root hair hanging out of every joint."""
+def _settle(place, Hf, L, z0, nz, skip):
+    """An old wall has sunk: its courses wave up and down and its face bellies out and in. Wraps place(); nothing moves at the foot, along the top or beside an opening."""
+    def f(s, y, z):
+        s, y, z = np.broadcast_arrays(np.asarray(s, float), np.asarray(y, float), np.asarray(z, float))
+        k = smooth(z - z0, 0, .30) * smooth(Hf(np.clip(s, 0, L)) - z, .0, .30) * smooth(s, 0, .5) * smooth(L - s, 0, .5)
+        if skip:
+            for ds in (-.25, 0, .25):
+                for dz in (-.25, 0, .25):
+                    k = k * ~np.asarray(skip((s + ds).ravel(), (z + dz).ravel()), bool).reshape(s.shape)
+        q = np.stack([s, z * 1.5, 0 * s], -1)
+        return place(s, y + k * (.012 + .030 * nz(q + 11, .55, 2)), z + k * (.040 * nz(q + 31, .42, 2) + .012 * nz(q + 71, 1.5, 1)))
+    return f
+
+
+def klambra(g, place, L, H, rng, z0=.0, hc=(.20, .30), wb=(.17, .36), strip=(.034, .062), tufts=1.0, res=1.0, skip=None, seed=0, mossy=-.42):
+    """Herringbone turf (klambra) after Laufas: leaning spade-cut blocks of very different thickness that have sagged into each other, half of the joints closed, others crumbled open; the old layers of the bog show in
+    them; long flat strips of sod with torn edges between the courses, now and then two on each other; dead grass and root hair hanging out."""
     Hf = (lambda s: np.asarray(H(np.ravel(s)), float).reshape(np.shape(s))) if callable(H) else (lambda s: np.full(np.shape(s), float(H)))
     rng = child(rng)
     z, k = z0, 0
     W = T.Turfy(seed)
     nz = st.Noise(int(rng.integers(1e6)))
     Hm = float(np.max(Hf(np.linspace(0, L, 200))))
+    place = _settle(place, Hf, L, z0, nz, skip)
     ed, bl = [], []
     while z < Hm - .02:
         h = rng.uniform(*hc)
         if Hm - z < h * 1.5:
             h = Hm - z
-        lean0 = rng.uniform(.42, .75) * (1 if k % 2 else -1)
+        lean0 = rng.uniform(.42, .80) * (1 if k % 2 else -1)
         s = -rng.random() * .3 - abs(lean0) * h
-        l0 = lean0 * h
-        while s < L + abs(lean0) * h:
-            w = rng.uniform(*wb) * (1.35 if rng.random() < .08 else 1)
-            l1 = (lean0 + rng.normal(0, .10)) * h
-            y = _block(g, place, rng, nz, W, s, w, z, h, l0, l1, L, Hf, res, skip, mossy)
+        row = []
+        while s < L + abs(lean0) * h:                                              # the whole course first: a block must know its neighbours
+            w = float(np.clip(np.exp(rng.normal(np.log(sum(wb) / 2 * .90), .40)), wb[0] * .55, wb[1] * 1.45))
+            row.append([s, w, (lean0 + rng.normal(0, .13)) * h, float(np.clip(rng.normal(.004, .020), -.034, .042)), (rng.uniform(.0, .22) if rng.random() < .55 else rng.uniform(.45, 1.15))])
+            s += w
+        for i in range(1, len(row) - 1):
+            s, w, l0, out, o0 = row[i]
+            y = _block(g, place, rng, nz, W, s, w, z, h, l0, row[i + 1][2], L, Hf, res, skip, mossy, out, (row[i - 1][3], row[i + 1][3]), (o0, row[i + 1][4]))
             if y is not None:
                 bl.append((s, w, z, h, l0, y))
-            s += w; l0 = l1
         ed.append((z + h * .02, .35, .0))
         z += h
-        hs = rng.uniform(*strip)
-        s = -rng.random() * .8
-        while s < L:
-            w = rng.uniform(.35, .95)
-            if rng.random() < .94:
-                _strip(g, place, rng, nz, W, s, min(s + w, L), z, hs, L, Hf, skip, res, mossy)
-            s += w * rng.uniform(.97, 1.0)
-        ed.append((z + hs * .15, 1.0, .012))                                       # hangs from under the strip, over the course below
-        z += hs
+        for _ in range(2 if rng.random() < .28 and Hm - z > .3 else 1):
+            hs = rng.uniform(*strip)
+            s = -rng.random() * .8
+            while s < L:
+                w = rng.uniform(.25, .95)
+                if rng.random() < .95:
+                    _strip(g, place, rng, nz, W, s, min(s + w, L), z, hs * rng.uniform(.8, 1.2), L, Hf, skip, res, mossy)
+                s += w * rng.uniform(.97, 1.0)
+            ed.append((z + hs * .15, 1.0, .012))                                   # hangs from under the strip, over the course below
+            z += hs
         k += 1
     hd = lambda p, o: np.arctan2(o[:, 1], o[:, 0])  # noqa: E731
     for z, f, y in ed:                                                            # dead grass in beards along the strips, green tufts here and there
@@ -392,7 +294,7 @@ def klambra(g, place, L, H, rng, z0=.0, hc=(.22, .28), wb=(.17, .36), strip=(.04
                      rng.uniform(.3, 1.1, len(i)), rng.uniform(.3, 1.4, len(i)), rng.choice(T.GREEN, len(i)), 3, tint=.8)
     if bl and tufts > 0:                                                          # root hair: a short fuzz along the arrises of the blocks, thinner on their faces
         b = np.array(bl)
-        m = int(len(b) * 30 * min(tufts, 1.0))
+        m = int(len(b) * 80 * min(tufts, 1.0))
         i = rng.integers(0, len(b), m)
         v = rng.random(m); e = rng.random(m)
         u = np.where(e < .55, rng.choice([.03, .97], m), rng.random(m)); v = np.where((e > .55) & (e < .8), rng.choice([.03, .96], m), v)
@@ -402,7 +304,7 @@ def klambra(g, place, L, H, rng, z0=.0, hc=(.22, .28), wb=(.17, .36), strip=(.04
             ok &= ~skip(q, z)
         q, z, y = q[ok], z[ok], b[i[ok], 5]; m = len(q)
         p = place(q, y - .012, z); o = place(q, np.full(m, 1.0), z) - p
-        T.blades(g, rng, p, hd(p, o) + rng.normal(0, 1.0, m), rng.uniform(.015, .055, m), rng.uniform(.0008, .0016, m), rng.uniform(.7, 1.9, m), rng.uniform(.1, 1.3, m), rng.choice(T.DEAD, m), 2, tint=.62)
+        T.blades(g, rng, p, hd(p, o) + rng.normal(0, 1.0, m), rng.gamma(3, .018, m), rng.uniform(.0008, .0019, m), rng.uniform(.9, 2.2, m), rng.uniform(.1, 1.3, m), rng.choice(T.DEAD, m), 2, tint=.62)
 
 
 def courses(g, place, a, b, H, rng, seed=0, h=(.065, .11), mossy=-.30, tufts=1.0):
@@ -433,12 +335,13 @@ def _relief(nz, q, a=1.0):
 
 def _uvd(uvS, uvZ, Y, a, b):
     """carries the texture round the sides: how far a point lies back is added to the way it has gone sideways or up. a, b: -1..1 where in the piece"""
-    d = np.clip(np.quantile(Y, .7) - Y, 0, .12)
+    d = np.clip(np.quantile(Y, .7) - Y, 0, .12) * smooth(np.maximum(np.abs(a), np.abs(b)), .55, .95)
     s = np.abs(a) > np.abs(b)
     return uvS + np.where(s, np.sign(a) * d, 0), uvZ + np.where(~s, np.sign(b) * d, 0)
 
 
-def _block(g, place, rng, nz, W, s, w, z, h, l0, l1, L, Hf, res, skip, mossy):
+def _block(g, place, rng, nz, W, s, w, z, h, l0, l1, L, Hf, res, skip, mossy, out, by=(0, 0), op=(1, 1)):
+    """out: how far it stands out, by: the same for its neighbours, op: how open the joint is on either side (0 grown together .. 1 crumbled)"""
     sc, zc = s + w / 2, z + h / 2
     if sc < -.02 or sc > L + .02:
         return None
@@ -451,25 +354,33 @@ def _block(g, place, rng, nz, W, s, w, z, h, l0, l1, L, Hf, res, skip, mossy):
     r1 = np.zeros_like(u); r1[0] = r1[-1] = 1; r1[:, 0] = r1[:, -1] = 1                    # the last two rings turn back into the joint
     r2 = np.zeros_like(u); r2[1] = r2[-2] = 1; r2[:, 1] = r2[:, -2] = 1; r2 = np.maximum(r2, r1)
     lean = (l0 + l1) / 2
-    gp = .006                                                                          # the joints have opened
-    S = s + gp / 2 + (w - gp) * (u + 1) / 2 + (l0 * (1 - u) / 2 + l1 * (1 + u) / 2) * (v - .5)
-    Z = z + v * (h + .008) - .004
-    S = S + .016 * nz(np.stack([S * 1.5, Z * 3, 0 * u], -1), 1.6, 2)
-    Z = Z + .012 * nz(np.stack([S * 1.2, Z * 2, 0 * u + 7], -1), 1.2, 2)
+    S = s + w * (u + 1) / 2 + (l0 * (1 - u) / 2 + l1 * (1 + u) / 2) * (v - .5)
+    Z = z + v * (h + .014) - .008
+    S = S + .022 * nz(np.stack([S * 1.5, Z * 3, 0 * u], -1), 1.6, 2)                      # (these two are the same for both sides of a joint)
+    Z = Z + .014 * nz(np.stack([S * 1.2, Z * 2, 0 * u + 7], -1), 1.2, 2)
     q = np.stack([S, Z, 0 * S + s * .37], -1)
-    e = np.minimum((1 - np.abs(u)) * w / 2, np.minimum(v, 1 - v) * h)
-    er = np.maximum(.013 + .013 * nz(q, 5.0, 2) + .005 * nz(q, 21.0, 2), .003)
-    crumble = -.030 * np.exp(-(e / er) ** 1.25)
-    slump = -.045 * smooth(nz(np.array([[s * 1.3, z * 2, 5.0]]), 1.0, 2)[0], .45, .95) * (.3 + .7 * np.abs(nz(q + 9, 2.0, 2)))
-    out = float(np.clip(rng.normal(.004, .018), -.032, .036))                          # no two stand in one plane
-    tip = rng.normal(0, .016) * u + (rng.uniform(.0, .030) * (v - .45))                  # and each hangs over a little, leaving its foot in the shade
-    beds = .0030 * np.sin(((S - sc) * -.45 + (Z - z) * .9) * 210 + 6 * nz(q, 3.0, 2))
-    Y = out + tip + crumble + slump + beds + _relief(nz, q) - r2 * .030 - r1 * .050
+    eL, eR = (1 + u) * w / 2, (1 - u) * w / 2                                             # from the joints
+    along = .5 + .8 * nz(np.stack([S * 0 + s, Z * 5, 0 * S + 3], -1), 1.0, 2)             # no joint is open from top to bottom
+    along2 = .5 + .8 * nz(np.stack([S * 0 + s + w, Z * 5, 0 * S + 3], -1), 1.0, 2)
+    oL, oR = np.clip(op[0] * along * 1.5, 0, 1), np.clip(op[1] * along2 * 1.5, 0, 1)
+    er = np.maximum(.015 + .014 * nz(q, 5.0, 2) + .007 * nz(q, 21.0, 2), .004)
+    ez = np.minimum(v, 1 - v) * h
+    oz = np.clip(.45 + .9 * nz(np.stack([S * 4, 0 * S + z * 3, np.where(v > .5, 9.0, 4.0)], -1), 1.0, 2), 0, 1)
+    crumble = -.034 * np.maximum(np.maximum(oL * np.exp(-(eL / er) ** 1.2), oR * np.exp(-(eR / er) ** 1.2)), .75 * oz * np.exp(-(ez / er) ** 1.2))
+    slump = -.050 * smooth(nz(np.array([[s * 1.3, z * 2, 5.0]]), 1.0, 2)[0], .45, .95) * (.3 + .7 * np.abs(nz(q + 9, 2.0, 2)))
+    tip = rng.normal(0, .014) * u + (rng.uniform(.0, .034) * (v - .45))                  # hangs over a little, leaving its foot in the shade
+    mL, mR = (1 - oL) * np.exp(-(eL / .045) ** 2), (1 - oR) * np.exp(-(eR / .045) ** 2)       # where it has grown together with its neighbour the face runs through
+    Y0 = (out + tip) * (1 - mL - mR) + (out + by[0]) / 2 * mL + (out + by[1]) / 2 * mR
+    d = S - lean * (v - .5)                                                              # the layers of the bog: they lie along the block, as it was cut
+    beds = .0052 * nz(np.stack([d * 30, Z * 2.6, 0 * S + s], -1), 1.0, 2) + .0034 * nz(np.stack([d * 72, Z * 5, 0 * S + s], -1), 1.0, 1)
+    rough = _relief(nz, q, 1.0) - .008 * smooth(nz(np.stack([d * 17, Z * 4.5, 0 * S + s + 40], -1), 1.0, 2), .30, .8)
+    Y = Y0 + crumble + slump + beds + rough - r2 * .028 - r1 * .050
+    ej = np.minimum(np.minimum(eL + (1 - oL) * .05, eR + (1 - oR) * .05), ez + (1 - oz) * .05)
     S = np.clip(S, 0, L); Z = np.minimum(Z, Hf(S))
     P = place(np.array([sc]), np.array([0.]), np.array([zc]))
     m = MOSS if W.moss(P)[0] + mossy + rng.normal(0, .16) > 0 else SOD
     us, uz = _uvd(S - sc, Z - z, Y, u, vb)
-    T._surf(g, m, place, S, Y, Z, us, uz, np.arctan2(h, lean) - np.pi / 2 + rng.normal(0, .25), rng, W, .38 * r1 + .22 * r2 + .20 * np.exp(-e / .010) - .05 * rng.random())
+    T._surf(g, m, place, S, Y, Z, us, uz, np.arctan2(h, lean) - np.pi / 2 + rng.normal(0, .12), rng, W, .30 * r1 + .16 * r2 + .16 * np.exp(-ej / .009) + .18 * smooth(-beds - rough, .003, .016) - .08 * rng.random() - .02)
     return out
 
 
@@ -497,7 +408,7 @@ def _strip(g, place, rng, nz, W, a, b, z, h, L, Hf, skip, res, mossy):
     one = lambda f, k_: nz(np.stack([s * f, 0 * s + z * 5, 0 * s + k_], -1), 1.0, 2)  # noqa: E731
     out = rng.uniform(.000, .020)
     Y = out + .010 * one(3.0, 0) + _relief(nz, q + 7, .8) - r2 * .022 - r1 * .040 - .034 * smooth(one(2.4, 50), .40, .85) - .007 * np.exp(-((s - a) / .02) ** 2) - .007 * np.exp(-((b - s) / .02) ** 2)
-    lo = -.10 - .35 * np.clip(one(11.0, 20), -.4, 1) - .16 * one(37.0, 25)                # torn along the bottom, straighter on top
+    lo = -.10 - .55 * np.clip(one(8.0, 20), -.4, 1) - .20 * one(37.0, 25)                # torn along the bottom, straighter on top
     hi = 1.12 + .16 * one(5.0, 28)
     Z = z + h * (lo + (hi - lo) * v)
     Z = Z + .012 * nz(np.stack([s * 1.2, Z * 2, 0 * s + 7], -1), 1.2, 2)
@@ -606,113 +517,28 @@ def sod_edge(g, rng, E, out, h=.2, depth=.30, rows=None, proud=.03, closed=False
 
 
 # ------------------------------------------------------------------------------------------------ peat
-def _brick(rng, nz):
-    """A dried peat: cut with the iron as a long brick, then shrunk: narrower at one end, bent, its edges crumbled, a crack or two. Centred, long along x."""
-    n = (13, 7, 6)
-    P, F, m = [], [], 0
-    for ax in range(3):
-        for s in (-1, 1):
-            i, j = [k for k in range(3) if k != ax]
-            a, b = np.meshgrid(np.linspace(-1, 1, n[i]), np.linspace(-1, 1, n[j]), indexing="ij")
-            q = np.zeros(a.shape + (3,)); q[..., i], q[..., j], q[..., ax] = a, b, s
-            t = st.grid_tris(n[i], n[j])
-            F.append((t[:, ::-1] if (s < 0) ^ (ax == 1) else t) + m)
-            P.append(q.reshape(-1, 3)); m += a.size
-    P, F = np.vstack(P), np.vstack(F)
-    sz = np.array([rng.uniform(.20, .35), rng.uniform(.095, .135), rng.uniform(.060, .090)]) / 2
-    tp = rng.uniform(-.24, .24)
-    p = P * sz
-    p[:, 1:] *= (1 + tp * P[:, :1])
-    rd = rng.uniform(.012, .024)
-    lim = np.maximum(sz * [1, 1 - abs(tp), 1 - abs(tp)] - rd, .004)
-    c = np.clip(p, -lim, lim); v = p - c
-    l = np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9)
-    p = c + v / l * np.minimum(l, rd * 1.15)
-    o = rng.random(3) * 50
-    d = norm(p / sz)
-    p = p + d * (.009 * nz(p * 13 + o, 1.0, 2) + .0055 * nz(p * 42 + o, 1.0, 2) - .010 * smooth(nz(p * 24 + o + 9, 1.0, 2), .35, .8))[:, None]
-    for _ in range(int(rng.integers(0, 3))):                                    # drying cracks right across
-        x0, sl = rng.uniform(-.6, .6) * sz[0], rng.normal(0, .4)
-        g_ = p[:, 0] - x0 - sl * p[:, 1] - .006 * nz(p * 30 + o, 1.0, 2)
-        k = np.exp(-(g_ / .0055) ** 2)
-        p = p - d * [0, 1, 1] * (k * rng.uniform(.007, .016))[:, None]
-    x = p[:, 0] / sz[0]
-    p[:, 2] += rng.normal(0, .010) * x ** 2 + rng.normal(0, .003) * x
-    p[:, 1] += rng.normal(0, .010) * x ** 2
-    return p, F
-
-
 def peat_stack(g, at, rng, L=1.9, D=.95, H=1.05, tufts=1.0):
-    """A peat stack as on Lewis: outer peats laid slanting, course against course, but none quite like the next: slips, gaps, broken and fallen ones, a heaped top; brown, shaggy with rootlets.
-    at: middle of the front foot, X along."""
+    """A peat stack as on Lewis, see peats.py. at: middle of the front foot, X along."""
     rng = child(rng)
-    nz = st.Noise(int(rng.integers(9e5)))
-    temp = [_brick(rng, nz) for _ in range(26)]
-    fib, fdir = [], []
-    tl = st.tile(PEAT)
+    lay = PT.Layer(g, rng, PEAT, at)
 
-    def lay(c, X_, N_, k=1.0):
-        p, f = temp[int(rng.integers(len(temp)))]
-        X_ = norm(np.asarray(X_, float)); N_ = np.asarray(N_, float); N_ = norm(N_ - X_ * (N_ @ X_)); Y_ = np.cross(N_, X_)
-        R_ = np.column_stack([X_, Y_, N_]) * rng.choice([-1, 1], 3)
-        if np.linalg.det(R_) < 0:
-            R_[:, 1] *= -1
-        q, n, t, sd = st.split_box(p, st.vnormals(p, f), f)
-        o = rng.random(2)
-        uv = np.stack([np.where(sd == 0, q[:, 1], q[:, 0]), np.where(sd == 2, q[:, 1], q[:, 2])], 1) / tl + o
-        w = np.array(at.o) + (q * k @ R_.T + c) @ at.M.T
-        v = rng.uniform(.70, 1.0) * (1 if rng.random() < .85 else .72)
-        dry = rng.uniform(0, 1)
-        col = v * (np.array([1.0, .93, .86]) * (1 - dry) + np.array([1.12, 1.03, .92]) * dry)
-        col = np.clip(col * (1 - .35 * smooth(-(np.linalg.norm(q * [0, 1, 1], axis=1) - .048), 0, .02))[:, None], 0, 1)
-        g.add(PEAT, w, t, uv, col, n @ R_.T @ at.M.T)
-        j = rng.integers(0, len(q), int(7 * tufts))
-        fib.append(w[j]); fdir.append(n[j] @ R_.T @ at.M.T)
-    pth = st.Path(st.rounded([(-L / 2, -D), (L / 2, -D), (L / 2, 0), (-L / 2, 0)], .26, True, 8), True)
-    z, k = 0.0, 0
-    while z < H - .12:
-        lean = rng.uniform(.62, 1.02)
-        ch = .275 * np.sin(lean) + .03
-        s = rng.random() * .05
-        ins = .055 + (z / H) ** 1.6 * .16
-        while s < pth.L:
-            c, t, n = (v[0] for v in pth.at(np.array([s])))
-            t3, n3 = np.append(t, 0), np.append(n, 0)
-            d = (1 if k % 2 else -1)
-            a = lean + rng.normal(0, .15)
-            if rng.random() < .05:                                              # one laid flat to fill a hole
-                X_ = n3 + t3 * rng.normal(0, .4)
-            else:
-                X_ = np.array([0, 0, 1]) * np.sin(a) + t3 * d * np.cos(a) - n3 * rng.normal(.08, .10)
-            if rng.random() > .035:
-                lay(np.append(c - n * (ins + rng.normal(0, .020)), z + ch / 2 + rng.normal(0, .020)), X_, np.cross(X_, n3) + rng.normal(0, .16, 3), rng.uniform(.92, 1.08))
-            s += .086 / np.sin(lean) * rng.uniform(.80, 1.16)
-        z += ch * .90; k += 1
-    top = z
-    a = np.linspace(0, pth.L, 90)                                               # the dark heart
-    c, _, n = pth.at(a)
-    zz = np.linspace(-.05, top + .02, 6)
-    Q = np.concatenate([np.repeat((c - n * .13)[:, None], 6, 1) - n[:, None] * (.16 * (zz / H).clip(0, 1) ** 1.6)[None, :, None], np.repeat(zz[None], 90, 0)[..., None]], -1)
+    def ring(z):
+        i = .012 + max(z / H, 0) ** 1.7 * .15
+        p = st.Path(st.rounded([(-L / 2 + i, -D + i), (L / 2 - i, -D + i), (L / 2 - i, -i), (-L / 2 + i, -i)], .20, True, 8), True)
+        return p.at(np.linspace(0, p.L, 90)[:-1])[0]
+    top = PT.wall(lay, rng, ring, H - .10)
     w = lambda q: np.array(at.o) + q @ at.M.T  # noqa: E731
-    _sheet(g, PEAT, w(Q), Q[..., [0, 2]] / tl, .40, out=np.concatenate([np.repeat(n[:, None], 6, 1), np.zeros((90, 6, 1))], -1) @ at.M.T)
-    C = Q[:, -1]
-    _sheet(g, PEAT, w(np.stack([C, C * .0 + [0, -D / 2, top + .10]], 1)), np.stack([C[:, :2], 0 * C[:, :2]], 1) / tl, .45, out=(0, 0, 1))
-    for _ in range(int(66 * L * D)):                                             # what was thrown on last
-        x, y = rng.uniform(-.46, .46) * L, rng.uniform(-.42, .42) * D
-        f = max(0, 1 - (abs(2 * x / L)) ** 2.5) * max(0, 1 - abs(2 * y / D) ** 2)
-        a = rng.random() * 6.28
-        lay([x * .9, y * .9 - D / 2, top + .02 + f * rng.uniform(.02, .22)], [np.cos(a), np.sin(a), rng.normal(0, .30)], [rng.normal(0, .45), rng.normal(0, .45), 1])
-    for _ in range(int(11 * L)):
+    PT.heart(g, PEAT, ring, top, w)
+    PT.heap(lay, rng, ring, top, .17)
+    for _ in range(int(9 * L)):                                                  # fallen and broken ones at the foot
         a, b = rng.random(2) * 6.28
-        lay([np.cos(a) * (L * .5 + rng.uniform(.06, .34)), -D * .5 + np.sin(a) * (D * .5 + rng.uniform(.06, .34)), .034], [np.cos(b), np.sin(b), rng.normal(0, .06)], [rng.normal(0, .1), rng.normal(0, .1), 1], rng.uniform(.45, 1.0))
+        lay([np.cos(a) * (L * .5 + rng.uniform(.08, .32)), -D * .5 + np.sin(a) * (D * .5 + rng.uniform(.08, .32)), .040], [np.cos(b), np.sin(b), rng.normal(0, .05)], [rng.normal(0, .1), rng.normal(0, .1), 1], rng.uniform(.45, .95))
     q = at(0, -D / 2, 0)
     ax = at.v(1, 0, 0)[:2]
     T.earth(g, rng, [(tuple(q[:2] - ax * (L / 2 - D / 2)), tuple(q[:2] + ax * (L / 2 - D / 2)), D / 2 + .02)], seed=5, fade=.55, col=np.array([.62, .57, .52]), tufts=.5)
     g.wear.pop()
-    f, d = np.concatenate(fib), np.concatenate(fdir)                               # rootlets
-    m = len(f)
-    if m:
-        T.blades(g, rng, f - d * .003, np.arctan2(d[:, 1], d[:, 0]) + rng.normal(0, .8, m), rng.uniform(.015, .055, m), rng.uniform(.0008, .0016, m), np.arccos(np.clip(d[:, 2], -1, 1)) + rng.normal(0, .5, m), rng.uniform(.2, 1.4, m), rng.choice(T.DEAD, m), 2, tint=.55, paint=.8)
+    if tufts:
+        lay.shag(T)
 
 
 # ------------------------------------------------------------------------------------------------ rope

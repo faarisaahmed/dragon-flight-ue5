@@ -308,16 +308,6 @@ def ground():
     c = c * (.78 - .30 * low)[..., None] * np.array([1.06, .98, .88], "f4")
     save("HB_MudWet", np.clip(c, .02, .8), nor=img(d + "nor_gl.png", (2048, 2048)), occ=a[..., 0], rough=np.clip(a[..., 1] - .18 - .42 * low, .12, .95), tile=1.6, note="Wet trodden mud; standing damp in the hollows (roughness). The meshes carry the same height.", src=SRC("brown_mud_03"))
     relief("HB_MudWet", hm, 1.6)
-    import capture as K
-    S = K.joined("compost"); R, c0 = K.principal(S[0]); q = (S[0] - c0) @ R.T
-    c, h, m = K.look(S, R, c0 + np.array([-.6, 0, 0]) @ R, 5.0, 2048); c = lin(K.bleed(c, m)); h = K.bleed(h, m)
-    h = h - K.soft(h, m, 260); L = c @ W3; c = c * (np.median(L) / np.maximum(gaussian_filter(L, 150), .02))[..., None] ** .8
-    c, h = seamless(c, h); L = c @ W3; hm = h * .15                                                              # the scan's unit is about 15 cm
-    g = (c @ W3)[..., None]; c = g + (np.clip(c / np.maximum(g, .01), .8, 1.25) - 1) * g * .6; c = c * (.060 / np.median(L)); c = np.where(c > .16, .16 + (c - .16) * .45, c)
-    c = np.clip(c * np.array([1.10, 1.0, .78], "f4"), .02, .5)
-    save("HB_Muck", c, gaussian_filter(hm, .8, mode="wrap"), 1.5 / 2048, k=.6, occ=np.clip(1 + (hm - gaussian_filter(hm, 14, mode="wrap")) / .02, .35, 1), rough=np.clip(.80 - .20 * smooth(hm, .0, -.02), .3, 1), tile=1.2, note="Rotted dung and bedding, from a photo-scanned heap.",
-         src=[_scan("compost")])
-    relief("HB_Muck", hm, 1.2)
 
 
 def _scan(k):

@@ -194,7 +194,11 @@ def slot(name):
     return name if name.startswith("pl_") else "PR_" + name
 
 
-def write(path, name, geo):
+GLOW = dict(HB_Embers=14.0)                              # slots that shine by themselves: strength on their Emissive picture
+
+
+def write(path, name, geo, lights=()):
+    """lights: (name, position, colour, watts) -> point lights in the file (KHR_lights_punctual)"""
     buf, views, acc, images, textures, gm, prims, ext = bytearray(), [], [], [], [], [], [], set()
 
     def put(a, target, ctype, typ, mm=False, nz=False):
@@ -247,6 +251,10 @@ def write(path, name, geo):
             g["occlusionTexture"] = dict(g["pbrMetallicRoughness"]["metallicRoughnessTexture"])
         if nor:
             g["normalTexture"] = tex(d + nor)
+        if m in GLOW:
+            g["emissiveFactor"], g["emissiveTexture"] = [1.0, 1.0, 1.0], tex(f"{d}T_{m}_Emissive_2K.jpg")
+            g["extensions"] = dict(KHR_materials_emissive_strength=dict(emissiveStrength=GLOW[m]))
+            ext.add("KHR_materials_emissive_strength")
         if tr:
             g["extensions"] = dict(KHR_materials_diffuse_transmission=dict(diffuseTransmissionFactor=.45, diffuseTransmissionColorTexture=tex(d + tr)))
             ext.add("KHR_materials_diffuse_transmission")
@@ -257,6 +265,12 @@ def write(path, name, geo):
     doc = dict(asset=dict(version="2.0", generator="stone_turf/st.py"), scene=0, scenes=[dict(nodes=[0])], nodes=[dict(mesh=0, name=name)],
                meshes=[dict(name=name, primitives=prims)], materials=gm, textures=textures, images=images,
                samplers=[dict(magFilter=9729, minFilter=9987, wrapS=10497, wrapT=10497)], accessors=acc, bufferViews=views, buffers=[dict(byteLength=len(buf))])
+    if lights:
+        ext.add("KHR_lights_punctual")
+        doc["extensions"] = dict(KHR_lights_punctual=dict(lights=[dict(name=n_, type="point", color=[float(x) for x in c_], intensity=round(w_ * 683 / (4 * np.pi), 1), extras=dict(watts=w_)) for n_, _, c_, w_ in lights]))
+        for i_, (n_, p_, _, _) in enumerate(lights):
+            doc["nodes"].append(dict(name=n_, translation=[float(p_[0]), float(p_[2]), float(-p_[1])], extensions=dict(KHR_lights_punctual=dict(light=i_))))
+            doc["scenes"][0]["nodes"].append(i_ + 1)
     if ext:
         doc["extensionsUsed"] = sorted(ext)
     js = json.dumps(doc, separators=(",", ":")).encode()
