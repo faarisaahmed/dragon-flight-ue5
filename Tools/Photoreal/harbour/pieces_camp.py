@@ -3,6 +3,8 @@ import numpy as np
 
 import boats as O
 import hb as H
+import round3 as R3
+import bind as BD
 import nets as N
 import pieces_boats as PB
 import pieces_harbour as PH
@@ -27,19 +29,19 @@ def net_rack(rng):
         post(g, x, 0, -.18, 2.34, .14, rng, LB, lean=(ln, 0), checks=4, col=(.55, .85))
         fork(g, x + ln, 0, 2.32, rng, d=.05, spread=.12, rise=.16)
         packing(g, (x, 0), rng, 7, .23)
-    B.log(g, (-2.95, 0, 2.385), (2.95, .01, 2.375), .105, .10, rng, DW, checks=3, col=tint(rng, .65, .95), taper=.18, bow=.02)
-    B.log(g, (-2.85, .115, 1.30), (2.85, .115, 1.33), .085, .08, rng, DW, checks=2, col=tint(rng, .65, .95), taper=.18, bow=.02)
+    _, _, r0 = H.lay(g, (-2.95, 0, 2.385), (2.95, .01, 2.375), .105, .10, rng, DW, (0, 0, -1), checks=3, col=tint(rng, .65, .95))
+    _, _, r1 = H.lay(g, (-2.85, .115, 1.30), (2.85, .115, 1.33), .085, .08, rng, DW, (0, -1, 0), checks=2, col=tint(rng, .65, .95)); r0_, r1_ = (lambda x: r0(x, 0)), (lambda x: r1(x, 0))
     for x in (-2.4, 0, 2.4):
-        lash(g, (x, .055, 1.315), (1, 0, 0), Z3, .042, rng, turns=6, d=.013, r2=.068)
-        lash(g, (x, 0, 2.37), (1, 0, 0), Z3, .05, rng, turns=3, d=.012, r2=.062)
+        lash(g, r1_(x), (1, 0, 0), Z3, .040, rng, turns=6, d=.013, r2=.068)
+        H.seizing(g, r0_(x) - [0, 0, .20], Z3, .068, .07, .012, rng, tail=True)
     for a, b, dr, ov, kd in ((-2.3, -.18, 1.42, 1.30, "bark"), (.2, 2.28, 1.72, 1.15, "old")):
-        net, x = N.hung(g, (a, 0, 2.385), (b, 0, 2.38), rng, drop=dr, over=ov, rail=.055, kind=kd, open_=.13, bar=.10, r=.0026, bunch=.7)
+        net, x = N.hung(g, r0_(a), r0_(b), rng, drop=dr, over=ov, rail=.062, wood=.052, kind=kd, open_=.13, bar=.10, r=.0026, bunch=.7)
         for row in (0, -1):
             k = net.k[:, row]
             for i in range(2, net.nw - 1, 3):
                 N.sinker(g, x[k[i]] - [0, 0, .035], rng, .028)
-    N.hung(g, (-2.0, .115, 1.31), (-.9, .115, 1.315), rng, drop=.62, over=.5, rail=.045, kind="pale", open_=.12, bar=.07, r=.002)
-    H.laid(g, H.spline([(1.2, .16, 1.36), (1.25, .20, 1.05), (1.4, .20, .85), (1.55, .20, 1.05), (1.6, .16, 1.37), (1.62, .10, 1.39), (1.66, .06, 1.2), (1.8, .06, .98), (1.95, .06, 1.2), (2.0, .12, 1.38)], .02), .022, HEMP, rng, (.62, .54, .43), sides=10, fuzz=60, per=.4)
+    N.hung(g, r1_(-2.0), r1_(-.9), rng, drop=.62, over=.5, rail=.050, wood=.042, kind="pale", open_=.12, bar=.07, r=.002)
+    H.laid(g, H.spline([r1_(x_) + np.array([0, dy, dz]) for x_, dy, dz in ((1.2, .050, .02), (1.25, .062, -.25), (1.4, .062, -.46), (1.55, .062, -.25), (1.60, .050, .02), (1.62, 0, .053), (1.66, -.054, -.1), (1.8, -.062, -.33), (1.95, -.062, -.1), (2.0, -.04, .035))], .02), .022, HEMP, rng, (.62, .54, .43), sides=10, fuzz=60, per=.4)
     N.heap(g, (.75, .62, 0), .32, .19, rng, n=(44, 30), bar=.09, r=.0024, floats=0, stones=8, kind="old")
     grass(g, [(-2.4, 0), (0, 0), (2.4, 0), (.75, .62)], rng, 26, .26)
     return g
@@ -53,8 +55,8 @@ def brazier(rng):
     a3 = (.35, 2.45, 4.54)
     for i, a in enumerate(a3):
         d = np.array([np.cos(a), np.sin(a), 0]); q = np.array([-d[1], d[0], 0])
-        H.bar(g, H.spline([d * .58 + [0, 0, .012], d * .50 + [0, 0, .03], d * .38 + [0, 0, .45], d * .255 + [0, 0, .92], d * .285 + [0, 0, 1.10], d * (ra + .018) + [0, 0, 1.40], d * (ra + .05) + [0, 0, 1.56], d * (ra + .115) + [0, 0, 1.60], d * (ra + .13) + [0, 0, 1.55]], .02), .026, .026, rng, up=q, taper=[1.5, 1, 1, 1, .8, .6])
-    for z, r, w in ((.40, .395, .030),):
+        H.bar(g, [d * .60 + [0, 0, .008], d * .565 + [0, 0, .010], d * .53 + [0, 0, .030], d * .505 + [0, 0, .12]] + [d * np.interp(z_, [.12, zr], [.505, ra + .020]) + [0, 0, z_] for z_ in (.4, .7, 1.0, 1.26, zr, zr + .035)], .026, .024, rng, up=q, taper=[2.1, 1.8, 1.1, 1, 1, 1, 1, 1, 1, .95])
+    for z, r, w in ((.42, .452, .028),):
         t = np.linspace(0, 6.2832, 49)
         H.sweep(g, IRON, np.stack([np.cos(t) * r, np.sin(t) * r, 0 * t + z], 1), np.stack([np.cos(t), np.sin(t), 0 * t], 1), np.repeat([Z3], 49, 0), H.rrect(.008, w, .002), .8, caps=False)
     for z, w, o in ((zr, .045, .0), (1.26, .035, .0), (zb + .01, .035, 0)):
@@ -127,8 +129,8 @@ def chop_block(rng):
     return g
 
 
-def hide_sheet(P, g, uv, col, rng, t=.004, mat="HB_Skin", col2=(.8, .7, .55), flip=False):
-    H.shell(g, mat, P, t, uv, np.clip(col, 0, 1), col2=np.asarray(col2, float), flip=flip)
+def hide_sheet(P, g, uv, col, rng, t=.004, mat="RawHide", col2=(.8, .7, .55), flip=False):
+    H.shell(g, mat, P, t, np.asarray(uv) / st.tile(mat), np.clip(col, 0, 1), col2=np.asarray(col2, float), flip=flip)
 
 
 def fleece(g, rng, c, L=1.1, W=.75, yaw=0.0, col=(1, .95, .85), h=.05, ground=None, n=None):
@@ -191,6 +193,11 @@ def turf_quilt(g, rng, surf, y0, y1, s0, s1, nn, res=.026, th=.115):
     T.blades(g, rng, p - nn * .008, az, ln, rng.uniform(.0028, .0052, len(p)), rng.uniform(.15, 1.05, len(p)), rng.uniform(.5, 1.5, len(p)), np.where(dead, rng.choice(T.DEAD, len(p)), rng.choice(T.GREEN, len(p))), 3, tint=.64)
 
 
+def pole_at(g, c, ax, reach):
+    """middle of the pole that runs along ax near c, or None"""
+    f = BD.pole(g, np.asarray(c, float), ax, reach, r=.05); return None if f is None else (f[2].max(0) + f[2].min(0)) / 2
+
+
 def leanto(rng):
     """Hides on rafters under laid sods, open to +X; fleeces and bed-rolls within."""
     g = Geo()
@@ -221,7 +228,7 @@ def leanto(rng):
         frt = -.10 - .10 * NZ(np.stack([y * 3.1, 0 * y + i * 7, 0 * y], -1), 1.0, 4) + .03 * np.cos(u * 4)
         s = frt + v * (Ls + .06 - frt)
         ph = (y + 2.18) / (4.36 / 7) * np.pi
-        sag = -.045 * np.sin(ph) ** 2 * (1 - v ** 3)
+        pr = np.abs(s[..., None] - Ls * (1 - np.array([.28, .55, .80]))).min(-1); sag = -.030 * np.sin(ph) ** 2 * (1 - v ** 3) - (.040 + .02 * (i % 3)) * np.sin(ph) ** 2 * smooth(pr, .02, .30) * smooth(s, -.05, .35) - .10 * smooth(s, .32, -.05) * (.4 + .6 * np.sin(ph) ** 2)
         off = .040 + sag + .010 * (i % 2) + .012 * H.nz(y * 5, s * 5) + .06 * np.exp(-(s - frt) / .06) * -1
         P = surf(y, s, off)
         q = np.stack([y, s, 0 * y], -1)
@@ -229,7 +236,7 @@ def leanto(rng):
         fl = np.cross(P[1, 0] - P[0, 0], P[0, 1] - P[0, 0]) @ nn < 0
         hide_sheet(P, g, np.stack([y, s], -1), c * .55, rng, col2=np.array([.62, .50, .36]) * .8, flip=fl)
         m_ = 11; import furs
-        furs.coat(g, rng, P[:, :m_], c[:, :m_], 620, L=.045, W=.030, uv=np.stack([y, -s], -1)[:, :m_], s=-1 if fl else 1, lay=lambda p, N_: np.array([1.0, 0, -.5]) + .5 * NZ(p * 5, 1.0, 2)[:, None] * np.array([0, 1.0, 0]))         # what sticks out past the turf still has its hair
+        furs.coat(g, rng, P[:, :m_], c[:, :m_], 900, L=.036, W=.026, mat="HB_FellMat", cmat="HB_FellCards", rows=(0, 1, 2), tile=.25, uv=np.stack([y, -s], -1)[:, :m_], s=-1 if fl else 1, lay=lambda p, N_: np.array([1.0, 0, -.5]) + .5 * NZ(p * 5, 1.0, 2)[:, None] * np.array([0, 1.0, 0]))         # what sticks out past the turf still has its hair
         for uu in (-.55, 0, .55):
             a = surf(np.array(yc + uu), np.array(-.02), np.array(.02))
             st.rope(g, H.spline([a, a + [-.10, 0, -.16], [xf + .02, yc + uu, H0 + .13], [xf - .09, yc + uu, H0 + .03], [xf, yc + uu, H0 - .03]], .02), .008, LEA, 5, .9)
@@ -238,44 +245,42 @@ def leanto(rng):
         X.loose(g, (xb - .30 + rng.normal(0, .06), -2.3 + 4.6 * i / 10), rng.uniform(.26, .40), rng, z=.02)
     for i in range(5):                                                       # stones and a pole hold the sods
         q = surf(np.array(rng.uniform(-2, 2)), np.array(rng.uniform(.8, 2.4)), np.array(.22)); X.loose(g, q[:2], .2, rng, z=q[2], sink=.1)
-    # side hides: laced to the end rafter, pegged at the foot
+    # side hides: laced to the end rafter through slits, pegged at the foot, their free edges dried into a curl
+    import furs
     for s in (-1, 1):
-        u, v = np.meshgrid(np.linspace(0, 1, 70), np.linspace(0, 1, 60), indexing="ij")
-        a = np.array([xb + .15, s * (W / 2 + .02), .02]); b = np.array([xf - .55, s * (W / 2 + .06), 1.72]); c = np.array([xf - .55, s * (W / 2 + .30), .0])
-        top = a + (b - a) * u[..., None]; bot = a + (c - a) * u[..., None]
-        P = top + (bot - top) * v[..., None]
-        fold = np.abs(np.sin(u * 13 + 1.2 * v + 2 * NZ(np.stack([u * 2, v, 0 * u + s], -1), 1.0, 2)))
-        P[..., 1] += s * (.06 * np.sin(v * np.pi) * u + .055 * (fold - .5) * smooth(v, .05, .6) * smooth(u, .05, .4) + .020 * H.nz(u * 5, v * 5))
-        P[..., 0] += .035 * NZ(np.stack([v * 6, 0 * v + s, 0 * v], -1), 1.0, 3) * smooth(u, .8, 1) + .03 * np.sin(v * 9) * smooth(u, .8, 1)
-        P[..., 2] = np.maximum(P[..., 2] + (.05 * NZ(np.stack([u * 7, 0 * v + s + 9, 0 * v], -1), 1.0, 3) + .03) * smooth(v, .7, 1), .004)
-        c_ = np.array([.62, .50, .38]) * (1 - .35 * smooth(v, .75, 1.0))[..., None] * (1 + .25 * H.nz(u * 3, v * 3, s, 3))[..., None]
-        c_ = c_ * np.array([.72, .58, .46]) * (1 + .30 * np.sign(NZ(np.stack([u * 2.3, v * 1.6, 0 * u + s * 3], -1), 1.0, 2) - .25))[..., None]
-        hide_sheet(P, g, P[..., (0, 2)], c_ * .62, rng, flip=s > 0)
-        import furs
-        furs.coat(g, rng, P, c_, 6000, L=.048, W=.032, uv=P[..., (0, 2)], s=1 if np.cross(P[41, 30] - P[40, 30], P[40, 31] - P[40, 30])[1] * s > 0 else -1, lay=lambda p, N_: np.array([-.25, 0, -1.0]) + .4 * NZ(p * 4, 1.0, 2)[:, None] * np.array([1.0, 0, 0]))
-        for uu in (.35, .7, .98):
+        u, v = np.meshgrid(np.linspace(0, 1, 96), np.linspace(0, 1, 84), indexing="ij"); lb = lambda w, k: NZ(np.stack([w * k, 0 * w + s * 7, 0 * w], -1), 1.0, 3)  # noqa: E731
+        a = np.array([xb + .15, s * (W / 2 + .02), .02]); b = np.array([xf - .55, s * (W / 2 + .06), 1.72]); c = np.array([xf - .55, s * (W / 2 + .30), .0]); scal = np.abs(np.sin(u * 7 * np.pi))
+        top = a + (b - a) * u[..., None] - Z3 * (.030 * scal * smooth(u, .02, .15))[..., None]; bot = a + (c - a) * u[..., None]; P = top + (bot - top) * v[..., None]; ln_ = np.linalg.norm(top - bot, axis=-1)
+        q = np.stack([P[..., 0] * 1.4, P[..., 2] * 1.4, 0 * u + s * 5], -1); P[..., 1] += s * (.05 * np.sin(v * np.pi) * u + .050 * NZ(q, 1.0, 2) * smooth(ln_ * np.minimum(v, 1 - v), .0, .3) + .022 * np.sin(u * 7 * 2 * np.pi + .8 * lb(v, 3)) * (1 - v) ** 2 * smooth(u, .05, .3) + .028 * np.sin(u * 5 * 2 * np.pi + 1.4 * lb(v, 3)) * v ** 2)
+        fr = smooth(u, .86, 1.0); P[..., 0] += (.05 * lb(v, 5) - .055 * fr + .03 * np.sin(v * 7 + 1)) * smooth(u, .75, 1); P[..., 1] += s * .075 * fr ** 1.6 * (.6 + .6 * np.sin(v * 5 + 2 * lb(v, 2)))          # the front edge rolls outward
+        lf = smooth(v, .84, 1.0) * smooth(u, .1, .3); P[..., 1] += s * .06 * lf ** 1.5 * (.5 + .7 * np.abs(lb(u, 6))); P[..., 2] = np.maximum(P[..., 2] + (.07 * np.abs(lb(u, 7)) + .012) * smooth(v, .75, 1), .004)
+        pat = smooth(NZ(q * 1.1 + 31, 1.0, 3) + .12 * NZ(q * 9, 1.0, 2), -.02, .22)[..., None]; hc = (np.array([.40, .27, .18]) * (1 - pat) + np.array([.80, .71, .58]) * pat) * (1 + .18 * NZ(q * 3, 1.0, 3))[..., None] * (1 - .35 * smooth(v, .75, 1.0))[..., None]
+        hide_sheet(P, g, P[..., (0, 2)], hc * .5, rng, flip=s > 0, col2=np.array([.92, .78, .60]) * (1 + .12 * NZ(q * 4, 1.0, 3))[..., None])
+        furs.coat(g, rng, P, hc * 1.25, 14000, L=.034, W=.020, uv=P[..., (0, 2)], s=1 if np.cross(P[41, 30] - P[40, 30], P[40, 31] - P[40, 30])[1] * s > 0 else -1, lay=lambda p, N_: np.array([-.25, 0, -1.0]) + .4 * NZ(p * 4, 1.0, 2)[:, None] * np.array([1.0, 0, 0]), mat="HB_FellMat", cmat="HB_FellCards", rows=(1, 2, 3), tile=.25, lift=(.02, .10))
+        for i in range(1, 8):                                                   # thong through a slit and round the rafter
+            j = min(95, int(round((i - .0) / 7 * 95))); e = P[j, 0]; f = pole_at(g, e + [0, -s * .05, .05], norm(np.array([xf + .36 - xb, 0, H0 + .46])), .30); f = e + [0, -s * .06, .07] if f is None else f; o = norm(e - f)
+            a_ = np.linspace(-.55, .55, 11)[:, None] * np.pi; up_ = norm(np.cross(np.array([1.0, 0, .9]), o)); arc = f - o * np.cos(a_) * .062 + up_ * np.sin(a_) * .062
+            st.rope(g, H.spline(np.vstack([e - Z3 * .022 + o * .010, arc, e - Z3 * .022 - o * .006, e - Z3 * .05 + o * .012]), .012), .0065, LEA, 5, .8)
+        for uu in (.35, .7, .97):
             q = a + (c - a) * uu; B.log(g, q + [0, s * .05, -.12], q + [0, -s * .02, .14], .035, .033, rng, LB, checks=0, col=tint(rng, .5, .8))
     # inside: trodden floor, heather bed, fleeces, bed-rolls, a kit bag, a hung crock
     xs, ys = np.meshgrid(np.linspace(xb + .1, xf + .35, 40), np.linspace(-2.2, 2.2, 50), indexing="ij")
     z = .020 + .014 * H.nz(xs * 2, ys * 2, 0, 3) - .05 * smooth(xs, xf, xf + .35)
     import grounds as GR
-    GR.patch(g, rng, (-.12, 0), 1.72, 2.30, "HB_MudWet", h=.020, k=.35, col=np.array([1.5, 1.32, 1.1]), tufts=.7, res=.03, ragged=.6)
+    fl_ = GR.patch(g, rng, (-.12, 0), 1.72, 2.30, "HB_MudWet", h=.012, k=.22, col=np.array([1.05, .96, .84]), tufts=.7, res=.03, ragged=.6, face="HB_Trodden")
+    zf = lambda x, y: float(fl_(x, y))  # noqa: E731
     for i in range(26):
         straw(g, rng, (rng.uniform(-1.4, .5), rng.uniform(-1.95, 1.95)), .45, 45, L=(.12, .34), z=.03, h=.05)
     for k in range(4):
         y = -1.55 + 1.03 * k + rng.normal(0, .04)
         c = [(1, .96, .86), (.50, .42, .36), (.86, .78, .66), (.30, .25, .22)][k]
-        fleece(g, rng, np.array([-.62, y, .05]), 1.05, .82, rng.normal(0, .15), c)
-        fleece(g, rng, np.array([.18, y + .03, .045]), .95, .78, 3.14 + rng.normal(0, .2), np.array(c) * .95)
-        bedroll(g, rng, np.array([-1.05, y, .09]), .72, .125, np.pi / 2 + rng.normal(0, .12), [(.55, .42, .32), (.42, .22, .16), (.45, .45, .36), (.62, .55, .44)][k])
-    for y, col in ((-.95, (.75, .62, .46)), (1.05, (.7, .3, .2))):              # a blanket thrown over
-        u, v = np.meshgrid(np.linspace(0, 1, 40), np.linspace(0, 1, 34), indexing="ij")
-        x_, y_ = -.55 + u * 1.15, y - .42 + v * .8 + .04 * np.sin(u * 5)
-        z_ = .125 + .030 * H.nz(x_ * 6, y_ * 3, 0, 3) + .030 * np.sin(x_ * 9 + 5 * y_ + 2.5 * H.nz(x_ * 2, y_ * 2, 9)) * np.clip(H.nz(x_ * 2.5, y_ * 2.5, 4) + .3, 0, 1) - .06 * smooth(np.abs(v - .5), .40, .5) - .04 * smooth(np.abs(u - .5), .44, .5)
-        P = np.stack([x_, y_, z_], -1)
-        st1 = (np.abs(((u * 9) % 1) - .5) < .14)
-        H.shell(g, "HB_Sail", P, .008, np.stack([u * 1.15, v * .8], -1) / .45, np.where(st1[..., None], np.array(col) * .45, np.array(col)))
-    chest = Geo(); PB.crate(chest, (0, 0, 0), rng, .62, .36, .32); g.join(chest.moved(rotz(1.5), (.98, -1.72, .02)))
+        fleece(g, rng, np.array([-.62, y, zf(-.62, y) + .022]), 1.05, .82, rng.normal(0, .15), c)
+        fleece(g, rng, np.array([.18, y + .03, zf(.18, y) + .020]), .95, .78, 3.14 + rng.normal(0, .2), np.array(c) * .95)
+        bedroll(g, rng, np.array([-1.05, y, zf(-1.05, y) + .030]), .72, .125, np.pi / 2 + rng.normal(0, .12), [(.55, .42, .32), (.42, .22, .16), (.45, .45, .36), (.62, .55, .44)][k])
+    for y, col, st1 in ((-1.02, (.74, .63, .48), (.40, .30, .22)), (.98, (.52, .19, .12), (.74, .62, .44))):              # blankets as they were thrown off in the morning
+        s_ = rng.random() * 50; mound = lambda p: fl_(p[..., 0], p[..., 1]) + .012 + .070 * smooth(np.maximum(np.abs(p[..., 0] + .2) / .78, np.abs(p[..., 1] - y) / .42), 1.05, .80) + .055 * np.exp(-((p[..., 0] + .30) / .42) ** 2 - ((p[..., 1] - y) / .34) ** 2) * (1 + .9 * NZ(np.stack([p[..., 0] * 3.2, p[..., 1] * 3.2, 0 * p[..., 0] + s_], -1), 1.0, 2)) + .12 * np.exp(-((p[..., 0] - .12) / .13) ** 2 - ((p[..., 1] - y - .1) / .22) ** 2)  # noqa: E731,B023
+        R3.laid_cloth(g, rng, mound, -.82, .72, y - .50, y + .46, col, stripes=[(p_, w_, st1) for p_, w_ in ((.10, .018), (.14, .006), (.86, .018), (.90, .006), (.82, .006))], rot=rng.normal(0, .22), rumple=.09, z0=.42)
+    chest = Geo(); PB.crate(chest, (0, 0, 0), rng, .62, .36, .32); g.join(chest.moved(rotz(1.5), (.98, -1.72, zf(.98, -1.72) - .004)))
     return g
 
 
@@ -283,9 +288,9 @@ def horn(k, rng, s=1.0):
     """Cow horn: grip near the mouthpiece at the origin, the bell curving away to -Z and +X."""
     n = 90; HM = "HB_HornB"
     t = np.linspace(0, 1, n)
-    a = .9 * t
-    C = np.stack([.18 * (1 - np.cos(a)) * 1.35, .018 * np.sin(t * 3), .05 - .42 * np.sin(a)], 1) * s
-    r = (.0105 + .031 * t ** 1.25) * s
+    a = 1.62 * t ** .92
+    C = np.stack([.245 * (1 - np.cos(a)), .030 * np.sin(t * 2.6), .05 - .285 * np.sin(a)], 1) * s
+    r = (.0085 + .036 * t ** 1.05) * s
     T_ = norm(np.gradient(C, axis=0)); S = np.repeat([[0, 1.0, 0]], n, 0); S = norm(S - T_ * (S * T_).sum(1, keepdims=True)); Bn = np.cross(S, T_)
     m = 26
     th = np.linspace(0, 2 * np.pi, m + 1)
@@ -295,9 +300,9 @@ def horn(k, rng, s=1.0):
     O_ = C[:, None] + S[:, None] * (np.cos(th) * Ro)[..., None] + Bn[:, None] * (np.sin(th) * Ro)[..., None]
     I_ = C[:, None] + S[:, None] * (np.cos(th) * (Ro - .0035 * s))[..., None] + Bn[:, None] * (np.sin(th) * (Ro - .0035 * s))[..., None]
     uv = np.stack(np.broadcast_arrays(th[None] * .03, t[:, None] * .5), -1) / .2
-    c = np.interp(t, [0, .10, .26, .45, .8, 1], [.10, .14, .38, .66, .82, .70])[:, None, None] * np.array([1, .93, .80]) * (1 + .38 * NZ(np.stack([np.repeat(t[:, None] * 3.2, m + 1, 1), np.repeat(np.cos(th)[None], n, 0) * .9, np.repeat(np.sin(th)[None], n, 0) * .9], -1), 1.0, 3))[..., None]
+    c = np.interp(t, [0, .10, .26, .45, .8, 1], [.055, .07, .22, .62, .84, .74])[:, None, None] * np.array([1, .93, .80]) * (1 + .38 * NZ(np.stack([np.repeat(t[:, None] * 3.2, m + 1, 1), np.repeat(np.cos(th)[None], n, 0) * .9, np.repeat(np.sin(th)[None], n, 0) * .9], -1), 1.0, 3))[..., None]
     c = np.broadcast_to(c, O_.shape).copy(); c[:, -1] = c[:, 0]
-    for t0 in (.20, .34, .50, .66, .80):                                     # scribed pairs of lines
+    for t0 in (.80,):                                     # scribed pairs of lines
         for o in (-.010, .010):
             c = c * (1 - .72 * np.exp(-((t - t0 - o) / .0035) ** 2))[:, None, None]
     band = lambda t0, w: (np.abs(t - t0) < w)  # noqa: E731
@@ -314,12 +319,12 @@ def horn(k, rng, s=1.0):
 
 
 def horn_post(rng):
-    """Squared oak post with a ring-chain carved down its face, its head cut to a hipped cap; the signal horn hangs on a peg on +X."""
+    """Squared oak post with one worn ring mark cut in its face, the rest as the axe left it; the signal horn hangs on a peg on +X."""
     g = Geo(); top = 2.36
     z = np.unique(np.round(np.concatenate([np.arange(-.22, .98, .02), np.arange(.98, 1.80, .0036), np.arange(1.80, top, .012), [top]]), 4)); m = 264; th = np.linspace(0, 2 * np.pi, m + 1)
     e = 7.0; R0 = 1 / (np.abs(np.cos(th)) ** e + np.abs(np.sin(th)) ** e) ** (1 / e); T_, Z_ = np.meshgrid(th, z); R1 = np.broadcast_to(R0, T_.shape)
-    hw = np.interp(z, [-.22, 0, .9, 1.9, 2.02, 2.05, 2.10, 2.13, 2.20, top], [.100, .098, .094, .090, .089, .098, .098, .082, .075, .012])[:, None]
-    hw = hw - .012 * np.exp(-((Z_ - 1.94) / .012) ** 2) - .012 * np.exp(-((Z_ - .955) / .010) ** 2) - .010 * np.exp(-((Z_ - 1.835) / .008) ** 2)                          # quirks above and below the panel
+    hw = np.interp(z, [-.22, 0, .9, 1.9, 2.02, 2.05, 2.10, 2.13, 2.20, top], [.100, .098, .094, .090, .088, .0875, .086, .082, .072, .034])[:, None]
+    hw = hw - .006 * np.exp(-((Z_ - 1.262) / .007) ** 2) - .006 * np.exp(-((Z_ - 1.528) / .007) ** 2)                          # quirks above and below the panel
     x, y = np.cos(T_) * R1 * hw, np.sin(T_) * R1 * hw; k = (np.abs(x) < np.abs(y)).astype(int); s_ = np.where(k == 0, y, x); front = smooth(np.abs(s_), .078, .072)
     # adze: long shallow facets
     q = np.stack([x * 14 + 5 * k, y * 14, Z_ * 5.5], -1); ad = np.abs(NZ(q + 4, 1.0, 1)) * .0050 + .0016 * NZ(q * [2, 2, .5], 1.0, 2); d = -ad
@@ -329,8 +334,8 @@ def horn_post(rng):
     prof = lambda d_: np.sqrt(np.clip(1 - (d_ / bw) ** 2, 0, 1)) - .28 * np.exp(-(d_ / .0028) ** 2)  # noqa: E731
     near = np.exp(-(zr / .030) ** 2); b1, b2, b3 = prof(d1), prof(d2), prof(dr); cut = lambda d_: smooth(d_, bw * 1.02, bw * 1.42)  # noqa: E731
     b2 = np.where((up > 0) & (near > .3), b2 * cut(d1), b2); b1 = np.where((up < 0) & (near > .3), b1 * cut(d2), b1); sg = np.sign(zr * s_ * up); b3 = np.where(sg > 0, b3 * cut(np.minimum(d1, d2)), b3); b1 = np.where(sg < 0, b1 * cut(dr), b1); b2 = np.where(sg < 0, b2 * cut(dr), b2)
-    rel = np.clip(np.maximum(np.maximum(b1, b2), b3), 0, 1); pan = front * smooth(np.abs(Z_ - 1.395), .415, .405) * smooth(np.abs(s_), .070, .066); wear = np.clip(.80 + .35 * NZ(q * .9 + 30, 1.0, 2), .45, 1)
-    d = d * (1 - pan) - pan * .0105 * (1 - rel * wear) - pan * .0008 * NZ(q * 9, 1.0, 1)
+    rel = np.clip(np.maximum(np.maximum(b1, b2), b3), 0, 1); pan = front * smooth(np.abs(Z_ - 1.395), .108, .100) * smooth(np.abs(s_), .070, .066); wear = np.clip(.60 + .40 * NZ(q * .9 + 30, 1.0, 2), .45, 1)
+    d = d * (1 - pan) - pan * .0070 * (1 - rel * wear) - pan * .0008 * NZ(q * 9, 1.0, 1)
     ck = 0 * d                                                                    # drying splits up the grain
     for t0, z0, L, wd in ((.42, .55, .95, .0040), (2.05, 1.25, 1.1, .0030), (3.6, .8, .75, .0050), (5.1, 1.75, .6, .0030), (1.35, .2, .45, .0035)):
         a = (T_ - t0 - .06 * NZ(np.stack([Z_ * 4 + t0 * 9, 0 * Z_, 0 * Z_], -1), 1.0, 2) + np.pi) % (2 * np.pi) - np.pi; ck = np.maximum(ck, np.exp(-(a * hw / (wd * np.sqrt(np.clip(1 - ((Z_ - z0) / L * 2) ** 2, .02, 1)))) ** 2) * (np.abs(Z_ - z0) < L / 2))
@@ -371,7 +376,7 @@ def drogue_rack(rng):
     for x in (-.95, .95):
         post(g, x, 0, -.12, 1.55, .10, rng, LB, checks=3, col=(.55, .85)); fork(g, x, 0, 1.53, rng, d=.036, spread=.10, rise=.15)
         packing(g, (x, 0), rng, 5, .15, (.09, .16))
-    B.log(g, (-1.15, 0, 1.60), (1.15, 0, 1.595), .075, .072, rng, DW, checks=2, col=tint(rng, .65, .9), taper=.12, bow=.01)
+    p_, q_, r0 = H.lay(g, (-1.15, 0, 1.60), (1.15, 0, 1.595), .075, .072, rng, DW, (0, 0, -1), checks=2, col=tint(rng, .65, .9)); print("drogue rail z", p_[2], q_[2])
     for x, s in ((-.42, 1.0), (.36, .92)):
         g.join(drogue_float(rng).moved(rotz(rng.random() * 6) @ PH.tilt(.05, .04) * s, (x, 0, 1.49)))
         a = np.linspace(0, 6.283 * 2, 34); st.rope(g, np.stack([x + a * .002, np.sin(a) * .046, 1.60 + np.cos(a) * .046], 1), .010, HEMP, 6, (.62, .54, .43))
@@ -442,7 +447,7 @@ def cage_cart_body(rng):
     H.seizing(g, (xs - .02, 0, .47), (0, 1, 0), .056, .07, .014, rng, mat=LEA, col=.95)
     X.loose(g, (xs - .02, .06), .20, rng, z=-.02) if False else None
     H.seizing(g, (xs, -.35, .52), (0, 1, 0), .052, .09, .026, rng, mat=HEMP, col=(.62, .54, .43), sides=8)
-    O.coil(g, (1.98, -.62, .018), rng, R0=.27, d=.032, turns=4, layers=3, tight=True, mat=HEMP, col=(.62, .54, .43), tail=[(2.2, -.35, .12), (2.36, -.34, .32), (2.42, -.35, .47)], yaw=-.5)
+    H.rest(g, lambda k_: O.coil(k_, (1.98, -.62, .018), rng, R0=.27, d=.032, turns=4, layers=3, tight=True, mat=HEMP, col=(.62, .54, .43), tail=[(2.2, -.35, .12), (2.36, -.34, .32), (2.42, -.35, .47)], yaw=-.5))
     # mud on what the wheels throw up
     g.paint(lambda P, N_: np.clip(1 - (smooth(P[:, 2], .75, .25) * np.clip(.55 + .6 * NZ(P * 4, 1.0, 3), 0, 1))[:, None] * np.array([.25, .32, .42]), 0, 1))
     return g
@@ -660,7 +665,7 @@ def measure_table(rng):
             for o in (-1, 1):
                 B.log(g, (x + o * .27, s * .36, -.01), (x + o * .02, s * .30, top - .09), .075, .072, rng, LB, checks=2, col=tint(rng, .55, .85), taper=.1)
             B.log(g, (x - .19, s * .345, .27), (x + .19, s * .345, .27), .045, .042, rng, LB, checks=0, col=tint(rng, .55, .85))
-            lash(g, (x, s * .30, top - .13), (.25, 0, .7), (-.25, 0, .7), .036, rng, turns=5, d=.010)
+            lash(g, (x, s * .305, top - .15), (.25, 0, .8), (-.25, 0, .8), .036, rng, turns=4, d=.010)
         oak(g, (x, -.44, top - .085), (x, .44, top - .085), .085, .07, rng, checks=1)
     for k, x in enumerate((-.86, -.14, .56)):
         g.join(footprint(rng, 1 - .05 * k).moved(rotz(.10 * (k - 1) + rng.normal(0, .05)), (x, .0, top + .002)))
@@ -675,7 +680,7 @@ def measure_table(rng):
         st.tube(g, HW, [p - M[:, 1] * .014, p + M[:, 1] * (.004 if k % 5 else .014)], .0014, 4, .10, cap=False)
     H.place(g, H.scan("wooden_bowl_01"), (-1.13, .30, top), rotz(1.0), .55)
     for i in range(30):
-        PH.lump(g, np.array([rng.uniform(-1.2, 1.2), rng.uniform(-.42, .42), top + .004]), rng.uniform(.004, .014), rng, "HB_Clay", rng.uniform(.6, 1))
+        PH.lump(g, np.array([rng.uniform(-1.2, 1.2), rng.uniform(-.42, .42), top + .001]), rng.uniform(.004, .014), rng, "HB_Clay", rng.uniform(.6, 1))
     return g
 
 
@@ -687,11 +692,11 @@ def pole_frame(rng):
         for k in range(1, 7):
             H.seizing(g, (0, y, k * ell), Z3, .060 - .0015 * k, .045 if k % 5 else .10, .0085, rng, col=(.50, .22, .15) if k % 5 == 0 else (.72, .64, .50))
         packing(g, (0, y), rng, 6, .2)
-    B.log(g, (.10, -3.2, 3.25), (.10, 3.2, 3.255), .092, .088, rng, DW, checks=3, col=tint(rng, .7, 1.0), taper=.1, bow=.008)
+    _, _, r0 = H.lay(g, (.10, -3.2, 3.18), (.10, 3.2, 3.185), .092, .088, rng, DW, (-1, 0, 0), checks=3, col=tint(rng, .7, 1.0))
     for y in (-3.0, 3.0):
-        lash(g, (.05, y, 3.25), Z3, (0, 1, 0), .052, rng, turns=6, d=.013, r2=.046)
+        lash(g, r0(y) - [.05, 0, 0], Z3, (0, 1, 0), .052, rng, turns=6, d=.013, r2=.046)
     for k in range(13):
-        H.seizing(g, (.10, -2.82 + k * ell, 3.252), (0, 1, 0), .046, .04, .008, rng, col=(.50, .22, .15) if k % 5 == 0 else (.72, .64, .50))
+        H.seizing(g, r0(-2.82 + k * ell), (0, 1, 0), .046, .04, .008, rng, col=(.50, .22, .15) if k % 5 == 0 else (.72, .64, .50))
     n = 30
     q = np.array([[.15 + k * ell, -3.0 + .035 * np.sin(k * .7) + rng.normal(0, .006), .016] for k in range(n + 1)])
     knotted(g, q, ell, .014, rng, start=0.001)
@@ -751,23 +756,8 @@ def prop_fleyg_pole(rng):
 def prop_throw_net(rng):
     """A throw-net gathered in the fist: loop above, folds below, weights round the skirt."""
     g = Geo()
-    nw, nh, bar = 88, 12, .050
-    net = H.Net(nw, nh, bar)
-    P = net.lay(lambda U, V: np.stack([U, V, 0 * U], -1), .3)
-    U, V = P[:, 0] / P[:, 0].max(), P[:, 1] / P[:, 1].max()
-    a = U * 6.283 * 3
-    r = .010 + (.016 + .105 * V ** 1.2) * (1 + .45 * np.sin(a * 2.3) + .25 * np.sin(a * 5.1 + 1))
-    P = np.stack([.03 + np.cos(a) * r * .8, np.sin(a) * r * 1.3, .02 - V * .52 + .015 * np.cos(a * 5) * V], 1)
-    s = H.Sim(thick=.012, pad=.005); s.flat(-50)
-    fx = np.zeros(len(P), bool); fx[net.k[:, 0]] = True
-    net.put(s, P, fx); s.run(26, 12, damp=9)
-    x = s.x
-    H.net_mesh(g, net, x, .0017, rng, HEMP, (.42, .30, .21), segs=2, curl=.16)
-    q = x[net.k[:, -1]]
-    st.rope(g, H.spline(q[::2], .012), .007, HEMP, 6, (.42, .32, .24))
-    for i in range(1, nw, 4):
-        st.rope(g, [q[i] + [0, 0, .004], q[i] - [0, 0, .016]], .0035, TROPE, 5, .95); N.sinker(g, q[i] - [0, 0, .028], rng, .020)
-    H.seizing(g, (.03, 0, .012), Z3, .030, .035, .007, rng, col=(.55, .47, .37), el=1.3)
+    R3.gathered(g, rng, (.02, 0, .02), .52, .150, n=170, layers=4, sink=.018)
+    t = np.linspace(0, 6.2832 * 4, 90); H.laid(g, np.stack([.02 + np.cos(t) * .0155, np.sin(t) * .0215, -.006 + .0068 * t / 6.283], 1), .007, HEMP, rng, (.55, .47, .37), sides=7, per=.5)
     t = np.linspace(0, 6.2832, 26)
     H.laid(g, np.stack([.02 + .012 * np.sin(t * 2), np.sin(t) * .050, .040 + np.cos(t) * .032], 1), .013, HEMP, rng, (.6, .52, .42), sides=9, per=.4)
     return g
@@ -819,7 +809,7 @@ def gear_fleyg(rng):
     for s in (-1, 1):
         B.log(g, (.20 + s * .03, s * .40, -.12), (.42 + s * .03, -s * .17, 1.52), .062, .058, rng, LB, checks=2, col=tint(rng, .6, .85), taper=.12)
         packing(g, (.22, s * .37), rng, 4, .11, (.09, .15))
-    lash(g, (.375, .0, 1.03), norm(np.array([.22, -.57, 1.64])), norm(np.array([.22, .57, 1.64])), .030, rng, turns=6, d=.011)
+    lash(g, (.355, .0, 1.03), norm(np.array([.22, -.57, 1.64])), norm(np.array([.22, .57, 1.64])), .030, rng, turns=6, d=.011)
     k = Geo(); fleyg(k, rng)
     c, s = np.cos(-.3), np.sin(-.3)
     g.join(k.moved(np.array([[c, 0, s], [0, 1, 0], [-s, 0, c]]), (.62 - .02, 0, .80)))
@@ -850,17 +840,14 @@ def gear_harpoon(rng):
     O.spade_harpoon(g, (-1.30, 0, .285), (1.30, 0, .292), rng)
     H.seizing(g, (.82, 0, .29), (1, 0, 0), .019, .10, .006, rng, mat=TROPE, col=.95)
     st.rope(g, H.spline([(.80, .02, .29), (.55, .10, .16), (.2, .28, .03), (-.3, .36, .015), (-.62, .33, .02), (-.72, .44, .03)], .015), .013, TROPE, 7, (1, .95, .9))
-    O.coil(g, (-.92, .47, 0), rng, R0=.16, d=.013, turns=5, layers=3, tail=[(-.72, .60, .02), (-.62, .70, .05), (-.60, .74, .15)])
+    H.rest(g, lambda k_: O.coil(k_, (-.92, .47, 0), rng, R0=.16, d=.013, turns=5, layers=3, tail=[(-.72, .60, .02), (-.62, .70, .05), (-.60, .74, .15)]))
     O.sealfloat(g, (-.36, .74, .150), (1, -.25, .06), rng, L=.62, r=.150)
     grass(g, [(-.6, 0), (.7, 0)], rng, 26, .22)
     return g
 
 
 def soap_disc(rng, r=.075, h=.035):
-    k = Geo()
-    q = H.spline(np.array([(.014, .002, 0), (.016, 0, 0), (r * .8, 0, 0), (r, h * .3, 0), (r, h * .7, 0), (r * .8, h, 0), (.018, h, 0), (.013, h * .8, 0), (.012, h * .3, 0), (.014, .002, 0)]), .006)[:, :2]
-    lathe(k, "HB_Soapstone", (0, 0, 0), q, 30, col=lambda P: np.clip(rng.uniform(.65, 1.0) * (1 + .15 * NZ(P * 20, 1.0, 2)), 0, 1)[..., None] * np.ones(3), wob=.004, seed=rng.random() * 50)
-    return k
+    return R3.ring_stone(None, rng, r * rng.uniform(.85, 1.15), h * rng.uniform(.8, 1.35))
 
 
 def gear_sinkers(rng):
@@ -887,7 +874,7 @@ def gear_sinkers(rng):
     for (x, y, r_) in ((.45, .10, .060), (.56, -.08, .050), (.40, -.24, .055)):
         N.sinker(g, (x, y, r_ * .62), rng, r_)
     g.join(soap_disc(rng, .070).moved(PH.tilt(.05, .06), (.50, -.38, 0))); g.join(soap_disc(rng, .062).moved(PH.tilt(1.1, .1), (.60, .16, .045)))
-    O.coil(g, (-.42, .12, 0), rng, R0=.14, d=.014, turns=5, layers=2, mat=TROPE)
+    H.rest(g, lambda k_: O.coil(k_, (-.42, .12, 0), rng, R0=.14, d=.014, turns=5, layers=2, mat=TROPE))
     grass(g, [(0, 0)], rng, 40, .28)
     return g
 

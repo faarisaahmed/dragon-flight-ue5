@@ -10,6 +10,8 @@ PR = H.st.PR; ROOT = os.path.dirname(os.path.dirname(PR))
 load = lambda *p: json.load(open(os.path.join(*p)))  # noqa: E731
 sock = load(ROOT, "Data", "Village", "kit_norse_sockets.json")
 NOTE = dict(
+    faering_afloat_a="The hull of faering_a for the water: level, keel at z = 0, oars and gear in it, no rollers or stones. DragonHuntShip.cpp's word-boat should use this one; faering_a stays on the beach.",
+    decoy_a="The sham on poles: straw body tied in bands, sailcloth sewn over a hazel frame for a head, patched sail wings.",
     sexaering_a="Six-oared clinker boat, half decked forward, with throwing gear, floats and side rudder. Hull 8.75 m (old file 9.8 m): stem and stern are drawn in, thwarts and beam agree.",
     knarr_a="Cargo ship with net booms: sail set, nets furled on four booms, net heaps in the hold.", knarr_b="The same ship loaded with casks, crates, planks and bales.",
     jetty_a="Dry-stone pier 24 m along +X, flags on top at 1.10 m, weed below the tide line, sea bed at -3.25 m.",
@@ -50,6 +52,10 @@ IMP = [
     "HB_Plank* and HB_OldLog sheets are 1 m wide and 2 m long: UVs are already scaled for that.",
     "Nanite with 'preserve area' for nets, rope and pl_* slots. prop_*, drogue_float and cage_cart_door/wheel can stay ordinary meshes (under 65 k tris).",
     "Collision: never from these meshes. Keep the boxes and hulls of the old kit; walls, decks and working faces agree within about 15 cm; loose foot stones, rubble, guy ropes and cloth may stand up to 1.3 m further out and need no collision.",
+    "New slots this round: PR_HB_Rope and PR_HB_RopeTar (before: PR_HempRope, PR_TarredRope), PR_HB_TarPool (PR_HB_Tar), PR_HB_StockFish (PR_HB_DryCod), PR_HB_BoneGrain (PR_HB_RibBone), PR_HB_Straw, PR_HB_FellMat, and PR_HB_FellCards (masked, two-sided, clip .35). Instances are needed for them; the old names in brackets may be gone.",
+    "faering_afloat_a is a new file: ship code (DragonHuntShip.cpp, default case) should load it for the boat at sea; keel at z = 0, so the draft of 0.25 m stays right.",
+    "dress_mud_a, dress_walkway_a, dress_steppingstones_a, dress_dungheap_a, leanto and bearpen_a: the ground skin lies at least 1.5 cm above z = 0 everywhere but in its outer 15 cm, which dives under. Set them down on level ground, or mask the grass under them. dress_midden_a is unchanged from round one.",
+    "knarr_a and knarr_b: the steering oar reaches z -0.63 m. Do not beach them without lifting the oar.",
     "Fire and smoke places: harbour_sockets.json, same format as Data/Village/kit_norse_sockets.json."]
 newsock = {}
 for kind, folder in (("village", "Village"), ("hunt", "Hunt")):

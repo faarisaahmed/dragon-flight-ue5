@@ -12,7 +12,7 @@ def twine(kind):
     return dict(bark=(HEMP, (.36, .235, .150)), old=(HEMP, (.46, .40, .33)), pale=(HEMP, (.80, .74, .62)), tar=(TROPE, (.75, .72, .70)))[kind]
 
 
-def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark", rail=.045, ground=None, tie=.30, foot=True, side=1, over=0.0, floats=0, wind=0.0, steps=260, caps=(), lift=(), hang=.05, bunch=.8, swag=0.0):
+def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark", rail=.045, ground=None, tie=.30, foot=True, side=1, over=0.0, floats=0, wind=0.0, steps=260, caps=(), lift=(), hang=.05, bunch=.8, swag=0.0, wood=None):
     """A net hung by its head line under (or thrown over: over = how much of it falls on the far side) the rail a-b.
     open_ small = bunched into folds the way nets are gathered to dry."""
     a, b = np.asarray(a, float), np.asarray(b, float)
@@ -70,7 +70,15 @@ def hung(g, a, b, rng, W=None, drop=1.6, bar=.06, r=.0014, open_=.11, kind="bark
     s.run(steps, 14, damp=1.8)
     x = s.x[:len(P)]
     mat, col = twine(kind)
-    H.net_mesh(g, net, x, r, rng, mat, col)
+    keep = None
+    if over:                                                                    # twine bends over the pole; it does not bridge it from knot to knot
+        w0 = (wood or rail * .92) + r * 1.2; mid = lambda p: a + ax * ((p - a) @ ax)[..., None]  # noqa: E731
+
+        def hug(p):
+            c = mid(p); v = p - c; d = np.linalg.norm(v, axis=-1, keepdims=True); up = v[..., 2:] > -.012; return c + v / np.maximum(d, 1e-6) * np.where(up, np.clip(d, w0, w0 + .004), np.maximum(d, w0))
+        near = lambda p: np.linalg.norm(p - mid(p), axis=-1) < rail + .035  # noqa: E731
+        k_ = near(x); x = x.copy(); x[k_] = hug(x[k_]); e0, e1 = x[net.E[:, 0]], x[net.E[:, 1]]; nr = near(e0) | near(e1); t = np.linspace(0, 1, 7)[None, :, None]; P_ = e0[nr][:, None] * (1 - t) + e1[nr][:, None] * t; H.strands(g, mat, hug(P_), r, 3, np.repeat(np.asarray(col, float)[None], len(P_), 0)); keep = ~nr
+    H.net_mesh(g, net, x, r, rng, mat, col, keep=keep)
     head, ft = x[net.k[:, 0]], x[net.k[:, -1]]
     lm, lc = (TROPE, (1, .92, .85)) if kind != "pale" else (HEMP, (.8, .74, .62))
     H.laid(g, H.spline(head[::max(1, nw // 60)], .02), r * 5.5, lm, rng, lc, sides=7, fuzz=30, per=.42)
@@ -103,51 +111,51 @@ def mass(g, c, rx, ry, h, rng, col, layers=5, res=.018, base=0.0, open_top=False
         e = g.p[m][-1]; kp = (d.ravel() < 1.08) & (z.ravel() > -.004); tt = e[4][kp[e[4]].all(1)]; j = np.unique(tt); r = np.zeros(len(e[0]), int); r[j] = np.arange(len(j)); g.p[m][-1] = tuple(x[j] for x in e[:4]) + (r[tt], None)
 
 
-def heap(g, c, R0, h, rng, n=(84, 58), bar=.046, r=.0012, kind="bark", floats=8, stones=5, line=True, squash=(1, 1), steps=170, floor=None, core=True, tail=None):
-    """A net thrown down in a pile, its head line with wooden floats and foot line with stone sinkers wandering through it."""
-    c = np.asarray(c, float)
-    net = Net(*n, bar)
-    P = net.lay(lambda U, V: np.stack([U, V, 0 * U], -1), .5)
-    U, V = P[:, 0] / P[:, 0].max(), P[:, 1] / P[:, 1].max()
-    sd = rng.random() * 90
-    q = np.column_stack([U * 3.4, V * 2.6, 0 * U + sd])
-    fx = NY(q, 1.0, 2) + .22 * NY(q * 2.6 + 9, 1.0, 1); fy = NY(q + 31, 1.0, 2) + .22 * NY(q * 2.6 + 57, 1.0, 1)
-    # zig-zag layers: pulled in arm over arm
-    ang = U * 6.283 * 2.3 + 1.3 * fx
-    rad = R0 * .85 * np.clip(np.abs(.95 * np.sin(V * np.pi * 5 + ang * .3 + fy)), .05, 1) ** .6
-    lay = (V + .12 * fx) * 1.0
-    dome = np.sqrt(np.clip(1 - (rad / (R0 * 1.08)) ** 2, .03, 1))
-    r = r * .85
-    P = np.stack([c[0] + np.cos(ang) * rad * squash[0] + .30 * R0 * fx, c[1] + np.sin(ang) * rad * squash[1] + .30 * R0 * fy, c[2] + .02 + h * 1.5 * dome * np.clip(.25 + .75 * lay, .05, 1.2) + .02 * rng.random(len(U))], 1)
-    s = Sim(thick=.022, pad=.004, mu_ground=1.2)
-    if floor:
-        s.field(*floor)
-    else:
-        s.flat(c[2])
-    if core:                                                                # what it lies on: more of the same net
-        s.caps.append([c[0] - R0 * .28 * squash[0], c[1], c[2] + h * .06, c[0] + R0 * .28 * squash[0], c[1], c[2] + h * .06, h * .52, .95])
-    net.put(s, P)
-    s.run(steps, 10, damp=3.2)
-    x = s.x
-    mat, col = twine(kind)
-    H.net_mesh(g, net, x, r, rng, mat, col, segs=3, curl=.20)
-    if core:
-        q_ = x[x[:, 2] > c[2] + h * .1]; q_ = q_ if len(q_) > 20 else x; m_ = q_.mean(0); hh = np.quantile(x[:, 2], .90) - c[2]; ex = np.quantile(np.abs(x[:, 0] - m_[0]), .82), np.quantile(np.abs(x[:, 1] - m_[1]), .82)
-        mass(g, (m_[0], m_[1], c[2]), ex[0] * 1.02, ex[1] * 1.02, hh * .90, rng, np.asarray(col) * .72)
-    lm, lc = (TROPE, (1, .92, .85)) if kind != "pale" else (HEMP, (.8, .74, .62))
-    out = dict(net=net, x=x)
-    if line:
-        for row, d in ((0, .010), (n[1] - 1, .008)):
-            q = x[net.k[:, row]] + Z3 * .008
-            H.laid(g, H.spline(q[::2], .012), d, lm, rng, lc, sides=7, fuzz=20, per=.42)
-        k = net.k[:, 0]
-        for i in np.linspace(3, n[0] - 4, floats).astype(int) if floats else ():
-            p = x[k[i]]; t = norm(x[k[i + 1]] - x[k[i - 1]])
-            float_(g, p + Z3 * .012, t, rng)
-        k = net.k[:, -1]
-        for i in np.linspace(4, n[0] - 5, stones).astype(int) if stones else ():
-            sinker(g, x[k[i]] + Z3 * .012, rng, .034)
-    return out
+def heap(g, c, R0, h, rng, n=None, bar=.046, r=.0012, kind="bark", floats=8, stones=5, line=True, squash=(1, 1), steps=0, floor=None, core=True, tail=None, layers=6):
+    """A net thrown down in a pile. The pile is one soft folded surface (long rounded folds with creases between them, slumped at the rim); on it lie several gathered layers of net,
+    each a real diamond mesh drawn through a smooth, swirling map, so that no twine kinks: bunched and nearly parallel where the net is pulled together, open where it lies flat.
+    The edges of the upper layers are the head line with its floats and the foot line with its stones; both sink into the folds."""
+    c = np.asarray(c, float); sx, sy = squash; mat, col = twine(kind); col = np.asarray(col, float); sd = rng.random(3) * 60; ex = 1 / R0
+    nz3 = lambda X_, Y_, f, o, k=0.0: NY(np.stack([X_ * f * ex + sd[0], Y_ * f * ex + sd[1], 0 * X_ + sd[2] + k], -1), 1.0, o)  # noqa: E731
+    tone = np.random.default_rng(int(sd[0] * 100)).uniform(.72, 1.35, layers); rim = lambda X_, Y_: np.hypot(X_ / sx, Y_ / sy) * ex * (1 + .26 * nz3(X_, Y_, .8, 1, 5) + .16 * nz3(X_, Y_, 2.2, 1, 9))  # noqa: E731
+    base = (lambda X_, Y_: floor[0](np.stack([X_ + c[0], Y_ + c[1]], -1))) if floor else (lambda X_, Y_: 0 * X_ + c[2])
+
+    def surf(X_, Y_, lift=0.0):
+        d = rim(X_, Y_); X1, Y1 = X_ + .30 * R0 * nz3(X_, Y_, 1.0, 1, 20), Y_ + .30 * R0 * nz3(X_, Y_, 1.0, 1, 30); an = 1.2 * nz3(X_, Y_, .5, 1, 40); ca, sa = np.cos(an), np.sin(an); A, B_ = X1 * ca + Y1 * sa, -X1 * sa + Y1 * ca
+        f = lambda k, u, v: np.sqrt(np.clip(np.abs(nz3(A * u, B_ * v, 1.0, 1, k)) * 2.6, 0, 1))  # noqa: E731    long folds: round backs, creases
+        dome = np.sqrt(np.clip(1 - np.clip(d, 0, 1) ** 2.3, 0, 1)) * (.74 + .55 * nz3(X_, Y_, 1.15, 1, 60)); e = smooth(d, 1.25, .75)
+        return base(X_, Y_) + np.maximum(0, h * dome * .84) + (.030 + .24 * h) * (f(70, 1.0, 3.6) * .62 + f(80, 5.2, 1.5) * .46 + f(85, 7.5, 6.0) * .16) * e + lift
+    G = 120; w = 1.75 * R0; u, v = np.meshgrid(np.linspace(-w * sx, w * sx, G), np.linspace(-w * sy, w * sy, G), indexing="ij"); tl = st.tile("HB_NetCloth")
+    for k in range(-1, 2):                                                          # what is under the drawn twine: dark matted net, then two layers of net cloth
+        P = np.stack([c[0] + u, c[1] + v, surf(u, v, -.016 + .006 * (k + 1))], -1); d = rim(u, v); wx, wy = nz3(u, v, 2.0, 2, 90 + k), nz3(u, v, 2.0, 2, 95 + k); m = "HB_NetCloth" if k >= 0 else "Wadmal"
+        P[..., 2] -= .035 * smooth(d, 1.04, 1.15); cc = np.clip(col * (1.35 if k >= 0 else .40) * (.8 + .3 * nz3(u, v, 5, 1, 7))[..., None], 0, 1)
+        st.sheet(g, m, P, np.stack([u + .10 * wx + .13 * k, v + .10 * wy + P[..., 2] * .8], -1) / (tl if k >= 0 else st.tile(m)), cc, out=(0, 0, 1))
+        e = g.p[m][-1]; kp = (d.ravel() < (.90 if floor else 1.10)); tt = e[4][kp[e[4]].all(1)]; j = np.unique(tt); q = np.zeros(len(e[0]), int); q[j] = np.arange(len(j)); g.p[m][-1] = tuple(x[j] for x in e[:4]) + (q[tt], None)
+    lm, lc = (TROPE, (1, .92, .85)) if kind != "pale" else (HEMP, (.8, .74, .62)); top = []
+    for k in range(layers):
+        gather = rng.uniform(.34, .60); ext = rng.uniform(.95, 1.25) * (1 - .06 * k) * R0; nw, nh = int(2 * ext / (2 * bar * gather)) + 2, int(2 * ext / (bar * np.sqrt(1 - gather ** 2) * .92)) + 2; yaw = rng.random() * 6.283; ca, sa = np.cos(yaw), np.sin(yaw); off = rng.normal(0, .13, 2) * R0; ks = rng.random() * 40
+
+        def lay_(U, V):                                                             # U, V in -1..1
+            pin = 1 - .45 * np.exp(-((V - .5 * np.sin(ks)) / .45) ** 2)                      # pulled together like a waist
+            X0 = ext * (U * pin + .16 * np.sin(2.6 * V + ks)); Y0 = ext * (V + .12 * np.sin(2.9 * U + ks * 2)); X1, Y1 = X0 * ca - Y0 * sa + off[0], X0 * sa + Y0 * ca + off[1]
+            X1, Y1 = X1 + .16 * R0 * nz3(X1, Y1, 1.7, 1, 100 + 9 * k) + .05 * R0 * nz3(X1, Y1, 5.0, 1, 103 + 9 * k), Y1 + .16 * R0 * nz3(X1, Y1, 1.7, 1, 106 + 9 * k) + .05 * R0 * nz3(X1, Y1, 5.0, 1, 109 + 9 * k)
+            X1, Y1 = X1 * sx, Y1 * sy; d = rim(X1, Y1); s_ = np.where(d > 1.05, 1.05 / np.maximum(d, 1e-6) * (1 + .16 * np.tanh((d - 1.05) * 2)), 1); X1, Y1 = X1 * s_, Y1 * s_          # what would run out past the rim lies bunched along it
+            return np.stack([c[0] + X1, c[1] + Y1, surf(X1, Y1, .0015 * k + r + .010 * np.clip(nz3(X1, Y1, 6.0, 1, 130 + k), 0, 1))], -1)
+        i, j = np.meshgrid(np.arange(nw), np.arange(nh), indexing="ij"); u0 = i + (j % 2) * .5; sgm = np.linspace(0, 1, 4)
+        for d in (-.5, .5):
+            ok = (u0 + d >= 0) & (u0 + d <= nw - .5) & (j < nh - 1); A = u0[ok][:, None] + d * sgm[None]; V = j[ok][:, None] + sgm[None]; L_ = lay_(A / (nw - .5) * 2 - 1, V / (nh - 1) * 2 - 1); H.strands(g, mat, L_, r, 3, np.clip(col * rng.uniform(.75, 1.3, (len(L_), 1)) * tone[k], 0, 1)); top.append(L_[:, ::3].reshape(-1, 3))
+            if d > 0:
+                H.knots(g, mat, L_[:, 0], r * 1.9, rng, col * .85)
+        if line and k >= layers - 2:                                                       # the two last layers show their edges
+            for V_, d, num in ((-.86, .010, floats), (.86, .008, stones)) if k == layers - 1 else ((-.80, .010, floats // 2), (.70, .008, stones // 2)):
+                t = np.linspace(-1, 1, 160); y = lay_(t, 0 * t + V_ + .05 * np.sin(t * 5 + ks)); y[:, 2] += d * .5; y = H.spline(y, .012); H.laid(g, y, d * min(1, R0 / .3), lm, rng, lc, sides=8, fuzz=20, per=.45); num = min(num, int(len(y) * .012 / .19))
+                for z in np.unique(np.linspace(6, len(y) - 7, max(num, 1)).astype(int)) if num else ():
+                    z = int(np.clip(z + rng.integers(-4, 5), 5, len(y) - 6)); w_ = y[max(z - 5, 0):z + 6]; z = max(z - 5, 0) + int(np.argmin(w_[:, 2])); z = min(max(z, 3), len(y) - 4); tt = norm(y[z + 3] - y[z - 3])          # it rolls into the nearest hollow
+                    if V_ < 0:
+                        float_(g, y[z] + Z3 * .006, tt, rng, L=rng.uniform(.085, .125), w=rng.uniform(.036, .052))
+                    else:
+                        sinker(g, y[z] + Z3 * .010, rng, rng.uniform(.028, .038))
+    return dict(x=np.concatenate(top))
 
 
 def plait(g, pts, up, w, rng, n=5, d=.007, mat=None, col=(.62, .54, .42)):

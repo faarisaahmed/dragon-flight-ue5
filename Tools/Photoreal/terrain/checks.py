@@ -73,6 +73,9 @@ end = np.array([p[-1] for p in pt]); allp = np.concatenate(pt); own = np.repeat(
 from scipy.spatial import cKDTree  # noqa: E402
 tr = cKDTree(allp)
 R["streams"] = dict(n=len(pt), joining=sum(any(own[q] != k for q in tr.query_ball_point(e, 14)) for k, e in enumerate(end)))
+import placements  # noqa: E402
+P_ = json.load(open(os.path.join(C.OUT, "cliff_placements.json")))["placements"]
+R["hill_pieces_hanging_over_half_metre"] = {n: int((placements.gaps(C.read_r16(os.path.join(C.OUT, f"Heightmap_{n}.r16")), P_) > .5).sum()) for n in ("8129", "4033")}
 print(json.dumps(R, indent=1))
 V = {}
 D = C.OUT

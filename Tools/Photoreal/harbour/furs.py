@@ -8,7 +8,7 @@ norm, NZ, smooth = H.norm, H.NZ, H.smooth
 CARD, WOOL, COAT = "HB_HairCards", "HB_WoolMat", "HB_CoatMat"
 
 
-def cards(g, rng, P, N, D, L, W, rows=(1, 2, 3), lift=.45, droop=.8, col=(1, 1, 1), segs=3, soft=.75, thin=False):
+def cards(g, rng, P, N, D, L, W, rows=(1, 2, 3), lift=.45, droop=.8, col=(1, 1, 1), segs=3, soft=.75, thin=False, mat=None):
     """locks rooted at P on a surface with normal N, lying along D (any vectors, flattened to the surface). rows: 0 straight, 1 wavy, 2 single locks, 3 double locks.
     lift: how steeply they leave the skin; droop: how far they bend back to it; soft: share of the skin's own normal in the shading."""
     P, N = np.asarray(P, float), norm(np.asarray(N, float)); n = len(P)
@@ -35,7 +35,7 @@ def cards(g, rng, P, N, D, L, W, rows=(1, 2, 3), lift=.45, droop=.8, col=(1, 1, 
     c = np.asarray(col, float); c = np.broadcast_to(c, (n, 3))[:, None, None] * np.ones((1, segs + 1, 2, 1))
     a = V.reshape(-1, 3)
     f = np.cross(a[T[0, 1]] - a[T[0, 0]], a[T[0, 2]] - a[T[0, 0]]) @ N[0]
-    g.add(CARD, a, T if f > 0 else T[:, ::-1], UV.reshape(-1, 2), np.clip(c, 0, 1).reshape(-1, 3), np.repeat(nn, 2, 1).reshape(-1, 3))
+    g.add(mat or CARD, a, T if f > 0 else T[:, ::-1], UV.reshape(-1, 2), np.clip(c, 0, 1).reshape(-1, 3), np.repeat(nn, 2, 1).reshape(-1, 3))
 
 
 def on(P, rng, n, keep=None):
@@ -90,17 +90,20 @@ def pelt(g, rng, place, L=1.1, W=.75, col=(1, .95, .85), wool=.045, h=.022, n=26
     cards(g, rng, p, N, D, k, k * rng.uniform(.55, .85, n), rows, lift=rng.uniform(.25, .75, n), droop=rng.uniform(.5, 1.3), col=np.clip(tone(X, Y, uv[:, 0]) * rng.uniform(.86, 1.12, (n, 1)), 0, 1))
 
 
-def coat(g, rng, P, col, n, L=.045, W=.030, lay=None, s=1, lift=(.02, .10), soft=.90, dens=None, uv=None):
+def coat(g, rng, P, col, n, L=.045, W=.030, lay=None, s=1, lift=(.02, .10), soft=.90, dens=None, uv=None, mat=None, cmat=None, rows=(0,), tile=.30, base=None, clear=.0025):
     """short straight hair on a grid sheet P: the photographed-looking mat underneath (uv in metres, hair lying toward -v), cards on top of it.
     col: (i, j, 3) or one colour; lay(p, N) -> direction"""
     c = np.asarray(col, float); a, b = P.shape[:2]
     if uv is not None:
         N0 = norm(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)) + 1e-12) * s
-        st.sheet(g, COAT, P + N0 * .0022, np.asarray(uv, float) / .30, np.clip(np.broadcast_to(c, P.shape) * .92, 0, 1), out=N0)
+        st.sheet(g, mat or COAT, P + N0 * .0022, np.asarray(uv, float) / tile, np.clip(np.broadcast_to(c if base is None else base, P.shape) * .92, 0, 1), out=N0)
     p, N, q, ti, tj = on(P, rng, n, dens); N = N * s
     if c.ndim == 3:
         c = c[(q[:, 0] * (a - 1)).round().astype(int), (q[:, 1] * (b - 1)).round().astype(int)]
     c = np.clip(np.broadcast_to(c, (n, 3)) * rng.uniform(.84, 1.12, (n, 1)), 0, 1)
     D = norm(lay(p, N)) + rng.normal(0, .13, (n, 3))
     k = L * rng.uniform(.7, 1.3, n)
-    cards(g, rng, p + N * .002, N, D, k, W * rng.uniform(.7, 1.3, n), (0,), lift=rng.uniform(*lift, n), droop=1.0, col=c, segs=2, soft=soft)
+    cards(g, rng, p + N * .002, N, D, k, W * rng.uniform(.7, 1.3, n), rows, lift=rng.uniform(*lift, n), droop=1.0, col=c, segs=2 if cmat is None else 3, soft=soft, mat=cmat)
+    from scipy.spatial import cKDTree                                            # no hair through the skin: what would lie behind the sheet is laid on it
+    e = g.p[cmat or CARD][-1]; q = np.asarray(e[0], float); S_ = norm(np.cross(np.gradient(P, axis=0), np.gradient(P, axis=1)) + 1e-12).reshape(-1, 3) * s; d_, i = cKDTree(P.reshape(-1, 3)).query(q); h = ((q - P.reshape(-1, 3)[i]) * S_[i]).sum(1)
+    q = q + S_[i] * np.where(d_ < .05, np.maximum(clear - h, 0), 0)[:, None]; g.p[cmat or CARD][-1] = (q.astype("f4"),) + tuple(e[1:])

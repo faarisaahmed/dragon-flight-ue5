@@ -2,19 +2,27 @@ import numpy as np
 
 import boats as O
 import hb as H
+from round3 import bale
 import nets as N
 from hb import B, Geo, HEMP, HW, IRON, NY, NZ, TROPE, X, frame, norm, rotz, smooth, st, tint, Z3
 
 
-def faering_a(rng):
+def faering_afloat_a(rng):
+    """The same boat as faering_a in the water: level, keel at z = 0, nothing of the beach under it."""
+    return faering_a(rng, afloat=True)
+
+
+def faering_a(rng, afloat=False):
     """Drawn up on the strand, bow up the beach (+X), on two driftwood rollers, heeled a little."""
     b, hu = O.faering(rng)
     # gear: two pairs of oars laid along the thwarts, bailer, line on a hand frame, a coil in the bow
     for i, (y, x, a) in enumerate(((.20, -1.62, .010), (.285, -1.70, -.012), (-.24, -1.55, -.02), (-.315, -1.66, .013))):
         M = rotz(-np.pi / 2 + a) @ rotz(0)
         O.oar(b, rng, M @ frame(x=(1, 0, .25 * (i % 2)), z=(0, 0, 1)), np.array([x, y, .43 + .036 * (i % 2)]), L=3.15)
-    O.bailer(b, rng, rotz(2.4), np.array([-1.05, .10, .205]))
-    O.coil(b, (.24, -.03, .205), rng, R0=.125, d=.015, turns=4, layers=2)
+    H.rest(b, lambda k_: O.bailer(k_, rng, rotz(2.4), np.array([-1.05, .10, .205])))
+    H.rest(b, lambda k_: O.coil(k_, (.24, -.03, .205), rng, R0=.125, d=.015, turns=4, layers=2))
+    if afloat:
+        return b.moved(np.eye(3), (0, 0, -b.bounds()[0][2]))
     heel, pitch = .075, .026
     M = np.array([[1, 0, 0], [0, np.cos(heel), -np.sin(heel)], [0, np.sin(heel), np.cos(heel)]])
     M = np.array([[np.cos(pitch), 0, -np.sin(pitch)], [0, 1, 0], [np.sin(pitch), 0, np.cos(pitch)]]) @ M
@@ -63,11 +71,11 @@ def sexaering_a(rng):
         O.spade_harpoon(b, (1.35 + .1 * i, y, 1.385 + .012 * i), (4.02 - .12 * i, y - .01, 1.435 + .02 * i), rng)
     at = H.At((1.55, .02, .235), (1, 0, 0))
     H.cask(b, at, rng, r=.25, h=.36, belly=-.10, staves=13, hoops=(.16, .78), top="open", col=(.6, .9))
-    O.coil(b, (1.55, .02, .30), rng, R0=.145, d=.017, turns=6, layers=3, tail=None)
-    O.sealfloat(b, (2.50, .30, .74), (1, .25, .1), rng)
-    O.sealfloat(b, (2.46, -.05, .70), (1, -.2, .0), rng, L=.58, r=.155)
-    O.bailer(b, rng, rotz(.6), np.array([-1.9, -.12, .25]))
-    O.coil(b, (-.35, .10, .235), rng, R0=.14, d=.016, turns=4, layers=2)
+    H.rest(b, lambda k_: O.coil(k_, (1.55, .02, .30), rng, R0=.145, d=.017, turns=6, layers=3, tail=None))
+    H.rest(b, lambda k_: O.sealfloat(k_, (2.50, .30, .74), (1, .25, .1), rng))
+    H.rest(b, lambda k_: O.sealfloat(k_, (2.46, -.05, .70), (1, -.2, .0), rng, L=.58, r=.155))
+    H.rest(b, lambda k_: O.bailer(k_, rng, rotz(.6), np.array([-1.9, -.12, .25])))
+    H.rest(b, lambda k_: O.coil(k_, (-.35, .10, .235), rng, R0=.14, d=.016, turns=4, layers=2))
     q, _ = hu.sheer(-3.55)
     O.steering(b, rng, (-3.45, hu.sheer(-3.45)[0][1] + .085, 1.12), 1, L=1.15, bw=.13, top=.26, tiller=.62)
     return b
@@ -102,7 +110,7 @@ def squaresail(g, rng, x0, zy, W_, D_, belly=1.15, plain=False):
         z = zy - .10 - v * D_ - .035 * np.abs(np.sin((u + 1) / 2 * rob * np.pi)) * np.exp(-v / .02) + .46 * np.exp(-(1 - v) / .30) * cu * .9 * v
         x = x0 + .10 + b - .22 * v * (1 - cu)
         q = np.stack([y * .55, z * .55, 0 * y + ph], -1)
-        x = x + .11 * NZ(q, 1.0, 3) * cu + .030 * NZ(q * [3.2, 1.6, 1], 1.0, 3) * cu ** .5
+        x = x + (.15 * NZ(q * [.8, .55, 1], 1.0, 2) + .075 * np.sin(u * 5.2 + v * 6.5 + 2.4 * NZ(q * .6, 1.0, 1)) * smooth(v, .1, .5)) * cu + .030 * NZ(q * [3.2, 1.6, 1], 1.0, 3) * cu ** .5
         t = np.clip(1 - np.abs(v - .08) / .5, 0, 1); x = x + .022 * np.sin(u * W_ * 3.1 + 2 * NZ(q * 1.4, 1.0, 1)) * t * cu ** .3                  # hanging folds under the yard
         for cy, cz, s_ in ((-1, 1, 1), (1, 1, 1), (-1, 0, .7), (1, 0, .7)):                                                            # tension creases out of the corners
             dy, dz = (u - cy) * W_ / 2, (v - cz) * D_; r = np.hypot(dy, dz) + 1e-6; a = np.arctan2(np.abs(dz), np.abs(dy))
@@ -111,16 +119,17 @@ def squaresail(g, rng, x0, zy, W_, D_, belly=1.15, plain=False):
         x = x + .006 * np.exp(-(sm / .05) ** 2) * NZ(np.stack([z * 9, np.round(k) * 3.7, 0 * z], -1), 1.0, 2) - .010 * np.exp(-(sm / .02) ** 2)
         return np.stack([x, y, z], -1)
     pale, mad = np.array([.74, .64, .48]), np.array([.40, .135, .085]); nv = 210; m = 15
+    odd = rng.choice(nc, 3, replace=False)
     for k in range(nc):
-        lot = rng.normal(0, .07); warm = rng.normal(0, .05); base = (pale if (plain or k % 2) else mad) * (1 + lot) * np.array([1 + warm, 1, 1 - warm]); ov = .016 / W_ * 2
+        lot = rng.normal(0, .07) + (.26 if k in odd else 0) * rng.choice([-1, 1]); warm = rng.normal(0, .05); base = (pale if (plain or k % 2) else mad) * (1 + lot) * np.array([1 + warm, 1, 1 - warm]); ov = .016 / W_ * 2
         u = np.linspace(-1 + 2 * k / nc - (ov if k else 0), -1 + 2 * (k + 1) / nc, m); v = np.linspace(0, 1, nv); U, V = np.meshgrid(u, v, indexing="ij"); P = surf(U, V); P[0, :, 0] += .005; P[1, :, 0] += .003
         q = P[..., [1, 2]] @ np.array([[1, 0, 0], [0, 1, 0]]) + [0, 0, ph]; n1, n2, n3 = NZ(q * .7 + 11, 1.0, 4), NZ(q * [6, .8, 1] + 21 + k, 1.0, 3), NZ(q * 3.1 + 5, 1.0, 3)
         c = base * np.ones(P.shape)
         sun = (.16 * smooth(V, .75, .0) + .10 * n1)[..., None]; c = c * (1 - sun) + (c @ np.array([.4, .4, .2]))[..., None] * np.array([1.18, 1.08, .92]) * sun                # bleached toward the head
-        c = c * (1 - .15 * np.clip(n2, 0, 1) - .09 * np.clip(n3, 0, 1))[..., None]
+        tar = np.clip(NZ(np.stack([q[..., 0] * 7 + 3, 0 * V + 5, 0 * V], -1), 1.0, 2) - .12, 0, 1) * smooth(V + .25 * NZ(q * [3, .5, 1], 1.0, 2), .42, .0) + .7 * np.clip(NZ(np.stack([q[..., 0] * 9 + 40, 0 * V + 5, 0 * V], -1), 1.0, 2) - .2, 0, 1) * ((V > .42) & (V < .75)) * smooth(V, .75, .43); c = c * (1 - .12 * np.clip(n2, 0, 1) - .75 * np.clip(tar, 0, .6))[..., None]      # tar and rust run down from the yard, the lower band from the reef ties
         wet = (smooth(V + .10 * n1, .80, 1.0) * .55)[..., None]; c = c * (1 - wet * np.array([.55, .62, .70]))                              # foot: spray, tar and hands
         salt = (smooth(V + .06 * n3, .66, .74) * smooth(V + .06 * n3, .84, .76) * np.clip(.2 + n2, 0, 1) * .5)[..., None]; c = c * (1 - salt) + np.array([.72, .69, .62]) * salt
-        mould = (np.clip(NZ(q * 9 + 40, 1.0, 2) - .55, 0, 1) * np.clip(.3 + n1, 0, 1) * 2.2)[..., None]; c = c * (1 - np.clip(mould, 0, .55))
+        mould = (np.clip(NZ(q * 9 + 40, 1.0, 2) - .55, 0, 1) * np.clip(.3 + n1, 0, 1) * 2.6 * smooth(V, .70, .97))[..., None]; c = c * (1 - np.clip(mould, 0, .55))
         for vb in (.30, .42):                                                 # reef bands: a doubled strip
             c = c * np.where(np.abs(V - vb) < .010, .82, 1.0)[..., None]
         e = np.minimum(U - u[0], u[-1] - U) * W_ / 2; c = c * (1 - .30 * np.exp(-(np.abs(e - .008) / .0045) ** 2))[..., None]
@@ -166,35 +175,6 @@ def anchor(g, c, rng, yaw=0.0, s=1.0):
     g.join(k.moved(rotz(yaw) * s, c))
 
 
-def bale(g, c, rng, L=.8, W=.5, H_=.4, yaw=0.0, mat="HB_Sail", col=(.62, .52, .40)):
-    """Wadmal bale: sagging sacking corded both ways"""
-    k = Geo()
-    u, v = np.meshgrid(np.linspace(0, 2 * np.pi, 49), np.linspace(-np.pi / 2, np.pi / 2, 25), indexing="ij")
-    f = lambda a, n: np.sign(a) * np.abs(a) ** n  # noqa: E731
-    P = np.stack([f(np.cos(u), .38) * f(np.cos(v), .38) * L / 2, f(np.sin(u), .38) * f(np.cos(v), .38) * W / 2, f(np.sin(v), .5) * H_ / 2], -1)
-    cd = np.zeros(u.shape)
-    for t in (-.27, .27):
-        cd = np.maximum(cd, np.exp(-((P[..., 0] / L - t) / .035) ** 2))
-    cd = np.maximum(cd, np.exp(-((P[..., 1] / W) / .06) ** 2))
-    r = 1 + .07 * NZ(P * 3 + rng.random(3) * 40, 1.0, 3) + .025 * NZ(P * 12, 1.0, 2) - .055 * cd + .03
-    P = P * r[..., None]
-    P[-1] = P[0]
-    P[..., 2] = np.maximum(P[..., 2], -H_ / 2 * .92) + H_ / 2 * .92
-    st.sheet(k, mat, P, np.stack([u / 6.283 * (L + W) * 2 * .75, v / np.pi * (H_ + W)], -1) / .45, np.array(col) * (1 - .25 * cd)[..., None] * (1 + .15 * NZ(P * 4 + 9, 1.0, 3))[..., None], away=(0, 0, H_ / 2))
-    for t in (-.27, .27):
-        q = P[np.arange(49)]
-        a = np.linspace(0, 6.2832, 40)
-        # follow the bale's own surface at that station
-        from scipy.interpolate import griddata
-        yz = P.reshape(-1, 3); m = np.abs(yz[:, 0] / L - t) < .06
-        ang = np.arctan2(yz[m][:, 2] - H_ / 2, yz[m][:, 1]); rad = np.hypot(yz[m][:, 1], yz[m][:, 2] - H_ / 2)
-        o = np.argsort(ang); rr = np.interp(a, np.concatenate([ang[o] - 6.2832, ang[o], ang[o] + 6.2832]), np.tile(rad[o], 3), )
-        from scipy.ndimage import gaussian_filter1d
-        rr = gaussian_filter1d(rr, 1.5, mode="wrap") + .006
-        st.rope(k, np.stack([0 * a + t * L, np.cos(a) * rr, np.sin(a) * rr + H_ / 2], 1), .014, HEMP, 6, (.62, .55, .44))
-    g.join(k.moved(rotz(yaw), c))
-
-
 def crate(g, c, rng, L=.9, W=.6, H_=.5, yaw=0.0):
     """Boarded chest with battens and a rope becket"""
     k = Geo()
@@ -219,10 +199,18 @@ def crate(g, c, rng, L=.9, W=.6, H_=.5, yaw=0.0):
 
 
 def knarr(rng, cargo):
+    H.COARSE = 5.2
+    try:
+        return knarr_(rng, cargo)
+    finally:
+        H.COARSE = 1.0
+
+
+def knarr_(rng, cargo):
     """Skuldelev 1 for the build: twelve strakes, cross-beams at two heights, open hold amidships, half-decks fore and aft, square wool sail set."""
     g = Geo()
     hu = O.lines_knarr()
-    O.strakes(g, hu, rng, riv=.19, du=.05, scarfs=3, col=(.70, 1.0), incol=(.5, .8), rr=.0125, wavy=.004, water=(.75, 1.05))
+    O.strakes(g, hu, rng, riv=.27, du=.12, scarfs=3, col=(.70, 1.0), incol=(.5, .8), rr=.0125, wavy=.004, water=(.75, 1.05))
     O.backbone(g, hu, rng, kw=.15, kd=.17, tipw=.05, inner=.10)
     O.hoodnails(g, hu, rng, n=2, r=.013)
     xs = np.arange(-6.65, 6.7, .92)
@@ -307,8 +295,9 @@ def knarr(rng, cargo):
         H.seizing(g, (sg * (p[0] - .03), 0, p[1] - .32), (sg * .2, 0, 1), .06, .12, .022, rng, mat=TROPE, col=(1, .95, .9))
     R_((.42, 0, 12.0), (-2.55, .12, 1.95), .034, .10, HEMP, (.6, .52, .42))                      # halyard aft of the mast
     B.log(g, (-2.62, -.35, 1.93), (-2.62, .55, 1.93), .10, .10, rng, HW, checks=1, col=tint(rng, .6, .8))
-    O.coil(g, (-3.4, .75, 1.455), rng, R0=.24, d=.030, turns=6, layers=3, mat=HEMP, col=(.6, .52, .42), fuzz=20)
-    O.coil(g, (4.0, .95, 1.455), rng, R0=.26, d=.032, turns=6, layers=3, mat=TROPE, fuzz=20)
+    [B.beam(g, (-2.70, y_, .47), (-2.70, y_, 2.12), .11, .12, rng, mat=HW, col=tint(rng, .6, .8), checks=1) for y_ in (-.20, .42)]              # bitts, from the hold's floor: the bar is let into them
+    H.rest(g, lambda k_: O.coil(k_, (-3.4, .75, 1.455), rng, R0=.24, d=.030, turns=6, layers=3, mat=HEMP, col=(.6, .52, .42), fuzz=20))
+    H.rest(g, lambda k_: O.coil(k_, (4.0, .95, 1.455), rng, R0=.26, d=.032, turns=6, layers=3, mat=TROPE, fuzz=20))
     # oar holes with their shutters in the top strake over the half-decks
     for sd in (-1, 1):
         for x in (-5.6, -4.7, -3.8, 4.1, 5.0):
@@ -327,10 +316,10 @@ def knarr(rng, cargo):
         O.oar(g, rng, rotz(-np.pi / 2 + rng.normal(0, .008)), np.array([-6.55 + .12 * i, -1.10 + .075 * i - .03 * (i % 2), 1.56 + .07 * (i % 2)]), L=4.6, blade=1.0, bw=.13, r=.034)
     for x in (-5.9, -3.3):
         B.log(g, (x, -1.42, 1.49), (x, -.62, 1.49), .07, .06, rng, HW, checks=0, col=tint(rng, .5, .8))
-    anchor(g, (4.9, -.55, 1.455), rng, .25)
+    H.rest(g, lambda k_: anchor(k_, (4.9, -.55, 1.455), rng, .25))
     q, nn = hu.sheer(-6.15)
     O.steering(g, rng, (-6.15, q[1] + .22, 2.15), 1, L=2.75, bw=.36, top=.62, tiller=1.35)
-    B.log(g, (-6.15, q[1] - .05, 1.75), (-6.15, q[1] + .16, 1.75), .24, .24, rng, HW, checks=0, col=tint(rng, .5, .7), taper=.3)
+    B.log(g, (-6.15, q[1] - .10, 1.75), (-6.15, q[1] + .16, 1.75), .24, .24, rng, HW, checks=0, col=tint(rng, .5, .7), taper=.3)
     O.bilge(g, hu, -2.3, 2.6, .36, rng) if False else None
     if cargo == "net":
         # wattle pen for the nets, nets piled in it
@@ -339,7 +328,7 @@ def knarr(rng, cargo):
             for a, b in Ls:
                 wattle(g, rng, np.append(a, .48), np.append(b, .48), .98)
         for c, r, h, kd in (((-1.75, .45, .48), .62, .52, "bark"), ((-1.2, -.55, .48), .60, .46, "old"), ((1.95, .15, .48), .66, .52, "bark")):
-            N.heap(g, c, r, h, rng, n=(70, 48), bar=.085, r=.002, floats=8, stones=4, kind=kd)
+            N.heap(g, c, r, h, rng, n=(70, 48), bar=.085, r=.002, floats=8, stones=4, kind=kd, layers=4)
         for sd in (-1, 1):
             for x in (-4.6, 5.0):
                 q, _ = hu.sheer(x)
@@ -388,4 +377,4 @@ def wattle(g, rng, a, b, h, sp=.17, r=.008):
         st.tube(g, H.LB, P, r * rng.uniform(.7, 1.2) * np.linspace(1.1, .75, len(t))[:: rng.choice([-1, 1])], 5, H.withy(rng, .4, .95), cap=True, uoff=rng.random())
 
 
-REG = dict(faering_a=(faering_a, "village"), oar_a=(oar_a, "village"), sexaering_a=(sexaering_a, "village"), knarr_a=(lambda r: knarr(r, "net"), "village"), knarr_b=(lambda r: knarr(r, "supply"), "village"))
+REG = dict(faering_a=(faering_a, "village"), faering_afloat_a=(faering_afloat_a, "village"), oar_a=(oar_a, "village"), sexaering_a=(sexaering_a, "village"), knarr_a=(lambda r: knarr(r, "net"), "village"), knarr_b=(lambda r: knarr(r, "supply"), "village"))

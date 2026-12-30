@@ -30,6 +30,7 @@ ENDS = {1: "cliff_end_r", -1: "cliff_end_l"}
 GULLY = {"cliff_gully_b": 35, "cliff_gully_a": 62}
 STACKS = {"sea_stack_a": 28, "sea_stack_b": 38, "sea_stack_c": 53, "sea_stack_d": 72, "sea_stack_e": 102}
 BELOW = 4.0                                                   # metres every piece goes on below its own z = 0
+HOLLOW = 6.0                                                  # metres the ground may lie under the turf behind: the skirt hides 3.5; a slit of 2.5 m seen from inland is better than a hole in the run seen from the sea
 LAP = 7.0                                                     # metres two neighbours share
 
 
@@ -361,13 +362,13 @@ class Tile:
 FIT = set(SEA) | set(BANDS) | set(ENDS.values()) | set(GULLY)
 
 
-def conform(H, places, keep, log=None):
+def conform(H, places, keep, log=None, cuts=False):
     """The ground fitted to the pieces, on whatever grid H is. Per piece: a = metres across, m = metres in from its face.
     up to behind its deepest gully: nearly down to its foot, so that not even an 11 m triangle comes through the face; then rising inside the rock; from 5 m short of
     its back edge on, as high as its turf; easing back to the hill over a width that suits the difference."""
     n = H.shape[0]; c = S / (n - 1)
     up, wu = np.zeros(H.shape, np.float32), np.zeros(H.shape, np.float32)
-    lid = np.full(H.shape, 1e4, np.float32)
+    lid = np.full(H.shape, 1e4, np.float32); most = np.zeros(H.shape, np.float32)
     free = 1 - np.clip(ndimage.gaussian_filter((keep > 0).astype(np.float32), 9 / c) * 3.5, 0, 1); free[keep > 0] = 0
     for p in places:
         if p["piece"] not in FIT:
@@ -396,9 +397,11 @@ def conform(H, places, keep, log=None):
         wd = np.clip(np.abs(cr - h) * 2.6, 14, 65)
         side = 1 - sm(W / 2 - 3., W / 2 + 6., np.abs(a))
         t = (1 - sm(0, 1, (m - (D - 5.)) / wd)) * (m >= D - 5. - c) * side
-        up[a0:a1, b0:b1] += (cr * t ** 2).astype(np.float32); wu[a0:a1, b0:b1] += (t ** 2).astype(np.float32)
-    k = np.minimum(wu, 1) ** .5 * free
-    out = H + (up / np.maximum(wu, 1e-6) - H) * k
+        q = t ** 10                                                         # the nearer piece decides: a mean of two heights leaves the taller one open behind
+        up[a0:a1, b0:b1] += (cr * q).astype(np.float32); wu[a0:a1, b0:b1] += q.astype(np.float32)
+        sub = most[a0:a1, b0:b1]; np.maximum(sub, t.astype(np.float32), out=sub)
+    k = most * free
+    out = np.where(wu > 1e-20, H + (up / np.maximum(wu, 1e-20) - H) * k, H)
     under = lid < 9e3
     out = np.where(under, np.where(free > .5, np.minimum(lid, 1e4), np.minimum(out, H)), out)
     # nothing that was sea becomes land; and in front of a sea wall the land gives way to the water
@@ -409,10 +412,13 @@ def conform(H, places, keep, log=None):
             q = int(75 / c); j, i = int((p["z"] + S / 2) / c), int((p["x"] + S / 2) / c)
             dry[max(0, j - q):j + q + 1, max(0, i - q):i + q + 1] = False
     out = np.where((H > 0) & dry, np.maximum(out, np.minimum(H, .6)), out)
+    # ground left standing among the cuts, a cell or two wide and banked by no piece: a needle
+    ring = ndimage.uniform_filter(under.astype(np.float32), 5); op = ndimage.grey_opening(out, size=(3, 3))
+    out = np.where(~under & (most < .2) & (free > .5) & (ring > .4) & (out - op > 3.) & (op > 0), op, out)
     out = np.where(keep > 0, H, out)
     if log:
         log(f"  {n}: {int((np.abs(out - H) > .5).sum() * c * c / 1e4)} ha fitted to the pieces")
-    return out.astype(np.float32)
+    return (out.astype(np.float32), under) if cuts else out.astype(np.float32)
 
 
 def gaps(H, places, sets=("wall", "band")):
@@ -426,16 +432,69 @@ def gaps(H, places, sets=("wall", "band")):
     return g
 
 
+def at(H, x, z):
+    c = S / (H.shape[0] - 1)
+    return ndimage.map_coordinates(H, [(z + S / 2) / c, (x + S / 2) / c], order=1, mode="nearest")
+
+
+def backs(H, under, places):
+    """metres by which the ground behind a piece lies under its turf: there one would look into the hollow back. Places inside a neighbour do not count: nobody sees them"""
+    g = np.full(len(places), -99.); u = ndimage.binary_dilation(under).astype(np.float32)
+    for n, p in enumerate(places):
+        if p["piece"] in FIT:
+            M = measure(p["piece"]); sc = p["scale"]; y = np.radians(p["yaw"]); ox, oz = -np.sin(y), np.cos(y); a = np.linspace(-.42, .42, 9) * M["w"] * sc; m = M["depth"] * sc + 1.
+            x, z = p["x"] - m * ox + a * oz, p["z"] - m * oz - a * ox
+            v = (p["base"] - p["sink"] + np.interp(a / sc, M["xs"], M["crest"]) * sc - at(H, x, z))[at(u, x, z) < .5]
+            if len(v) >= 3:
+                g[n] = np.quantile(v, .7)
+    return g
+
+
+def loose(N8, N4, out):
+    """scree and blocks laid on the fitted ground of both maps: a fan by the lowest part of its rim, and only where the ground under the rim is even enough"""
+    o, n = [], [0, 0]
+    for p in out:
+        if p["set"] == "talus":
+            M = measure(p["piece"]); sc = p["scale"]; y = np.radians(p["yaw"]); ox, oz = -np.sin(y), np.cos(y); lo, hi = extent(p["piece"])
+            t = np.linspace(-1, 1, 9); X = np.r_[t * lo[0], np.full(5, lo[0]) * .8, np.full(5, hi[0]) * .8] * sc; Y = np.r_[np.full(9, lo[1]) * .85, np.linspace(lo[1], hi[1] * .5, 5), np.linspace(lo[1], hi[1] * .5, 5)] * sc
+            h = np.minimum(*[at(N, p["x"] - Y * ox + X * oz, p["z"] - Y * oz - X * ox) for N in (N8, N4)])
+            if h.max() > 0:                                                  # (one that lies on the sea bed stays as it is)
+                q = float(np.sort(h)[2])
+                if p["base"] - q > 5 * sc or np.median(h) - q > 5 * sc:
+                    n[0] += 1; continue
+                p["base"] = round(min(p["base"], q + p["sink"] - .1 - lo[2] * sc), 2)
+        elif p["set"] in ("fallen", "shore"):
+            a, b = (float(at(N, np.array([p["x"]]), np.array([p["z"]]))[0]) for N in (N8, N4))
+            if abs(a - b) > 1.3 * p["scale"]:
+                n[1] += 1; continue
+            p["base"] = round(min(a, b), 2)
+        o.append(p)
+    print(f"  left out for uneven ground: {n[0]} fans, {n[1]} blocks", flush=True)
+    return o
+
+
+def extent(k, _c={}):
+    """corners of the exported file: across, into the land, up"""
+    if k not in _c:
+        b = open(os.path.join(KIT, k + ".glb"), "rb").read(); J = json.loads(b[20:20 + struct.unpack("<I", b[12:16])[0]])
+        A = [J["accessors"][q["attributes"]["POSITION"]] for m in J["meshes"] for q in m["primitives"]]
+        a, c = np.min([v["min"] for v in A], 0), np.max([v["max"] for v in A], 0)
+        _c[k] = (np.array([a[0], -c[2], a[1]]), np.array([c[0], -a[2], c[1]]))
+    return _c[k]
+
+
 def stand(H, H4, keep, k4, out):
     """No hill piece may hang in the air. Judged on the ground as fitted, on both maps, because a piece lower down can take the ground from one above:
     up to 5 m short it is let down (its turf takes the hill with it), more and it is left out, with a wall that then stands alone and the rubble of both."""
     for turn in range(6):
-        g = np.maximum(gaps(conform(H, out, keep), out), gaps(conform(H4, out, k4), out))
+        (A, ua), (B, ub) = conform(H, out, keep, cuts=True), conform(H4, out, k4, cuts=True)
+        g = np.maximum(gaps(A, out), gaps(B, out)); hollow = np.maximum(backs(A, ua, out), backs(B, ub, out)) > HOLLOW
+        wet = np.array([p["set"] in ("wall", "band") and p["base"] < -3 for p in out])      # a hill wall has no waterline
         bad = g > .2
-        print(f"  hanging, round {turn}: {int(bad.sum())} of {int((g > -99).sum())}", flush=True)
-        if not bad.any():
+        print(f"  round {turn}: hanging {int(bad.sum())} of {int((g > -99).sum())}, hollow backs {int(hollow.sum())}, hill walls in the sea {int(wet.sum())}", flush=True)
+        if not (bad | hollow | wet).any():
             break
-        gone = []
+        gone = list(np.nonzero(hollow | wet)[0]); bad &= ~(hollow | wet)
         for n in np.nonzero(bad)[0]:
             p = out[n]; p["low"] = p.get("low", 0.) + g[n] + .4
             if p["low"] > 5. or turn >= 3:
@@ -482,6 +541,8 @@ def main():
         out.append(dict(piece=k, x=q["x"], z=q["z"], base=0.0, yaw=0.0, scale=round(tall / measure(k)["top"], 3), sink=0.0, set="named_stack"))
     H4, k4 = world.coarse(H, keep); k4 = k4.astype(np.float32)
     out = stand(H, H4, keep, k4, out)
+    N8, N4 = conform(H, out, keep, print), conform(H4, out, k4, print)
+    out = loose(N8, N4, out)
     doc = dict(version=3, generator="Tools/Photoreal/terrain/placements.py",
                note="Metres, web axes: x east, z south (= UE Y), base = height of the piece's own z = 0 before `sink` is taken off. yaw is UE yaw (degrees, x towards y) for a mesh imported so that its face looks along local +Y "
                     "(Blender -y, glTF +z). The world direction of the face is (-sin yaw, cos yaw) in (x, z). No piece is mirrored. Both height maps are fitted to these pieces: use them together. Pieces: Data/Photoreal/Cliffs.", counts={}, placements=out)
@@ -490,7 +551,6 @@ def main():
     o = os.path.join(C.OUT, "cliff_placements.json") if not names else os.path.join(C.CACHE, "place_test.json")
     json.dump(doc, open(o + ".tmp", "w"), separators=(",", ":")); os.replace(o + ".tmp", o)
     print(len(out), "pieces", doc["counts"])
-    N8, N4 = conform(H, out, keep, print), conform(H4, out, k4, print)
     if names:
         C.write_r16(os.path.join(C.CACHE, "fit_test.r16"), N8); C.write_r16(os.path.join(C.CACHE, "fit4_test.r16"), N4)
     else:

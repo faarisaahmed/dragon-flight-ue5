@@ -18,6 +18,7 @@ import props as R  # noqa: E402
 import tparts as TP  # noqa: E402
 from st import Geo, norm, smooth, rotz, frame  # noqa: E402,F401
 from sim import Sim, Net  # noqa: E402,F401
+import bind as BD  # noqa: E402
 
 _log = B.log
 
@@ -25,6 +26,8 @@ _log = B.log
 def _uplog(g, a, b, *k, **kw):
     """tb.log and a plumb post: its 'up' may not lie along the log"""
     d = norm(np.asarray(b, float) - np.asarray(a, float))
+    if len(k) >= 5 and abs(d @ norm(np.asarray(k[4], float))) > .98:              # tb.beam hands 'up' on by place: a plumb post made with the default had no section and vanished
+        k = k[:4] + ((1.0, 0, 0) if abs(d[0]) < .9 else (0, 1.0, 0),) + k[5:]
     if len(k) < 5 and abs(d @ norm(np.asarray(kw.get("up", (0, 0, 1.0)), float))) > .995:
         kw["up"] = (1.0, 0, 0) if abs(d[0]) < .9 else (0, 1.0, 0)
     w = k[0] if k else kw["w"]
@@ -60,7 +63,7 @@ SMALL_K = {}
 _h = os.path.join(st.MATDIR, "MANIFEST_harbour.json")
 if os.path.exists(_h):
     st.MAN.update(json.load(open(_h))["sets"])
-OWN = dict(EndGrain="HB_LogEndC", ST_GreyFieldstone="HB_GreyStone", ST_Trodden="HB_Trodden", ST_TurfMossy="HB_TurfMossy", ST_TurfCrumb="HB_TurfCrumb", ST_Water="HB_Water")
+OWN = dict(EndGrain="HB_LogEndC", ST_GreyFieldstone="HB_GreyStone", ST_Trodden="HB_Trodden", ST_TurfMossy="HB_TurfMossy", ST_TurfCrumb="HB_TurfCrumb", ST_Water="HB_Water", HempRope="HB_Rope", TarredRope="HB_RopeTar", HB_Tar="HB_TarPool")
 for _o, _n in OWN.items():
     if _n in st.MAN:
         st.MAN[_o] = st.MAN[_n]
@@ -170,8 +173,13 @@ def spline(P, ds):
     return c(np.linspace(0, d[-1], max(3, int(d[-1] / ds) + 1)))
 
 
+COARSE = 1.0                                                                    # a ship has a kilometre of rope: knarr() sets this to 2
+
+
 def laid(g, pts, d, mat=HEMP, rng=None, col=None, sides=15, relief=.24, fuzz=0, ends=True, per=.26, smooth_=True):
     """Three-strand laid rope with the strands as real shape under the texture's strands. fuzz: broken fibres per metre."""
+    if COARSE > 1:
+        per, sides, fuzz = max(per, .26) * COARSE, max(6, int(sides / COARSE ** .8)), fuzz / COARSE
     P = spline(pts, d * per) if smooth_ else np.asarray(pts, float)
     n = len(P)
     dd = np.diff(P, axis=0)
@@ -210,18 +218,63 @@ def laid(g, pts, d, mat=HEMP, rng=None, col=None, sides=15, relief=.24, fuzz=0, 
                 F = F[:, ::-1]
             g.add(mat, q, F, np.vstack([np.stack([u[:-1], 0 * u[:-1]], 1), [[.5, .1]]]), c * .7, np.repeat((Tn[e] * s)[None], len(q), 0))
     if fuzz and rng is not None:
-        m = int(L[-1] * fuzz)
+        m = int(L[-1] * fuzz * 2.4)
         if m:
             i = rng.integers(1, n - 1, m); a = rng.random(m) * 6.283
-            o = A[i] * np.cos(a)[:, None] + Bn[i] * np.sin(a)[:, None]
-            p = P[i] + o * d * .45
-            q = p + (o * rng.uniform(.3, 1, (m, 1)) + Tn[i] * rng.uniform(-1.5, 1.5, (m, 1)) - Z3 * .3) * d * rng.uniform(.25, .8, (m, 1))
-            w = norm(np.cross(q - p, rng.normal(size=(m, 3)))) * .00022
-            V = np.stack([p - w, p + w, q], 1).reshape(-1, 3)
-            F = np.arange(3 * m).reshape(-1, 3)
+            o = A[i] * np.cos(a)[:, None] + Bn[i] * np.sin(a)[:, None]; l = np.clip(d * rng.uniform(.25, .75, (m, 1)), .0025, .009) * rng.uniform(.6, 1.3, (m, 1))
+            p = P[i] + o * d * .44; t_ = norm(Tn[i] * rng.choice([-1, 1], (m, 1)) * rng.uniform(.3, 1.6, (m, 1)) + o + np.cross(Tn[i], o) * rng.normal(0, .7, (m, 1)))
+            q = p + t_ * l * .55; e = q + norm(t_ + rng.normal(0, .5, (m, 3)) - Z3 * .3) * l * .6
+            w = norm(np.cross(t_, rng.normal(size=(m, 3)))) * (.00012 + .010 * d)
+            V = np.stack([p - w, p + w, q - w * .8, q + w * .8, e], 1).reshape(-1, 3)
+            F = (np.array([[0, 1, 3], [0, 3, 2], [2, 3, 4]])[None] + np.arange(m)[:, None, None] * 5).reshape(-1, 3)
             F = np.concatenate([F, F[:, ::-1]])
-            g.add(mat, V, F, np.repeat(rng.random((m, 2)), 3, 0), np.clip(c * 1.15, 0, 1), np.repeat(o, 3, 0))
+            g.add(mat, V, F, np.repeat(rng.random((m, 2)), 5, 0), np.clip(c * 1.25, 0, 1), np.repeat(o, 5, 0))
     return P
+
+
+def lay(g, a, b, w, h, rng, mat, dirn, out=.22, on=None, **k):
+    """A rail that rests on what is already there: started 'out' away against dirn and pushed along it until it touches (bind.rail). -> its two ends and a function x01 -> point"""
+    a, b, d = np.asarray(a, float), np.asarray(b, float), norm(np.asarray(dirn, float)); p, q, xs, gap = BD.rail(on or g, a - d * out, b - d * out, d, min(w, h) / 2, reach=out + .30, full=True); k.setdefault("bow", 0); k["taper"] = min(k.get("taper", .06), .08)
+    e = Geo(); B.log(e, p, q, w, h, rng, mat, **k); ax, L = norm(q - p), np.linalg.norm(q - p); f = lambda x: 0 * np.asarray(x)  # noqa: E731
+    if len(xs) and np.max(gap) > .003:                                                          # a long pole gives: drawn in to every post it is tied to
+        from scipy.interpolate import PchipInterpolator
+        c = PchipInterpolator(np.r_[-.3, xs, L + .3], np.r_[gap[0], gap, gap[-1]]); f = lambda x: c(np.clip(x, -.3, L + .3))  # noqa: E731
+        for ps in e.p.values():
+            for i, v in enumerate(ps):
+                P = v[0].astype(float); ps[i] = ((P + d * f((P - p) @ ax)[:, None]).astype("f4"),) + tuple(v[1:])
+    g.join(e)
+
+    def at_(y, i=1):
+        x = p + (q - p) * ((y - p[i]) / (q[i] - p[i])); return x + d * float(f((x - p) @ ax))
+    return p, q, at_
+
+
+def rest(g, fn, bite=.003, cell=.012, most=.15, low=.06):
+    """fn(k) builds something in its place; it is then let down (or lifted) until it lies on what is under it"""
+    from scipy.spatial import cKDTree
+    k = Geo(); fn(k); P = np.concatenate([np.asarray(v[0], float) for ps in k.p.values() for v in ps]); P = P[P[:, 2] < P[:, 2].min() + low]; lo, hi = P.min(0) - .05, P.max(0) + .05; Q = []
+    for ps in g.p.values():
+        for v in ps:
+            V, T = np.asarray(v[0], float), v[4]; t = V[T]; m = ((t.max(1) > lo) & (t.min(1) < hi + [0, 0, 0]))[:, :2].all(1) & (t.min(1)[:, 2] < hi[2]) & (t.max(1)[:, 2] > lo[2] - most)
+            t = t[m]
+            if len(t):
+                n = int(np.clip(np.ceil(np.sqrt(np.linalg.norm(np.cross(t[:, 1] - t[:, 0], t[:, 2] - t[:, 0]), axis=1).max()) / cell), 1, 14)); w = np.array([(i / n, j / n, 1 - (i + j) / n) for i in range(n + 1) for j in range(n + 1 - i)]); Q.append(np.einsum("wk,tkc->twc", w, t).reshape(-1, 3))
+    if not Q:
+        g.join(k); return 0.0
+    Q = np.concatenate(Q); d, i = cKDTree(Q[:, :2]).query(P[:, :2], k=8, distance_upper_bound=cell); ok = np.isfinite(d); z = np.where(ok, np.append(Q[:, 2], 0)[i], -9); lw = P[:, 2:]; under = np.where(ok & (z < lw + .05), z, -9).max(1); gap = (P[:, 2] - under)[under > -8]
+    dz = -float(np.clip(gap.min() + bite, -.05, most)) if len(gap) else 0.0; g.join(k.moved(np.eye(3), (0, 0, dz))); return dz
+
+
+def touch(g, p, q, ax, lo=.5, hi=.96, r=.04):
+    """the point of the pole p-q that lies closest to the wood running along ax: where the two are tied"""
+    best = None
+    for t in np.linspace(lo, hi, 24):
+        c = p + (q - p) * t; f = BD.pole(g, c, norm(np.asarray(ax, float)), .22, r=r)
+        if f is not None:
+            d = np.linalg.norm(f[2] - c, axis=1); i = d.argmin()
+            if best is None or d[i] < best[0]:
+                best = (d[i], c + (f[2][i] - c) * .5)
+    return (p + q) / 2 if best is None else best[1]
 
 
 def frayed(g, p, dirn, d, rng, mat=HEMP, n=26, L=.05, col=(.85, .8, .7)):
@@ -233,29 +286,95 @@ def frayed(g, p, dirn, d, rng, mat=HEMP, n=26, L=.05, col=(.85, .8, .7)):
     bars(g, mat, a, q, .0007, 3, col=np.asarray(col) * rng.uniform(.7, 1, (n, 1)), segs=2, sag=np.full(n, .006))
 
 
-def seizing(g, c, axis, r, w, d, rng, mat=HEMP, col=(.72, .66, .56), sides=6, el=1.0, other=None):
-    """Turns of thin line wound tight round a pole: length w along axis. el squashes the ring to an oval (other: its long direction)."""
-    M = frame(x=axis, y=other if other is not None else ((0, 0, 1) if abs(norm(np.asarray(axis, float))[2]) < .9 else (1, 0, 0)))
-    n = max(1, w / (d * 1.02))
-    a = np.linspace(0, 2 * np.pi * n, int(n * 16) + 2)
-    j = 1 + .05 * np.sin(a * .21 + rng.random() * 6)
-    q = np.stack([(a / a[-1] - .5) * w + d * .15 * np.sin(a * .33), np.cos(a) * (r * el + d * .45) * j, np.sin(a) * (r + d * .45) * j], 1)
-    st.rope(g, q @ M.T + np.asarray(c), d, mat, sides, np.asarray(col) * rng.uniform(.85, 1.05))
+def tails(g, p, out, axis, d, rng, mat=HEMP, col=(.72, .64, .52), L=.09, knot=True):
+    """the hitch that ends a lashing and its two loose ends, hanging and frayed"""
+    p, out, axis = np.asarray(p, float), norm(np.asarray(out, float)), norm(np.asarray(axis, float)); s = norm(np.cross(axis, out))
+    if knot:
+        a = np.linspace(0, 2 * np.pi * 1.6, 22); laid(g, p + out * d * .55 + np.outer(np.cos(a), s) * d * .95 + np.outer(np.sin(a), axis) * d * .75 + np.outer(np.sin(a * .5) * .55, out) * d, d * .95, mat, rng, col, sides=8, per=.5, smooth_=False)
+    for k in (-1, 1):
+        l = L * rng.uniform(.6, 1.25); w = s * k * rng.uniform(.35, 1.0) + axis * rng.normal(0, .5); w = norm(w - out * (w @ out)); dn = -Z3 if abs(out[2]) < .8 else w * .6 + out * -.2
+        q = [p + out * d * .5, p + out * d * 1.25 + w * d * 1.4, p + out * d * 1.5 + w * l * .35 + dn * l * .20, p + out * d * (1.0 + rng.random()) + w * l * .45 + dn * l * .65, p + out * d * 1.1 + w * l * .42 + dn * l]
+        q = spline(q, d * .8); laid(g, q, d * .9, mat, rng, col, sides=7, per=.7, smooth_=False); frayed(g, q[-1], q[-1] - q[-3], d, rng, mat, n=14, L=d * 2.6, col=np.asarray(col) * 1.1 if np.ndim(col) else (col,) * 3)
 
 
-def lash(g, c, a, b, r, rng, turns=5, d=.012, mat=HEMP, col=(.72, .64, .52), r2=None):
-    """Square lashing of two crossing poles: r on pole a, r2 on b. Rope passes over a, under b, tight to both."""
-    a, b = norm(np.asarray(a, float)), norm(np.asarray(b, float))
-    nn = norm(np.cross(a, b)); b2 = np.cross(nn, a)
-    r2 = r2 or r
-    c = np.asarray(c, float)
-    t = np.linspace(0, 2 * np.pi * turns, 16 * turns)
-    lay = (np.floor(t / (2 * np.pi)) - turns / 2 + .5) * d * .95
-    for sg in (1, -1):
-        u = norm(a * r2 + sg * b2 * r); w = np.cross(nn, u)
-        R1, R2 = np.hypot(r, r2) * 1.02 + d * .5, (r + r2) + d * .4
-        q = c + np.outer(np.sign(np.cos(t)) * np.abs(np.cos(t)) ** .75, u) * R1 + np.outer(np.sin(t), nn) * R2 + np.outer(lay + .12 * d * np.sin(t * .7), w)
-        st.rope(g, q, d, mat, 6, np.asarray(col) * rng.uniform(.85, 1.05))
+def seizing(g, c, axis, r, w, d, rng, mat=HEMP, col=(.72, .66, .56), sides=6, el=1.0, other=None, tail=None):
+    """Turns of thin line wound tight round whatever wood lies there (bind.py); r, el only stand in where nothing solid is found."""
+    c, axis = np.asarray(c, float), norm(np.asarray(axis, float)); col = np.broadcast_to(np.asarray(col, float), (3,)) if np.ndim(col) < 1 else np.asarray(col, float)
+    M = frame(x=axis, y=other if other is not None else ((0, 0, 1) if abs(axis[2]) < .9 else (1, 0, 0)))
+    n = max(1, w / (d * 1.02)); m = int(np.ceil(n)) + 1; k_ = 26; rm = r * max(el, 1); reach = rm * 2.3 + .02; Ls, nf = [], 0
+    ps = [(q, f) for _, q, f in BD.wood(g, c, reach + w) if abs(f[3] @ axis) > .80 and f[4] < .6]
+    for x in np.linspace(-.5, .5, m) * w:
+        o = c + axis * x; h = [BD.cut(q, o, axis, reach) for q, f in ps]; h = [v for v in h if len(v) > 4 and np.linalg.norm(v.mean(0) - o) < rm * 1.9]; l = None
+        if h:
+            l = BD.loop((np.concatenate(h) - o) @ M[:, 1:], d * .47, k_); R_ = np.linalg.norm(l - l.mean(0), axis=1).mean()
+            if not .45 * r < R_ < 2.0 * rm + d:
+                l = None
+        nf += l is None; Ls.append(l)
+    a = np.linspace(0, 2 * np.pi, k_, endpoint=False); fb = np.stack([np.cos(a) * (r * el + d * .47), np.sin(a) * (r + d * .47)], 1)
+    ok = [l for l in Ls if l is not None]
+    if nf and not ok and ps:
+        BD.LOG.append(f"seizing at {np.round(c, 2)}: no section found, used r {r}")
+    for i, l in enumerate(Ls):
+        if l is None:                                                             # past the end of the pole: go on as the nearest turn does
+            j = [j for j in range(m) if Ls[j] is not None and Ls[j] is not fb]; Ls[i] = Ls[min(j, key=lambda q: abs(q - i))] if j else fb
+    L_ = np.stack([c + axis * (x + d * .12 * np.sin(np.arange(k_) * .7 + i * 1.7))[:, None] + l @ M[:, 1:].T for i, (x, l) in enumerate(zip(np.linspace(-.5, .5, m) * w, Ls))])
+    q = BD.wind(L_, m)[: int(n * k_) + 1]
+    if d >= .0055:
+        laid(g, spline(q, d * .75), d, mat, rng, col * rng.uniform(.85, 1.05), sides=8, per=.75, smooth_=False, fuzz=40)
+        if tail or (tail is None and d >= .008):
+            i = -3; tails(g, q[i], q[i] - L_[-1].mean(0), axis, d, rng, mat, col, L=min(.09, d * 8), knot=False)
+    else:
+        _rope(g, q, d, mat, sides, col * rng.uniform(.85, 1.05))
+
+
+def lash(g, c, a, b, r, rng, turns=5, d=.012, mat=HEMP, col=(.72, .64, .52), r2=None, tail=True):
+    """Two crossing poles tied together: turns across both diagonals, each drawn tight round the real sections of the two poles, two frapping turns between them, a hitch, two ends.
+    a, b: which way the poles run (the parts themselves are looked up in g near c)."""
+    a, b, c = norm(np.asarray(a, float)), norm(np.asarray(b, float)), np.asarray(c, float); r2 = r2 or r; reach = (r + r2) * 1.5 + .03; col = np.asarray(col, float)
+    A = BD.pole(g, c, a, reach, r=r); B_ = BD.pole(g, c, b, reach, taken=A[0] if A else None, r=r2)
+    if A is None or B_ is None:
+        BD.LOG.append(f"lash at {np.round(c, 2)}: {'a' if A is None else 'b'} not found"); print("[bind]", BD.LOG[-1], flush=True); return
+    (qa, fa, sa), (qb, fb, sb) = A, B_; a, b = fa[3] * np.sign(fa[3] @ a), fb[3] * np.sign(fb[3] @ b); pa, pb = sa.mean(0), sb.mean(0)
+    if a @ b < 0:
+        b = -b
+    nn = norm(np.cross(a, b)); k = a @ b; w0 = pa - pb; den = max(1 - k * k, 1e-3); ta, tb = (k * (w0 @ b) - w0 @ a) / den, (w0 @ b - k * (w0 @ a)) / den; lim = 1.2 * (r + r2); ta, tb = np.clip(ta, -lim, lim), np.clip(tb, -lim, lim)
+    ta, tb = (np.clip(t, *sorted(np.array(BD.span(q, f, p)) * np.sign(f[3] @ v))) for t, q, f, p, v in ((ta, qa, fa, pa, a), (tb, qb, fb, pb, b))); ca, cb = pa + a * ta, pb + b * tb
+    if (ca - cb) @ nn < 0:
+        nn = -nn
+    c = (ca + cb) / 2
+    ha, hb_ = BD.cut(qa, ca, a, reach) @ nn, BD.cut(qb, cb, b, reach) @ nn
+    gap = ha.min() - hb_.max() if len(ha) and len(hb_) else 9; mid = (ha.min() + hb_.max()) / 2 if gap < 9 else c @ nn
+    if gap > .004 or gap < -.6 * 2 * min(r, r2):
+        BD.LOG.append(f"lash at {np.round(c, 2)}: poles {gap * 1000:.0f} mm apart"); print("[bind]", BD.LOG[-1], flush=True)
+    ang = np.arccos(np.clip(abs(a @ b), 0, 1)); dirs = [norm(a - b), norm(a + b)] if ang > np.radians(50) else [norm(a - b)] * 1
+    if len(dirs) == 1:
+        turns = int(turns * 1.6)
+    k_ = 44; ps = [q for _, q, f in BD.wood(g, c, reach) if q is qa or q is qb]; cor = []; last = None
+    for si, u in enumerate(dirs):
+        w = np.cross(nn, u); Ls = []
+        for i in range(turns):
+            o = c + w * (i - (turns - 1) / 2) * d * .97; s = [BD.cut(q, o, w, reach * 1.6) for q in ps]; s = np.concatenate([x for x in s if len(x)] or [np.zeros((0, 3))])
+            if len(s) < 6:
+                continue
+            l = BD.loop((s - o) @ np.stack([u, nn], 1), d * .47, k_, th0=.3)
+            if si:                                                              # the second set climbs over the first where they cross
+                l[:, 1] += np.sign(l[:, 1]) * d * .92 * np.exp(-(l[:, 0] / (turns * d * .62)) ** 4) * (np.abs(l[:, 1]) > .3 * np.abs(l[:, 1]).max())
+            Ls.append(o + l[:, :1] * u + l[:, 1:] * nn + w * (d * .10 * np.sin(np.arange(k_) * .35 + i * 2))[:, None])
+        if not Ls:
+            continue
+        q = BD.wind(np.stack(Ls), turns); laid(g, spline(q, d * .8), d, mat, rng, col * rng.uniform(.85, 1.05), sides=8, per=.8, smooth_=False, fuzz=40); last = q
+        m = np.stack(Ls); h = m @ nn - mid
+        for sg in (-1, 1):                                                       # where the turns pass from one pole to the other
+            f = ((m - c) @ u) * sg > 0; e = m[f & (np.abs(h) < max(np.abs(h).min() * 3, .6 * min(r, r2)))]
+            if len(e):
+                cor.append(e[np.argmax((e - c) @ u * sg)] * 1.0)
+    if len(cor) == 4:
+        cor = np.array(cor); cor = cor - np.outer(cor @ nn - mid, nn); an = np.arctan2((cor - c) @ np.cross(nn, a), (cor - c) @ a); cor = cor[np.argsort(an)]
+        for z in (-.5, .5):
+            q = np.vstack([cor, cor[:1]]); q = c + (q - c) * (1 + d * .55 / np.linalg.norm(q - c, axis=1)[:, None]) + nn * z * d; e = np.concatenate([np.linspace(q[i], q[i + 1], 9)[:-1] for i in range(4)] + [q[-1:]])
+            laid(g, e, d, mat, rng, col * rng.uniform(.85, 1.0), sides=8, per=.8, smooth_=False)
+    if tail and last is not None:
+        i = np.argmax((last - c) @ nn + .02 * ((last - c) @ Z3) + (0 if abs(nn[2]) < .7 else 0)); i = min(max(i + 3, 0), len(last) - 1); tails(g, last[i], nn, a, d, rng, mat, col)
 
 
 # ------------------------------------------------------------------------------------------------ sweeps, iron, hides
@@ -396,6 +515,18 @@ def upgrid(P, n, m):
 
 
 # ------------------------------------------------------------------------------------------------ withies and cooperage
+def strands(g, mat, P, r, sides=3, col=1.0, uvk=1.0):
+    """many smooth lines at once: P (m, n, 3), r scalar or (m, 1)"""
+    P = np.asarray(P, float); m, n = P.shape[:2]; T_ = np.gradient(P, axis=1); T_ = norm(T_); ref = np.where(np.abs(T_[..., 2:]) > .92, [[[1.0, 0, 0]]], [[[0, 0, 1.0]]]); s = norm(np.cross(T_, ref)); u = np.cross(s, T_)
+    a = np.arange(sides + 1) / sides * 2 * np.pi; off = s[:, :, None] * np.cos(a)[None, None, :, None] + u[:, :, None] * np.sin(a)[None, None, :, None]; rr = np.broadcast_to(np.asarray(r, float), (m, 1))[:, None, :, None] if np.ndim(r) else r
+    Q = P[:, :, None] + off * rr; L = np.concatenate([np.zeros((m, 1)), np.cumsum(np.linalg.norm(np.diff(P, axis=1), axis=2), 1)], 1)
+    uv = np.stack(np.broadcast_arrays((a / 6.2832)[None, None], (L / (6.283 * float(np.mean(r))) * uvk + np.arange(m)[:, None] * .37)[..., None]), -1); f = st.grid_tris(n, sides + 1); q0 = Q[0].reshape(-1, 3)
+    if (np.cross(q0[f[:, 1]] - q0[f[:, 0]], q0[f[:, 2]] - q0[f[:, 0]]) * off[0].reshape(-1, 3)[f[:, 0]]).sum() < 0:
+        f = f[:, ::-1]
+    c = np.asarray(col, float); c = np.repeat(c, n * (sides + 1), 0) if c.ndim == 2 else np.repeat(c.reshape(-1, 3), sides + 1, 0) if c.ndim == 3 else c
+    g.add(mat, Q.reshape(-1, 3), (f[None] + np.arange(m)[:, None, None] * n * (sides + 1)).reshape(-1, 3), uv.reshape(-1, 2), c, off.reshape(-1, 3))
+
+
 def withy(rng, lo=.45, hi=1.0, green=.0):
     return np.array([.86, .66, .46]) * rng.uniform(lo, hi) * (1 + rng.normal(0, .05, 3))
 
@@ -407,19 +538,26 @@ def basket(g, at, rng, rad, H, n=26, r=.0042, pitch=.0088, col=(.40, .95), mat=L
     for k in range(n):
         q = np.array([at(np.cos(a[k]) * rad(z), np.sin(a[k]) * rad(z), z * (H + over * .5)) for z in zt])
         st.tube(g, mat, q, stake * rng.uniform(.85, 1.1), 6, withy(rng, *col), cap=True, uoff=rng.random(), tmat=mat)
-    rows = int(H / pitch)
-    for i in range(rows):
-        z = (i + .5) * pitch
-        t = z / H
-        if open_ and any(u < t < v for u, v in open_):
-            continue
-        ph = np.linspace(0, 2 * np.pi, n * 4 + 1)
-        w = np.cos(ph * n / 2 + (np.pi if i % 2 else 0)) if n % 2 == 0 else np.cos(ph * n / 2)
-        rr = rad(t) + w * (stake + r) * .92
-        zz = z + .0016 * np.sin(ph * 3 + i) + pitch * .12 * np.sin(ph * 7 + i * 2)
-        s = rng.random() * 6.28
-        q = np.array([at(np.cos(p + 0) * x, np.sin(p + 0) * x, y) for p, x, y in zip(ph, rr, zz)])
-        st.tube(g, mat, q, r * rng.uniform(.85, 1.12) * (1 + .12 * np.sin(ph + s)), 5, withy(rng, *col), cap=False, uoff=rng.random())
+    rows = int(H / pitch); sg = 6; ph = np.linspace(0, 2 * np.pi, n * sg + 1)                        # each rod runs on past many stakes: butt behind a stake, tip behind another
+    zed = lambda k, z: z * pitch + .0014 * np.sin(ph[k % (n * sg)] * 3 + z) + pitch * .10 * np.sin(ph[k % (n * sg)] * 7 + z * 2)  # noqa: E731
+    k0, end = 0, rows * n * sg
+    while k0 < end:
+        ln = int(rng.integers(14, 24)) * sg if n % 2 == 0 else int(rng.integers(15, 27)) * sg; k = np.arange(k0, min(k0 + ln + sg, end) + 1); row = np.minimum(k / (n * sg), rows - .5); z = (np.floor(k / (n * sg)) + .5); z = np.minimum(z, rows - .5)
+        flip = np.floor(k / (n * sg)) % 2 if n % 2 == 0 else 0
+        zz = z * pitch; f = k / (n * sg) - np.floor(k / (n * sg)); zz = zz + pitch * (smooth(f, 1 - 1.0 / n, 1.0) if n % 2 == 0 else 0) + zed(k, z) - z * pitch
+        a_ = k / sg * 2 * np.pi / n; w = np.cos(np.pi * k / sg + np.pi * flip); w = np.sign(w) * np.abs(w) ** .8; t = np.clip(zz / H, 0, 1)
+        thick = np.interp(np.linspace(0, 1, len(k)), [0, .5, 1], [1.16, 1.0, .72]) * rng.uniform(.88, 1.1)
+        rr = np.array([rad(x) for x in t]) + w * (stake + r) * .90
+        ok = np.ones(len(k), bool)
+        if open_:
+            ok = ~np.any([(t > u) & (t < v) for u, v in open_], 0)
+        q = np.array([at(np.cos(p) * x, np.sin(p) * x, y) for p, x, y in zip(a_, rr, zz)])
+        i = np.nonzero(np.diff(ok.astype(int)))[0]; seg = np.split(np.arange(len(k)), i + 1)
+        cl = withy(rng, *col)
+        for j in seg:
+            if ok[j[0]] and len(j) > 4:
+                st.tube(g, mat, q[j], r * thick[j] * (1 + .05 * np.sin(k[j] * .9 + rng.random() * 6)), 6, cl * (1 + .10 * NZ(q[j] * 9, 1.0, 2))[:, None].mean(), cap=True, uoff=rng.random(), tmat="HB_LogEndC")
+        k0 += ln
     if rim:
         for j in range(3):
             ph = np.linspace(0, 2 * np.pi, n * 5 + 1)
@@ -472,20 +610,23 @@ def cask(g, at, rng, r=.27, h=.72, belly=.10, staves=15, mat=HW, hoops=(.05, .13
     for f in hoops:
         R0 = prof(f) + .001
         zc = f * h
-        if hoop == "withy":
-            a0 = rng.random() * 6.28
-            n = 56
-            a = np.linspace(0, 2 * np.pi + .5, n) + a0                          # the ends run past each other
-            lay = np.linspace(0, .0085, n) + .006
-            hb_ = .011 * np.interp(np.linspace(0, 1, n), [0, .05, .95, 1], [.4, 1, 1, .4])
-            C_ = np.stack([np.cos(a) * (R0 + lay), np.sin(a) * (R0 + lay), zc + .002 * np.sin(a * 3) + 0 * a], 1)
-            S = np.stack([np.cos(a), np.sin(a), 0 * a], 1); Bn = np.repeat([[0, 0, 1.0]], n, 0)
-            th = np.linspace(0, 2 * np.pi, 8, endpoint=False)
-            pr = np.stack([np.where(np.cos(th) > 0, np.cos(th) * .0075, np.cos(th) * .004)[None] * np.ones((n, 1)), np.sin(th)[None] * hb_[:, None]], -1)
-            sweep(g, LB, W(C_), S @ at.M.T, Bn @ at.M.T, pr, withy(rng, .38, .62), uoff=rng.random(2))
-            for da in (.10, .24, .40):
-                p = np.array([np.cos(a0 + da) * (R0 + .009), np.sin(a0 + da) * (R0 + .009), zc])
-                seizing(g, W(p), at.M @ np.array([-np.sin(a0 + da), np.cos(a0 + da), 0]), .0125, .013, .003, rng, el=.85, sides=5, col=(.5, .4, .3), mat=HEMP)
+        if hoop == "withy":                                                       # a split withy, flat side in, driven down the taper until it bites
+            a0 = rng.random() * 6.28; n = 72; ov = .52; hw = rng.uniform(.0085, .0115); th_ = rng.uniform(.0085, .0105)
+            a = np.linspace(0, 2 * np.pi + ov, n) + a0; e = np.linspace(0, 1, n)
+            tk = th_ * np.interp(e, [0, .07, .92, 1], [.30, 1, 1, .35]); hb_ = hw * np.interp(e, [0, .07, .92, 1], [.55, 1, 1, .6])
+            lift = th_ * .98 * smooth(a - a0, 2 * np.pi - .22, 2 * np.pi + .06) * np.interp(a - a0, [0, 2 * np.pi, 2 * np.pi + .10, 2 * np.pi + ov], [0, .8, 1, 1])
+            slope = (prof(f + .02) - prof(f - .02)) / (.04 * h); up_ = norm(np.array([slope, 1.0])); zz = zc + .0025 * np.sin(a * 2 + rng.random() * 6)
+            R1 = prof(zz / h) + .0012 * NZ(np.stack([a * 6, 0 * a + 2, 0 * a], -1), 1.0, 1) - .0016 + lift
+            rd = np.stack([np.cos(a), np.sin(a), 0 * a], 1); C_ = rd * R1[:, None]; C_[:, 2] = zz
+            S = rd * up_[1] - Z3 * up_[0]; Bn = rd * up_[0] + Z3 * up_[1]
+            t8 = np.linspace(0, np.pi, 8); half = np.stack([np.sin(t8) ** .8, np.cos(t8)], 1)                         # flat back, round face
+            pr = half[None] * np.stack([tk, hb_], 1)[:, None]
+            sweep(g, LB, W(C_), S @ at.M.T, Bn @ at.M.T, pr[:, ::-1], withy(rng, .38, .62), uoff=rng.random(2))
+            for da in (.10, .25, .42):
+                m_ = np.array([np.cos(a0 + da), np.sin(a0 + da), 0]); j = int(np.argmin(np.abs(a - a0 - da))); T_ = np.array([-m_[1], m_[0], 0]); d_ = .0026
+                box = np.array([[-.0002, -hw], [-.0002, hw], [th_ * 1.55, hw * .72], [th_ * 1.9, 0], [th_ * 1.55, -hw * .72]]); l_ = BD.loop(box, d_ * .5, 18)
+                q = BD.wind(np.stack([C_[j] + T_ * (i_ - 2) * d_ * 1.02 + l_[:, :1] * S[j] + l_[:, 1:] * Bn[j] for i_ in range(5)]), 5)
+                _rope(g, W(q), d_, HEMP, 5, np.array([.5, .4, .3]) * rng.uniform(.8, 1.1))
         else:
             a = np.linspace(0, 2 * np.pi, 49)
             C_ = np.stack([np.cos(a) * (R0 + .001), np.sin(a) * (R0 + .001), zc + 0 * a], 1)
@@ -597,6 +738,10 @@ def write(name, g, folder=VIL):
     for o, n in OWN.items():                                                    # the shared recipes' ground and stone in this domain's own copies
         if o in g.p:
             g.p.setdefault(n, []).extend(g.p.pop(o))
+    ro = st.MAN["BasaltFieldstoneB"]["tile_m"] / st.MAN["BasaltFieldstoneA"]["tile_m"]              # every slot is a draw: pieces with many keep one of each kind
+    for o, n, k in (("HB_LogEndB", "HB_LogEnd", 1.0), ("HB_LogEndC", "HB_LogEnd", 1.0), ("BasaltFieldstoneB", "BasaltFieldstoneA", ro)):
+        if len(g.p) > 11 and o in g.p and n in g.p and sum(len(v[4]) for v in g.p[o]) < 60000:
+            g.p[n].extend((v[0], v[1], np.asarray(v[2]) * k, *v[3:]) for v in g.p.pop(o))
     n = st.write(os.path.join(folder, name + ".glb"), name, g)
     lo, hi = g.bounds()
     print(f"[hb] {name}: {n} tris  {os.path.getsize(os.path.join(folder, name + '.glb')) / 1e6:.1f} MB  {np.round(lo, 2)} {np.round(hi, 2)}  {dict(sorted(g.tris(True).items(), key=lambda q: -q[1]))}", flush=True)
