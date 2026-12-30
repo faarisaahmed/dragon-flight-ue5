@@ -319,8 +319,10 @@ def sea(H4, foam=True):
 FAR = {"pieces": 7000.0}                              # metres round the view centre where cliff pieces are drawn (--pieces)
 
 
-def blocks(path, cam, ground, turf, reach=2600.0):
-    """the pieces of cliff_placements.json near the camera (kitlite.py's light copies of the exported kit) and the field stones"""
+def blocks(path, cam, ground, turf, reach=2600.0, eye=None):
+    """the pieces of cliff_placements.json near the camera (kitlite.py's light copies of the exported kit) and the field stones
+    FULL=80 in the environment: pieces whose middle is within 80 m of the camera are the exported .glb files themselves"""
+    full = float(os.environ.get("FULL", 0))
     from mathutils import Matrix
     lite = os.path.join(S.ROOT, "Data", "Photoreal", "_cache", "terrain", "kitlite")
     near = lambda p, r: math.hypot(p["x"] - cam[0], p["z"] - cam[1]) < r  # noqa: E731
@@ -331,16 +333,25 @@ def blocks(path, cam, ground, turf, reach=2600.0):
         P += [dict(piece=q["pieces"][r[5]], x=r[0], z=r[1], base=r[2], yaw=r[3], scale=r[4], sink=0.3 * r[4]) for r in q["rows"] if math.hypot(r[0] - cam[0], r[1] - cam[1]) < 1700]
     base, missing, one = {}, {}, {}
     for p in P:
-        k = p["piece"]
+        k = p["piece"]; whole = math.hypot(p["x"] - (eye or cam)[0], p["z"] - (eye or cam)[1]) < full; k = k + "|glb" if whole else k
         if k not in base:
-            f = os.path.join(lite, k + ".blend")
+            f = os.path.join(S.ROOT, "Data", "Photoreal", "Cliffs", k[:-4] + ".glb") if whole else os.path.join(lite, k + ".blend")
             if not os.path.exists(f):
                 missing[k] = missing.get(k, 0) + 1
                 continue
-            with bpy.data.libraries.load(f) as (src, dst):
-                dst.objects = src.objects
-            o = max((q for q in dst.objects if q and q.type == "MESH"), key=lambda q: len(q.data.polygons))
+            if whole:
+                was = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f); got = [q for q in bpy.data.objects if q not in was]
+            else:
+                with bpy.data.libraries.load(f) as (src, dst):
+                    dst.objects = src.objects
+                got = dst.objects
+            o = max((q for q in got if q and q.type == "MESH"), key=lambda q: len(q.data.polygons))
             base[k] = (o.data, o.matrix_world.copy())
+            if whole:
+                print("exported file", k[:-4], len(o.data.polygons), "triangles", flush=True)
+                for q in got:
+                    for c_ in list(q.users_collection):
+                        c_.objects.unlink(q)
             for i, m_ in enumerate(o.data.materials):                               # the turf on the pieces is the land's own ground, by world position
                 if m_ and m_.name.startswith("M_CliffTurf"):
                     o.data.materials[i] = turf
@@ -611,7 +622,7 @@ def main():
         meadow(c0, c0[3], hn, nr, a.prep, a.plants)
     if os.path.exists(pl) and not a.noblocks:
         hd = math.radians(c0[3])
-        blocks(pl, (c0[0] + math.sin(hd) * 1300, c0[1] - math.cos(hd) * 1300), a.ground, o.data.materials[0])
+        blocks(pl, (c0[0] + math.sin(hd) * 1300, c0[1] - math.cos(hd) * 1300), a.ground, o.data.materials[0], eye=c0)
     if a.clouds > 0:
         cloud_shadows(a.clouds)
     S.world(a.light, a.turn)

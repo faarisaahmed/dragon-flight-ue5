@@ -2,7 +2,7 @@
 must), poses it with frames of the game's clips and photographs it in the shared studio.
 
   python3 Tools/Photoreal/bl.py Tools/Photoreal/people/view.py -- <list file> [res] [samples] [out dir]
-Pose shapes are off, as in the game today (its importer does not load them); SHAPES=1 in the environment puts them on.
+
 A line: <id> <clip:frame|bind> <light> <name> <where> <dist> <az> <el> [lens] [lod]     where = full|bust|face|head|chest|waist|feet|hand_l|hand_r|x,y,z
 """
 import os

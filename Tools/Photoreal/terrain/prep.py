@@ -43,6 +43,8 @@ def main():
     if hm != "old":
         if hm == "new":
             hm = os.path.join(C.OUT, "Heightmap_8129.r16"); mdir = C.OUT if os.path.exists(os.path.join(C.OUT, "Masks_4096.png")) else C.OLD
+        if os.path.dirname(os.path.abspath(hm)) in (os.path.abspath(C.OUT), os.path.abspath(C.CACHE)):            # a map of this pass goes with the masks of this pass
+            mdir = C.OUT
         if hm.endswith(".r16"):
             H = C.read_r16(hm)
         else:                                               # tiles from the cache, dropped into today's map

@@ -55,6 +55,10 @@ doc = dict(
     importer=dict(rock_material=rockmat.recipe()),
     ground_not_made=sorted(k for k in list(OLDK) + ["Peat", "Boulder"] if k not in {g["key"] for g in ground}),
     kept_as_today="CliffMacro, FarRock, FarGrass, FarSnow: the shader uses their channel statistics as noise, new pictures there would break its thresholds.",
+    known_faults=[
+        "The review pictures draw kitlite.py's light copies of the pieces (up to 170 000 triangles, 1K textures), not the exported .glb; only rock_30m and rock_3m load the exported files near the camera (FULL=90).",
+        "Close to: a black gap under the turf lip of some wall tops, an open ditch between the wall's crest and the land behind it, and soft texture with hard borders between material slots at 3 m. checks.py does not find these: its hollow-back test looks at the height map only.",
+        "Nothing of this has been opened in Unreal."],
     integration=[
         "ROCK: build the material of importer.rock_material and retire the Basalt layer (its files stay for older set-ups). Cover_A.a (Rock) counts as Grass; the shader alone decides where rock shows. The same tint and the same turf go onto the cliff pieces.",
         "MIRRORED PIECES: placements with mirror = 1 need the piece's x turned about (instance scale -1, 1, 1, then the negative scale keeps Nanite's winding right; or a second mesh built with that scale). Ignoring it leaves gaps in the runs.",
