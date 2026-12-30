@@ -27,7 +27,7 @@ SIZE = dict(leafy_grass=2.0, withered_grass=2.0, sparse_grass=2.0, brown_mud_lea
 R = {
     "Peat": (3.0, [("brown_mud_03", 0.62, 1.0, 1, 3.1), ("brown_mud_02", 0.38, 1.0, 2, 3.1)], (0.024, 0.0165, 0.0115), 0.35, 1.25, (0.22, 0.80)),
     "Scree": (5.0, [("rocks_ground_01", 0.45, 1.0, 1, 3.1), ("gray_rocks", 0.35, 1.6, 2, 3.1), ("rock_ground_02", 0.20, 1.0, 3, 3.1)], (0.098, 0.092, 0.084), 0.60, 1.3, (0.70, 0.95)),
-    "Sand": (6.0, [("coast_sand_03", 0.62, 1.0, 1, 3.1), ("damp_beach_sand_02", 0.38, 1.0, 3, 0.4)], (0.052, 0.0505, 0.0455), 1.0, 1.45, (0.30, 0.88)),
+    "Sand": (6.0, [("coast_sand_03", 0.62, 1.0, 1, 3.1), ("damp_beach_sand_02", 0.38, 1.0, 3, 0.4)], (0.052, 0.0505, 0.0455), 1.0, 1.45, (0.66, 0.96)),
     "Forest": (4.0, [("forrest_ground_03", 0.55, 1.0, 1, 3.1), ("forest_leaves_02", 0.25, 0.8, 2, 3.1), ("forrest_ground_01", 0.20, 1.0, 3, 3.1)], (0.062, 0.052, 0.029), 0.45, 1.2, (0.75, 0.97)),
     "Snow": (9.0, [("snow_02", 0.6, 2.0, 2, 0.4), ("snow_02", 0.4, 3.2, 5, 3.1)], (0.655, 0.675, 0.705), 0.15, 0.75, (0.45, 0.80)),
 }
@@ -79,7 +79,7 @@ def tnoise(wl, seed, oct=4):
 
 BAKED = {   # key: target mean linear albedo, share of the way there, contrast, roughness (top, hollows)
     "Grass": ((0.096, 0.101, 0.033), 0.85, 1.05, (0.92, 0.99)), "Heath": ((0.070, 0.066, 0.030), 0.8, 1.05, (0.92, 0.99)), "Mud": ((0.070, 0.062, 0.025), 0.8, 1.05, (0.66, 0.95)),
-    "Shingle": ((0.088, 0.085, 0.080), 0.8, 0.95, (0.50, 0.85)), "Boulder": ((0.074, 0.071, 0.066), 0.8, 0.95, (0.60, 0.90)),
+    "Shingle": ((0.088, 0.085, 0.080), 0.8, 0.95, (0.74, 0.96)), "Boulder": ((0.074, 0.071, 0.066), 0.8, 0.95, (0.74, 0.96)),
 }
 
 
@@ -145,6 +145,14 @@ def again(key):
     a[..., 1] = r0 + np.clip((g - lo) / max(hi - lo, .02), 0, 1) * (r1 - r0)
     Image.fromarray(np.clip(a * 255 + .5, 0, 255).astype(np.uint8)).save(f + "arm.jpg", quality=92, subsampling=0)
     p = os.path.join(C.GROUND, "layers.json"); q = json.load(open(p)); q[key]["matt"] = True; json.dump(q, open(p, "w"), indent=1); print(key, "matt and flat")
+
+
+def dry(key):
+    """roughness only: a dry beach does not shine; the shader makes it wet at the waterline"""
+    f = os.path.join(C.GROUND, key, f"T_{key}_arm.jpg"); r0, r1 = R[key][5] if key in R else BAKED[key][3]
+    a = np.asarray(Image.open(f).convert("RGB"), np.float32) / 255; g = a[..., 1]; lo, hi = np.percentile(g, (1, 99))
+    a[..., 1] = r0 + np.clip((g - lo) / max(hi - lo, .02), 0, 1) * (r1 - r0)
+    Image.fromarray(np.clip(a * 255 + .5, 0, 255).astype(np.uint8)).save(f, quality=92, subsampling=0); print(key, "dry")
 
 
 def basalt():
@@ -219,5 +227,7 @@ def make(key):
 
 if __name__ == "__main__":
     os.makedirs(C.GROUND, exist_ok=True)
+    if sys.argv[1:2] == ["dry"]:
+        [dry(k) for k in sys.argv[2:]]; sys.exit()
     for k in sys.argv[1:] or [*R, *BAKED, "Basalt"]:
         make(k)

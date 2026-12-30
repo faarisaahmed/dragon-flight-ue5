@@ -13,7 +13,7 @@ layers = json.load(open(os.path.join(GR, "layers.json")))
 chk = json.load(open(os.path.join(C.CACHE, "checks.json")))
 WHAT = {
     "Heightmap_8129.r16": "The land the game builds (5.536 m a cell). Same format as today: little-endian uint16, metres = (v - 32768) / 32.",
-    "Heightmap_4033.r16": "Every second sample: runtime sea, lakes.py, validate_hunt.py.",
+    "Heightmap_4033.r16": "The 11.16 m grid the Mac build and the runtime load. Fitted to the cliff pieces by the same rule as the 8129 map (placements.py, conform).",
     "Heightmap_8129.png": "16-bit copy.", "Heightmap_4033.png": "16-bit copy.",
     "World.json": "rivers, falls, lakes2 and lakes recomputed on the new land; everything else as today. NEW falls[].path = [[x, z, y], ...] from lip to foot, in front of the placed cliff pieces. rivers[117] is still the Lundr stream of Hunt.json.",
     "Places.json": "Unchanged copy.", "Settlements.json": "Copy; only the stored height of the 1,798 path way-points follows the new ground. Doors, plots, squares, boats and every x, z are as today.", "Hunt.json": "Unchanged copy.", "GroundNoise_1024.png": "Unchanged copy.",
@@ -23,7 +23,7 @@ WHAT = {
     "Cover_A_4096.png": "NEW, optional: weights R Heath, G Bog, B Scree, A Rock as in the review pictures.",
     "Cover_B_4096.png": "NEW, optional: R Boulder, G Peat, B freshness of the turf, A wetness.",
     "cliff_placements.json": "NEW: cliff kit pieces (piece, x, z, base, yaw, scale, sink, set).",
-    "stone_placements.json": "NEW: small stones in the turf below the crags; rows [x, z, ground, yaw, scale, piece index].",
+    "stone_placements.json": "NEW: small stones in the turf below the crags; rows [x, z, ground, yaw, scale, piece index]. Take the height from the loaded map.",
 }
 n_pieces = len(json.load(open(os.path.join(C.OUT, "cliff_placements.json")))["placements"])
 files = []
@@ -46,7 +46,7 @@ for k in sorted(os.listdir(GR)):
     im = Image.open(os.path.join(d, f"T_{k}_diff.jpg"))
     ground.append(dict(key=k, files=sorted(rel(os.path.join(d, q)) for q in os.listdir(d)), size=im.size, new_key=k not in OLDK, **layers[k], licence="CC0 (Poly Haven)" if layers[k].get("scans") else "own render of this project's CC0-based models (see made_from)", source=["https://polyhaven.com/a/" + s for s in dict.fromkeys(layers[k].get("scans", []))]))
 doc = dict(
-    domain="terrain", made_by="Tools/Photoreal/terrain (common, dem_fetch, fit, constraints, land, build, evolve, world, placements, fallpath, bakeground, ground, checks, ringcheck, view)",
+    domain="terrain", made_by="Tools/Photoreal/terrain (common, dem_fetch, fit, constraints, land, build, evolve, world, placements, fallpath, bakeground, ground, coast, seams, checks, ringcheck, view)",
     files=files, ground=ground,
     ground_not_made=sorted(k for k in list(OLDK) + ["Peat", "Boulder"] if k not in {g["key"] for g in ground}),
     kept_as_today="CliffMacro, FarRock, FarGrass, FarSnow: the shader uses their channel statistics as noise, new pictures there would break its thresholds.",
@@ -58,9 +58,11 @@ doc = dict(
         "Turf freshness tint (Cover_B.b: dry 1.24,1.00,0.78 to fresh 0.74,1.10,0.56), the terracette and tussock bump and the basalt flow bands of the review pictures live in view.py, land_material(); the game shader has to take them over to look the same.",
         "World.json `lakes` (the square water bodies DragonArchipelagoBuilder places) was rewritten from the new `lakes2`: today's old boxes would float over the new land. Use World.json, the masks and the heightmap together, never one without the others.",
         "The review pictures are Blender renders of these files, not the game: water, foam, sky, haze and clouds belong to view.py. A kit piece not exported when a picture was made is stood in by the nearest piece of its family.",
-        "Sheer sea walls need the cliff kit: a heightfield alone stretches there. cliff_placements.json covers the steep ground near the coast (its own covered_share_of_steep_coast says how much).",
+        "THE MAP AND THE PIECES BELONG TOGETHER: both height maps are cut down inside every wall and ledge (as low as 0.6 m above its foot) and meet its turf behind. Without the pieces there are trenches along the coast; with other pieces the ground comes through. HeightAt under a wall therefore gives the floor inside the rock: landing, AI and foliage near sea_wall, wall and band pieces must trace against the pieces.",
+        "The forest floor layer lies only where the forest mask (Masks_4096 R) plants trees; if the scatter is thinner than the mask, thin the layer with it.",
+        "Small relief (hummocks 0.3 to 1 m, stream beds) is in the 8129 map; the 4033 map can only hold what is wider than about 25 m. For the Mac build add a displacement or bump from T_Heath_disp and T_Grass_disp under 60 m.",
         f"cliff_placements.json holds {n_pieces:,} pieces: stream them per cell, Nanite instances only, no actor for each.",
-        "Hang each waterfall on World.json falls[].path, not on the height map: the cliff pieces stand up to 22 m in front of the bare ground and would swallow the water. Of 492 falls over 25 m, 400 show most of their water from in front, 56 part of it, 36 stay hidden in gullies (fallsee.py).",
+        "Hang each waterfall on World.json falls[].path, not on the height map: the cliff pieces stand up to 22 m in front of the bare ground and would swallow the water. ",
         "Settlements.json here belongs to this heightmap: path way-points moved in height only.",
         "Rebuild everything baked from the land: map ink (map_ink.py), scatter, foliage, lair and site snapping, navigation. Nothing of that was run here.",
     ],

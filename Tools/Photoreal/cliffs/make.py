@@ -183,6 +183,9 @@ class Build:
         return float((ar * (q > 2.)).sum() / ar.sum())
 
     def write(self):
+        for M in self.parts:
+            if not all(torch.isfinite(M[k_]).all() for k_ in ("P", "N", "UV", "tint")):
+                raise SystemExit(f"{self.name}: a number that is not finite; nothing written")
         M = {k: (v.cpu().numpy() if torch.is_tensor(v) else v) for k, v in self.merged().items()}
         prims, mats, ims = [], [], []
         for m in np.unique(M["mat"]):

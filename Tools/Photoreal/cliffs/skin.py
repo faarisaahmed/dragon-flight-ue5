@@ -159,7 +159,8 @@ def relax(P, F, uv, isl, anchor, free=None, it=160):
         G = lam[:, None] * (y - uv0)
         for i in range(3):
             G.index_add_(0, f[:, i], (A[:, None] * (e1 * g[i][:, :1] + e2 * g[i][:, 1:])))
-        nx = y - .55 * G / (D + lam)[:, None]
+        nx = y - .33 * G / (D + lam)[:, None]                 # a triangle's stiffness is at most 3 x its diagonal: a larger step can run away
+        nx = uv0 + (nx - uv0).clamp(-5 * anchor, 5 * anchor)
         v, x = nx - x, nx
     return x
 
@@ -257,7 +258,7 @@ def split(K, P, F, isl, il, info):
     free = fr & (calm < .5)
     if free.any():
         uv = fill_in(Fn, uv, free)
-    uv = relax(p, Fn, uv, T(isl, torch.long), .55, free)
+    uv = relax(p, Fn, uv, T(isl, torch.long), 1.6, free, it=500)
     Nc, Na = fast.vnormals(p, Fn), fast.vnormals(P, F)[s]
     w = ss(.94, .80, (Nc * Na).sum(1, keepdim=True))
     nn = Na * (1 - w) + Nc * w

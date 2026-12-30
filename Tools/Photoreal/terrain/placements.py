@@ -14,6 +14,7 @@ import sys
 import numpy as np
 from contourpy import contour_generator
 from scipy import ndimage
+from scipy.spatial import cKDTree
 
 import common as C
 import evolve
@@ -28,6 +29,7 @@ BANDS = {"band_c": 4, "band_a": 6, "band_b": 9}
 ENDS = {1: "cliff_end_r", -1: "cliff_end_l"}
 GULLY = {"cliff_gully_b": 35, "cliff_gully_a": 62}
 STACKS = {"sea_stack_a": 28, "sea_stack_b": 38, "sea_stack_c": 53, "sea_stack_d": 72, "sea_stack_e": 102}
+BELOW = 4.0                                                   # metres every piece goes on below its own z = 0
 LAP = 7.0                                                     # metres two neighbours share
 
 
@@ -413,6 +415,51 @@ def conform(H, places, keep, log=None):
     return out.astype(np.float32)
 
 
+def gaps(H, places, sets=("wall", "band")):
+    """metres of air under the foot of each hill piece on this map: the third largest of nine places along its face (0 or less: it stands in the ground)"""
+    c = S / (H.shape[0] - 1); g = np.full(len(places), -99.)
+    for n, p in enumerate(places):
+        if p["set"] in sets and p["piece"] in FIT:
+            y = np.radians(p["yaw"]); ox, oz = -np.sin(y), np.cos(y); a = np.linspace(-.4, .4, 9) * measure(p["piece"])["w"] * p["scale"]
+            h = ndimage.map_coordinates(H, [(p["z"] + 3 * oz - a * ox + S / 2) / c, (p["x"] + 3 * ox + a * oz + S / 2) / c], order=1, mode="nearest")
+            g[n] = np.sort(p["base"] - p["sink"] - BELOW * p["scale"] - h)[-3]
+    return g
+
+
+def stand(H, H4, keep, k4, out):
+    """No hill piece may hang in the air. Judged on the ground as fitted, on both maps, because a piece lower down can take the ground from one above:
+    up to 5 m short it is let down (its turf takes the hill with it), more and it is left out, with a wall that then stands alone and the rubble of both."""
+    for turn in range(6):
+        g = np.maximum(gaps(conform(H, out, keep), out), gaps(conform(H4, out, k4), out))
+        bad = g > .2
+        print(f"  hanging, round {turn}: {int(bad.sum())} of {int((g > -99).sum())}", flush=True)
+        if not bad.any():
+            break
+        gone = []
+        for n in np.nonzero(bad)[0]:
+            p = out[n]; p["low"] = p.get("low", 0.) + g[n] + .4
+            if p["low"] > 5. or turn >= 3:
+                gone.append(n)
+            else:
+                p["base"] = round(float(p["base"] - g[n] - .4), 2)
+        off = set(gone)
+        wall = [n for n, p in enumerate(out) if p["set"] == "wall" and n not in off]
+        if wall:
+            q = np.array([(out[n]["x"], out[n]["z"]) for n in wall]); t = cKDTree(q)
+            off |= {n for n, d in zip(wall, t.query(q, k=2)[0][:, 1]) if d > 75}
+        if off:
+            t = cKDTree(np.array([(out[n]["x"], out[n]["z"]) for n in off]))
+            left = [(p["x"], p["z"]) for n, p in enumerate(out) if n not in off and p["set"] in ("wall", "sea_wall", "fall")]
+            t2 = cKDTree(np.array(left)) if left else None
+            for n, p in enumerate(out):
+                if p["set"] == "talus" and t.query((p["x"], p["z"]))[0] < 55 and (t2 is None or t2.query((p["x"], p["z"]))[0] > 40):
+                    off.add(n)
+        out = [p for n, p in enumerate(out) if n not in off]
+    for p in out:
+        p.pop("low", None)
+    return out
+
+
 def main():
     import world
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
@@ -433,6 +480,8 @@ def main():
     for q in W["cliffs"].get("stacks", []):
         tall = float(q.get("top", 60)); k = min(STACKS, key=lambda v: abs(np.log(STACKS[v] / tall)))
         out.append(dict(piece=k, x=q["x"], z=q["z"], base=0.0, yaw=0.0, scale=round(tall / measure(k)["top"], 3), sink=0.0, set="named_stack"))
+    H4, k4 = world.coarse(H, keep); k4 = k4.astype(np.float32)
+    out = stand(H, H4, keep, k4, out)
     doc = dict(version=3, generator="Tools/Photoreal/terrain/placements.py",
                note="Metres, web axes: x east, z south (= UE Y), base = height of the piece's own z = 0 before `sink` is taken off. yaw is UE yaw (degrees, x towards y) for a mesh imported so that its face looks along local +Y "
                     "(Blender -y, glTF +z). The world direction of the face is (-sin yaw, cos yaw) in (x, z). No piece is mirrored. Both height maps are fitted to these pieces: use them together. Pieces: Data/Photoreal/Cliffs.", counts={}, placements=out)
@@ -441,8 +490,7 @@ def main():
     o = os.path.join(C.OUT, "cliff_placements.json") if not names else os.path.join(C.CACHE, "place_test.json")
     json.dump(doc, open(o + ".tmp", "w"), separators=(",", ":")); os.replace(o + ".tmp", o)
     print(len(out), "pieces", doc["counts"])
-    H4, k4 = world.coarse(H, keep)
-    N8, N4 = conform(H, out, keep, print), conform(H4, out, k4.astype(np.float32), print)
+    N8, N4 = conform(H, out, keep, print), conform(H4, out, k4, print)
     if names:
         C.write_r16(os.path.join(C.CACHE, "fit_test.r16"), N8); C.write_r16(os.path.join(C.CACHE, "fit4_test.r16"), N4)
     else:

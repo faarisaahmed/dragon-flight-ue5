@@ -37,7 +37,7 @@ def main():
     R = {}
     for f in sorted(glob.glob(OUT + "/*.glb")):
         n = os.path.basename(f)[:-4]
-        bad = tot = 0.
+        bad = tot = tiny = rock = 0.
         Ps, Fs, o, lo, hi, nan = [], [], 0, 9., 0., 0
         for m, P, U, C, F in read(f):
             nan += int((~np.isfinite(P)).sum() + (~np.isfinite(U)).sum())
@@ -60,9 +60,16 @@ def main():
             q = np.sqrt((s + r) / np.maximum(s - r, 1e-9))
             ar = l1 * y2 / 2
             bad += ar[q > 2].sum(); tot += ar.sum()
+            if m.startswith("M_Basalt"):                       # texture islands too small to read as rock: shards
+                k = len(P)
+                c = connected_components(coo_matrix((np.ones(len(F) * 2, "i1"), (np.r_[F[:, 0], F[:, 1]], np.r_[F[:, 1], F[:, 2]])), shape=(k, k)), directed=False)[1][F[:, 0]]
+                n_, a_ = np.bincount(c), np.bincount(c, ar)
+                tiny += a_[(n_ < 200) & (a_ < .3)].sum(); rock += ar.sum()
         d = dict(nan=nan, vertex_albedo=[round(float(lo), 3), round(float(hi), 3)])
         if tot:
             d["stretched_over_2to1_pct"] = round(float(bad / tot * 100), 2)
+        if rock:
+            d["shards_pct"] = round(float(tiny / rock * 100), 2)
         if Ps:
             P, F = np.concatenate(Ps), np.concatenate(Fs)
             _, w = np.unique(np.round(P.astype("f8") * 5000).astype("i8"), axis=0, return_inverse=True)
