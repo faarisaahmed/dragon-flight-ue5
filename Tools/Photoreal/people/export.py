@@ -63,7 +63,7 @@ def thin(p, share, seed=3):
     ar = 0.5 * np.linalg.norm(np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]), axis=1)
     A = np.bincount(inv[F[:, 0]], ar, len(u))
     rng = np.random.default_rng(seed)
-    n = max(4, int(len(u) * share))
+    n = min(max(4, int(len(u) * share)), int((A > 0).sum()))
     pick = rng.choice(len(u), n, replace=False, p=A / A.sum())
     k = min(A.sum() / A[pick].sum(), 1 / share) ** 0.8
     on = np.zeros(len(u), bool); on[pick] = True

@@ -77,8 +77,12 @@ def express(cid, P):
             if k == "eyes":
                 on[:] = False; on[p["F"][p["mi"] == 2].ravel()] = True          # the tear line goes with the lower lid
             q = p["x"][on].astype(float); d, j = t.query(q, k=6); w = 1 / (d + 3e-4) ** 2; y = p["x"].astype(float); y[on] += (uh[j] * (w / w.sum(1, keepdims=True))[..., None]).sum(1); p["x"] = y.astype(np.float32)
-            if k == "brows":                                                # lit like the skin they lie on, not each strip by its own tilt (that made them blue-black)
-                v = vn(x, b["F"])[np.nonzero(head)[0][j]].mean(1); p["N"] = unit(0.85 * unit(v)[p["F"]] + 0.15 * p["N"]).astype(np.float32)
+    vs = vn(x, b["F"])[head]; t = cKDTree(x[head])
+    for k in ("brows", "hair") if cid.startswith("islander_") and "woman" in cid else ("brows",):       # hairs on the skin are lit like the skin, not each strip by its own tilt (that made them blue-black)
+        p = P[k]; y = p["x"].astype(float); d, j = t.query(y, k=6); v = unit(vs[j].mean(1)); w = np.clip((0.014 - d[:, 0]) / 0.006, 0, 1) * (0.85 if k == "brows" else 0.75); q = y[p["F"]]; f = ((np.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0]) * v[p["F"]].mean(1)).sum(1) < 0) & (w[p["F"]].min(1) > 0.4)
+        for c_ in ("F", "N", "uv", "uv2", "col"):                             # and all of them face outwards
+            p[c_] = p[c_].copy(); p[c_][f] = p[c_][f][:, ::-1]
+        w = w[p["F"]][..., None]; p["N"] = unit(w * v[p["F"]] + (1 - w) * p["N"]).astype(np.float32)
 
 
 def bearing(cid, P, B):

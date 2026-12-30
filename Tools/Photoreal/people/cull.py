@@ -20,7 +20,7 @@ from seen import pose4, sparse  # noqa: E402
 
 FR = [("idle", 0), ("idle", 120), ("walk", 0), ("walk", 14), ("walk", 28), ("walk", 42), ("walk", 56), ("run", 0), ("run", 7), ("run", 15), ("run", 22), ("run", 30), ("run", 37), ("creep", 5), ("creep", 20), ("creep", 35), ("creep", 55),
       ("net_throw", 5), ("net_throw", 15), ("net_throw", 25), ("net_throw", 35), ("net_throw", 45), ("net_throw", 55), ("fall_back", 10), ("fall_back", 20), ("fall_back", 35), ("guard", 40), ("carry", 10), ("rope_haul", 10), ("rope_haul", 30), ("horn_blow", 40),
-      ("sit", 0), ("sit", 60), ("cower", 20), ("cower", 60), ("kneel_tend", 20), ("call_wave", 20), ("walk_old", 20), ("idle_f", 20), ("run_f", 12), ("net_cast", 40)]
+      ("sit", 0), ("sit", 60), ("cower", 20), ("cower", 60), ("kneel_tend", 20), ("call_wave", 20), ("walk_old", 20), ("idle_f", 20), ("run_f", 12), ("net_cast", 40), ("walk_f", 0), ("walk_f", 14), ("walk_f", 30)]
 np.seterr(all="ignore")
 AZ = [(a, e) for a, e in ((0, 0), (60, 0), (120, 0), (180, 0), (240, 0), (300, 0), (30, 38), (150, 38), (210, 38), (330, 38), (0, -30), (180, -30))]
 
@@ -126,7 +126,7 @@ def layers(B, P, frames=FR):
             t1, _, z1 = raster(S, F, Hp, Wp); r1 = np.where(t1 >= 0, rk[np.maximum(t1, 0)], 0); bad = np.zeros(t1.shape, bool); by = np.zeros(t1.shape, int)
             for g in sorted(set(rk[rk > 1])):
                 sub = np.nonzero((rk == g) & front)[0]; t2, _, z2 = raster(S, F[sub], Hp, Wp); i2 = sub[np.maximum(t2, 0)]; m = (t2 >= 0) & (r1 > 0) & (r1 < g) & front[np.maximum(t1, 0)] & (z2 - z1 < 0.022) & (z2 >= z1) & ~(fore[np.maximum(t1, 0)] & ~fore[i2]) & ~bad; bad |= m; by[m] = i2[m] + 1
-            rim = bad & edge[np.maximum(by - 1, 0)]; bad &= ~rim; tot = tot + np.array([bad.sum(), rim.sum()]); i, j = t1[bad], by[bad] - 1; ko += np.bincount(t1[bad | rim], minlength=len(F)); ok += np.bincount(t1[(t1 >= 0) & ~bad & ~rim], minlength=len(F))
+            by0 = by; rim = bad & edge[np.maximum(by - 1, 0)]; bad &= ~rim; tot = tot + np.array([bad.sum(), rim.sum()]); i, j = t1[bad], by[bad] - 1; ko += np.bincount(t1[(bad | rim) & (rk[np.maximum(by0 - 1, 0)] != 3)], minlength=len(F)); ok += np.bincount(t1[(t1 >= 0) & ~bad & ~rim], minlength=len(F))
             for key, cnt in zip(*np.unique(o["part"][i] * 1000 + o["part"][j], return_counts=True)):
                 pairs[key] = pairs.get(key, 0) + cnt
         t = tot / len(az) / (k / 100) ** 2; per[clip] = [max(a, round(float(b), 2)) for a, b in zip(per.get(clip, (0, 0)), t)]
@@ -266,7 +266,13 @@ def run(cid, report):
             hd = p["W"][:, B.bi["head"]] + p["W"][:, B.bi["neck_01"]] > 0.5
             top = ~hid & hd & (p["x"][:, 2] > B.H("head")[2] + 0.075)           # scalp and brow: only what headgear leaves in sight
             good |= ~hid[F].any(1) & ~top[F].all(1)                       # face, ears, neck, hands always stay
-            keep = rings(F, len(p["x"]), good, 3)
+            dom = np.array([b.split("_")[0] for b in B.bones])[p["W"][F].sum(1).argmax(1)]; bad = ~np.isin(dom, ["head", "neck", "hand", "thumb", "index", "middle", "ring", "pinky"]) & (k > 0.7 * s)       # shoulders and chest that come through more than they show
+            for _ in range(2):
+                v = np.zeros(len(p["x"])); c = np.zeros(len(p["x"]))
+                for j in range(3):
+                    np.add.at(v, F[:, j], bad); np.add.at(c, F[:, j], 1)
+                bad = bad | ((v / np.maximum(c, 1))[F].mean(1) > 0.4) & (s < 3 * k + 20)
+            good &= ~bad; keep = rings(F, len(p["x"]), good, 2) & ~bad
             vis = np.ones(len(p["x"]), bool); vis[F.ravel()] = False; vis[F[good].ravel()] = True
             fn = np.cross(p["x"][F[:, 1]] - p["x"][F[:, 0]], p["x"][F[:, 2]] - p["x"][F[:, 0]])
             vn = np.zeros_like(p["x"])

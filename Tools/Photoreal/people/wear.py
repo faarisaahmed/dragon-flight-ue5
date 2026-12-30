@@ -156,12 +156,13 @@ class Wear:
             e.setdefault(k[0], []).append(np.linalg.norm(lbs(S, q["W"], q["bind"]) - T[k], axis=1)[free])
         print(f"   {n} weights: mm from the cloth, mean/p95 " + ", ".join(f"{k} {1000 * np.mean(v):.0f}/{1000 * np.percentile(v, 95):.0f}" for k, v in e.items()) + "; % with a leg through " + ", ".join(f"{k} {v:.1f}" for k, v in bad.items()), flush=True)
 
-    def skirt(s, n, free, wz, wide=0.18, top=0.20, calf=0.3, side=0.48, back=0.74):
+    def skirt(s, n, free, wz, wide=0.18, top=0.20, calf=0.3, side=0.48, back=0.74, sag=0.2):
         """Weights of a skirt. Solved ones (below) come nearer to the simulated cloth on average but let the thighs out; this field never does: each half goes
         fully with its own thigh in front (sides and back less, they hang down when he sits), the change from left to right is a hand's breadth wide, below the knee the calf has a share."""
         q = s.g[n]; B = s.B; x = q["T"][s.i0]; S = B.skinmats(s.idle); at = lambda b: (S[B.bi[b]] @ np.r_[B.H(b), 1])[:3]; hl, hr, kn = at("thigh_l"), at("thigh_r"), at("calf_l")[2]; ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
         cy = (hl[1] + hr[1]) / 2; e = np.stack([x[:, 0] - (hl[0] + hr[0]) / 2, x[:, 1] - cy], 1); fr = -e[:, 1] / np.linalg.norm(e, axis=1)            # 1 in front, -1 behind
-        g = ss((wz - 0.02 - x[:, 2]) / top) * np.where(fr > 0, side + (1 - side) * ss(fr * 1.6), side + (back - side) * ss(-fr * 1.3)); r = ss(((x[:, 0] - (hl[0] + hr[0]) / 2) / wide + 1) / 2); c = ss((kn + 0.05 - x[:, 2]) / 0.25) * calf; V = np.zeros_like(q["W"]); V[:, B.bi["pelvis"]] = 1 - g
+        g = ss((wz - 0.02 - x[:, 2]) / top) * np.where(fr > 0, side + (1 - side) * ss(fr * 1.6), side + (back - side) * ss(-fr * 1.3)); r = ss(((x[:, 0] - (hl[0] + hr[0]) / 2) / wide + 1) / 2); c = ss((kn + (0.11 if calf > 0.5 else 0.05) - x[:, 2]) / (0.17 if calf > 0.5 else 0.25)) * (calf + (0.98 - calf) * np.clip(fr * 2, 0, 1) * (calf > 0.5))
+        g = g * (1 - sag * np.exp(-((x[:, 0] - (hl[0] + hr[0]) / 2) / 0.085) ** 2) * np.clip(fr * 1.5, 0, 1)); V = np.zeros_like(q["W"]); V[:, B.bi["pelvis"]] = 1 - g          # between the legs it sags instead of rising with the thighs
         for d, k in (("l", r), ("r", 1 - r)):
             V[:, B.bi["thigh_" + d]] = g * k * (1 - c); V[:, B.bi["calf_" + d]] = g * k * c
         W = np.where(free[:, None], V, q["W"]); A = fitw.adj(q["F"], len(x))
@@ -177,7 +178,7 @@ class Wear:
             a, b = at("thigh_" + d), at("calf_" + d); m = x[:, 0] * np.sign(a[0]) > 0; e = (b - a) / np.linalg.norm(b - a); t = ((x - a) @ e).clip(0, None)[:, None]; v = np.clip((a[2] + 0.02 - x[:, 2]) / 0.10, 0, 1); y[m] = (x + (a + e * t - x) * (u * v)[:, None])[m]
         q["T"][s.i0] = y; q["bind"] = unlbs(S, q["W"], y)
 
-    def unfold(s, n, above, rounds=2, more=36):
+    def unfold(s, n, above, rounds=2, more=36, keep=None):
         """Small creases pressed flat onto themselves (neckline, armholes) read as tears: the upper part is calmed a little everywhere, much where cloth lies
         folded over, and kept clear of the skin. The fine folds stay in the normal map."""
         q = s.g[n]; F = q["F"]; x = q["T"][s.i0].copy(); m = len(x); e = np.unique(np.sort(np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 1), axis=0); r = np.unique(np.sort(RM.border(F), 1), axis=0); rim = np.zeros(m, bool); rim[r.ravel()] = True
@@ -194,6 +195,8 @@ class Wear:
         for v in (1.0, 1.0, 0.6, 0.3):
             bad = np.maximum(bad, (A(bad[:, None])[:, 0] > 0.05) * v)
         bad *= up > 0
+        if keep is not None:
+            bad[keep | rim] = 0
         for k in range(rounds + more):
             g = (up * 0.5 if k < rounds else bad * 0.6)[:, None]; y = np.where(rim[:, None], mean(x, r), A(x)); x = x + g * (y - x)
             if k % 4 == 3 or k > rounds + more - 3:
@@ -279,12 +282,17 @@ def dress(cid):
     main = next(n for n in MAIN if n in g); S0 = B.skinmats(s.start)
     q = s.sheet(main, g[main], 0.0165 if main == "kirtle" else 0.0155); s.armholes(main); x, W = q["x"], q["W"]; arm = W[:, arms].sum(1); belt = (np.abs(x[:, 2] - wz) < 0.014) & (arm < 0.2); neck = (np.hypot(x[:, 0], x[:, 1] - nk[1]) < 0.12) & (x[:, 2] > nk[2] - 0.05)
     s.sim(main, (x[:, 2] > wz - 0.014) | (arm > 0.2), first=belt | neck); s.unfold(main, wz + 0.03)
-    free = (q["T"][s.i0][:, 2] < wz - 0.03) & (arm < 0.2); s.skirt(main, free, wz, **(dict(calf=0.85, back=0.96, side=0.75) if main == "kirtle" else dict(calf=0.25))); hem = np.percentile(q["T"][s.i0][free][:, 2], 3); s.shapes(main); lay = [main]
+    free = (q["T"][s.i0][:, 2] < wz - 0.03) & (arm < 0.2); s.skirt(main, free, wz, **(dict(calf=0.85, back=0.96, side=0.75) if main == "kirtle" else dict(calf=0.25, sag=0.16))); hem = np.percentile(q["T"][s.i0][free][:, 2], 3); s.shapes(main); lay = [main]
     for n in ("jerkin", "mail"):
         if n in g:
             q = s.sheet(n, g[n], 0.0165); s.carry(n); s.lie(n, lay, reach=0.07, smooth=16); lay.append(n)
     if "apron" in g:
-        q = s.sheet("apron", g["apron"], 0.0175); s.sim("apron", q["x"][:, 2] > wz - 0.012, under=(main,)); s.skirt("apron", np.ones(len(q["x"]), bool), wz, calf=0.85, back=0.96, side=0.75); s.shapes("apron")
+        q = s.sheet("apron", g["apron"], 0.0175); s.sim("apron", q["x"][:, 2] > wz - 0.012, under=(main,)); s.skirt("apron", np.ones(len(q["x"]), bool), wz, calf=0.85, back=0.96, side=0.75)
+        m = s.g[main]; y = q["T"][s.i0]; z = m["T"][s.i0]; leg = np.nonzero(m["W"][:, [B.bi[b] for b in B.bones if b.split("_")[0] not in ("pelvis", "spine", "thigh", "calf")]].sum(1) < 0.01)[0]; d, i = cKDTree(z[leg]).query(y, k=6); i = leg[i]; w = 1 / (d + 0.004); w /= w.sum(1, keepdims=True); W = np.einsum("nk,nkb->nb", w, m["W"][i]); A = fitw.adj(q["F"], len(y))
+        for _ in range(8):
+            W = 0.5 * W + 0.5 * A(W)
+        W = np.maximum(W - np.sort(W, 1)[:, -5][:, None], 0); n = BD.unit(np.einsum("nk,nkj->nj", w, vnormals(z, m["F"])[i]))          # it lies on the skirt: one field of weights for both, and some ease
+        y = y + n * (0.012 * np.clip((wz - 0.03 - y[:, 2]) / 0.12, 0, 1))[:, None]; q["T"][s.i0] = y; q["W"] = top4(W); q["bind"] = unlbs(B.skinmats(s.idle), q["W"], y); s.shapes("apron")
     for n in ("sash", "bandolier"):
         if n in g:
             q = s.sheet(n, g[n], 0.0140 if n == "sash" else 0.0120); s.carry(n); s.lie(n, [k for k in lay if k != "sash"], reach=0.06, smooth=12); lay.append(n)
@@ -295,7 +303,7 @@ def dress(cid):
             V = 0.5 * V + 0.5 * A(V)
         q["W"] = top4(V); q["bind"] = unlbs(B.skinmats(s.idle), q["W"], y)
     if "aventail" in g:
-        q = s.sheet("aventail", g["aventail"], 0.0110); x = q["x"]; q["W"][:] = 0; q["W"][:, B.bi["head"]] = 1; s.sim("aventail", x[:, 2] > np.quantile(x[:, 2], 0.90), under=tuple(lay), only_idle=True, bend=2e-6, density=6.0)
+        q = s.sheet("aventail", g["aventail"], 0.0110); x = q["x"]; q["W"][:] = 0; q["W"][:, B.bi["head"]] = 1; s.sim("aventail", x[:, 2] > np.quantile(x[:, 2], 0.90), under=tuple(lay), only_idle=True, bend=2e-6, density=6.0); s.unfold("aventail", -9.0, rounds=8, more=40)          # its corners had rolled up
         low = q["T"][s.i0][:, 2]; H = q["W"].copy(); s.lie("aventail", lay, reach=0.02, smooth=6); a = np.clip((low - np.quantile(low, 0.05)) / 0.07, 0, 1)[:, None]; q["W"] = top4(q["W"] * (1 - a) * 0.6 + H * (0.4 + 0.6 * a)); q["bind"] = unlbs(B.skinmats(s.idle), q["W"], q["T"][s.i0])
     if "breeks" in g:
         BD.slim_breeks(s.D, g, np.percentile(g[main]["bind"][:, 2], 0.5)); m = g["breeks"]; m["x"] = lbs(S0, m["W"], m["bind"]); q = s.sheet("breeks", m, 0.0170); q["bind"] = unlbs(S0, q["W"], q["x"]); q["T"] = {s.i0: lbs(B.skinmats(s.idle), q["W"], q["bind"])}; s.slim("breeks", hem)
@@ -304,7 +312,7 @@ def dress(cid):
         for _ in range(12):
             c["W"] = 0.5 * c["W"] + 0.5 * A(c["W"])
         c["W"] = top4(c["W"]); hold = (np.linalg.norm(x - pin, axis=1) < 0.055) | (x[:, 2] > nk[2] + 0.005) & (x[:, 1] > nk[1])
-        s.sim("cloak", hold, under=(main,), arms=30, bend=5e-5, density=0.7); s.solve("cloak", np.ones(len(x), bool), CLOAK, through=False); V = c["W"].copy(); y = c["T"][s.i0]; s.lie("cloak", (main,), reach=0.03, smooth=30); sz = (B.skinmats(s.idle)[B.bi["upperarm_l"]] @ np.r_[B.H("upperarm_l"), 1])[2]
+        s.sim("cloak", hold, under=(main,), arms=30, bend=5e-5, density=0.7); s.unfold("cloak", -9.0, rounds=0, more=16, keep=np.linalg.norm(x - pin, axis=1) < 0.17); s.solve("cloak", np.ones(len(x), bool), CLOAK, through=False); V = c["W"].copy(); y = c["T"][s.i0]; s.lie("cloak", (main,), reach=0.03, smooth=30); sz = (B.skinmats(s.idle)[B.bi["upperarm_l"]] @ np.r_[B.H("upperarm_l"), 1])[2]
         a = np.clip((y[:, 2] - (sz - 0.15)) / 0.13, 0, 1); a = (a * a * (3 - 2 * a))[:, None]; V = V * (1 - a) + c["W"] * a                                    # on the shoulders it goes with the dress under it
         for d, k in (("l", 1), ("r", -1)):                                       # its sides give way to the elbows
             e = (B.skinmats(s.idle)[B.bi["lowerarm_" + d]] @ np.r_[B.H("lowerarm_" + d), 1])[:3]; t = np.clip((y[:, 0] * k - 0.10) / 0.13, 0, 1) * np.clip((sz + 0.02 - y[:, 2]) / 0.12, 0, 1) * np.clip((y[:, 2] - e[2] + 0.30) / 0.22, 0, 1); t = (0.22 * t * t * (3 - 2 * t))[:, None]; V *= 1 - t; V[:, B.bi["upperarm_" + d]] += t[:, 0]
