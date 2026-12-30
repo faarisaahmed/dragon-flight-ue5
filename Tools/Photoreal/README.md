@@ -3,17 +3,18 @@
 Goal: replace the art of the world of *Gestr* (a North Atlantic, Norse-Gaelic archipelago at 64 N: Faroes, Lofoten, Hebrides,
 Iceland; about 900-1000 AD) with models that hold up as **photographs**. The dragon is NOT part of this pass: do not touch it.
 
-## Round two (from 29 December 2026)
-Round one is finished: every area was built, reviewed, reworked and reviewed again (scores: timber 6.8, cliffs 6.8, harbour 6.4,
-stone and turf 6.3, plants 6.1, terrain 5.5, birds 5.2, people 5.0, mammals 4.7). Round two fixes what the second reviews found, two
-areas at a time. The full review and the artist's own report of each area are in `Data/Photoreal/_review/pass2/<area>.json`.
+## Round three (from 30 December 2026)
+Scores after round two (out of 10): buildings 7.2, harbour 6.9, plants 6.6, mammals 6.1, birds 5.9, people 5.8, land 5.7. Round three
+goes only for what gives the picture away, worst first, and ends with full scenes made from the exported files. The full reviews and
+the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
 - Go on from the scripts and files that exist. Start something again only where the review shows that the method itself fails.
 - Work in the order of what a player sees most: from the dragon's back at 20-300 m first, then standing beside it, then 1 m away.
-- The owner's usage is limited. Fix blockers and majors, then stop: no endless polishing. Look at pictures at 1000 px or less unless
+- The owner's usage is limited. Fix what your brief names, then stop: no endless polishing. Look at pictures at 1000 px or less unless
   a detail needs more, and several per contact sheet. Do not print long logs or big files.
 - Scripts are committed to a public repository every two hours by the coordinator: no personal paths, names or keys in them, and keep
   them in a state that runs. Name every source and licence.
 - What only the Unreal importer can solve goes into your manifest under `importer`; do not count on it to hide a fault in the file.
+- The elkhound is one single animal near the camera: its LOD0 may use up to 120 k triangles.
 
 ## The bar
 - **Approved look (29 December 2026):** the user saw `_review/progress_5_*.jpg`, liked the style overall and singled out the
