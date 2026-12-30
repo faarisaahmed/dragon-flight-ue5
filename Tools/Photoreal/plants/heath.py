@@ -33,7 +33,7 @@ def crow_shoot(seed, L=.05, red=.12, n=26, berry=False, lite=False):
 
 def crowberry_mat(size=1.0, seed=1, dens=1.0):
     """A springy evergreen mat, 5-9 cm deep, shoots turned up at the tips and red where the wind burns them."""
-    rng, g, hf, z, lush = base(size, seed, "pl_peat")
+    rng, g, hf, z, lush = base(size, seed, "pl_heathfloor")
     t = [crow_shoot(i, .045 + .008 * i, [.05, .12, .5, .1, .15][i], berry=i == 4, lite=i in (1, 2, 3)) for i in range(5)]
     n = int(2700 * dens * size * size)
     p = tile_points(rng, n, size, clump=.35, nclump=int(40 * size * size), r=.05)
@@ -89,13 +89,13 @@ def woolly_sprig(seed, L=.026):
         for i in range(n):
             t = (i + .5) / n
             p, d = interp(q, t)
-            R_.append(p); D_.append(perp(r, d, .62 - .30 * t + r.normal(0, .15), i * 2.4)); U_.append(d); S_.append(l * r.uniform(.9, 1.5)); W_.append(.0017)
-    dress(ax, 12, .0062)
+            R_.append(p); D_.append(perp(r, d, .62 - .30 * t + r.normal(0, .15), i * 2.4)); U_.append(d); S_.append(l * r.uniform(.8, 1.6)); W_.append(.00075)
+    dress(ax, 12, .0036)
     for i in range(5):
         p, d = interp(ax, .25 + .15 * i)
-        dress(path(r, p, perp(r, d, .8), L * r.uniform(.16, .30), 3, .2, up=.3), 5, .0048)
+        dress(path(r, p, perp(r, d, .8), L * r.uniform(.16, .30), 3, .2, up=.3), 5, .0032)
     n = len(R_)
-    diamonds(g, "pl_heath", np.array(R_), np.array(D_), np.array(U_), np.array(S_), np.array(W_), 28, mid=.36, fold=-.3, bend0=.15, bends=.15, tint=r.normal(.5, .14, n), curl=r.normal(.05, .12, n))
+    diamonds(g, "pl_heath", np.array(R_), np.array(D_), np.array(U_), np.array(S_), np.array(W_), 28, mid=.30, fold=-.3, bend0=.15, bends=.15, tint=r.normal(.5, .14, n), curl=r.normal(.15, .45, n))
     return g
 
 
@@ -103,7 +103,8 @@ def woolly_mat(size=1.0, seed=1, n=2700):
     """Woolly fringe-moss heath: a soft grey-green blanket with hummocks, whitest on the crests where it is dry."""
     rng, g = np.random.default_rng(seed), Geo()
     hf0 = mat_sheet(g, "pl_woolly", size, res=int(24 * size), uvrep=2 * size)
-    hum = lambda q: .055 * tile_noise(q, 1.0, 1234, 4, 2) ** 1.5  # noqa: E731
+    inside = lambda q: np.prod(P.smooth(np.minimum(q % 1.0, 1 - q % 1.0), .02, .30), axis=1)  # noqa: E731  (own relief per seed, none at the border)
+    hum = lambda q: .055 * tile_noise(q, 1.0, 1234, 4, 2) ** 1.5 + .06 * inside(q) * (tile_noise(q, 1.0, 1300 + seed, 5, 2) - .35)  # noqa: E731
     m = int(n * size * size)
     p = tile_points(rng, m, size)
     e = .004

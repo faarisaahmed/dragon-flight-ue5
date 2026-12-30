@@ -18,6 +18,7 @@ import studio as S  # noqa: E402
 _load = S.load
 PLANTS = os.path.join(S.ROOT, "Data", "Photoreal", "Plants")
 TRANS = {}
+SPEC = {}
 MACRO = .9       # strength of the slow world-space tint drift (6 m wide), as in Unreal's landscape macro noise
 
 
@@ -27,6 +28,7 @@ def trans_of(path):
         n, _ = struct.unpack("<I4s", f.read(8))
         d = json.loads(f.read(n))
     for m in d.get("materials", []):
+        SPEC[m["name"]] = m.get("extensions", {}).get("KHR_materials_specular", {}).get("specularFactor", 1)
         e = m.get("extensions", {}).get("KHR_materials_diffuse_transmission")
         if e:
             t = e.get("diffuseTransmissionColorTexture")
@@ -80,7 +82,7 @@ def fix(m, inst=False):
         L(src, mu.inputs["A"]); L(mx.outputs["Result"], mu.inputs["B"])
         return mu.outputs["Result"]
     L(tinted(tx.outputs["Color"]), b.inputs["Base Color"])
-    b.inputs["Specular IOR Level"].default_value = 0.4
+    b.inputs["Specular IOR Level"].default_value = 0.4 * SPEC.get(name, 1)
     if fac <= 0:
         return
     tr = nt.nodes.new("ShaderNodeBsdfTranslucent")

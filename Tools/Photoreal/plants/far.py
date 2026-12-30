@@ -1,4 +1,4 @@
-"""The same ground from far away: bakes a tiling 8 x 8 m picture (colour, normal, roughness) looking straight down on the exported patches,
+"""The same ground from far away: bakes a tiling 16 x 16 m picture (colour, normal, roughness) looking straight down on the exported patches,
 so the landscape under and beyond the plants has exactly their colour.  bl.py plants/far.py -- [turf moor bog], then python3 far.py"""
 import json
 import os
@@ -14,7 +14,7 @@ except ImportError:      # second half, in plain Python: write the texture sets
         d = {q: a.astype(np.float32) for q, a in np.load(f).items()}
         k = f.split("_")[-1][:-4]
         gain = GAIN.get(k, (1, 1, 1))
-        T.save("pl_far_" + k, np.clip(d["c"] * np.array(gain, np.float32), .004, .8), d["n"], np.full(d["c"].shape[:2], .88, np.float32), ao=np.clip(d["v"], .2, 1))
+        T.save("pl_far_" + k, np.clip(d["c"] * np.array(gain, np.float32), .004, .8), d["n"], np.full(d["c"].shape[:2], .88, np.float32), ao=np.ones(d["c"].shape[:2], np.float32))      # the gain already holds the shade between the plants
     sys.exit()
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
@@ -22,13 +22,8 @@ import scene as C  # noqa: E402
 import studio as S  # noqa: E402
 import view as V  # noqa: E402
 V.MACRO = 0          # the pictures carry no large-scale tint: the landscape adds it
-N, RES = 8, 2048
-SETS = dict(turf=["PL_turf_short_1m_a", "PL_turf_short_1m_b", "PL_turf_flower_1m_a"], fescue=["PL_fescue_long_1m_a", "PL_fescue_long_1m_b"], moor=["PL_heather_flower_1m_a", "PL_heather_flower_1m_b"],
-            heath=["PL_heather_green_1m_a", "PL_heather_green_1m_b"], bog=["PL_bog_1m_a", "PL_bog_1m_b", "PL_bog_1m_c", "PL_bog_1m_d"], sedge=["PL_sedge_wet_1m_a", "PL_sedge_wet_1m_b"])
-
-
-OVER = dict(turf=[("PL_fescue_mid_drift_b", 5, .4, .7)], fescue=[("PL_fescue_clump_a", 40, .8, 1.2), ("PL_fescue_drift_a", 22, .8, 1.1)], moor=[("PL_heather_flower_drift_a", 46, .7, 1.1), ("PL_heather_flower_drift_b", 46, .7, 1.1)],
-            heath=[("PL_heather_green_drift_a", 22, .7, 1.1), ("PL_heather_green_drift_b", 22, .7, 1.1)], bog=[("PL_sedge_drift_a", 9, .4, .8)], sedge=[("PL_sedge_drift_a", 24, .8, 1.1)])
+N, RES = 16, 2048
+KINDS = ("turf", "fescue", "moor", "heath", "bog", "sedge")
 
 
 def shot(path):
@@ -43,24 +38,29 @@ def shot(path):
 
 
 def main():
-    for k in [a for a in sys.argv[sys.argv.index("--") + 1:]] or SETS:
+    for k in [a for a in sys.argv[sys.argv.index("--") + 1:]] or KINDS:
         S.reset(); C.LIB.clear(); S.cycles((RES, RES), 48)
         sc = bpy.context.scene
         sc.view_settings.view_transform = "Raw"; sc.view_settings.exposure = 0
         sc.cycles.use_denoising = False
         r = np.random.default_rng(5)
-        g = r.permutation(np.resize(np.arange(len(SETS[k])), N * N)).reshape(N, N)
-        for i in range(-1, N + 1):
-            for j in range(-1, N + 1):
-                C.put(SETS[k][g[i % N, j % N]], i, j)
-        # whole pieces laid over the grid, repeated across the borders, so that neither the grid nor the 8 m picture shows a seam
-        for nm, n, s0, s1 in OVER.get(k, ()):
-            for _ in range(n):
-                x, y, a, z = r.uniform(0, N), r.uniform(0, N), r.random() * 6.28, r.uniform(s0, s1)
-                for dx in (-N, 0, N):
-                    for dy in (-N, 0, N):
-                        if -1.6 < x + dx < N + 1.6 and -1.6 < y + dy < N + 1.6:
-                            C.put(nm, x + dx, y + dy, 0, a, z)
+
+        def wrap(nm, x, y, a, z):
+            for dx in (-N, 0, N):
+                for dy in (-N, 0, N):
+                    if -5 < x + dx < N + 5 and -5 < y + dy < N + 5:
+                        C.put(nm, x + dx, y + dy, 0, a, z)
+        t, p4 = C.of(k, 1), C.of(k, 4)
+        if k == "turf":
+            t = [q for q in t for _ in range(3)] + ["PL_turf_flower_1m_a"]
+        for i in range(N):
+            for j in range(N):
+                a = r.integers(4) * np.pi / 2 * C.KIND[k][2]
+                c = np.array([[np.cos(a), -np.sin(a)], [np.sin(a), np.cos(a)]]) @ [-.5, -.5]
+                wrap(t[r.integers(len(t))], i + .5 + c[0], j + .5 + c[1], a, 1)
+        # the uneven 4 m patches over about half of it, repeated across the borders: thick and thin places wider than a tile, and no seam
+        for _ in range(16 if C.KIND[k][2] else 44):
+            wrap(p4[r.integers(len(p4))], r.uniform(0, N), r.uniform(0, N), r.uniform(-C.KIND[k][1], C.KIND[k][1]), r.uniform(.7, 1.1))
         cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); sc.collection.objects.link(cam); sc.camera = cam
         cam.data.type = "ORTHO"; cam.data.ortho_scale = N; cam.location = (N / 2, N / 2, 5); cam.data.clip_end = 20
         w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True

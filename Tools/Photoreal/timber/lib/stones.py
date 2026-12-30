@@ -681,8 +681,9 @@ def core(g, place, L, H, rng, back=.17, mat="ST_TurfOld", res=.09, col=.85, clos
     k = np.arange(z0, max(h.max(), z0 + res * 2), res)
     S, Z = np.meshgrid(s, k, indexing="ij")
     Y = -back + .02 * st.NZ(np.stack([S, Z, Z * 0], -1), 5.0, 3)
+    Z = np.where(Z - res < h[:, None] - .05, np.minimum(Z, h[:, None] - .03), Z)
     P = place(S.ravel(), Y.ravel(), Z.ravel())
-    ok = (Z < h[:, None] - .04)
+    ok = (Z - res < h[:, None] - .05)                                       # the top row is cut to the wall head: no daylight under the cap
     if skip is not None:
         bad = np.asarray(skip(s), bool)
         w = max(1, int(np.ceil(inset / (s[1] - s[0]))))

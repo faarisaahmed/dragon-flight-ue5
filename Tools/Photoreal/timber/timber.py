@@ -52,9 +52,12 @@ def finish(g, name, front, smoke=None, door=None, ridge=None, hearth=None):
             g.p[m] = [(p, n, (uv * [1, .5]).astype("f4"), c, t, u1) for p, n, uv, c, t, u1 in g.p[m]]
     b = g.tris(True)
     pl = sum(v for m, v in b.items() if m.startswith("pl_"))
-    k = float(np.clip((TRIS - pl) / max(sum(b.values()) - pl, 1), .36, 1))                                 # solid parts are thinned, only as far as the budget asks
+    own = {m: b.get(m, 0) for m in ("HB_Fleece", "ST_Cod")}                                              # fleeces, fish and firewood come on top: logs and stones keep the detail they had
+    rest = sum(b.values()) - pl - sum(own.values()) - H.MORE[0]
+    H.MORE[0] = 0
+    k = float(np.clip((TRIS - .92 * pl) / max(rest, 1), .36, 1))                                 # solid parts are thinned, only as far as the budget asks
     if k < 1:
-        big = {m: k for m, v in b.items() if not m.startswith("pl_") and m != "TB_Carve" and v > 9000}
+        big = {m: max(k, .5) if m in own else k for m, v in b.items() if not m.startswith("pl_") and m != "TB_Carve" and v > 9000}
         Q.thin(g, big, maxerr=2.5e-6 if sum(b.values()) > 3e6 else 7e-7)
         Q.thin(g, {"TB_Carve": .55}, maxerr=1e-7)                                                          # the cut edges must stay clean
         print(name, "thinned", {m: round(g.tris(True)[m] / b[m], 2) for m in big}, flush=True)
@@ -749,6 +752,13 @@ def tall_b(name="tall_b"):
         a, b, o = np.array([*a, z1 + .09]), np.array([*b, z1 + .09]), np.array([*o, 0.0])
         d = norm(b - a)
         B.plank(wd, a + o * .15 - d * .2, b + o * .15 + d * .2, .19, .036, norm(o * .62 + Z3), rng, SP, tint(rng, .85, 1), splits=2)
+    own = H.M_.fork(rng)
+    for a, b, o in (((-L / 2, -W / 2), (L / 2, -W / 2), (0, -1)), ((L / 2, W / 2), (-L / 2, W / 2), (0, 1)), ((L / 2, -W / 2), (L / 2, W / 2), (1, 0)), ((-L / 2, W / 2), (-L / 2, -W / 2), (-1, 0))):
+        a, b, o = np.array([*a, z1 + .005]), np.array([*b, z1 + .005]), np.array([*o, 0.0])       # the storey beam the drip board lies on: it fills the height between the two tiers of boards
+        d = norm(b - a)
+        B.beam(wd, a + o * .055 - d * .10, b + o * .055 + d * .10, .15, .21, own, col=tint(own, .7, .92), checks=4)
+        for q in np.arange(.55, L if o[1] else W, 1.15):
+            B.trenail(wd, a + d * q + o * .13 + Z3 * .02, o, own, .014, .016)
     x = L / 2 + .04
     H.door(wd, R.At((x, 0, z0), (1, 0, 0)), dw, dh, rng, ajar=1.2, hinge=-1)
     H.homely(wd, rng, R.At((x, 0, z0), (1, 0, 0)), -.02)
@@ -940,7 +950,8 @@ def stilt_b(name="stilt_b"):
     rf = Roof(L, W, He + .08, 6.16, oe=.42, og=.40, sag=.05, x0=xc, seed=25)
     dw, dh, x1 = .84, 1.60, xc + L / 2
     ops = [("+x", .3, dw + .28, zd, zd + dh + .24), ("+x", -1.3, .54, zd + .98, zd + 1.40), ("-y", xc, .58, zd + .98, zd + 1.40)]
-    H.log_house(wd, rng, L, W, zd, He, rf, h=.235, w=.185, proj=.22, x0=xc, ops=ops, clipz=.055)
+    lh = lambda q, r_, o: H.log_house(q, r_, L, W, zd, He, rf, h=.235, w=.185, proj=.22, x0=xc, ops=o, clipz=.055)  # noqa: E731
+    lh(wd, H.M_.fork(rng, lambda q: lh(q, rng, ops)), ops[:2] + [("-y", 0.0, .58, zd + .98, zd + 1.40)])       # openings are measured from the middle of the house, not from the world's zero
     H.door(wd, R.At((x1 + .075, .3, zd), (1, 0, 0)), dw, dh, rng, ajar=1.2, hinge=-1)
     H.homely(wd, rng, R.At((x1, .3, zd), (1, 0, 0)), .0, d=.9, w=1.4, fish=False)
     H.light(wd, R.At((x1 + .045, -1.3, zd + 1.03), (1, 0, 0)), .40, .32, rng, "ajar")
@@ -1509,6 +1520,8 @@ def ropewalk_a(name="ropewalk_a"):
     R.slab(g, (-hl + 1.0, 0), 1.3, .85, .55, rng, .25, .1)
     X_, Y_ = np.meshgrid(np.linspace(-hl - .2, hl + .5, 260), np.linspace(-hw - .2, hw + .2, 24), indexing="ij")
     f = np.maximum(smooth(np.abs(Y_), hw - .25, hw + .2), smooth(X_, hl + .1, hl + .5))
+    f = np.maximum(f, smooth(-X_ + .25 * NZ(np.stack([Y_, 0 * Y_], -1), 1.6, 2), hl - .55, hl + .10) * 1.1)               # at the west end too it goes under the grass, not in a line
+    T.earth(g, H.M_.fork(rng), [((-hl + .3, 0), (-hl - .6, .1), 1.35), ((hl - .3, 0), (hl + .7, 0), 1.3)], seed=45, fade=1.2, tufts=.5)
     st.sheet(g, "TB_Trodden", np.stack([X_, Y_, .028 - .05 * f + .012 * NZ(np.stack([X_, Y_], -1), 3, 3)], -1), np.stack([X_, Y_], -1) / st.tile("TB_Trodden"), .85)
     rf.floor = None
     sh = rf.shelter(.9)

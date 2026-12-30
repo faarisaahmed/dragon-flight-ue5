@@ -98,9 +98,9 @@ class Geo:
 MATS = {}
 
 
-def material(slot, alpha=False, trans=0.0, res="2k", rough=1.0):
+def material(slot, alpha=False, trans=0.0, res="2k", rough=1.0, spec=1.0):
     """slot = the texture set's name: <slot>_diff, _nor_gl, _arm (+ _alpha as the diff's own alpha .png, + _trans)."""
-    MATS[slot] = dict(slot=slot, alpha=alpha, trans=trans, res=res, rough=rough)
+    MATS[slot] = dict(slot=slot, alpha=alpha, trans=trans, res=res, rough=rough, spec=spec)
     return slot
 
 
@@ -161,6 +161,9 @@ def write_glb(path, name, geo, mats):
                 e["diffuseTransmissionColorTexture"] = tex(fs[slot + "_trans"])
             g["extensions"] = dict(KHR_materials_diffuse_transmission=e)
             ext.add("KHR_materials_diffuse_transmission")
+        if k["spec"] < 1:       # litter, moss and peat swallow the sheen of a plain surface: without this the floor greys the whole field
+            g.setdefault("extensions", {})["KHR_materials_specular"] = dict(specularFactor=k["spec"])
+            ext.add("KHR_materials_specular")
         gm.append(g)
         prims.append(dict(attributes=at, indices=ix, material=len(gm) - 1))
     while len(buf) % 4:
@@ -489,4 +492,30 @@ def mat_sheet(geo, mat, size, amp=.012, res=28, z=0.0, uvrep=1.0, seed=None):
     ids = np.arange(n * n).reshape(n, n)
     a, b, c, d = ids[:-1, :-1].ravel(), ids[1:, :-1].ravel(), ids[1:, 1:].ravel(), ids[:-1, 1:].ravel()
     geo.add(mat, np.column_stack([P, zc]), nr, P / size * uvrep, (0, 0, 0.5, 0.55), np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)]))
+    return h
+
+
+def floor(geo, mat, size, seed, amp=.014, res=28, cover=1.5, skirt=.05):
+    """The ground sheet of a tile that may be turned by any quarter and mirrored: along its whole border the height is 0 and the ground level, so every
+    side fits every other; inside it has its own relief. The picture (cover metres wide) is turned and shifted by the seed: no two tiles show the same cut.
+    A skirt dips under the neighbour, for tiles on round ground."""
+    r = np.random.default_rng(seed * 7 + 1)
+    n = res + 3
+    g = np.concatenate([[-skirt], np.linspace(0, size, res + 1), [size + skirt]])
+    X, Y = np.meshgrid(g, g, indexing="ij")
+    P = np.stack([X, Y], -1).reshape(-1, 2)
+
+    def h(q):
+        w = smooth(np.minimum(q, size - q).min(-1), 0.0, .16)
+        a = .4 * tile_noise(q, size, seed * 31 + 5, max(2, int(2 * size)), 2) + .6 * tile_noise(q, size, seed * 17 + 3, int(5 * size), 3)
+        return amp * (a - .5) * 2.4 * w
+    e = size / res * .5
+    nx, ny = (h(P + [e, 0]) - h(P - [e, 0])) / (2 * e), (h(P + [0, e]) - h(P - [0, e])) / (2 * e)
+    nr = norm(np.stack([-nx, -ny, np.ones(len(P))], 1))
+    z = h(P) - .022 * ((P < 0) | (P > size)).any(1)
+    a, o = r.random() * 6.283, r.random(2)
+    uv = (P @ np.array([[np.cos(a), np.sin(a)], [-np.sin(a), np.cos(a)]])) / cover + o
+    i = np.arange(n * n).reshape(n, n)
+    a, b, c, d = i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel()
+    geo.add(mat, np.column_stack([P, z]), nr, uv, (0, 0, .5, .55), np.concatenate([np.stack([a, b, c], 1), np.stack([a, c, d], 1)]))
     return h

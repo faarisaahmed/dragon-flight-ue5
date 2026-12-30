@@ -20,7 +20,6 @@ def pick(rng, n, groups):
     return out
 
 
-FAR = 8.0      # metres that one pl_far picture covers
 GREEN, OLIVE, DEAD = list(range(0, 12)), list(range(12, 18)), list(range(18, 26))
 
 
@@ -54,9 +53,14 @@ def blades(g, rng, r, az, L, W, p0, bend, strips, segs=4, cols=2, **k):
     return ribbons(g, "pl_grass", r, az, f(L), f(W), f(p0), f(bend), U(strips), rng, segs=segs, cols=cols, **k)
 
 
-def base(size, seed, mat="pl_thatch"):
+def base(size, seed, mat="pl_thatch", old=False):
+    """old: the floor of the short turf's metre tiles as first made (they were approved). mat None: no floor, for patches that lie on the land itself."""
     rng, g = np.random.default_rng(seed), Geo()
-    hf = mat_sheet(g, mat, size, res=int(24 * size), uvrep=size / FAR if mat.startswith("pl_far") else 2 * size, seed=seed)
+    if old:
+        hf = mat_sheet(g, mat, size, res=int(24 * size), uvrep=2 * size, seed=seed)
+    else:
+        q = Geo()
+        hf = P.floor(q if mat is None else g, mat or "pl_thatch", size, seed, res=int(20 * size) if mat else 2, amp=.014 if mat else 0)
     z = lambda r: np.column_stack([r[:, :2], hf(r[:, :2]) - .003])  # noqa: E731
     lush = lambda r: tile_noise(r[:, :2], size, seed + 9, max(3, int(3 * size)), 3)  # noqa: E731
     return rng, g, hf, z, lush
@@ -71,7 +75,7 @@ def straw(g, rng, z, n, size, L=(.025, .075), W=(.0012, .0026)):
 
 def turf_short(size=1.0, seed=1, dens=1.0, wide=1.0, flowers=0, herbs=1.0, mat="pl_thatch"):
     """Grazed sheep turf: fine fescue and bent 2-6 cm, moss and old thatch between, a few taller wisps the sheep left."""
-    rng, g, hf, z, lush = base(size, seed, mat)
+    rng, g, hf, z, lush = base(size, seed, mat, old=size == 1 and mat == "pl_thatch")
     A_ = size * size
     straw(g, rng, z, int(620 * A_ * dens), size)
     # fine fescue
@@ -142,7 +146,7 @@ def fescue_long(size=1.0, seed=1, dens=1.0, wide=1.0, mat="pl_thatch", tall=1.0,
     i, r, az = tillers(rng, tile_points(rng, n, size, clump=.65, nclump=int(45 * A_), r=.03), 0, (3, 7), .006)
     r = z(r)
     q, m = lush(r), len(r)
-    blades(g, rng, r, flowfield(r, size, seed, swirl) + rng.normal(0, .42, m), rng.gamma(14, .0185, m) * (.72 + .55 * q) * tall, rng.uniform(.0011, .0021, m) * wide, rng.uniform(.05, .55, m), rng.uniform(1.0, 1.95, m),
+    blades(g, rng, r, flowfield(r, size, seed, swirl) + rng.normal(0, .42, m), rng.gamma(14, .0185, m) * (.80 + .40 * q) * tall, rng.uniform(.0011, .0021, m) * wide, rng.uniform(.05, .55, m), rng.uniform(1.0, 1.95, m),
            pick(rng, m, [(.62, GREEN), (.22, OLIVE), (.16, DEAD)]), 7 if tall > .6 else 5, floor=.07 * tall, power=1.1, daz=rng.normal(0, .5, m), aoh=.12, ao0=.2 + light, tint=.35 + .3 * q + .6 * light)
     n = int(heads * A_)
     r = z(np.column_stack([tile_points(rng, n, size), np.zeros(n)]))
@@ -150,13 +154,13 @@ def fescue_long(size=1.0, seed=1, dens=1.0, wide=1.0, mat="pl_thatch", tall=1.0,
     return g
 
 
-def drift(g, size, R, seed, feather=.62, greener=.10, shrink=True):
+def drift(g, size, R, seed, feather=.62, greener=.10, shrink=True, uneven=0.0):
     """A patch without its ground sheet, run out into a ragged round island: towards the rim the blades stand fewer, shorter and nearer the turf's green,
     so that one kind of grass passes into another as it does where sheep have grazed. Whole blades (connected pieces) are kept, dropped or shrunk about their root."""
     r = np.random.default_rng(seed)
     out, ph = Geo(), r.random(4) * 6.28
     for m in g.p:
-        if m in ("pl_thatch", "pl_peat", "pl_moss", "pl_woolly") or m.startswith("pl_far"):
+        if m in ("pl_thatch", "pl_heathfloor", "pl_bogfloor", "pl_moss", "pl_woolly"):
             continue
         p, n, uv, c, t = g.merged(m)
         e = np.concatenate([t[:, :2], t[:, 1:]])
@@ -168,6 +172,8 @@ def drift(g, size, R, seed, feather=.62, greener=.10, shrink=True):
         rim = R * (1 + .16 * np.sin(2 * a + ph[0]) + .11 * np.sin(3 * a + ph[1]) + .07 * np.sin(7 * a + ph[2]))
         x = d / rim + .10 * (tile_noise(root[:, :2], size, seed + 3, max(3, int(4 * size)), 3) - .5)
         f = 1 - smooth(x, 1 - feather, 1.12)              # 1 inside .. 0 at the rim
+        if uneven:                                        # thin and thick places, lower where thin
+            f = f * (1 - uneven + uneven * 1.6 * smooth(tile_noise(root[:, :2], size, seed + 77, max(3, int(1.2 * size)), 3), .28, .68)).clip(0, 1)
         ok = (r.random(k) < f ** .8)[lab]
         s_ = (.30 + .70 * f if shrink else np.ones(k))[lab][:, None]
         p = root[lab] + (p - root[lab]) * np.concatenate([.45 + .55 * s_, .45 + .55 * s_, s_], 1)
@@ -213,7 +219,7 @@ def fescue_edge(seed=1, n=1650, drop=1.0):
 SEDGE = [28, 28, 28, 29, 3, 7]
 
 
-def sedge(size=1.0, seed=1, dens=1.0, wide=1.0, mat="pl_peat"):
+def sedge(size=1.0, seed=1, dens=1.0, wide=1.0, mat="pl_bogfloor"):
     """Wet flush: common sedge, arching keeled leaves 25-45 cm over sphagnum and black peat, last year's rust-brown leaves beneath."""
     rng, g, hf, z, lush = base(size, seed, mat)
     A_ = size * size
@@ -265,9 +271,13 @@ def tussock(seed=1, n=1000, R=.13, H=.50, gold=.72):
     p, a, d = clump_xy(rng, n, R, .8)
     z0 = .07 * (1 - d ** 2) - .015
     dry = rng.random(n) < gold * (.7 + .5 * d)
-    hd = np.arctan2(np.sin(a) * d + .55 * np.sin(WIND_AZ), np.cos(a) * d + .55 * np.cos(WIND_AZ)) + rng.normal(0, .35, n)
-    blades(g, rng, np.column_stack([p, z0]), hd, rng.normal(H, .11, n) * (1 - .25 * d), rng.uniform(.0018, .0034, n), .05 + .55 * d * rng.uniform(.5, 1.1, n), rng.uniform(.7, 1.9, n),
+    hd = np.arctan2(np.sin(a) * d + .55 * np.sin(WIND_AZ), np.cos(a) * d + .55 * np.cos(WIND_AZ)) + rng.normal(0, .35, n) + rng.normal(0, 1.4, n) * (1 - smooth(d, .2, .7))      # the heart is a tangle: seen from above it must not be a hole
+    blades(g, rng, np.column_stack([p, z0]), hd, rng.normal(H, .11, n) * (1 - .25 * d), rng.uniform(.0018, .0034, n), .05 + .55 * d * rng.uniform(.5, 1.1, n) + rng.uniform(0, .75, n) * (1 - smooth(d, .2, .8)), rng.uniform(.7, 1.9, n),
            np.where(dry, rng.choice([18, 19, 22, 23, 23, 16, 14], n), rng.choice([2, 6, 10, 12, 13, 17], n)), 9, power=1.5, floor=.0, daz=rng.normal(0, .35, n), twist=rng.normal(0, .8, n), aoh=.22, ao0=.2, tint=rng.normal(.5, .1, n))
+    m = n // 2   # blades that lean in and cross over the heart, so that a dragon above sees straw there and no hole
+    q, a2, d2 = clump_xy(rng, m, R * 1.1, .8)
+    blades(g, rng, np.column_stack([q, .07 * (1 - d2 ** 2)]), a2 + np.pi + rng.normal(0, .9, m), rng.uniform(.45, .85, m) * H, rng.uniform(.0018, .0034, m), rng.uniform(.10, .60, m), rng.uniform(.6, 1.9, m),
+           rng.choice([18, 19, 22, 23, 23, 16, 14, 6, 12], m), 7, power=1.4, floor=.0, daz=rng.normal(0, .5, m), twist=rng.normal(0, .8, m), aoh=.12, ao0=.45, tint=rng.normal(.52, .1, m))
     m = 340      # the skirt: last year's leaves hanging down round the stool
     q, a2, d2 = clump_xy(rng, m, R, .3)
     blades(g, rng, np.column_stack([q, .05 * (1 - d2 ** 2)]), a2 + rng.normal(0, .5, m), rng.uniform(.14, .34, m), rng.uniform(.0018, .0036, m), rng.uniform(.7, 1.3, m), rng.uniform(.4, .9, m), rng.choice([20, 21, 24, 25, 18], m), 7,
@@ -277,25 +287,40 @@ def tussock(seed=1, n=1000, R=.13, H=.50, gold=.72):
     return g
 
 
+def cover(make, D, seed, uneven=.55, greener=0.0, feather=.55, **k):
+    """A ground patch for the middle distance: a ragged round island D metres across without a floor and without an edge, thick and thin inside.
+    Laid 0.62 D apart with random turn and size (scene.cover) they close to an uneven cover in which nothing comes back at a fixed step."""
+    return drift(make(D, seed, mat=None, **k), D, D * .50, seed, feather, greener, True, uneven)
+
+
 BUILD = {}
+for i, c in enumerate("abcdef"):
+    BUILD[f"PL_fescue_long_1m_{c}"] = lambda i=i: fescue_long(1.0, 21 + i if i < 3 else 140 + i, swirl=.55)
+    if i < 4:
+        BUILD[f"PL_sedge_wet_1m_{c}"] = lambda i=i: sedge(1.0, 31 + i if i < 3 else 146, 1.35)
+    if i < 2:
+        BUILD[f"PL_turf_short_1m_{c}"] = lambda i=i: turf_short(1.0, 1 + i)
+        BUILD[f"PL_fescue_drift_{c}"] = lambda i=i: drift(fescue_long(2.0, 25 + i, .85, 1.1, swirl=.35, light=.25), 2.0, [1.0, .80][i], 7 + i, .80, .22, uneven=.5)
+        BUILD[f"PL_fescue_mid_drift_{c}"] = lambda i=i: drift(fescue_long(2.0, 28 + i, .95, 1.1, tall=.42, heads=7, swirl=.35, light=.25), 2.0, [1.0, .80][i], 17 + i, .85, .22, uneven=.5)
+        BUILD[f"PL_fescue_mid_1m_{c}"] = lambda i=i: fescue_long(1.0, 81 + i, 1.05, tall=.42, heads=8)
+        BUILD[f"PL_turf_short_8m_{c}"] = lambda i=i: cover(turf_short, 8.0, 111 + i, .3, dens=.10, wide=3.6, herbs=0)
+        BUILD[f"PL_fescue_long_8m_{c}"] = lambda i=i: cover(fescue_long, 8.0, 123 + i, dens=.09, wide=3.4, swirl=.5, light=.15, heads=2)
+        BUILD[f"PL_sedge_wet_8m_{c}"] = lambda i=i: cover(sedge, 8.0, 133 + i, dens=.20, wide=2.4)
+    if i < 3:
+        BUILD[f"PL_turf_short_4m_{c}"] = lambda i=i: cover(turf_short, 4.0, 101 + i, .3, dens=.24, wide=1.9, herbs=0)
+        BUILD[f"PL_fescue_long_4m_{c}"] = lambda i=i: cover(fescue_long, 4.0, 121 + i, dens=.24, wide=2.0, swirl=.5, light=.15, heads=8)
+        BUILD[f"PL_sedge_wet_4m_{c}"] = lambda i=i: cover(sedge, 4.0, 131 + i, dens=.55, wide=1.45)
+        BUILD[f"PL_sedge_drift_{c}"] = lambda i=i: drift(sedge(2.0, 35 + i, .8, 1.2), 2.0, [1.0, .75, .9][i], 9 + i, .8, .1, uneven=.5)
+        BUILD[f"PL_fescue_edge_1m_{c}"] = lambda i=i: fescue_edge(41 + i, drop=[1, 1.25, .8][i])
+        BUILD[f"PL_fescue_clump_{c}"] = lambda i=i: fescue_clump(51 + i, [.09, .06, .12][i], [1000, 700, 1300][i])
+        BUILD[f"PL_rush_clump_{c}"] = lambda i=i: rush(61 + i, [230, 140, 300][i], [.10, .07, .14][i], [.78, .65, .85][i])
+        BUILD[f"PL_tussock_dry_{c}"] = lambda i=i: tussock(71 + i, [1000, 720, 900][i], [.13, .10, .12][i], [.50, .42, .55][i], [.72, .85, .5][i])
+        BUILD[f"PL_turf_drift_{c}"] = lambda i=i: drift(turf_short([2.0, 2.0, 1.0][i], 91 + i, [.55, .5, .9][i], [1.3, 1.3, 1.0][i], herbs=.6, mat=None), [2.0, 2.0, 1.0][i], [1.0, .75, .5][i], 97 + i, .7, 0)
 for i, c in enumerate("ab"):
-    BUILD[f"PL_turf_short_1m_{c}"] = lambda i=i: turf_short(1.0, 1 + i)
-    BUILD[f"PL_turf_short_2m_{c}"] = lambda i=i: turf_short(2.0, 11 + i, .24, 1.75, herbs=.4, mat="pl_far_turf")
-    BUILD[f"PL_fescue_long_1m_{c}"] = lambda i=i: fescue_long(1.0, 21 + i)
-    BUILD[f"PL_sedge_wet_1m_{c}"] = lambda i=i: sedge(1.0, 31 + i)
-for i, c in enumerate("ab"):
-    BUILD[f"PL_fescue_drift_{c}"] = lambda i=i: drift(fescue_long(2.0, 25 + i, .85, 1.1, swirl=.35, light=.25), 2.0, [.95, .72][i], 7 + i)
-    BUILD[f"PL_fescue_mid_drift_{c}"] = lambda i=i: drift(fescue_long(2.0, 28 + i, .95, 1.1, tall=.42, heads=7, swirl=.35, light=.25), 2.0, [.98, .74][i], 17 + i, .75)
-    BUILD[f"PL_fescue_mid_1m_{c}"] = lambda i=i: fescue_long(1.0, 81 + i, 1.05, tall=.42, heads=8)
-BUILD["PL_sedge_drift_a"] = lambda: drift(sedge(2.0, 35, .8, 1.2), 2.0, .92, 9)
+    BUILD[f"PL_turf_short_2m_{c}"] = lambda i=i: turf_short(2.0, 11 + i, .24, 1.75, herbs=.4)
+    BUILD[f"PL_fescue_long_2m_{c}"] = lambda i=i: fescue_long(2.0, 23 + 20 * i, .24, 2.0)
+    BUILD[f"PL_sedge_wet_2m_{c}"] = lambda i=i: sedge(2.0, 33 + 20 * i, .52, 1.6)
 BUILD["PL_turf_flower_1m_a"] = lambda: turf_short(1.0, 3, flowers=1)
-BUILD["PL_fescue_long_2m_a"] = lambda: fescue_long(2.0, 23, .24, 2.0, "pl_far_fescue")
-BUILD["PL_sedge_wet_2m_a"] = lambda: sedge(2.0, 33, .4, 1.6, "pl_far_sedge")
-for i, c in enumerate("abc"):
-    BUILD[f"PL_fescue_edge_1m_{c}"] = lambda i=i: fescue_edge(41 + i, drop=[1, 1.25, .8][i])
-    BUILD[f"PL_fescue_clump_{c}"] = lambda i=i: fescue_clump(51 + i, [.09, .06, .12][i], [1000, 700, 1300][i])
-    BUILD[f"PL_rush_clump_{c}"] = lambda i=i: rush(61 + i, [230, 140, 300][i], [.10, .07, .14][i], [.78, .65, .85][i])
-    BUILD[f"PL_tussock_dry_{c}"] = lambda i=i: tussock(71 + i, [1000, 720, 900][i], [.13, .10, .12][i], [.50, .42, .55][i], [.72, .85, .5][i])
 
 if __name__ == "__main__":
     for k in sys.argv[1:] or BUILD:

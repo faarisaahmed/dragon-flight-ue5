@@ -375,7 +375,7 @@ class Face:
         self.size = size or (lambda z: (.42, .28) if z < .35 else (.29, .2))
         self.big, self.tries, self.slabby, self.maxh, self.top_soft = big, tries, slabby, maxh, top_soft
         self.st, self.pins, self.joints = [], [], []
-        self.pin_boost, self.cull = 0, .23
+        self.pin_boost, self.cull, self.slim = 0, .23, 0
         self.open_top = 1e9                           # stones reaching above this can be looked at from above: not hollowed out
         self.free = ([] if closed else [0, L]) + [e for a, b, z in blocked for e in (a, b)]      # ends where a stone's flank can be seen
         if base is not None:                          # what is already standing below is not a hole
@@ -577,7 +577,7 @@ class Face:
                 z_ = zc[j]
                 if up:
                     h = min(v, w * 3.4); z_ = self.z0 + ((lo_ + hi_ + 1) / 2) * self.c if h == v else np.clip(zc[j], self.z0 + lo_ * self.c + h / 2, self.z0 + (hi_ + 1) * self.c - h / 2)
-                self.pins.append(dict(s=s, z=float(z_), w=w, h=h, r=r, up=up))
+                self.pins.append(dict(s=s, z=float(z_), w=w, h=h, r=r, up=up, v=v, foot=self.z0 + lo_ * self.c))
                 ia, ib = max(0, int((s - w / 2) / self.c)), int((s + w / 2) / self.c) + 1
                 j_ = int((z_ - self.z0) / self.c)
                 ja, jb = max(0, j_ - int(h / 2 / self.c)), j_ + int(h / 2 / self.c) + 1
@@ -596,6 +596,7 @@ class Face:
             S = np.array([q["w"], sy, q["h"] * q["up"]])
             yf = rng.normal(0, jut * .6) + rng.uniform(-.3, .8) * jut
             zc, pull, w = q["z"], q["pull"], q["w"]
+            pull = np.minimum(pull, np.median(pull) + .035 + .10 * q["h"])                  # no fangs: it does not reach down into every gap below it
             tl = rng.normal(0, .035 if flat > .6 else .008)
 
             def deform(p, pull=pull, w=w, gr=q.get("grow"), cz=q["cz"]):
@@ -632,7 +633,15 @@ class Face:
                 p[:, 2] += p[:, 0] * tl
                 p[:, 1] += yf - p[:, 1].max()
                 return p
-            self._put(g, i, (3 if q["w"] < .16 else 2) + self.pin_boost, S, q["s"], q["z"], rng, mix, deform, place, rng.choice([-1, 1]), shade, .97, rot=up)
+            z_ = q["z"]
+            if not up and q["v"] > q["h"] * 1.35:                          # it lies on what is below, it does not hang in the gap
+                z_ = q["foot"] + q["h"] * .5
+            if (q["w"] < self.slim and q["v"] > 2.6 * q["w"]) or (q["w"] < .10 and any(abs(q["s"] - e) < .10 for e in self.free)):
+                # a slot, not a joint; or the strip between an opening and its corner stones, where such pins stood free like a string of beads: left dark
+                g_, g = g, st.Geo()
+                self._put(g, i, 3, S, q["s"], z_, rng, mix, deform, place, rng.choice([-1, 1]), shade, .97, rot=up); g = g_
+                continue
+            self._put(g, i, (3 if q["w"] < .16 else 2) + self.pin_boost, S, q["s"], z_, rng, mix, deform, place, rng.choice([-1, 1]), shade, .97, rot=up)
 
     @staticmethod
     def _put(g, i, lod, S, s, z, rng, mix, deform, place, mir, shade, dim=1.0, cull=.23, rot=False):
@@ -681,8 +690,9 @@ def core(g, place, L, H, rng, back=.17, mat="ST_TurfOld", res=.09, col=.85, clos
     k = np.arange(z0, max(h.max(), z0 + res * 2), res)
     S, Z = np.meshgrid(s, k, indexing="ij")
     Y = -back + .02 * st.NZ(np.stack([S, Z, Z * 0], -1), 5.0, 3)
+    Z = np.where(Z - res < h[:, None] - .05, np.minimum(Z, h[:, None] - .03), Z)
     P = place(S.ravel(), Y.ravel(), Z.ravel())
-    ok = (Z < h[:, None] - .04)
+    ok = (Z - res < h[:, None] - .05)                                       # the top row is cut to the wall head: no daylight under the cap
     if skip is not None:
         bad = np.asarray(skip(s), bool)
         w = max(1, int(np.ceil(inset / (s[1] - s[0]))))

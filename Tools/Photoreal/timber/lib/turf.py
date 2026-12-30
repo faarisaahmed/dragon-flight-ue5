@@ -380,7 +380,7 @@ def sod_sheet(g, rng, Pg, seed=0, F=None, d=.035, amp=1.0, uv=None, weld=None, w
     gr, mo = F.green(P2)[..., None], F.moss(P2)[..., None]
     c = np.array([1.0, .95, .84]) * (1 - gr) + np.array([.74, .88, .52]) * gr
     c = c * (1 - mo) + np.array([.62, .74, .30]) * mo
-    c = c * (.40 + .20 * smooth(F.lump(P0_), .01, .05))[..., None]          # what shows between the blades lies in their shade
+    c = c * (.58 + .22 * smooth(F.lump(P0_), .01, .05))[..., None]          # what shows between the blades lies in their shade
     fl = np.cross(P2[1:, :-1] - P2[:-1, :-1], P2[:-1, 1:] - P2[:-1, :-1])[..., 2].sum() < 0      # the whole sheet decides: one corner can stand upright
     st.sheet(g, "ST_SodMat", P2, uv / t, np.clip(c, 0, 1), flip=fl)
     return P2, N, F

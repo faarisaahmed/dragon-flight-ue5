@@ -42,19 +42,17 @@ def sodcut():
     q = tone(q, .130, 1.1, .95, (1.19, .985, .77)) * (A(1.07, 1.05, 1.03) * slow + A(.97, .93, .88) * (1 - slow))
     q = q / q.mean() * .130
     out("ST_SodCut", q, n, orm(np.clip(.5 + .9 * h, .35, 1), .96), "Cut face of old turf: fibre, crumbs, no cracks. Quilted from the clean parts of a photograph of a real wall (de-lit).", .85, LAU[:1], hm=.02)
-    m = lin(sh("ST_TurfRust", "BaseColor")) if os.path.exists(os.path.join(Q.M, "ST_TurfRust")) else None
     # moss: broad soft cushions of one plant, not flakes
     var = np.clip(.5 + .5 * nz(r, 50), 0, 1)[..., None]
     y = np.clip(nz(r, 34) - .9, 0, 1)[..., None]
-    hue = (A(1.36, .98, .40) * (1 - var) + A(1.06, 1.14, .50) * var) * (1 - y) + A(1.5, 1.08, .36) * y
+    hue = (A(1.34, .96, .42) * (1 - var) + A(1.16, 1.07, .50) * var) * (1 - y) + A(1.5, 1.08, .36) * y
     gm, gn, _, gh = ph("leafy_grass")
     gl = flat(gm, 60).mean(-1, keepdims=True); gl = gl / gl.mean()
     mc = .118 * hue * np.clip(gl, .3, 2.2) ** .75
     cov = np.clip(.50 + .55 * nz(r, 60) + .30 * nz(r, 9) + 1.0 * (h - .5), 0, 1) ** 1.3
-    cov = np.clip(cov, 0, .90)[..., None]
+    cov = np.clip(cov, 0, .78)[..., None]
     c2 = q * (1 - cov) + mc * cov
     out("ST_SodMoss", c2 / c2.mean() * .128, addn(n, gn, .55), orm(np.clip(.5 + .9 * h, .35, 1), .95), "ST_SodCut grown over in patches by rust, orange and olive wall moss.", .85, LAU[:1] + P0("leafy_grass"), hm=.02)
-    del m
 
 
 def peat():
@@ -68,10 +66,9 @@ def peat():
     c = tone(flat(c, 120), .062, .72, .9, (1.24, .985, .775))
     s = np.clip(.45 + .5 * nz(r, 60), 0, 1)[..., None]
     c = c * (1 - s) + tone(q, .062, 1.0, .9, (1.24, .985, .775)) * s
-    # pale rootlets lying in it
-    f_ = ndi.zoom(np.abs(ndi.gaussian_filter1d(r.random((N // 2, N // 2)).astype("f4"), 26, axis=1, mode="wrap") - .5), 2, order=1)
-    f_ = np.clip((f_ / f_.std() - 3.1) / .8, 0, 1)
-    c = c * (1 - .5 * f_[..., None]) + A(.20, .145, .085) * .5 * f_[..., None]
+    l = c.mean(-1, keepdims=True); m = ndi.gaussian_filter(l[..., 0], 14, mode="wrap")[..., None]
+    c = c * np.minimum(1, m * 1.9 / np.maximum(l, 1e-4))                            # pale litter in the photograph would repeat
+    c = c * .8 + c.mean(-1, keepdims=True) * A(1.26, .98, .76) * .2
     h = np.clip(.5 + .28 * (ql[..., 0] - 1), 0, 1)
     out("ST_Peat", c / c.mean() * .062, addn(n, norm_h(g_(h, 1.0), 7), .8), orm(np.clip(.55 + h * .6, .35, 1), .97), "Cut and dried peat: dark red-brown, rootlets, crumbs.", .8, LAU[:1] + ACG("Ground048"), hm=.02)
 
@@ -96,11 +93,11 @@ def planks():
         s = slice(k * w, (k + 1) * w)
         x = c[:, s]; l = x.mean(-1)
         md = med(l)
-        hot = np.clip((l / np.maximum(md, 1e-3) - 1.32) / .25, 0, 1)
-        hot = ndi.grey_dilation(hot, size=(5, 5)); hot = ndi.gaussian_filter(hot, 1.2)
+        hot = np.clip((l / np.maximum(md, 1e-3) - 1.62) / .30, 0, 1)
+        hot = ndi.grey_dilation(hot, size=(3, 3)); hot = ndi.gaussian_filter(hot, .9)
         rp = np.roll(x, 233, 0); rl = rp.mean(-1)                                  # wood from elsewhere on the same board
         rm = med(rl)
-        rp = rp / np.maximum(rl, 1e-3)[..., None] * np.minimum(rl, rm * 1.12)[..., None] * (md / np.maximum(rm, 1e-3))[..., None]
+        rp = rp / np.maximum(rl, 1e-3)[..., None] * np.minimum(rl, rm * 1.35)[..., None] * (md / np.maximum(rm, 1e-3))[..., None]
         C[:, s] = x * (1 - hot[..., None]) + rp * hot[..., None]
         print("board", k, "scratched", round(float((hot > .5).mean()), 3), end="; ")
     out("ST_Planks", C / C.mean() * c.mean(), n, orm(o[..., 0], o[..., 1]), "Fourteen weathered silver boards side by side, grain along V, one per 1/14 of U. ST_Boards with its bright scratches taken out.", 2.0, P0("brown_planks_03", "wood_planks_grey"))
@@ -122,8 +119,8 @@ def cod():
     a = ss(k + .07 * an(44, 30), .10, .50); b = ss(k + .08 * an(60, 40), .48, .86)
     c = back * (1 - ln(a)) + (flank * (1 - ln(b)) + belly * ln(b)) * ln(a)
     # the brown lattice of spots of a cod, faded, over back and flank
-    sp = np.clip((warp(an(11, 10)) + .45 * an(5, 5) - .25) / .55, 0, 1) * ss(1 - k, .22, .65)
-    c = c * (1 - .50 * ln(sp) * A(.78, 1.0, 1.22))
+    sp = np.clip((warp(an(7, 6)) + .7 * an(3, 3) - .1) / 1.6, 0, 1) * ss(1 - k, .22, .65)
+    c = c * (1 - .34 * ln(sp) * A(.78, 1.0, 1.22))
     side = np.exp(-((k - (.44 + .10 * ss(V, .55, .95))) / .020) ** 2) * (.75 + .25 * an(30, 9)).clip(0, 1)
     c = c * (1 - .62 * ln(side)) + A(.50, .455, .36) * .62 * ln(side)
     grs = np.clip((an(26, 26) + .5 * an(7, 7) - 1.35) / .6, 0, 1)                    # salt and dried slime, dull white

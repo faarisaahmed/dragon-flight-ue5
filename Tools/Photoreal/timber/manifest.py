@@ -20,7 +20,7 @@ for n, s in stats.items():
                              old_bounds=[o.get("min"), o.get("max")] if o else None, slots=s["slots"])
 slots = sorted({k for f in files.values() for k in f["slots"]})
 out = dict(
-    domain="Village, timber buildings", made_by="Tools/Photoreal/timber/timber.py (own geometry), timber/mats.py (own material sets TB_Board, TB_OldLog, TB_LogEnd, TB_Trodden), timber/carve.py (TB_Carve)",
+    domain="Village, timber buildings", made_by="Tools/Photoreal/timber/timber.py (own geometry), timber/mats.py (own material sets TB_Board, TB_OldLog, TB_LogEnd, TB_Trodden), timber/carve.py (TB_Carve); firewood, cod, turf walls, sod edges and fleeces from stone_turf/r2/mend.py",
     units="metres; +X is the front (door), Z up, origin in the middle as in the old kit",
     ground_line="z = +0.35 in every file (key groundZ in the sockets file). The game sinks each building by SinkM = 0.35, so the houses then stand on the ground; footings, pads and posts go on 0.6 to 1.0 m below that line for sloping sites. If another kit makes the game stop sinking, move these files down by 0.35 instead.",
     files=files,
@@ -33,6 +33,7 @@ out = dict(
         "Nanite on for every mesh, also the grass blades (they are real geometry, no alpha cards); two sided on for PR_BirchBark, PR_HB_DryCod, PR_HB_Fleece, PR_TB_LogEnd and pl_*",
         "PR_ST_Earth and PR_ST_Shingle are alpha tested (mask, cut at .5): base colour alpha times vertex alpha",
         "pl_* slots carry wind weight in TEXCOORD_1 and should let light through the blade (subsurface or two-sided foliage model, picture *_trans)",
+        "new slots in this round: PR_ST_SodCut, PR_ST_SodMoss and PR_ST_Cod (sets in Materials/MANIFEST_stone_turf.json); PR_HB_DryCod and PR_ST_TurfOld are no longer used here",
         "take door, smoke and ridge heights from kit_timber_sockets.json for these names",
         "collision: complex as simple is too heavy; use a few boxes for walls, roof and deck (the houses are hollow and the doors stand ajar)",
     ],

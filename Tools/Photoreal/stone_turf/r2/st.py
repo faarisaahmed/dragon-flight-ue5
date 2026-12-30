@@ -483,7 +483,7 @@ def board(g, mat, a, b, w, t, up, rng, col=None, nl=None, nw=4, wear=.004, cup=.
     P = a + np.stack([X, Y, Z], -1) @ M.T
     tl = tile(mat)
     o = rng.random(2)
-    if mat == "ST_Boards":                                   # one drawn board per modelled board: face on one, back on the next
+    if mat in ("ST_Boards", "ST_Planks"):                                   # one drawn board per modelled board: face on one, back on the next
         kb = int(rng.integers(14)); mu = rng.choice([-1, 1])
         zz_ = np.clip(R[:, 0] / w * 1.0, -.5, .5) * min(1.0, w / .143) * mu
         us = (kb + .5 + zz_ * .93) / 14
@@ -502,7 +502,7 @@ def board(g, mat, a, b, w, t, up, rng, col=None, nl=None, nw=4, wear=.004, cup=.
         # rings run so that +X caps face out
         if s < 0:
             f = f[:, ::-1]
-        g.add(mat, ct, f, np.stack([(Z[i, :k] / tl * .4 + (o[1] if mat != "ST_Boards" else UV[i, 0, 0] + .5 / 14)), Y[i, :k] / tl * .3 + o[0]], 1), C[i, :k] * .7, np.repeat((M[:, 0] * s)[None], k, 0))
+        g.add(mat, ct, f, np.stack([(Z[i, :k] / tl * .4 + (o[1] if mat not in ("ST_Boards", "ST_Planks") else UV[i, 0, 0] + .5 / 14)), Y[i, :k] / tl * .3 + o[0]], 1), C[i, :k] * .7, np.repeat((M[:, 0] * s)[None], k, 0))
 
 
 def beam(g, mat, a, b, w, h, up, rng, **k):

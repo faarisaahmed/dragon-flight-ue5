@@ -16,12 +16,12 @@ for i in range(16):
     # thalli that met: centre, radius
     m = [5, 3, 7, 4][i % 4]
     c0 = np.vstack([[0, 0], r.normal(0, .40, (m - 1, 2))]); rad = np.append(.50, r.uniform(.14, .40, m - 1)) * [.95, 1, .8, 1.1][i % 4]
-    c0 = np.clip(c0, -.62, .62); rad = np.minimum(rad, .90 - np.abs(c0).max(1))
+    c0 = np.clip(c0, -.50, .50); rad = np.minimum(rad * .92, .74 - np.abs(c0).max(1))      # a clear margin: nothing reaches the edge of the cell
     f = lambda p, q: np.min(np.linalg.norm(p[:, None] - c0[None], axis=-1) / rad[None], 1) + .20 * q  # noqa: E731
     who = lambda p: np.argmin(np.linalg.norm(p[:, None] - c0[None], axis=-1) / rad[None], 1)  # noqa: E731
     # areoles: evenly spread points (two rounds of relaxation)
-    K = [2300, 1700, 1900, 1500][row]
-    pts = r.uniform(-1.05, 1.05, (K, 2)); smp = r.uniform(-1.05, 1.05, (45000, 2))
+    K = [9500, 7500, 7000, 6500][row]
+    pts = r.uniform(-1.05, 1.05, (K, 2)); smp = r.uniform(-1.05, 1.05, (160000, 2))
     for _ in range(2):
         j = cKDTree(pts).query(smp)[1]
         cn = np.maximum(np.bincount(j, minlength=K), 1)[:, None]
@@ -32,11 +32,11 @@ for i in range(16):
     j = j[:, 0]
     nn = ndi.map_coordinates(n0, np.clip((pts.T + 1) / 2 * (Q - 1), 0, Q - 1), order=1)
     F = f(pts, nn)
-    keep = F + r.normal(0, .045, K) < 1
+    keep = F + r.normal(0, .045, K) + .55 * np.clip(F - .55, 0, 1) * r.random(K) * 2 < 1          # thins out into single grains over the rock
     fx = F[j].reshape(Q, Q)
     if row == 3:         # lobed rim: long radial lobes instead of areoles towards the edge
         kk = who(flat); v = flat - c0[kk]; rr, a = np.linalg.norm(v, axis=1) / rad[kk], np.arctan2(v[:, 1], v[:, 0])
-        nl = 34
+        nl = 74
         ln = a / (2 * np.pi) * nl + kk * .37 + .35 * N(120, 7).ravel()
         ph = ln % 1
         tip = 1 + .16 * np.sqrt(np.clip(1 - (2 * ph - 1) ** 2, 0, 1)) - .10 + .06 * r.normal(size=nl * m)[(np.floor(ln) % nl).astype(int) + nl * kk]
@@ -44,26 +44,30 @@ for i in range(16):
         inside = F2 < tip.reshape(Q, Q)
         lobe = (np.minimum(ph, 1 - ph) * 2).reshape(Q, Q)
         rim = T.smooth_(F2, .62, .80)
-        crack = T.smooth_(gap, .0, .006) * (1 - rim) + (.35 + .65 * T.smooth_(lobe, .04, .35)) * rim
+        crack = (.5 + .5 * T.smooth_(gap, .0, .0035)) * (1 - rim) + (.35 + .65 * T.smooth_(lobe, .04, .35)) * rim
         alpha = inside.astype(np.float32)
-        height = (T.smooth_(gap, 0, .014) * (1 - rim) + np.sqrt(np.clip(lobe, 0, 1)) * 1.4 * rim) * alpha
+        height = (T.smooth_(gap, 0, .007) * (1 - rim) + np.sqrt(np.clip(lobe, 0, 1)) * 1.4 * rim) * alpha
         fx = F2
     else:
-        op = .0015 + .006 * T.smooth_(fx, .72, 1.02)        # the cracks open towards the rim until the areoles stand alone
-        crack = T.smooth_(gap, op * .4, op + .0055)
-        alpha = keep[j].reshape(Q, Q) * np.where(fx > .80, T.smooth_(gap, op, op + .003), 1)
-        height = T.smooth_(gap, 0, .013)
+        op = .0004 + .0026 * T.smooth_(fx, .72, 1.02)        # the cracks open towards the rim until the areoles stand alone
+        crack = (.45 + .55 * T.smooth_(gap, op * .4, op + .0034))
+        alpha = keep[j].reshape(Q, Q) * np.where(fx > .80, T.smooth_(gap, op, op + .002), 1)
+        height = T.smooth_(gap, 0, .0065) * (1 + .35 * n1)
     cell = r.normal(0, 1, K)[j].reshape(Q, Q)
     base = [np.array([.30, .305, .27]), np.array([.21, .22, .19]), np.array([.33, .34, .085]), np.array([.46, .225, .035])][row] * r.uniform(.85, 1.12)
     c = base * np.clip(1 + .09 * cell + .16 * n0 + .10 * n1, .45, 1.6)[..., None]
+    grit, dirt = N(5, 10, 2), T.smooth_(N(150, 11) + .5 * N(30, 12), .5, 1.6)
+    c = c * np.clip(1 + .13 * grit, .6, 1.4)[..., None]
+    c = c * (1 - .45 * dirt)[..., None] + np.array([.075, .062, .045]) * (.45 * dirt)[..., None]
     age = 1 - T.smooth_(fx, .15, .85)
+    c = c * (1 + .22 * T.smooth_(fx, .80, .98))[..., None]                                                    # the growing rim is paler
     c = c * (1 - .28 * age * (row != 2))[..., None]
     if row == 3:
         c = c * (1 - .45 * age[..., None]) + np.array([.19, .165, .11]) * .45 * age[..., None]           # the middle goes grey-buff
     cr = [np.array([.10, .10, .09]), np.array([.07, .07, .06]), np.array([.025, .025, .022]), np.array([.16, .075, .015])][row]
     c = c * crack[..., None] + cr * (1 - crack)[..., None]
     pf = [.16, .10, .20, .16][row]
-    fruit = (r.random(K) < pf * (F < .85))[j].reshape(Q, Q) * (1 - T.smooth_(d[:, 0].reshape(Q, Q), .006, .0095))
+    fruit = (r.random(K) < pf * (F < .85))[j].reshape(Q, Q) * (1 - T.smooth_(d[:, 0].reshape(Q, Q), .0045, .0075))
     ac = [np.array([.045, .042, .04]), np.array([.075, .048, .032]), np.array([.022, .022, .020]), np.array([.48, .16, .015])][row]
     c = c * (1 - fruit)[..., None] + ac * fruit[..., None]
     if row == 2:        # black prothallus: a thin uneven line round each thallus and where two meet
@@ -73,7 +77,7 @@ for i in range(16):
         k = ndi.gaussian_filter((line | meet).astype(np.float32), 1.0)
         alpha = np.maximum(alpha, line * (N(12, 9, 2) > -.5))
         c = c * (1 - k)[..., None] + np.array([.022, .022, .020]) * k[..., None]
-    hole = T.smooth_(N(110, 8) * .5 + (1 - fx) * .9, 1.0, 1.1) if i % 4 == 3 else 0       # an old crust dies out in the middle
+    hole = np.maximum(T.smooth_(N(110, 8) * .5 + (1 - fx) * .9, 1.0, 1.1) if i % 4 == 3 else 0, T.smooth_(N(34, 13) + .5 * N(9, 14), 1.25, 1.6))       # an old crust dies out in the middle
     alpha = alpha * (1 - hole) * T.smooth_(1 - np.abs(g).max(-1), .0, .03)
     s = np.s_[row * Q:(row + 1) * Q, (i % 4) * Q:(i % 4 + 1) * Q]
     # colour runs on outside the mask, so that small mips do not pick up black

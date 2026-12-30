@@ -11,6 +11,7 @@ sys.path.insert(0, HERE); sys.path.insert(0, os.path.dirname(HERE))
 import view as V  # noqa: E402
 import studio as S  # noqa: E402
 LIB = {}
+MACRO = V.MACRO
 
 
 def lib(name):
@@ -150,7 +151,7 @@ class Land:
         v = np.array([self.h(x - e, y) - self.h(x + e, y), self.h(x, y - e) - self.h(x, y + e), 2 * e])
         return v / np.linalg.norm(v)
 
-    def sheet(self, R, slot, dark=1.0, res=160, uv=2.0, dz=-.03, box=None):
+    def sheet(self, R, slot, dark=1.0, res=160, uv=16.0, dz=-.03, box=None):
         bx = box or (-R, R, -R, R)
         X, Y = np.meshgrid(np.linspace(bx[0], bx[1], res), np.linspace(bx[2], bx[3], res), indexing="ij")
         me = bpy.data.meshes.new("land")
@@ -162,6 +163,13 @@ class Land:
         t = nt.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(os.path.join(V.PLANTS, "textures", slot + "_diff_2k.jpg"))
         c = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / uv,) * 3
         nt.links.new(c.outputs["Object"], mp.inputs[0]); nt.links.new(mp.outputs[0], t.inputs[0])
+        # the picture twice, the second time turned by 37 degrees, mixed by a noise about 12 m wide: neither repeat shows (importer rule)
+        t2 = nt.nodes.new("ShaderNodeTexImage"); t2.image = t.image
+        mq = nt.nodes.new("ShaderNodeMapping"); mq.inputs["Scale"].default_value = (1 / uv,) * 3; mq.inputs["Rotation"].default_value = (0, 0, math.radians(37)); mq.inputs["Location"].default_value = (.31, .57, 0)
+        nt.links.new(c.outputs["Object"], mq.inputs[0]); nt.links.new(mq.outputs[0], t2.inputs[0])
+        n2 = nt.nodes.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = .09; n2.inputs["Detail"].default_value = 4; nt.links.new(c.outputs["Object"], n2.inputs["Vector"])
+        st = nt.nodes.new("ShaderNodeMapRange"); st.inputs[1].default_value, st.inputs[2].default_value = .44, .56; nt.links.new(n2.outputs[0], st.inputs[0])
+        tm = nt.nodes.new("ShaderNodeMix"); tm.data_type = "RGBA"; nt.links.new(st.outputs[0], tm.inputs[0]); nt.links.new(t.outputs[0], tm.inputs[6]); nt.links.new(t2.outputs[0], tm.inputs[7])
         k = nt.nodes.new("ShaderNodeMix"); k.data_type = "RGBA"; k.blend_type = "MULTIPLY"; k.inputs[0].default_value = 1; k.inputs[7].default_value = (dark, dark, dark, 1)
         # the same slow drift of tint as on the plants
         ge = nt.nodes.new("ShaderNodeNewGeometry"); nz = nt.nodes.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = .16; nz.inputs["Detail"].default_value = 5
@@ -170,7 +178,7 @@ class Land:
         m2 = nt.nodes.new("ShaderNodeMix"); m2.data_type = "RGBA"; m2.blend_type = "MULTIPLY"; m2.inputs[0].default_value = 1
         nt.links.new(ge.outputs["Position"], nz.inputs["Vector"]); nt.links.new(nz.outputs[0], mn.inputs[0]); nt.links.new(mn.outputs[0], mx.inputs[0])
         b.inputs["Specular IOR Level"].default_value = 0.15
-        nt.links.new(t.outputs[0], k.inputs[6]); nt.links.new(k.outputs[2], m2.inputs[6]); nt.links.new(mx.outputs[2], m2.inputs[7]); nt.links.new(m2.outputs[2], b.inputs["Base Color"])
+        nt.links.new(tm.outputs[2], k.inputs[6]); nt.links.new(k.outputs[2], m2.inputs[6]); nt.links.new(mx.outputs[2], m2.inputs[7]); nt.links.new(m2.outputs[2], b.inputs["Base Color"])
         me.materials.append(m)
         bpy.context.scene.collection.objects.link(bpy.data.objects.new("land", me))
 
@@ -186,21 +194,63 @@ class Land:
         put(name, x, y, self.h(x, y) + dz, rng.normal(0, .35) if yaw is None else rng.random() * 6.28, rng.uniform(*s), n)
 
 
-def field(land, rng, near, far, x0, x1, y0, y1, split=14, pick=None):
-    """Near ground in 1 m tiles, the rest in 2 m tiles. near/far: [(name, weight)], or pick(x, y) -> such a list."""
-    for i in range(x0, x1, 2):
-        for j in range(y0, y1, 2):
-            close = np.hypot(i + 1, j + 1 + 4) < split
-            for a, b, sz in ([(0, 0, 1), (1, 0, 1), (0, 1, 1), (1, 1, 1)] if close else [(0, 0, 2)]):
-                l = near if close else far
-                if pick:
-                    l = pick(i + a + .5, j + b + .5, close) or l
-                w = np.array([q[1] for q in l], float)
-                land.patch(l[rng.choice(len(l), p=w / w.sum())][0], i + a, j + b, sz)
+def tiles(land, rng, names, size, x0, x1, y0, y1, where=None, turn=1):
+    """The rule for the 1 m and 2 m tiles: on their grid, any variant, any quarter turn."""
+    for x in np.arange(x0, x1, size):
+        for y in np.arange(y0, y1, size):
+            c = size / 2
+            if where is not None and not where(x + c, y + c):
+                continue
+            nm = names[rng.integers(len(names))]
+            n = land.n(x + c, y + c, c)
+            a = rng.integers(4) * math.pi / 2 * turn
+            q = Vector((0, 0, 1)).rotation_difference(Vector(n)).to_matrix() @ Matrix.Rotation(a, 3, "Z")
+            o = q @ Vector((-c, -c, 0)) + Vector((x + c, y + c, land.h(x + c, y + c)))
+            put(nm, *o, yaw=a, n=n)
 
 
-def noise2(x, y, s=1.0, k=0):
-    return (np.sin(x * 1.1 * s + 1.3 + k) * np.cos(y * .9 * s + .4 * k) + .5 * np.sin(x * 2.3 * s - y * 1.7 * s + k * 2) + .25 * np.cos(x * 4.1 * s + y * 3.7 * s + k)) / 1.75
+def cover(land, rng, names, D, x0, x1, y0, y1, where=None, step=.62, s=(.85, 1.2), turn=math.pi, jit=.24, dz=-.01):
+    """The rule for the 4 m and 8 m patches: a triangular net with a step of 0.62 D, every point thrown up to 0.24 of a step aside, any turn, any size
+    from 0.85 to 1.2 (combed long grass: a turn of at most 30 degrees). where(x, y) > 0 says how likely a patch stands there."""
+    st = step * D
+    for j, y in enumerate(np.arange(y0, y1, st * .866)):
+        for x in np.arange(x0 + (j % 2) * st / 2, x1, st):
+            a, b = x + rng.uniform(-jit, jit) * st, y + rng.uniform(-jit, jit) * st
+            if where is not None and rng.random() > where(a, b):
+                continue
+            put(names[rng.integers(len(names))], a, b, land.h(a, b) + dz, rng.uniform(-turn, turn), rng.uniform(*s), land.n(a, b, D / 3))
+
+
+GRID = {}
+
+
+def noise2(x, y, s=1.0, k=0, octaves=4):
+    """Fractal value noise, about -1..1; the biggest blob is some 3 / s metres wide. (Sums of sines draw diagonal bands from the air.)"""
+    if k not in GRID:
+        GRID[k] = np.random.default_rng(int(1000 + 97 * k)).random((64, 64))
+    g, out, amp, tot = GRID[k], 0.0, 1.0, 0.0
+    c, d = np.cos(.6 + k), np.sin(.6 + k)
+    for o in range(octaves):
+        u, v = (x * c - y * d) * s * .35 * 2 ** o + 31.7 + 9 * o, (x * d + y * c) * s * .35 * 2 ** o + 17.3 + 5 * o
+        i, j = np.floor(u).astype(int), np.floor(v).astype(int)
+        a, b = u - i, v - j
+        a, b = a * a * (3 - 2 * a), b * b * (3 - 2 * b)
+        q = lambda m, n: g[(i + m) % 64, (j + n) % 64]  # noqa: E731
+        out = out + amp * ((q(0, 0) * (1 - a) + q(1, 0) * a) * (1 - b) + (q(0, 1) * (1 - a) + q(1, 1) * a) * b - .5)
+        tot += amp; amp *= .55
+    return out * 3.6 / tot
+
+
+def layers(land, rng, kind, near=13, X=75, y0=-14, y1=130, cy=-5, one=None):
+    """One plant cover from the camera outwards, as the manifest asks: 1 m tiles to about 13 m, 4 m patches from there to 48 m (they start inside the tiles'
+    ragged border), 8 m patches from 38 m on, the far sheet underneath all of it. No band ends in a line: each border wanders by noise."""
+    r = lambda x, y: np.hypot(x, y - cy) + 4 * noise2(x, y, .5, 21)  # noqa: E731
+    nm, turn, quarter = KIND[kind]
+    if near:
+        tiles(land, rng, one or of(kind, 1), 1, -near - 4, near + 4, max(y0, cy - near - 4), cy + near + 4, lambda x, y: r(x, y) < near, quarter)
+    f = lambda a, b: float(np.clip((b - a) / 5 + .5, 0, 1))  # noqa: E731
+    cover(land, rng, of(kind, 4), 4, -min(X, 50), min(X, 50), y0, min(y1, 50), lambda x, y: f(near - 2.5, r(x, y)) * f(r(x, y), 46), turn=turn)
+    cover(land, rng, of(kind, 8), 8, -X, X, y0, y1, lambda x, y: f(36, r(x, y)), turn=turn)
 
 
 def scatter(land, rng, names, n, x0, x1, y0, y1, where=None, **k):
@@ -222,13 +272,13 @@ def border(land, rng, f, names, n, x0, x1, y0, y1, w=.16, lo=None, **k):
             land.stand(names[rng.integers(len(names))], x, y, rng, **k)
 
 
-def drifts(land, rng, f, names, step, x0, x1, y0, y1, soft=.08, s=(.85, 1.15), dz=-.008):
+def drifts(land, rng, f, names, step, x0, x1, y0, y1, soft=.08, s=(.85, 1.15), dz=-.008, up=.1):
     """Ragged round pieces laid close over the base wherever f(x, y) > 0: how one kind of plant runs out into another without an edge."""
     for x in np.arange(x0, x1, step):
         for y in np.arange(y0, y1, step):
             a, b = x + rng.normal(0, .3 * step), y + rng.normal(0, .3 * step)
             if f(a, b) > rng.normal(0, soft):
-                land.stand(names[rng.integers(len(names))], a, b, rng, s=s, up=.1, dz=dz)
+                land.stand(names[rng.integers(len(names))], a, b, rng, s=s, up=up, dz=dz)
 
 
 VIEWS = {"stand": ((0, -7.5, 1.65), (.3, 0, .35), 32), "low": ((.4, -5.2, .5), (.2, -1.5, .16), 35), "up40": ((0, -34, 40), (0, 1, 0), 40)}
@@ -243,69 +293,104 @@ SHORT = [("PL_turf_short_1m_a", 3), ("PL_turf_short_1m_b", 3), ("PL_turf_flower_
 SHORT2 = [("PL_turf_short_2m_a", 1), ("PL_turf_short_2m_b", 1)]
 
 
-def turf12(rng):
+def rank(land, x, y):
+    """Where the grass is left long: hollows and lee slopes keep it, sheep keep the knolls short; broken up at every scale from 0.5 to 15 m."""
+    c = (land.h(x + 3, y) + land.h(x - 3, y) + land.h(x, y + 3) + land.h(x, y - 3)) / 4 - land.h(x, y)
+    return .55 * noise2(x, y, .22, 1, 3) + .40 * noise2(x, y, .9, 4, 3) + .22 * noise2(x, y, 3.2, 8, 2) + np.clip(c * 5, -.5, .5)
+
+
+def turf12(rng, air=0):
     land = Land(3, .8)
-    land.sheet(70, "pl_far_turf", 1, uv=8, dz=-.015)
-    f = lambda x, y: noise2(x, y, .30, 1) - .42  # noqa: E731
-    field(land, rng, SHORT, SHORT2, -30, 30, -12, 46)
-    # long fescue in drifts: ragged round pieces laid close where the sheep do not go
-    for x in np.arange(-29, 29, .95):
-        for y in np.arange(-11, 45, .95):
-            a, b = x + rng.normal(0, .28), y + rng.normal(0, .28)
-            if -.16 + rng.normal(0, .05) < f(a, b) < .10:
-                land.stand("PL_fescue_mid_drift_" + "ab"[rng.integers(2)], a, b, rng, s=(.85, 1.15), up=.1, dz=-.008)
-            if f(a, b) > rng.normal(0, .07):
-                land.stand("PL_fescue_drift_" + "aab"[rng.integers(3)], a, b, rng, s=(.85, 1.15), up=.1, dz=-.008)
-    border(land, rng, f, ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c", "PL_fescue_drift_b"], 420, -28, 28, -11, 44, lo=-.35, w=.1, s=(.45, 1.0), yaw=1)
-    scatter(land, rng, ["PL_tussock_dry_a", "PL_tussock_dry_b", "PL_tussock_dry_c"], 240, -28, 28, -3, 44, lambda x, y: float(noise2(x, y, .22, 5) > .35), yaw=1, s=(.5, .95))
-    scatter(land, rng, ["PL_rush_clump_a", "PL_rush_clump_b", "PL_rush_clump_c"], 160, -28, 28, 2, 44, lambda x, y: float(noise2(x, y, .2, 9) > .5), yaw=1, s=(.6, 1))
+    land.sheet(150, "pl_far_turf", 1, dz=-.015, res=260)
+    layers(land, rng, "turf", 0 if air else 13, one=[q[0] for q in SHORT for _ in range(int(q[1] * 2))])
+    X, Y = (48, 60) if air else (30, 46)
+    f = lambda x, y: float(rank(land, x, y)) - .30  # noqa: E731
+    cover(land, rng, of("fescue", 4), 4, -X, X, -20 if air else -11, Y, lambda x, y: 2.5 * (f(x, y) - .22), step=.5, s=(.55, 1.1), turn=.5)
+    drifts(land, rng, f, ["PL_fescue_drift_a", "PL_fescue_drift_b"], .85, -X, X, -20 if air else -11, Y, soft=.10, s=(.5, 1.15), up=.1)
+    drifts(land, rng, lambda x, y: f(x, y) + .20 if f(x, y) < .15 else -1, ["PL_fescue_mid_drift_a", "PL_fescue_mid_drift_b"], .95, -X, X, -20 if air else -11, Y, soft=.12, s=(.45, 1.15))
+    scatter(land, rng, ["PL_fescue_clump_a", "PL_fescue_clump_b", "PL_fescue_clump_c"], 2600 if air else 1500, -X, X, -11, Y, lambda x, y: float(np.clip(1.1 + 2.2 * f(x, y), .02, .8)), yaw=1, s=(.35, .95))
+    scatter(land, rng, ["PL_tussock_dry_a", "PL_tussock_dry_b", "PL_tussock_dry_c"], 260, -X, X, -3, Y, lambda x, y: float(noise2(x, y, .35, 5) > .35), yaw=1, s=(.4, .95))
+    scatter(land, rng, ["PL_rush_clump_a", "PL_rush_clump_b", "PL_rush_clump_c"], 420, -X, X, 2, Y, lambda x, y: float(noise2(x, y, .3, 9) > .55), yaw=1, s=(.5, 1))
     scatter(land, rng, ["PL_moss_cushion_a", "PL_moss_cushion_b", "PL_thrift_b"], 60, -12, 12, -7, 12, s=(.5, .9), dz=-.02)
     return views(land)
 
 
-def moor12(rng):
+def moor12(rng, air=0):
     land = Land(5, 1.0)
-    land.sheet(70, "pl_far_heath", 1, uv=8, dz=-.015)
-    fa, fb = (lambda x, y: noise2(x, y, .35, 2) + .30), (lambda x, y: noise2(x, y, .28, 7) - .30)      # < 0 open ground; > 0 heather out of flower
-    fl = lambda x, y: min(fa(x, y), -fb(x, y))  # noqa: E731
-    # one unbroken bed of heather not in flower; what flowers stands on it in drifts, so no square tile of flowers ever ends
-    field(land, rng, [("PL_heather_green_1m_a", 1), ("PL_heather_green_1m_b", 1)], [("PL_heather_green_2m_a", 1), ("PL_heather_green_2m_b", 1)], -30, 30, -12, 46, split=11)
-    drifts(land, rng, lambda x, y: -.12 - fa(x, y), ["PL_crowberry_drift_a", "PL_crowberry_drift_b"], .8, -29, 29, -11, 45)
-    drifts(land, rng, fl, ["PL_heather_flower_drift_a", "PL_heather_flower_drift_b"], 1.0, -29, 29, -11, 45, soft=.16)
+    land.sheet(150, "pl_far_moor", 1, dz=-.015, res=260)
+    fl = lambda x, y: float(noise2(x, y, .30, 2) + .35 * noise2(x, y, 1.6, 6) + .45)      # > 0: in flower  # noqa: E731
+    fa = lambda x, y: float(noise2(x, y, .26, 13) + .3 * noise2(x, y, 1.4, 12) - .62)      # > 0: thin, stony, crowberry and grass  # noqa: E731
+    if not air:
+        r = lambda x, y: np.hypot(x, y + 5) + 4 * noise2(x, y, .5, 21)  # noqa: E731
+        tiles(land, rng, of("heath", 1), 1, -16, 16, -14, 14, lambda x, y: r(x, y) < 13 and fl(x, y) <= 0)
+        tiles(land, rng, of("moor", 1), 1, -16, 16, -14, 14, lambda x, y: r(x, y) < 13 and fl(x, y) > 0)
+    g = lambda a, b: float(np.clip((b - a) / 5 + .5, 0, 1))  # noqa: E731
+    d = (lambda x, y: 99) if air else (lambda x, y: np.hypot(x, y + 5) + 4 * noise2(x, y, .5, 21))
+    m = 50 if air else 46
+    q = lambda x, y: np.hypot(x, y - 6 if air else y + 5) + 4 * noise2(x, y, .5, 21)  # noqa: E731
+    cover(land, rng, of("heath", 4), 4, -50, 50, -14 if not air else -40, 50, lambda x, y: g(10, d(x, y)) * g(q(x, y), m) * (fl(x, y) < .25))
+    cover(land, rng, of("moor", 4), 4, -50, 50, -14 if not air else -40, 50, lambda x, y: g(10, d(x, y)) * g(q(x, y), m) * (fl(x, y) > -.05))
+    cover(land, rng, of("moor", 8), 8, -80, 80, -40, 130, lambda x, y: g(36, q(x, y)) * (fl(x, y) > -.2)); cover(land, rng, of("heath", 8), 8, -80, 80, -40, 130, lambda x, y: g(36, q(x, y)) * (fl(x, y) < .15))
+    if not air:
+        drifts(land, rng, fl, ["PL_heather_flower_drift_a", "PL_heather_flower_drift_b"], 1.3, -16, 16, -11, 16, soft=.25, s=(.6, 1.1))
+    drifts(land, rng, fa, ["PL_crowberry_drift_a", "PL_crowberry_drift_b"], .8, -29, 29, -11, 45, s=(.5, 1.1))
+    drifts(land, rng, lambda x, y: float(noise2(x, y, .5, 17) - .75), ["PL_fescue_mid_drift_a", "PL_fescue_mid_drift_b", "PL_fescue_drift_b"], .8, -40, 40, -20, 45, s=(.4, 1.0), soft=.15)
     HB = ["PL_heather_flower_a", "PL_heather_flower_b", "PL_heather_flower_c", "PL_heather_green_a", "PL_heather_green_b"]
-    border(land, rng, fa, HB, 420, -28, 28, -11, 44, lo=-.25, w=.05, yaw=1, s=(.6, 1.1), dz=-.02)
     scatter(land, rng, HB[:3], 260, -14, 14, -11, 14, lambda x, y: float(fl(x, y) > -.1), yaw=1, s=(.8, 1.25), dz=-.02)
     scatter(land, rng, HB[3:], 160, -14, 14, -11, 14, lambda x, y: float(fl(x, y) < 0), yaw=1, s=(.8, 1.25), dz=-.02)
-    scatter(land, rng, ["PL_woolly_cushion_a", "PL_woolly_cushion_b", "PL_moss_cushion_b"], 260, -14, 14, -8, 14, lambda x, y: float(fa(x, y) < .1), yaw=1, dz=-.02)
-    scatter(land, rng, ["PL_tussock_dry_a", "PL_tussock_dry_c", "PL_fescue_clump_b"], 120, -28, 28, -4, 44, yaw=1, s=(.4, .8))
+    scatter(land, rng, ["PL_woolly_cushion_a", "PL_woolly_cushion_b", "PL_moss_cushion_b"], 260, -14, 14, -8, 14, lambda x, y: float(fa(x, y) > -.1), yaw=1, dz=-.02)
+    scatter(land, rng, ["PL_tussock_dry_a", "PL_tussock_dry_c", "PL_fescue_clump_b"], 160, -40, 40, -4, 44, lambda x, y: float(noise2(x, y, .4, 19) > .2), yaw=1, s=(.4, .8))
     scatter(land, rng, ["PL_juniper_a", "PL_juniper_c"], 7, -16, 16, 3, 30, yaw=None)
     return views(land)
 
 
-def bog12(rng):
+def bog12(rng, air=0):
     land = Land(8, .35, (0, .01))
-    land.sheet(70, "pl_far_bog", 1, uv=8, dz=-.015)
-    wet = lambda x, y: noise2(x, y, .30, 3)  # noqa: E731
-    field(land, rng, [("PL_bog_1m_a", 1), ("PL_bog_1m_b", 1), ("PL_bog_1m_c", 1), ("PL_bog_1m_d", 1)], [("PL_bog_2m_a", 1), ("PL_bog_2m_b", 1)], -30, 30, -12, 46)
-    drifts(land, rng, lambda x, y: wet(x, y) - .28, ["PL_sedge_drift_a"], .82, -29, 29, -11, 45)
-    drifts(land, rng, lambda x, y: -.40 - wet(x, y), ["PL_heather_green_drift_a", "PL_heather_flower_drift_a", "PL_crowberry_drift_a"], .95, -29, 29, -11, 45)
-    border(land, rng, lambda x, y: wet(x, y) + .40, ["PL_heather_green_a", "PL_heather_flower_b", "PL_heather_green_b", "PL_crowberry_drift_b"], 420, -28, 28, -11, 44, yaw=1, s=(.6, 1.1), dz=-.02)
+    land.sheet(150, "pl_far_bog", 1, dz=-.015, res=260)
+    wet = lambda x, y: float(noise2(x, y, .30, 3) + .30 * noise2(x, y, 1.5, 7))  # noqa: E731
+    layers(land, rng, "bog", 0 if air else 13)
+    X, Y = (48, 60) if air else (30, 46)
+    y0 = -20 if air else -11
+    cover(land, rng, of("sedge", 4), 4, -X, X, y0, Y, lambda x, y: 2.5 * (wet(x, y) - .45), step=.5, s=(.5, 1.0))
+    drifts(land, rng, lambda x, y: wet(x, y) - .38, ["PL_sedge_drift_a", "PL_sedge_drift_b", "PL_sedge_drift_c"], .95, -X, X, y0, Y, soft=.14, s=(.45, 1.1))
+    drifts(land, rng, lambda x, y: -.62 - wet(x, y), ["PL_heather_green_drift_a", "PL_heather_flower_drift_a", "PL_crowberry_drift_a"], .95, -X, X, y0, Y, soft=.12, s=(.45, 1.0))
+    border(land, rng, lambda x, y: wet(x, y) + .58, ["PL_heather_green_a", "PL_heather_flower_b", "PL_heather_green_b", "PL_crowberry_drift_b"], 420, -28, 28, -11, 44, yaw=1, s=(.5, 1.0), dz=-.02)
+    have = lambda *n: [q for q in n if os.path.exists(os.path.join(V.PLANTS, q + ".glb"))]  # noqa: E731
+    # pools lie in the wettest places, in strings; hummocks stand about them
+    pool = have("PL_bog_pool_a", "PL_bog_pool_b", "PL_bog_pool_c")
+    at = []
+    for _ in range(9000 if pool else 0):
+        x, y = rng.uniform(-X, X), rng.uniform(-7 if not air else y0, Y)
+        if wet(x, y) > .12 and noise2(x, y, .5, 15) > .25 and all(np.hypot(x - a, y - b) > 2.9 for a, b in at) and len(at) < (60 if air else 34):
+            at.append((x, y)); land.stand(pool[rng.integers(len(pool))], x, y, rng, s=(.75, 1.25), yaw=1, up=.9)
+    hum = have("PL_bog_hummock_a", "PL_bog_hummock_b", "PL_bog_hummock_c", "PL_bog_hummock_d")
+    hum = hum[1:] * 3 + hum[:1]
+    if hum:
+        scatter(land, rng, hum, 5200 if air else 2600, -X, X, y0, Y, lambda x, y: float(np.clip(noise2(x, y, .9, 16) * 2.4 - .35, 0, 1)) * float(all(np.hypot(x - a, y - b) > .9 for a, b in at)), yaw=1, s=(.6, 1.3), dz=-.02)
     # the cotton stands in swarms, not evenly
-    scatter(land, rng, ["PL_cottongrass_a", "PL_cottongrass_b"], 5200, -29, 29, -11, 45, lambda x, y: float(np.clip(noise2(x, y, .55, 12) * 1.6 - .1, 0, 1)) * float(wet(x, y) > -.3), yaw=1)
+    scatter(land, rng, ["PL_cottongrass_a", "PL_cottongrass_b"], 5200, -X, X, y0, Y, lambda x, y: float(np.clip(noise2(x, y, .6, 12) * 1.8 - .5, 0, 1)) * float(wet(x, y) > -.3), yaw=1)
     scatter(land, rng, ["PL_marigold_a", "PL_marigold_b"], 90, -14, 14, -7, 14, lambda x, y: float(wet(x, y) > .15 and noise2(x, y, .8, 6) > .2), yaw=1)
-    scatter(land, rng, ["PL_rush_clump_a", "PL_rush_clump_b", "PL_rush_clump_c"], 170, -28, 28, -2, 44, lambda x, y: float(wet(x, y) > .1), yaw=1, s=(.6, 1))
-    scatter(land, rng, ["PL_woolly_cushion_a", "PL_moss_cushion_a", "PL_moss_cushion_c"], 160, -14, 14, -8, 14, yaw=1, dz=-.02)
+    scatter(land, rng, ["PL_rush_clump_a", "PL_rush_clump_b", "PL_rush_clump_c"], 400, -X, X, -2, Y, lambda x, y: float(wet(x, y) > .1 and noise2(x, y, .6, 18) > .1), yaw=1, s=(.5, 1))
+    scatter(land, rng, ["PL_woolly_cushion_a", "PL_moss_cushion_a", "PL_moss_cushion_c"], 110, -14, 14, -8, 14, yaw=1, dz=-.02)
     return views(land)
+
+
+def fly(place, s, h):
+    """The dragon's view: the place seen from height h, looking down and ahead, and straight down."""
+    def f(rng):
+        place(rng, 1)
+        return {"ahead": ((0, -h * .95, h), (0, h * .35, 0), 30), "down": ((0, 8, h), (0, 8.01, 0), 30)}
+    return f
 
 
 def wood(rng):
     land = Land(11, 1.0, (0, .07))
-    land.sheet(90, "pl_far_fescue", 1, uv=8, dz=-.07)
-    edge = lambda x, y: y - 3 - 1.8 * np.sin(x * .3 + .6)     # > 0: under the trees  # noqa: E731
-    pick = lambda x, y, c: None if edge(x, y) < 1.5 else ([("PL_fescue_long_1m_a", 1), ("PL_fescue_long_1m_b", 1)] if c else [("PL_fescue_long_2m_a", 1)])  # noqa: E731
-    field(land, rng, SHORT, SHORT2, -28, 28, -12, 44, pick=pick)
-    border(land, rng, lambda x, y: edge(x, y) - 1, ["PL_fescue_drift_a", "PL_fescue_drift_b", "PL_fescue_clump_a", "PL_fescue_clump_c"], 330, -26, 26, -6, 14, lo=-1.8, w=1.4, up=.1, dz=-.008)
-    drifts(land, rng, lambda x, y: .5 - abs(edge(x, y) + 1.4 + .8 * noise2(x, y, .7, 2)), ["PL_fescue_mid_drift_a", "PL_fescue_mid_drift_b"], .85, -26, 26, -6, 14, soft=.2)
+    land.sheet(90, "pl_far_turf", 1, dz=-.03)
+    edge = lambda x, y: y - 3 - 1.8 * np.sin(x * .3 + .6) - 1.2 * noise2(x, y, .8, 12)     # > 0: under the trees  # noqa: E731
+    layers(land, rng, "turf", 13, X=30, y1=44, one=[q[0] for q in SHORT for _ in range(int(q[1] * 2))])
+    cover(land, rng, of("fescue", 4), 4, -28, 28, -4, 46, lambda x, y: 1.2 * edge(x, y), step=.52, s=(.6, 1.15), turn=.5)
+    drifts(land, rng, lambda x, y: 1 - abs(edge(x, y)), ["PL_fescue_drift_a", "PL_fescue_drift_b"], .85, -26, 26, -6, 14, soft=.5, s=(.5, 1.15))
+    drifts(land, rng, lambda x, y: .7 - abs(edge(x, y) + 1.2 + .8 * noise2(x, y, .7, 2)), ["PL_fescue_mid_drift_a", "PL_fescue_mid_drift_b"], .9, -26, 26, -7, 14, soft=.3, s=(.45, 1.15))
     pts = []
     for kinds, n, lo, hi, gap in ((["PL_birch_a", "PL_birch_b", "PL_birch_c", "PL_rowan_a", "PL_rowan_b"], 16, .5, 7, 2.6), (["PL_pine_wind_a", "PL_pine_wind_b", "PL_pine_wind_c", "PL_birch_c", "PL_spruce_wind_a", "PL_spruce_wind_c"], 34, 6, 34, 3.4)):
         for _ in range(4000):
@@ -316,7 +401,9 @@ def wood(rng):
                 pts.append((x, y)); n -= 1
                 land.stand(kinds[rng.integers(len(kinds))], x, y, rng, s=(.75, 1.15), up=1)
     land.stand("PL_snag_a", 5.2, 3.8, rng, up=1); land.stand("PL_snag_b", -8, 6.5, rng, up=1)
-    scatter(land, rng, ["PL_bracken_green_a", "PL_bracken_green_b", "PL_bracken_green_c", "PL_bracken_green_a", "PL_bracken_green_c", "PL_bracken_green_a", "PL_bracken_autumn_b"], 2600, -24, 24, -2, 26, lambda x, y: float(np.clip(noise2(x, y, .3, 4) * 3 + .1, 0, 1)) * float(-1.6 < edge(x, y)), yaw=1, s=(.7, 1.15))
+    fern = lambda x, y: noise2(x, y, .32, 4) - .05 + .1 * (edge(x, y) > 1) - 9 * (edge(x, y) < -1.4)  # noqa: E731
+    cover(land, rng, ["PL_bracken_stand_a", "PL_bracken_stand_b", "PL_bracken_stand_c"], 1.6, -24, 24, -3, 28, lambda x, y: 9 * (fern(x, y) - .12), step=.60, s=(.75, 1.1), dz=-.02)
+    scatter(land, rng, ["PL_bracken_green_a", "PL_bracken_green_b", "PL_bracken_green_c", "PL_bracken_green_b", "PL_bracken_autumn_b"], 2600, -24, 24, -4, 26, lambda x, y: float(-.12 < fern(x, y) < .16) * .6, yaw=1, s=(.55, 1.1))
     scatter(land, rng, ["PL_willow_dwarf_a", "PL_willow_dwarf_b", "PL_juniper_a"], 16, -18, 18, -1, 8, lambda x, y: float(-2.4 < edge(x, y) < 1), yaw=1)
     scatter(land, rng, ["PL_tussock_dry_a", "PL_fescue_clump_a", "PL_fescue_clump_b", "PL_heather_green_a", "PL_heather_flower_b"], 330, -24, 24, -5, 24, lambda x, y: float(edge(x, y) > -3), yaw=1, s=(.6, 1))
     scatter(land, rng, ["PL_angelica_flower_a", "PL_angelica_flower_b", "PL_angelica_leaves_a"], 26, -9, 9, -1, 6, lambda x, y: float(-.7 < edge(x, y) < .8), yaw=1, s=(.8, 1.1))
@@ -326,7 +413,7 @@ def wood(rng):
 def cliff(rng):
     """The lip of a sea cliff: scanned rock (Poly Haven, stand-in for the game's cliffs) with the kit growing on it."""
     land = Land(14, .5, (-.10, .02))
-    land.sheet(0, "pl_far_turf", uv=8, dz=-.02, box=(-60, -.35, -40, 70))
+    land.sheet(0, "pl_far_turf", dz=-.02, box=(-60, -.55, -40, 70))
     rock = []
     for i in [q / 2 for q in range(-8, 16)]:         # a second row stands half a scan along and a little back: no gaps under the lip
         back = i % 1 > 0
@@ -350,14 +437,15 @@ def cliff(rng):
                 o.data.vertices.foreach_set("co", q.astype("f4").ravel()); o.data.update()
     bpy.context.view_layer.update()
     lip = lambda y: .35 * np.sin(y * .8) + .22 * np.sin(y * 2.1 + 1)  # noqa: E731
-    for j in range(-24, 44):
-        for i in range(-26, 0):
-            if i + 1 < lip(j + .5) + .15:
-                land.patch(["PL_turf_short_1m_a", "PL_turf_short_1m_b", "PL_turf_flower_1m_a"][rng.integers(3)], i, j)
-    for _ in range(1100):
-        x, y = rng.uniform(-20, .1), rng.uniform(-24, 43)
-        if noise2(x, y, .4, 1) + .5 * (x > -1.6) > .35 and x < lip(y) - .5:
-            land.stand("PL_fescue_drift_" + "ab"[rng.integers(2)], x, y, rng, up=.1, dz=-.008)
+    # RULE: a square tile never ends in the open. The last whole tile stops 1.3 m short of the lip; from there round turf drifts with feathered rims run out to it.
+    turf = [q[0] for q in SHORT for _ in range(int(q[1] * 2))]
+    room = lambda x, y: min(lip(y + d) for d in (-.7, 0, .7)) - x      # metres to the lip  # noqa: E731
+    tiles(land, rng, turf, 1, -26, 0, -24, 44, lambda x, y: room(x, y) > 1.6)
+    for _ in range(3600):
+        x, y = rng.uniform(-3.2, .4), rng.uniform(-24, 44)
+        if .42 < room(x, y) < 2.4:
+            land.stand("PL_turf_drift_" + "abc"[rng.integers(3)], x, y, rng, yaw=1, up=.05, s=(.55, 1.0) if room(x, y) > .8 else (.35, .55), dz=-.010 + .006 * rng.random())
+    drifts(land, rng, lambda x, y: (noise2(x, y, .5, 1) + .4 * (x > -1.8) - .30) if room(x, y) > .45 else -9, ["PL_fescue_drift_a", "PL_fescue_drift_b", "PL_fescue_mid_drift_a", "PL_fescue_mid_drift_b"], .85, -20, .2, -24, 43, soft=.12, s=(.4, 1.05))
     for j in np.arange(-24, 44, .92):
         x = lip(j + .5) - .10
         put("PL_fescue_edge_1m_" + "abc"[rng.integers(3)], x, j, land.h(x - .3, j) + .0, rng.normal(0, .12), 1.12)
@@ -371,7 +459,7 @@ def cliff(rng):
     me.from_pydata(np.column_stack([X.ravel(), Y.ravel(), (land.h(X, Y) - .03 - (.55 + .25 * noise2(Y, Y * 0, 1.7, 3)) * W).ravel()]).tolist(), [], np.stack([i[:-1, :-1], i[:-1, 1:], i[1:, 1:], i[1:, :-1]], -1).reshape(-1, 4).tolist())
     me.shade_smooth()
     m = bpy.data.materials.new("bank"); m.use_nodes = True; nt = m.node_tree; b = nt.nodes["Principled BSDF"]; b.inputs["Roughness"].default_value = .95; b.inputs["Specular IOR Level"].default_value = .2
-    t = nt.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(os.path.join(V.PLANTS, "textures", "pl_peat_diff_2k.jpg")); t.projection = "BOX"; t.projection_blend = .3
+    t = nt.nodes.new("ShaderNodeTexImage"); t.image = bpy.data.images.load(os.path.join(V.PLANTS, "textures", "pl_bogfloor_diff_2k.jpg")); t.projection = "BOX"; t.projection_blend = .3
     c = nt.nodes.new("ShaderNodeTexCoord"); nt.links.new(c.outputs["Object"], t.inputs[0]); nt.links.new(t.outputs[0], b.inputs["Base Color"])
     me.materials.append(m); bpy.context.scene.collection.objects.link(bpy.data.objects.new("bank", me))
     # a few closed stones of the cliff kit break through the sward
@@ -409,24 +497,41 @@ def cliff(rng):
     return {"stand": ((-2.2, -6.0, h(-2.2, -6) + 1.65), (1.0, 1.5, h(0, 1.5) - .9), 30), "low": ((-.9, -3.0, h(-.9, -3) + .5), (.1, .3, h(0, .3) - .05), 35), "face": ((7.5, -5, -1.2), (.5, 2.5, -2.4), 35), "up40": ((22, -24, 34), (-1, 5, -2), 40)}
 
 
-def match(kind):
-    """Left the 1 m patches, middle the 2 m patches, right the far texture: all three must be one colour from 40 m."""
-    near, mid = {"turf": (SHORT, "PL_turf_short_2m_"), "fescue": ([("PL_fescue_long_1m_a", 1), ("PL_fescue_long_1m_b", 1)], "PL_fescue_long_2m_"), "moor": ([("PL_heather_flower_1m_a", 1), ("PL_heather_flower_1m_b", 1)], "PL_heather_flower_2m_"),
-                 "heath": ([("PL_heather_green_1m_a", 1), ("PL_heather_green_1m_b", 1)], "PL_heather_green_2m_"), "bog": ([("PL_bog_1m_a", 1), ("PL_bog_1m_b", 1)], "PL_bog_2m_"), "sedge": ([("PL_sedge_wet_1m_a", 1), ("PL_sedge_wet_1m_b", 1)], "PL_sedge_wet_2m_")}[kind]
+# name, how far a patch may be turned, may a tile be turned by quarters (grass may not: it is combed one way, and turned tiles show as a chessboard under a low sun)
+KIND = {"turf": ("PL_turf_short", math.pi, 0), "fescue": ("PL_fescue_long", .5, 0), "moor": ("PL_heather_flower", math.pi, 1), "heath": ("PL_heather_green", math.pi, 1), "bog": ("PL_bog", math.pi, 1), "sedge": ("PL_sedge_wet", math.pi, 0)}
 
+
+def of(kind, size):
+    p = KIND[kind][0] + f"_{size}m_"
+    return sorted(f[:-4] for f in os.listdir(V.PLANTS) if f.startswith(p) and f.endswith(".glb"))
+
+
+def air(kind, band):
+    """One band alone on 60 x 60 m, straight down from 40 m: the test for the grid (airfft.py)."""
     def f(rng):
-        land = Land(3, 0, (0, 0)); land.sheet(40, "pl_far_" + kind, 1, uv=8, dz=0)
-        for i in range(-12, -4):
-            for j in range(-6, 6):
-                land.patch(near[rng.integers(len(near))][0], i, j)
-        for i in range(-4, 4, 2):
-            for j in range(-6, 6, 2):
-                land.patch(mid + "a", i, j, 2)
-        return {"m": ((0, -34, 40), (0, 0, 0), 62), "g": ((0, -42, 11), (0, 0, 0), 62)}
+        land = Land(3, 0, (0, 0)); land.sheet(40, "pl_far_" + kind, 1, dz=-.015)
+        if band in (1, 2):
+            tiles(land, rng, of(kind, band), band, -32, 32, -20, 20, turn=KIND[kind][2])
+        elif band:
+            cover(land, rng, of(kind, band), band, -34, 34, -22, 22, turn=KIND[kind][1])
+        return {"dn": ((0, 0, 40), (0, .001, 0), 24), "ob": ((0, -30, 30), (0, 0, 0), 62)}
     return f
 
 
-SCENES.update({"match_" + k: match(k) for k in ("turf", "fescue", "moor", "heath", "bog", "sedge")})
+def match(kind):
+    """Five fields side by side, 12 x 24 m each: 1 m tiles, 2 m tiles, 4 m patches, 8 m patches, far sheet. All must be one colour."""
+    def f(rng):
+        land = Land(3, 0, (0, 0)); land.sheet(40, "pl_far_" + kind, 1, dz=-.015)
+        tiles(land, rng, of(kind, 1), 1, -30, -18, -12, 12, turn=KIND[kind][2]); tiles(land, rng, of(kind, 2), 2, -18, -6, -12, 12, turn=KIND[kind][2])
+        cover(land, rng, of(kind, 4), 4, -4.5, 5, -12, 12, turn=KIND[kind][1]); cover(land, rng, of(kind, 8), 8, 9, 16, -10, 12, turn=KIND[kind][1])
+        return {"m": ((0, -.01, 60), (0, 0, 0), 34), "g": ((0, -46, 46), (0, 0, 0), 34), "l": ((0, -62, 17), (0, 0, 0), 34)}
+    return f
+
+
+SCENES.update({f"air_{k}_{b}": air(k, b) for k in KIND for b in (0, 1, 2, 4, 8)})
+SCENES.update({"match_" + k: match(k) for k in KIND})
+for _k, _p in (("turf", turf12), ("moor", moor12), ("bog", bog12)):
+    SCENES.update({f"{_k}_fly{_h}": fly(_p, 0, _h) for _h in (20, 40, 80)})
 SCENES.update(turf12=turf12, moor12=moor12, bog12=bog12, wood=wood, cliff=cliff)
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
@@ -435,6 +540,7 @@ if __name__ == "__main__":
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
     for name in a.scene.split(","):
         try:
+            V.MACRO = 0 if name.startswith(("match_", "air_")) else MACRO
             S.reset(); LIB.clear(); V.TRANS.clear(); S.cycles(tuple(map(int, a.res.split("x"))), a.samples)
             bpy.context.scene.cycles.transparent_max_bounces = 48
             sh = SCENES[name](np.random.default_rng(7))
@@ -442,7 +548,7 @@ if __name__ == "__main__":
             for l in a.light.split(","):
                 S.world(l, a.turn)
                 bpy.context.scene.view_settings.exposure += a.ev
-                if name.startswith("match_"):      # for measuring: plain linear light
+                if name.startswith(("match_", "air_")):      # for measuring: plain linear light
                     bpy.context.scene.view_settings.view_transform = "Standard"; bpy.context.scene.view_settings.look = "None"; bpy.context.scene.view_settings.exposure = -1
                 for k, v in sh.items():
                     if not a.shots or k in a.shots.split(","):

@@ -120,6 +120,11 @@ def ridge_sods(g, rng, S, line, F, w=.30, h=.055, seed=0, tall=1.6, wide=1.0, en
         E = P2[:, e]
         o = norm((P2[:, e] - P2[:, 6])[:, :2])
         T.lip(g, rng, E, o, L=.17, per=70 / wide, wide=wide)
+    import mend as M_
+    own = M_.fork(rng)
+    for e, q in ((0, 1), (-1, -2)):                                       # the open ends of the row: the skin turned down on to the roof
+        E, o = P2[e], norm((P2[e] - P2[q])[:, :2].mean(0))
+        M_.band(g, own, E, np.repeat(o[None], len(E), 0), np.clip(E[:, 2] - z(E[:, :2] - o * .03) + .05, .03, .3), .022, F, .68, seed=e)
     return P2
 
 
@@ -302,6 +307,15 @@ def _bark(g, rng, E, out):
         uv_, tn = np.stack(np.broadcast_arrays(v[None] / .8 + rng.random(), q[:, None] / .8), -1), st.wood_tint(rng, .45, .8)
         st.sheet(g, "BirchBark", P_, uv_, tn, out=(0, 0, 1)); st.sheet(g, "BirchBark", P_ - [0, 0, .004], uv_, tn * .8, out=(0, 0, -1))
         s += w * rng.uniform(.8, .97) + (rng.random() < .45) * rng.uniform(.15, .8)
+
+
+def _bark_new(g, rng, E, out):
+    import mend as M_
+    own = M_.fork(rng, lambda q: _bark_old(q, rng, E, out))
+    M_.bark(g, own, E, out)
+
+
+_bark_old, _bark = _bark, _bark_new
 
 
 def _smoke_box(g, rng, c, s=.52, h=.30):

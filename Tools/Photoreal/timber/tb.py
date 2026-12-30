@@ -528,7 +528,7 @@ def weather(shelter, north=(0, 1), rain=(.5, -1), base=0.0, tar=(.150, .112, .08
         if ins is not None:                                               # indoors: dry pale-brown wood, sooted towards the roof
             i, z = ins(P)
             so = smooth(z + .10 * NZ(P, 1.5, 2), .30, .85)[:, None]
-            k = np.where(i[:, None], (np.array([1.0, .84, .64]) * (1 - so) + np.array([.46, .36, .27]) * so) * (1 + .12 * st2)[:, None], k)
+            k = np.where(i[:, None], (np.array([1.0, .84, .64]) * (1 - so) + np.array([.66, .53, .41]) * so) * (1 + .12 * st2)[:, None], k)
         return np.clip(k, .09, 1)
     ins = INSIDE
     return f

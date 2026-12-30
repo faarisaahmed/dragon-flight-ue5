@@ -3,6 +3,7 @@ split planks, doors, light holes, hearths, stairs, racks, wood piles. All in the
 import numpy as np
 
 import os
+import sys
 
 import tb as B
 from tb import DW, EG, LB, SP, TP, Z3, NZ, norm, smooth, tint, st
@@ -15,6 +16,10 @@ import stones as X
 import turf as T
 from st import Geo, Path
 
+sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "stone_turf", "r2"))      # after lib/: only mend.py is taken from there
+import mend as M_       # noqa: E402  the repaired parts both kits share: firewood, cod, turf walls, sod edges
+
+M_.install(.68)
 FAST = bool(os.environ.get("TB_FAST"))
 BT.SHORE = X.ROCK
 
@@ -362,7 +367,7 @@ def roof_wood(g, rng, rf, purlins=3, boards=(.16, .27), t=.030, ridge=.20, rafte
             j = rng.normal(0, .003)
             d0 = max([.02] + [y1 * np.sqrt(1 + float(rf.slope(np.array(xc))) ** 2) for x0_, x1_, y0, y1 in holes if x0_ < xc < x1_])
             a, m, b = (rf.at(xc, d, sg, -t / 2 + j) for d in (d0, max(Ln - fine, Ln * .3), Ln))
-            B.plank(g, m, b, wd - .006, t, nn[0], rng, mat, c * tint(rng, .8, 1.25), splits=rng.poisson(.4), ds=.16, ends=(False, True), nf=4)
+            B.plank(g, m, b, wd - .006, t, nn[0], rng, mat, c * [.94, 1.06, 1.22] * tint(rng, .8, 1.25), splits=rng.poisson(.4), ds=.16, ends=(False, True), nf=4)
             B.plank(g, a, m, wd - .006, t, nn[0], rng, mat, c * tint(rng, .8, 1.25), splits=0, ds=.7, ends=(False, False), nf=3)
             x += wd
     if rafters:
@@ -436,8 +441,8 @@ def barge(g, rng, rf, w=.24, t=.045, top=.10, ends=(True, True), cross=.35, lift
                 B.plank(g, a, b, .20, .032, nn[0], rng, mat, tint(rng, *col), splits=2)
 
 
-def shake_roof(g, rng, rf, w=(.08, .20), L=.52, expo=.18, t=.019, tip="axe", age=.62, mat=SP, moss=.5, miss=.010, slip=.02, ridge="boards", curl=.010, sides=(-1, 1), d0=.06, green=.4, seed=0, xr=None, nu=5, nv=4,
-               holes=(), runs=(), fresh=.015):
+def _shake_roof(g, rng, rf, w=(.08, .20), L=.52, expo=.18, t=.019, tip="axe", age=.62, mat=SP, moss=.5, miss=.010, slip=.02, ridge="boards", curl=.010, sides=(-1, 1), d0=.06, green=.4, seed=0, xr=None, nu=5, nv=4,
+               holes=(), runs=(), fresh=.015, mend=False):
     """Riven shakes: no two alike in width, length or tone, rows that wander, some split, slipped or gone, a mended patch or two. runs: x of louvres
     (soot and water streaks below them)."""
     x1, x2 = xr or (rf.x1 - .015, rf.x2 + .015)
@@ -456,7 +461,9 @@ def shake_roof(g, rng, rf, w=(.08, .20), L=.52, expo=.18, t=.019, tip="axe", age
             xs, ws, dd = [], [], []
             while x < x2:
                 ww = w[0] + (w[1] - w[0]) * rng.beta(1.6, 2.4)
-                if rng.random() < .05:                                             # split in the weather: two halves, one slipped a little
+                if mend:                                                           # broad and narrow ones come in runs, as they were riven from one bolt after another
+                    ww = np.clip(ww * (1 + .55 * float(nz(np.array([[x * 1.1, r * 3.7, 9.0]]), 1.0, 2)[0])) * rng.uniform(.75, 1.25), .065, .29)
+                if rng.random() < (.13 if mend else .05):                                             # split in the weather: two halves, one slipped a little
                     f = rng.uniform(.3, .7)
                     xs += [x + ww * f / 2, x + ww * (f + (1 - f) / 2)]; ws += [ww * f - .005, ww * (1 - f) - .005]; dd += [0, rng.uniform(.0, .05)]
                 else:
@@ -468,7 +475,7 @@ def shake_roof(g, rng, rf, w=(.08, .20), L=.52, expo=.18, t=.019, tip="axe", age
             n = len(xs)
             wander = .026 * nz(np.column_stack([xs * .45, 0 * xs + r * .22]), 1.0, 2) + .010 * nz(np.column_stack([xs * 1.7, 0 * xs + r * .9]), 1.0, 1)
             dl = rf.len(xs) + .05 - ex[r] + (rng.normal(0, .013, n) + wander) * min(1, .35 + r * .3) + dd
-            k = rng.random(n) < slip
+            k = rng.random(n) < slip * (1.4 if mend else 1)
             dl = dl + k * rng.uniform(.03, .13, n)
             l = L * rng.uniform(.86, 1.12, n)
             ok = dl > d0 + .05
@@ -489,7 +496,9 @@ def shake_roof(g, rng, rf, w=(.08, .20), L=.52, expo=.18, t=.019, tip="axe", age
             e = np.clip(age + .42 * nz(np.column_stack([xs * .8, dl]), .55, 3) + rng.normal(0, .20, n), 0, 1)[:, None]
             c = brown * rng.uniform(.62, 1.25, (n, 1)) * (1 - e) + silver * rng.uniform(.60, 1.04, (n, 1)) * e
             c = c * (1 + .20 * nz(np.column_stack([xs * 3.2, dl * .22]), 1.0, 2))[:, None]          # water runs
-            c = c * (1 + rng.normal(0, .035, (n, 1)) * [1, .1, -1.1])
+            c = c * (1 + rng.normal(0, .011 if mend else .035, (n, 1)) * [1, .1, -1.1])
+            if mend:                                                                 # damp darkens the lower courses
+                c = c * (1 - .20 * smooth(dl / Lmax + .25 * nz(np.column_stack([xs * .7, dl]), 1.0, 2), .55, 1.1))[:, None]
             for mx, md, ms, mr in mend:
                 q = (np.hypot(xs - mx, (dl - md) * 1.3) < mr) & (ms == sg) & (rng.random(n) < .85)
                 c[q] = np.array([.93, .80, .62]) * rng.uniform(.70, 1.0, (q.sum(), 1))
@@ -502,9 +511,9 @@ def shake_roof(g, rng, rf, w=(.08, .20), L=.52, expo=.18, t=.019, tip="axe", age
             c = c * (1 - gr) + c * np.array([.72, .82, .46]) * gr
             O.append(a); W_.append(ws); Ls.append(l); Ys.append(y); Ns.append(nn); Cs.append(np.clip(c, .13, 1))
         O, W_, Ls, Ys, Ns, Cs = map(np.concatenate, (O, W_, Ls, Ys, Ns, Cs))
-        B.shakes(k_, (O, norm(np.cross(Ys, Ns)), Ys, Ns), W_, Ls, t, rng, mat, tip, np.clip(Cs, 0, 1), curl=curl, nu=nu, nv=nv)
+        B.shakes(k_, (O, norm(np.cross(Ys, Ns)), Ys, Ns), W_, Ls, t, rng, mat, tip, np.clip(Cs, 0, 1), curl=curl * (1.7 if mend else 1), nu=nu, nv=nv)
         if moss:                                                     # cushions sit in the steps between the rows, along the wet lower edge and in patches
-            m = rng.poisson(moss * 14 * (x2 - x1) * Lmax)
+            m = rng.poisson(moss * (30 if mend else 14) * (x2 - x1) * Lmax)
             i = rng.integers(0, len(O), m)
             wet = nz(np.column_stack([O[i, 0] + 80, O[i, 1], O[i, 2]]), .5, 3) + .25 * (Ls[i] < 0) > rng.uniform(.02, .5, m)
             i = i[wet]
@@ -524,6 +533,10 @@ def shake_roof(g, rng, rf, w=(.08, .20), L=.52, expo=.18, t=.019, tip="axe", age
                 B.trenail(k_, rf.at(x + rng.normal(0, .05), .14, sg, t * 1.75 + .028), rf.frame(np.array([x]), sg)[1][0], rng, .012, .012)
     cut_rect(k_, holes)
     g.join(k_)
+
+
+def shake_roof(g, rng, rf, **k):
+    _shake_roof(g, M_.fork(rng, lambda q: _shake_roof(q, rng, rf, **k)), rf, mend=True, **k)
 
 
 def plank_roof(g, rng, rf, w=(.20, .32), t=.032, col=(.70, 1.0), mat=SP, ridge=True, moss=.5, stones=0.0, bars=(), age=1.0):
@@ -603,7 +616,7 @@ def hearth(g, rng, c, a=.75, b=.5, z=0.0):
         st.pole(g, TP, o - d, o + d, .045, rng, sides=8, col=(.5, .45, .42))
 
 
-def fleece(g, rng, at, l=.95, w=.62, drop=.30, tone=1.0):
+def _fleece(g, rng, at, l=.95, w=.62, drop=.30, tone=1.0):
     """A sheepskin thrown over a bench: at = middle of the seat, y towards the room."""
     n, m = 40, 34
     U, V = np.meshgrid(np.linspace(-1, 1, n), np.linspace(-1, 1, m), indexing="ij")
@@ -617,6 +630,10 @@ def fleece(g, rng, at, l=.95, w=.62, drop=.30, tone=1.0):
     P = np.stack([x, y + b * smooth(-z, 0, .04), z + b * (1 - smooth(-z, 0, .04))], -1)
     Q = at.o + P @ at.M.T
     st.sheet(g, "HB_Fleece", Q, np.stack([x, s], -1) / st.tile("HB_Fleece"), tone * np.array([1, .96, .88]), out=at.v(0, .6, 1))
+
+
+def fleece(g, rng, at, **k):
+    M_.fleece(g, M_.fork(rng, lambda q: _fleece(q, rng, at, **k)), at)
 
 
 def homely(g, rng, at, z=-.05, d=1.15, w=1.7, fish=True, side=1, h=1.95):
@@ -635,7 +652,7 @@ def homely(g, rng, at, z=-.05, d=1.15, w=1.7, fish=True, side=1, h=1.95):
         hung_fish(g, rng, R.At(at(0, -d - .15, 0), at.v(0, 1, 0)), 1.3, h, step=(.13, .2))
 
 
-def split_wood(g, rng, a, d, r, col=None, shape=None):
+def _split_wood(g, rng, a, d, r, col=None, shape=None):
     """A split billet: wedge of a log, bark left on the round side."""
     a, d = np.asarray(a, float), np.asarray(d, float)
     L = np.linalg.norm(d)
@@ -673,7 +690,7 @@ def split_wood(g, rng, a, d, r, col=None, shape=None):
         g.add(EG, Q, F, np.stack([.5 + ring[:, 0] * 2.2 + r * 1.2, .5 + ring[:, 1] * 2.2], 1), np.clip(c * 1.0, 0, 1), np.repeat((D * sg)[None], k, 0))
 
 
-def woodpile(g, rng, at, L=2.0, H=1.1, D=.45, roofed=False):
+def _woodpile(g, rng, at, L=2.0, H=1.1, D=.45, roofed=False):
     """Split wood stacked against a wall between two stakes, on bearers."""
     for s in (-1, 1):
         B.log(g, at(-L / 2 - .05, s * D * .3, .05), at(L / 2 + .05, s * D * .3, .05), .09, .09, rng, LB, checks=1, col=(.55, .52, .46))
@@ -687,12 +704,32 @@ def woodpile(g, rng, at, L=2.0, H=1.1, D=.45, roofed=False):
                 y0 = rng.normal(0, .03)
                 l = D * rng.uniform(.88, 1.12)
                 q = at(x + r, y0 - l / 2, z + r * .8 + rng.normal(0, .01))
-                split_wood(g, rng, q, at(x + r + rng.normal(0, .012), y0 + l / 2, z + r * .8 + rng.normal(0, .012)) - q, r)
+                _split_wood(g, rng, q, at(x + r + rng.normal(0, .012), y0 + l / 2, z + r * .8 + rng.normal(0, .012)) - q, r)
             x += r * rng.uniform(1.65, 2.0)
         z += rng.uniform(.092, .110); k += 1
     for sg in (-1, 1):
         for y in (-D * .25, D * .25):
             st.pole(g, LB, at(sg * (L / 2 + .06), y, -.1), at(sg * (L / 2 + .11), y, H + rng.uniform(.05, .25)), .035, rng, sides=9, col=tint(rng, .5, .8))
+
+
+WOOD3 = (SP, LB, EG)
+MORE = [0]                                                             # triangles of the firewood: timber.finish() gives them on top of the budget, the walls do not pay for them
+
+
+def split_wood(g, rng, a, d, r, col=None, shape=None):
+    """one loose billet"""
+    M_.chunk(g, M_.fork(rng, lambda q: _split_wood(q, rng, a, d, r, col, shape)), a, d, r * 1.05, WOOD3)
+
+
+def woodpile(g, rng, at, L=2.0, H=1.1, D=.45, roofed=False):
+    """Split wood stacked against a wall between two stakes, on bearers."""
+    own = M_.fork(rng, lambda q: _woodpile(q, rng, at, L, H, D, roofed))
+    n0 = sum(g.tris(True).values())
+    M_.firewood(g, own, at, L, H, D, WOOD3)
+    MORE[0] += sum(g.tris(True).values()) - n0
+    for sg in (-1, 1):
+        for y in (-D * .25, D * .25):
+            st.pole(g, LB, at(sg * (L / 2 + .06), y, -.1), at(sg * (L / 2 + .11), y, H + own.uniform(.05, .25)), .035, own, sides=12, col=tint(own, .5, .8))
 
 
 def ladder(g, rng, a, b, w=.5, rungs=None, r=.038):
@@ -996,7 +1033,8 @@ def turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=
     P[..., 1] += .045 * nz(np.stack([P[..., 0] * .8, np.sign(P[..., 1]), 0 * P[..., 0]], -1), 1.0, 2) * (np.abs(u)[None] ** 4)
     ar = np.linalg.norm(np.cross(P[1:, 1:] - P[:-1, :-1], P[:-1, 1:] - P[1:, :-1]), axis=-1).sum() / 2
     S, N, _ = T.sod_sheet(k, rng, P, F=F, uv="arc", amp=.85, d=float(np.clip(np.sqrt(ar / 45000), .035, .065)))
-    wide = float(np.clip(cover * 6300 * ar / budget, 1.0, 2.3))
+    budget = budget * float(np.clip(ar / 95, 1.0, 1.7))                                                    # a big roof needs its share
+    wide = float(np.clip(cover * 6300 * ar / budget, 1.0, 1.9))
     dens = min(cover, budget * wide / (6300 * ar))
     if FAST:
         dens *= .4
@@ -1015,6 +1053,7 @@ def turf_roof(g, rng, rf, thick=.18, L=1.0, seed=0, pole=.075, hooks=1.05, bark=
             o = np.repeat([[float(sg), 0]], len(E), 0)
             T.sod_edge(k, rng, E, o, h=thick * .95, seed=seed + 5 + e)
             T.lip(k, rng, E, o, L=.21 * L, per=140 / wide * (.5 if FAST else 1), wide=min(wide, 1.6))
+    M_.sward_mat(k, M_.fork(rng), S, F, 620 * float(np.clip(1.25 - dens / 2, .5, 1)) * (.4 if FAST else 1), min(wide, 1.5), L, lie=True)
     T.grow(k, rng, S, F, dens, L=L, wide=wide, tall=tall)
     xs = np.linspace(rf.x1 + .04, rf.x2 - .04, 40)
     BT.ridge_sods(k, rng, S, np.column_stack([xs, 0 * xs]), F, w=.27, seed=seed, wide=min(wide, 1.6))
@@ -1063,7 +1102,7 @@ def sod_wall(g, rng, path, Hw, foot=.42, seed=0, ops=(), res=1.0, batter=.10, si
     footing(g, rng, path, 0)
     Hs = BT.outline(path, Hw, 30 + seed, .035)
     skip = (lambda s, z: np.any([np.abs(np.asarray(s) - c) < w for c, w in ops], 0)) if ops else None
-    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=mossy, skip=skip, seed=seed, res=res * (.34 if path.L > 40 else 1), tufts=tufts * (.42 if path.L > 40 else .8) * (.3 if FAST else 1))
+    T.klambra(g, X.OnPath(path, -.055, batter), path.L, Hs, rng, z0=foot - .08, mossy=mossy, skip=skip, seed=seed, res=res * (.52 if path.L > 40 else .9), tufts=tufts * (.75 if path.L > 40 else .9) * (.3 if FAST else 1))
     X.core(g, X.OnPath(path, -.10, batter), path.L, Hs, rng, back=.08, closed=path.closed, skip=(lambda s: skip(s, 0)) if skip else None)
     return Hs
 

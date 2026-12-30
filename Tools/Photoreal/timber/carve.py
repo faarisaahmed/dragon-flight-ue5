@@ -253,16 +253,16 @@ def textures():
     nx, ny = (map_coordinates(nb[..., k], c, order=1, mode="grid-wrap") for k in (0, 1))
     worn = H ** .8
     h = gaussian_filter(H, .8, mode="wrap") * DEPTH + tool * (1 - smooth(H, .1, .4))
-    n = M.normal(h, cell, cell, 1.0) * 2 - 1
+    n = M.normal(h, cell, cell, 1.45) * 2 - 1
     n[..., 0] += nx * .7 * worn; n[..., 1] += ny * .7 * worn
     n /= np.linalg.norm(n, axis=-1, keepdims=True)
     deep = 1 - smooth(H, .04, .42)
     cav = np.clip((gaussian_filter(H, 9, mode="wrap") - H) * 2.2, 0, 1)
-    tar = np.clip(np.maximum(deep * (.66 + .07 * M.noise(rng, 120, 18)), cav * .85), 0, .92)[..., None]
+    tar = np.clip(np.maximum(deep * (.40 + .07 * M.noise(rng, 120, 18)), cav * .62), 0, .92)[..., None]
     col = col / (col @ M.LUM).mean() * .33
     col = col * (.80 + .20 * smooth(H, .45, .95))[..., None]
     col = col * (1 - tar) + np.array([.055, .040, .029]) * (1 + .12 * np.clip(tool / .0005, -2, 2))[..., None] * tar
-    occ = np.clip(1 - .75 * cav - .30 * deep, .15, 1)
+    occ = np.clip(1 - .95 * cav - .38 * deep, .10, 1)
     rough = np.clip(.80 - .12 * smooth(H, .7, 1) + .06 * deep, .5, .95)
     M.save("TB_Carve", np.clip(col, .025, .7), n * .5 + .5, occ, rough, DEPTH, 1.6, "Carved boards: four strips .40 m wide, 1.60 m long (Borre ring-chain, Jelling ribbon, small ring-chain, plain). Repeats along V.", True, "own work: strands drawn in timber/carve.py on the wood of TB_Board")
 

@@ -7,14 +7,15 @@ from plib import Geo, material, norm, ribbons, tubes, vnormals, basis, rot_z
 material("pl_grass", trans=.42)
 material("pl_heath", trans=.32)
 material("pl_leaf", trans=.32, res="4k")
-material("pl_thatch")
-material("pl_peat")
-material("pl_moss")
-material("pl_woolly")
+material("pl_thatch", spec=.3)
+material("pl_heathfloor", spec=.3)
+material("pl_bogfloor", spec=.35)
+material("pl_sphagnum", spec=.5)
+material("pl_bogwater", res="1k")
+material("pl_moss", spec=.3)
+material("pl_woolly", spec=.3)
 material("pl_bloom", trans=.40)
 material("pl_cotton", alpha=True, trans=.45)
-for k_ in ("turf", "fescue", "moor", "heath", "bog", "sedge"):
-    material("pl_far_" + k_)
 from plib import U, diamonds  # noqa: E402,F401
 _Z = None
 
@@ -269,7 +270,7 @@ def leafm(name, rows=(.0, .16, .38, .62, .83, 1.0), teeth=0, tooth=.16, L=1.0, w
     return g
 
 
-def round_leaf(L=1.0, seed=0, notch=.55, cren=0, amp=.03, cup=.2, wave=.05, na=14, name="kidney2", c=(0.0, .33), rs=.40, pet=0.0, petr=.03, petu=29, droop=.0, long=1.0):
+def round_leaf(L=1.0, seed=0, notch=.55, cren=0, amp=.03, cup=.2, wave=.05, na=14, name="lobed0", c=(0.0, .415), rs=.385, pet=0.0, petr=.03, petu=29, droop=.0, long=1.0):
     """A kidney- or heart-shaped leaf on a stalk that joins it in the notch; veins fan from there. cren rounded teeth. Leaf blade radius about L/2."""
     r = np.random.default_rng(seed)
     t, ys, xl, xr, M = scan_outline(name)
@@ -303,8 +304,8 @@ def round_leaf(L=1.0, seed=0, notch=.55, cren=0, amp=.03, cup=.2, wave=.05, na=1
     return g
 
 
-def corolla(g, c, ax, S, strip, n=5, prof=((0, .10), (.5, .30), (.9, .34), (1, .16)), a0=.5, a1=1.2, curl=0.0, cols=2, fold=.12, spin=0.0, bend0=.8, tint=.5, phase=.5, ao0=.5, mat="pl_bloom", rng=None, jit=0.0):
-    """N flowers of n petals each. A petal starts at angle a0 from the axis ax, opens to a1; prof = (place along it, half width), both in petal lengths S."""
+def corolla(g, c, ax, S, strip, n=5, prof=((0, .10), (.5, .30), (.9, .34), (1, .16)), a0=.5, a1=1.2, curl=0.0, cols=2, fold=.12, spin=0.0, bend0=.8, tint=.5, phase=.5, ao0=.5, mat="pl_bloom", rng=None, jit=0.0, notch=0.0):
+    """N flowers of n petals each; notch: how far the middle of the end is cut back (needs cols=3). A petal starts at angle a0 from the axis ax, opens to a1; prof = (place along it, half width), both in petal lengths S."""
     N = len(c)
     f = lambda a: np.broadcast_to(np.asarray(a, float), (N,))  # noqa: E731
     B = basis(ax)
@@ -327,6 +328,8 @@ def corolla(g, c, ax, S, strip, n=5, prof=((0, .10), (.5, .30), (.9, .34), (1, .
         q, ns = np.stack(q, 1), np.stack(ns, 1)
         of = [-1, 1] if cols == 2 else [-1, 0, 1]
         Pp = np.stack([q + tn[:, None] * (S[:, None] * w[None] * o)[..., None] + ns * (S[:, None] * w[None] * fold * (abs(o) if cols == 3 else 0))[..., None] for o in of], 2)
+        if notch and cols == 3:
+            Pp[:, -1, 1] += (Pp[:, -2, 1] - Pp[:, -1, 1]) * notch
         Nn = np.stack([norm(ns - tn[:, None] * o * .45) for o in of], 2)
         u = U(f(strip))
         uv = np.stack([np.stack([np.broadcast_to(u.mean(1)[:, None] + (u[:, 1:] - u[:, :1]) / 2 * o * .94, (N, R)), np.broadcast_to(t[None], (N, R))], -1) for o in of], 2)
@@ -336,3 +339,70 @@ def corolla(g, c, ax, S, strip, n=5, prof=((0, .10), (.5, .30), (.9, .34), (1, .
         a, b, e, h = i[:-1, :-1].ravel(), i[:-1, 1:].ravel(), i[1:, 1:].ravel(), i[1:, :-1].ravel()
         tr = np.concatenate([np.stack([a, e, b], 1), np.stack([a, h, e], 1)])
         g.add(mat, Pp, Nn, uv, col.reshape(-1, 4), (tr[None] + (np.arange(N) * R * cols)[:, None, None]).reshape(-1, 3))
+
+
+# ---- round two: broad leaves drawn to the species' own outline, coloured by the scan (whose picture is bled past its edge) ------------------
+SHAPE = {     # half width along the leaf, as a share of its length: (t, w)
+    "birch": ((0, 0), (.035, .13), (.10, .25), (.20, .345), (.32, .385), (.46, .345), (.62, .245), (.78, .135), (.90, .055), (1, 0)),       # downy birch: broad, rounded base, widest below the middle
+    "rowan": ((0, 0), (.05, .085), (.16, .125), (.34, .148), (.55, .150), (.74, .118), (.88, .066), (1, 0)),                                  # a rowan leaflet: strap with round base and short point
+    "willow": ((0, 0), (.07, .13), (.20, .225), (.38, .285), (.55, .295), (.72, .245), (.86, .150), (.95, .07), (1, 0)),                      # downy willow: oval
+    "round": ((0, .06), (.05, .24), (.15, .38), (.32, .485), (.52, .505), (.72, .43), (.87, .275), (.96, .12), (1, .03))}                    # least willow: round, notched tip
+
+
+def broad(name, shape, teeth=3, L=1.0, deep=.085, fold=.22, droop=.25, curl=.10, twist=0.0, wave=.03, seed=0, pet=.28, wide=1.0, petw=.022, petmat="pl_bloom", petu=29, mid=2, smooth_edge=0):
+    """One leaf of 4 * teeth + 2 * mid + 4 triangles (plus its stalk): a midrib of mid + 1 pieces, a rim that steps out to a tooth and back `teeth` times a side.
+    fold: V along the midrib; droop: the tip hangs; curl: the margin rolls down; +Y along the leaf, +Z its face, foot of the stalk at the origin.
+    smooth_edge > 0: that many plain rim points a side instead of teeth."""
+    r = np.random.default_rng(seed)
+    t0, ys, xl, xr, M = scan_outline(name)
+    sh = np.array(SHAPE[shape])
+    w = lambda t: np.interp(t, sh[:, 0], sh[:, 1]) * wide  # noqa: E731
+    sx = np.percentile(xr - xl, 92) / 2 / (sh[:, 1].max() * wide)            # my width onto the scan's
+    if smooth_edge:
+        ts = .5 - .5 * np.cos(np.linspace(0, np.pi, smooth_edge + 2))[1:-1]
+        rim = [(t, w(t)) for t in ts]
+    else:
+        rim = [(.045, w(.045))]
+        e = np.linspace(.16, .985, teeth + 1)
+        for a, b in zip(e[:-1], e[1:]):
+            tt = a + (b - a) * .52
+            rim += [(a + (b - a) * .05, w(a + (b - a) * .05) * (1 - deep * 1.1)), (tt + .035, w(tt) * (1 + deep * .7) + .008)]
+        rim.append((.94, w(.94) * .75))
+    mt = np.linspace(0, 1, mid + 2)
+    pts, tri = [(0.0, t) for t in mt], []
+    for s in (-1, 1):
+        jit = 1 + r.normal(0, .035, len(rim))
+        first = len(pts)
+        pts += [(s * x * j, t + r.normal(0, .008)) for (t, x), j in zip(rim, jit)]
+        ring = [0] + list(range(first, len(pts))) + [mid + 1]
+        rt = [0] + [t for t, _ in rim] + [1]
+        i = j = 0          # zip the midrib and the rim together
+        while i < mid + 1 or j < len(ring) - 1:
+            adv = j < len(ring) - 1 and (i == mid + 1 or rt[j + 1] <= mt[i + 1] + .02)
+            q = (i, ring[j + 1], ring[j]) if adv else (i, i + 1, ring[j])
+            if adv:
+                j += 1
+            else:
+                i += 1
+            if len(set(q)) == 3:
+                tri.append(q if s < 0 else (q[0], q[2], q[1]))
+    p2, tri = np.array(pts), np.array(tri)
+    x, y = p2[:, 0], p2[:, 1]
+    m0 = np.interp(np.clip(y, 0, 1), t0, (xl + xr) / 2)
+    uv = np.column_stack([m0 + x * sx, ys[0] + (ys[-1] - ys[0]) * (.02 + .96 * np.clip(y, 0, 1)), np.ones(len(y))]) @ M
+    dx = np.abs(x) / sh[:, 1].max()
+    a, b = r.random(2) * 6.28
+    z = fold * np.abs(x) - curl * dx ** 2 * .22 + wave * np.sin(7 * y + a + 2 * np.sign(x)) * dx
+    tw = twist * y
+    X, Z = x * np.cos(tw) - z * np.sin(tw), z * np.cos(tw) + x * np.sin(tw) - droop * y ** 2 + .04 * np.sin(5 * y + b)
+    P3 = np.column_stack([X, y * (1 - .28 * droop * y) + pet, Z]) * L
+    n = vnormals(P3, tri)
+    if (n[:, 2].mean()) < 0:
+        tri = tri[:, ::-1]; n = -n
+    g = Geo()
+    g.add("pl_leaf", P3, n, uv, np.column_stack([.35 + .65 * np.clip(y, 0, 1), np.full(len(y), .5), np.full(len(y), .5), np.ones(len(y))]), tri)
+    if pet > 0:
+        from plib import strands
+        s = np.linspace(0, 1, 2)
+        strands(g, petmat, np.stack([0 * s, s * pet * L, 0 * s], 1)[None], petw * L * 2, petu, up=[0, 0, 1.0], bend=.2, width=lambda q: 1 - .25 * q)
+    return g

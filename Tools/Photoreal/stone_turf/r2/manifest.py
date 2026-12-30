@@ -51,7 +51,7 @@ for s in sorted(used):
     for q in (own.get(s) or shared.get(s) or {}).get("sources", []):
         src.setdefault(q["id"], dict(**{k: q[k] for k in q if k != "id"}, used_in=[]))["used_in"].append(s)
 json.dump(dict(
-    about="Stone-and-turf buildings. Made by Tools/Photoreal/stone_turf/r2 (build.py; numpy, no scans of buildings). Metres, glTF Y up, front = +X, origin on the ground, as the files they replace.",
+    about="Stone-and-turf buildings. Made by Tools/Photoreal/stone_turf/r2 (build.py, shared parts mend.py; numpy, no scans of buildings). Metres, glTF Y up, front = +X, origin on the ground, as the files they replace.",
     importer=[
         "Textures are NOT embedded: every image is a relative path (../Materials/<Set>/T_<Set>_*_2K.jpg, ../Plants/textures/*). Import each picture once and map slots by name: PR_<Set> -> MI_PR_<Set> (Data/Photoreal/Materials/MANIFEST*.json), pl_* -> the plant kit's materials (Data/Photoreal/Plants/MANIFEST_plants.json).",
         "COLOR_0 is PAINT in every slot of these files, pl_* included: linear RGB that multiplies the base colour (age, damp, soot, depth of joints, one tone per stone). This differs from the plant kit's own files, where COLOR_0 is data; the pl_* instances used here need a switch for it.",
@@ -60,6 +60,8 @@ json.dump(dict(
         "PR_ST_Earth and PR_ST_Shingle are masked: opacity mask = base colour alpha x COLOR_0.a, clip .5. The patch goes out in crumbs instead of ending in a line. Without the mask it shows its whole outline.",
         "kit_stone_turf_wear.json: for each file the trodden places round it as strokes (a to b, radius r) and the width fade_m over which they go out, in the file's own metres (X, Y, Z up); let the terrain fade its grass to earth there, so that patch and ground agree.",
         "Normal maps are OpenGL (+Y): flip green on import.",
+        "bothy_a and bothy_b: the peat stack now stands against the long wall on the +Y side (x -.25), no longer beside the door; move its collision box if it had one. naust_a and naust_b: the shingle and the wear strokes inside now stop at the back wall.",
+        "Material sets new in this round, to be imported like the others: ST_SodCut, ST_SodMoss, ST_Peat, ST_Straw, ST_Planks, ST_Cod. The buildings no longer use ST_TurfOld, ST_TurfRust, ST_PeatDry, ST_Thatch, ST_Stockfish and ST_Boards.",
         "Collision: do not use these meshes as they are. Use boxes/hulls from the old kit; the footprints agree.",
         "Doors, smoke holes and fires: kit_stone_turf_sockets.json (same format as Data/Village/kit_norse_sockets.json).",
         "The ground is not part of the files apart from low patches of trodden earth, paving and shingle that dip below z = 0: place on ground levelled to a few centimetres, or let the terrain blend."],
@@ -68,5 +70,5 @@ json.dump(dict(
     texture_sizes="2048 px",
     files=files, own_material_sets=sorted(own), sources=src,
     plants="Blades, leaves and flowers use the plant kit's atlases; their sources are in Data/Photoreal/Plants/MANIFEST_plants.json",
-    references="Photos looked at (not shipped, nothing copied from them): Data/Photoreal/_refs/stone_turf/SOURCES.txt"), open(os.path.join(V, "MANIFEST_stone_turf.json"), "w"), indent=1)
+    references="Photos looked at, not shipped: Data/Photoreal/_refs/stone_turf/SOURCES.txt. One of them, the CC0 turf wall by Tord Dellsen, is also a picture source of ST_SodCut, ST_SodMoss and ST_Peat (see sources)."), open(os.path.join(V, "MANIFEST_stone_turf.json"), "w"), indent=1)
 print(len(files), "files", sum(f["glb_MB"] for f in files.values()), "MB,", {k: v.get("licence") for k, v in src.items()})

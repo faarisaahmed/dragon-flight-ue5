@@ -5,7 +5,7 @@ import numpy as np
 import plib as P
 import parts as A
 import ling as LG
-from grass import base, blades, straw, sprinkle, combed, pick, clump_xy, GREEN, OLIVE, DEAD
+from grass import cover, base, blades, straw, sprinkle, combed, pick, clump_xy, GREEN, OLIVE, DEAD
 from parts import U, corolla, euler, lay, leafm, round_leaf
 from plib import Geo, WIND_AZ, basis, diamonds, needles, norm, ribbons, strands, tile_points, tubes
 from woody import interp, path, perp
@@ -20,7 +20,7 @@ def upright(d, roll=0.0, s=1.0):
 
 
 # ------------------------------------------------------------------------------------------------------- heather patches
-def heath_patch(size=1.0, seed=1, kinds=LG.FLOWER, n=9.5, R=(.15, .25), H=(.17, .31), dens=760, lod=1, mat="pl_peat", floor=True):
+def heath_patch(size=1.0, seed=1, kinds=LG.FLOWER, n=9.5, R=(.15, .25), H=(.17, .31), dens=760, lod=1, mat="pl_heathfloor", floor=True):
     """Moor: domed bushes of uneven height that close over moss, litter and a little bare peat."""
     rng, g, hf, z, lush = base(size, seed, mat)
     p = [rng.random(2) * size]
@@ -52,6 +52,27 @@ def heath_drift(seed, kinds, R=.98, dens=640, H=(.17, .30)):
         k = 1 - P.smooth(d, .62, 1.12)
         h = rng.uniform(*H) * (.50 + .50 * k)
         LG.bush(g, rng, (np.cos(a) * d * R, np.sin(a) * d * R, 0), rng.uniform(.16, .25) * (.62 + .38 * k), h, kinds, dens, 2, low=.20, skirt=.25)
+    return g
+
+
+def heath_cover(seed, kinds, D=4.0, dens=760, n=6.2, H=(.16, .32), lod=3, sz=1.0, wood=False, other=.12):
+    """Moor for the middle distance: a ragged island D metres across, without a floor; old tall stands, low young heather and gaps lie unevenly in it,
+    and part of it is of the other kind (green among the flowering, flowering among the green)."""
+    rng, g = np.random.default_rng(seed), Geo()
+    ph, R = rng.random(3) * 6.28, D / 2
+    m = int(n * np.pi * R * R)
+    for i in range(m):
+        d = np.sqrt((i + .5) / m) + rng.normal(0, .3 / np.sqrt(m))
+        a = i * 2.39996 + rng.normal(0, .25)
+        rim = 1 + .13 * np.sin(2 * a + ph[0]) + .10 * np.sin(3 * a + ph[1]) + .05 * np.sin(7 * a + ph[2])
+        q = np.array([[np.cos(a), np.sin(a)]]) * abs(d) * R * rim
+        old = P.tile_noise(q + D, 2 * D, seed + 5, max(3, int(1.5 * D)), 3)[0]
+        k = (1 - P.smooth(abs(d), .55, 1.10)) * (.35 + 1.0 * P.smooth(old, .30, .62))
+        if k < .12:
+            continue
+        h = rng.uniform(*H) * (.42 + .58 * min(1, k))
+        kd = kinds if P.tile_noise(q + D, 2 * D, seed + 9, max(3, int(1.2 * D)), 3)[0] > .32 + other * .5 or not other else (LG.GREENK if kinds is LG.FLOWER else LG.FLOWER)
+        LG.bush(g, rng, (q[0, 0], q[0, 1], 0), rng.uniform(.18, .29) * (.55 + .45 * min(1, k)) * sz, h, kd, dens, lod, low=.20, skirt=0, wood=wood)
     return g
 
 
@@ -88,15 +109,15 @@ def on_pillow(rng, p, nn, n):
     return b[m][:n], d[m][:n]
 
 
-def moss_cushion(seed=1, R=.11, H=.05, kind=26, n=5200, L=.0072, grass=22):
+def moss_cushion(seed=1, R=.11, H=.05, kind=26, n=5200, L=.0036, grass=22):
     """A tight cushion: so many small stars that the body is hidden; paler tips, darker in the folds."""
     from heath import star
     rng = np.random.default_rng(seed)
-    g, p, nn = pillow(R, H, seed, "pl_moss", amp=.13)
+    g, p, nn = pillow(R, H, seed, "pl_moss", amp=.24, rough=.16, uvs=.30)
     q, d = on_pillow(rng, p, nn, n)
     n = len(q)
     fold = np.clip(.5 + (q[:, 2] / H) * .5, .35, 1)
-    T = [star(k, seed * 9 + i, L * (.85 + .1 * i), 6) for i, k in enumerate([kind, kind, kind, 27 if kind == 26 else kind])]
+    T = [star(k, seed * 9 + i, L * (.85 + .1 * i), 7) for i, k in enumerate([kind, kind, kind, 27 if kind == 26 else kind])]
     k = rng.choice(4, n, p=[.3, .3, .25, .15])
     for i in range(4):
         m = k == i
@@ -110,10 +131,10 @@ def moss_cushion(seed=1, R=.11, H=.05, kind=26, n=5200, L=.0072, grass=22):
 def woolly_cushion(seed=1, R=.16, H=.07):
     from heath import woolly_sprig
     rng = np.random.default_rng(seed)
-    g, p, nn = pillow(R, H, seed, "pl_woolly", amp=.16)
-    q, d = on_pillow(rng, p, nn, int(2300 * (R / .16) ** 2))
+    g, p, nn = pillow(R, H, seed, "pl_woolly", amp=.28, rough=.17, uvs=.30)
+    q, d = on_pillow(rng, p, nn, int(4600 * (R / .16) ** 2))
     n = len(q)
-    T = [woolly_sprig(20 + i, .018 + .002 * i) for i in range(5)]
+    T = [woolly_sprig(20 + i, .013 + .0015 * i) for i in range(5)]
     k = rng.integers(0, 5, n)
     for i in range(5):
         m = k == i
@@ -122,26 +143,31 @@ def woolly_cushion(seed=1, R=.16, H=.07):
 
 
 # ---------------------------------------------------------------------------------------------------------------- thrift
-def thrift_head(seed, dead=False, R=.0125, n=21):
-    """A pompon of papery flowers, five rounded petals each, over a cup of brown bracts."""
+def thrift_head(seed, dead=False, R=.0125, n=22, open_=1.0):
+    """A dome of small flowers, each five notched petals with a dark throat and cream anthers, standing out of a flat cup of brown papery bracts."""
     r = np.random.default_rng(seed)
     g = Geo()
     i = np.arange(n)
-    ct = 1 - 1.18 * (i + .5) / n
-    st, a = np.sqrt(1 - ct ** 2), i * 2.39996 + r.normal(0, .12, n)
-    o = norm(np.column_stack([np.cos(a) * st, np.sin(a) * st, ct]) + r.normal(0, .07, (n, 3)))
-    c = o * R * .50 + [0, 0, R * .55]
+    ct = 1 - 1.02 * (i + .5) / n                      # the upper half only: the head is a dome, not a ball
+    st, a = np.sqrt(1 - ct ** 2), i * 2.39996 + r.normal(0, .15, n)
+    o = norm(np.column_stack([np.cos(a) * st, np.sin(a) * st, ct * 1.15 + .12]) + r.normal(0, .10, (n, 3)))
+    c = np.column_stack([np.cos(a) * st * R * .66, np.sin(a) * st * R * .66, R * (.34 + .42 * ct)]) * r.uniform(.92, 1.08, (n, 1))
     if not dead:
-        sz = R * r.uniform(.62, .80, n)
-        open_ = r.uniform(.85, 1.25, n)
-        corolla(g, c, o, sz, np.where(r.random(n) < .6, 18, 19), 5, ((0, .10), (.45, .30), (.85, .44), (1.0, .26)), .25, open_, curl=.25, spin=r.random(n) * 6.28, bend0=.95, tint=r.normal(.5, .15, n), ao0=.42, rng=r, jit=.12)
-        diamonds(g, "pl_bloom", c + o * sz[:, None] * .1, norm(o + r.normal(0, .3, (n, 3))), r.normal(0, 1, (n, 3)), sz * .42, sz * .10, 20, mid=.7, bend0=.95, bends=0)
+        sz = R * r.uniform(.46, .56, n) * (.7 + .3 * open_)
+        op = np.where(r.random(n) < .14 + .5 * (1 - open_), r.uniform(.25, .5, n), r.uniform(1.15, 1.42, n))
+        corolla(g, c, o, sz, np.where(r.random(n) < .7, 18, 19), 5, ((0, .07), (.38, .17), (.76, .33), (1.0, .27)), .30, op, curl=.12, cols=3, fold=.16, spin=r.random(n) * 6.28, bend0=.95, tint=r.normal(.5, .16, n), ao0=.30, rng=r, jit=.10, notch=.62)
+        for j in range(4):
+            e = norm(o + .55 * r.normal(0, 1, (n, 3)))
+            diamonds(g, "pl_bloom", c + o * sz[:, None] * .06, e, r.normal(0, 1, (n, 3)), sz * .40, sz * .085, 20, mid=.75, bend0=.95, bends=0, tint=.45)
     else:
-        corolla(g, c, o, R * r.uniform(.5, .7, n), 4, 5, ((0, .12), (.5, .26), (1, .10)), .2, .5, spin=r.random(n) * 6.28, bend0=.95, tint=r.normal(.62, .12, n), ao0=.5, rng=r, jit=.2)
-    m = 14
-    a = np.arange(m) * .449 * 2
-    diamonds(g, "pl_heath", np.tile([0, 0, R * .10], (m, 1)), norm(np.column_stack([np.cos(a), np.sin(a), np.where(np.arange(m) % 2, .9, .45)])), np.column_stack([-np.cos(a) * .3, -np.sin(a) * .3, 0 * a + 1.0]), R * .72, R * .5, 19, mid=.55, fold=-.3, bend0=.95, bends=0)
-    g.join(A.blob("pl_heath", 19, R * .50, seed, z=R * .52, nu=8, nv=5, rough=.05))
+        corolla(g, c, o, R * r.uniform(.42, .55, n), 4, 5, ((0, .10), (.5, .24), (1, .12)), .2, .6, spin=r.random(n) * 6.28, bend0=.95, tint=r.normal(.66, .12, n), ao0=.5, rng=r, jit=.2)
+    # flowers sit in pale papery tubes; under them two rings of broad brown bracts, and a sheath down the stalk
+    diamonds(g, "pl_bloom", c * [.35, .35, .3], norm(c - c * [.35, .35, .3]), o, np.linalg.norm(c - c * [.35, .35, .3], axis=1) * 1.15, np.full(n, R * .20), 4, mid=.6, fold=-.4, bend0=.95, bends=0, tint=.7)
+    for k, (m, el, l, w) in enumerate(((9, .34, .80, .52), (7, .02, .62, .50), (6, -.75, .50, .36))):
+        a = np.arange(m) * 2 * np.pi / m + k * .4 + r.normal(0, .08, m)
+        d = norm(np.column_stack([np.cos(a), np.sin(a), np.full(m, el)]))
+        diamonds(g, "pl_bloom", d * [1, 1, 0] * R * .08 + [0, 0, R * .10], d, np.column_stack([-np.cos(a) * .4, -np.sin(a) * .4, 0 * a + 1.0]), R * l * r.uniform(.9, 1.1, m), R * w, 4, mid=.55, fold=-.3, bend0=.95, bends=0, tint=r.normal(.42 - .1 * k, .1, m))
+    g.join(A.blob("pl_heath", 19, R * .36, seed, z=R * .32, nu=8, nv=5, rough=.05))
     return g
 
 
@@ -159,14 +185,14 @@ def thrift(seed=1, R=.12, H=.055, heads=26, dead=.08, buds=.12, hh=(.07, .15)):
             tint=np.clip(.62 + .30 * (1 - low) + rng.normal(0, .08, n), 0, 1))
     hq, hd = on_pillow(rng, p, nn, heads * 2)
     hq, hd = hq[hq[:, 2] > H * .35][:heads], hd[hq[:, 2] > H * .35][:heads]
-    F = [thrift_head(seed * 7 + i, R=.0108 + .0011 * i) for i in range(4)] + [thrift_head(seed * 7 + 5, True, .0100)]
+    F = [thrift_head(seed * 7 + i, R=.0098 + .0010 * i, open_=[1, 1, .9, .35][i]) for i in range(4)] + [thrift_head(seed * 7 + 5, True, .0100)]
     bud = A.blob("pl_bloom", 19, .0046, seed, z=.004, nu=7, nv=5, sq=1.15, v=(.4, .9)).join(A.petals("pl_heath", 19, 6, .007, .005, .5, -.2, seed))
     for i in range(len(hq)):
         L = rng.uniform(*hh)
         s = np.linspace(0, 1, 8)
         lean = norm(hd[i] * [1, 1, .4] + WV * .55 + rng.normal(0, .2, 3)) * [1, 1, 0]
         c = hq[i] + np.outer(s ** 1.6, lean) * L * rng.uniform(.25, .5) + np.outer(s, [0, 0, 1]) * L * .93 + rng.normal(0, .02, 3) * np.sin(s * 3.14)[:, None] * L
-        tubes(g, "pl_heath", c[None], np.linspace(.0012, .0009, 8)[None], sides=5, uspan=U(20), v0=0, vscale=1 / L, bend=(s ** 1.4 * .9)[None], phase=rng.random(), cap=False)
+        tubes(g, "pl_heath", c[None], np.linspace(.00095, .00072, 8)[None], sides=5, uspan=U(17), v0=0, vscale=1 / L, bend=(s ** 1.4 * .9)[None], phase=rng.random(), cap=False)
         u = rng.random()
         t = F[4] if u < dead else bud if u < dead + buds else F[rng.integers(4)]
         g.stamp(t, upright(norm(c[-1] - c[-2] + [0, 0, .3 * L])[None], rng.random() * 6, rng.uniform(.85, 1.12)), c[-1:], bend0=0, bends=.95, phase=rng.random(1), tint=rng.normal(.5, .1, 1))
@@ -210,38 +236,55 @@ def scurvy(seed=1, n=70, fl=10, R=.055):
 
 
 def marigold_flower(seed):
-    """Five to seven broad, rounded, glossy golden sepals, overlapping, round a full boss of stamens."""
+    """Five or six separate, broad, glossy golden sepals spread nearly flat round a full ring of stamens and a few green carpels."""
     r = np.random.default_rng(seed)
     g = Geo()
     z = np.array([[0, 0, 1.0]])
-    corolla(g, np.zeros((1, 3)), z, r.uniform(.0175, .0215), 17, int(r.integers(5, 7)), ((0, .14), (.22, .32), (.48, .45), (.74, .43), (.92, .27), (1, .10)), .55 + r.normal(0, .08), r.uniform(1.0, 1.35), curl=-.25, cols=3, fold=.22, spin=r.random() * 6, bend0=.8, ao0=.7, rng=r, jit=.10)
-    n = 46
-    a, e = r.random(n) * 6.28, r.uniform(.02, .95, n) ** .7
-    ribbons(g, "pl_bloom", np.zeros((n, 3)), a, r.uniform(.0045, .0072, n), np.full(n, .0010), e, .15, U(np.full(n, 17)), r, segs=2, up=0, ao0=.8, bends=0, bend0=.8, v=(.1, 1), width=lambda t: .5 + .9 * t ** 3, tint=.62)
-    g.join(A.blob("pl_bloom", 13, .0022, seed, z=.002, nu=6, nv=4))
+    n5 = 5 if r.random() < .75 else 6
+    corolla(g, np.zeros((1, 3)), z, r.uniform(.0165, .0205), 17, n5, ((0, .10), (.16, .19), (.36, .31), (.60, .385), (.80, .34), (.93, .20), (1, .07)), 1.02 + r.normal(0, .07), r.uniform(1.30, 1.50), curl=-.16, cols=3, fold=.13, spin=r.random() * 6, bend0=.8, ao0=.55, rng=r, jit=.07)
+    n = 56
+    a, e = r.random(n) * 6.28, r.uniform(.12, 1.12, n)
+    ribbons(g, "pl_bloom", np.column_stack([np.cos(a), np.sin(a), 0 * a]) * .0014, a, r.uniform(.0050, .0078, n), np.full(n, .00115), e, -.25, U(np.full(n, 17)), r, segs=2, up=0, ao0=.55, bends=0, bend0=.8, v=(.05, .30), width=lambda t: .28 + 1.1 * t ** 4, tint=.5)
+    for k in range(7):
+        q = k * .9
+        g.stamp(A.blob("pl_bloom", 13, .0011, seed + k, nu=5, nv=4, sq=1.6), upright(norm(np.array([[np.cos(q) * .5, np.sin(q) * .5, 1.0]])), 0, 1), np.array([[np.cos(q) * .0012, np.sin(q) * .0012, .0016]]), bend0=.8, bends=0)
     return g
 
 
 def marigold(seed=1, n=34, fl=16, R=.055):
     rng = np.random.default_rng(seed)
     g = Geo()
-    T = [round_leaf(.058 + .010 * (i % 3), seed * 7 + i, .62, 11, .022, [.16, .06, .26, -.05][i % 4], .05, pet=[1.0, 1.5, 1.9][i % 3], petr=.024, droop=.10) for i in range(6)]
+    T = [round_leaf(.046 + .010 * (i % 3), seed * 7 + i, .80, 25, .014, [.22, .10, .34, -.06][i % 4], .06, pet=[1.0, 1.5, 1.9][i % 3], petr=.024, droop=.10) for i in range(6)]
     d = np.sqrt((np.arange(n) + .5) / n)
     for i in range(n):
         a = i * 2.4 + rng.normal(0, .25)
         g.stamp(T[i % 6], lay(np.array([a]), np.array([1.25 - .95 * d[i] + rng.normal(0, .1)]), rng.normal(0, .2, 1), rng.uniform(.75, 1.15)), np.array([[np.cos(a) * R * d[i], np.sin(a) * R * d[i], -.004]]), bends=.4, phase=rng.random(1), tint=rng.normal(.5, .10, 1), ao=.65 + .35 * (1 - d[i]))
     F = [marigold_flower(seed * 5 + i) for i in range(5)]
-    for i in range(fl):          # stems branch: two or three flowers each
+    for i in range(max(4, int(fl / 2.6))):          # a stout stem parts once or twice and carries three to five flowers at different heights, a bud or two among them
         a = i * 2.4 + rng.normal(0, .3)
-        h = rng.uniform(.13, .23)
+        h = rng.uniform(.14, .23)
         s = np.linspace(0, 1, 7)
-        k = rng.uniform(.25, .7) * np.sqrt((i + .5) / fl)
-        c = np.column_stack([np.cos(a) * (R * .4 + k * h * s ** 1.5), np.sin(a) * (R * .4 + k * h * s ** 1.5), h * s * (1 - .15 * k)])
-        tubes(g, "pl_bloom", c[None], np.linspace(.0024, .0015, 7)[None], sides=6, uspan=U(29), v0=0, vscale=4, bend=(s ** 1.5 * .8)[None], cap=False, phase=rng.random())
-        o = norm(np.array([np.cos(a) * k, np.sin(a) * k, .75]) + rng.normal(0, .25, 3))
-        g.stamp(F[rng.integers(5)], upright(o[None], rng.random() * 6, rng.uniform(.8, 1.15)), c[-1:], bend0=.0, bends=1, phase=rng.random(1), tint=rng.normal(.5, .08, 1))
-        if i % 3 == 0:
-            g.stamp(T[0], lay(np.array([a + 1]), np.array([.4]), 0, .5), c[4:5], bend0=.4, bends=.3)
+        k = rng.uniform(.25, .75) * np.sqrt((i + .5) / (fl / 2.6))
+        c = np.column_stack([np.cos(a) * (R * .4 + k * h * s ** 1.5), np.sin(a) * (R * .4 + k * h * s ** 1.5), h * .62 * s])
+        ph = rng.random()
+        tubes(g, "pl_bloom", c[None], np.linspace(.0027, .0021, 7)[None], sides=6, uspan=U(15), v0=.3, vscale=3, bend=(s ** 1.5 * .5)[None], cap=False, phase=ph)
+        m = int(rng.integers(3, 6))
+        for j in range(m):
+            b = a + (j - (m - 1) / 2) * 1.15 + rng.normal(0, .25)
+            t0 = 1.0 if j else .72
+            p0, d0 = interp(c, t0)
+            o = norm(d0 * .8 + np.array([np.cos(b), np.sin(b), 0]) * rng.uniform(.35, .75) + [0, 0, .5])
+            l = h * rng.uniform(.28, .62)
+            q = path(rng, p0, o, l, 6, .10, up=.35)
+            tubes(g, "pl_bloom", q[None], np.linspace(.0017, .0012, 6)[None], sides=5, uspan=U(29), v0=0, vscale=4, bend=np.linspace(.5, .8, 6)[None], cap=False, phase=ph)
+            f = norm(norm(q[-1] - q[-2]) * .7 + WV * .1 + [0, 0, .35] + rng.normal(0, .22, 3))
+            if rng.random() < .14:
+                g.stamp(A.blob("pl_bloom", 17, .0050, seed + j, z=.004, nu=8, nv=6, sq=1.1, v=(.0, .5)), upright(f[None], 0, 1), q[-1:], bend0=.8, bends=0, tint=.35)
+            else:
+                g.stamp(F[rng.integers(5)], upright(f[None], rng.random() * 6, rng.uniform(.8, 1.12)), q[-1:], bend0=.0, bends=1, phase=rng.random(1), tint=rng.normal(.5, .08, 1))
+        e = norm(np.array([np.cos(a + 1.5), np.sin(a + 1.5), .5]))
+        g.stamp(T[3], lay(np.array([a + rng.normal(0, .8)]), np.array([.35]), 0, .62), c[-1:] - [0, 0, .002], bend0=.4, bends=.3)
+        _ = e
     return g
 
 
@@ -317,20 +360,58 @@ def cotton(seed=1, n=9, leaves=90, R=.10, H=.34, g=None, at=None):
     return g
 
 
-def bog_patch(size=1.0, seed=1, dens=1.0):
-    """Peat bog without its cotton (that is scattered on top, never tiled): sphagnum in soft swells, sedge blades, straw, some open peat."""
+def deergrass(seed=1, n=150, R=.045, H=.20, tawny=.5):
+    """Trichophorum: a tight tuft of wiry stems, each with a tiny brown head; green in July, fox-red by September. It colours whole bogs."""
+    rng, g = np.random.default_rng(seed), Geo()
+    p, a, d = clump_xy(rng, n, R, .8)
+    hd = np.arctan2(np.sin(a) * d + .35 * np.sin(WIND_AZ), np.cos(a) * d + .35 * np.cos(WIND_AZ)) + rng.normal(0, .5, n)
+    dry = rng.random(n) < tawny
+    blades(g, rng, np.column_stack([p, np.full(n, -.008)]), hd, rng.normal(H, .035, n) * (1 - .25 * d), rng.uniform(.0010, .0017, n), .04 + .6 * d * rng.uniform(.5, 1.1, n), rng.uniform(.1, .9, n),
+           np.where(dry, rng.choice([24, 25, 20, 21, 19], n), rng.choice([28, 3, 12, 13, 16], n)), 4, width=lambda t: 1 - .55 * t, aoh=.10, ao0=.25)
+    return g
+
+
+def asphodel(seed=1, H=.20):
+    """Bog asphodel: an upright spike of starry yellow flowers, orange when spent, over a fan of small sword leaves."""
+    rng, g = np.random.default_rng(seed), Geo()
+    m = 7
+    blades(g, rng, np.zeros((m, 3)), rng.normal(0, .2, m) + np.pi * (np.arange(m) % 2), rng.uniform(.06, .13, m), rng.uniform(.0030, .0045, m), rng.uniform(.1, .7, m), rng.uniform(.2, .8, m), rng.choice([2, 6, 28, 24], m), 4, cols=3)
+    ax = path(rng, [0, 0, 0], [.08, 0, 1], H, 6, .05)
+    tubes(g, "pl_heath", ax[None], np.linspace(.0011, .0008, 6)[None], sides=3, uspan=U(30), v0=0, vscale=1 / H, bend=np.linspace(0, 1, 6)[None], cap=False)
+    k = 13
+    t = np.linspace(.62, .99, k)
+    c, d = [np.array(q) for q in zip(*[interp(ax, x) for x in t])]
+    o = np.stack([perp(rng, d[i], 1.05 - .5 * (t[i] - .62) / .37, i * 2.4) for i in range(k)])
+    for q in range(k):
+        B = basis(o[q:q + 1])[0]
+        an = np.arange(6) * np.pi / 3
+        dr = norm(np.cos(an)[:, None] * B[:, 0] + np.sin(an)[:, None] * B[:, 2] + o[q] * .45)
+        diamonds(g, "pl_heath", np.repeat((c[q] + o[q] * .004)[None], 6, 0), dr, np.repeat(o[q:q + 1], 6, 0), .0068 * (1.1 - .5 * (t[q] - .62) / .37), .0024, 22, mid=.5, bend0=.8, bends=0)
+    return g
+
+
+def bog_patch(size=1.0, seed=1, dens=1.0, mat="pl_bogfloor", wide=1.0, stars=1.0):
+    """Peat bog without its cotton (that is scattered on top, never tiled): a wet lawn of sphagnum, loose sedge, deergrass, a little straw."""
     from heath import star
-    rng, g, hf, z, lush = base(size, seed, "pl_peat")
+    rng, g, hf, z, lush = base(size, seed, mat)
     A_ = size * size
-    for i in range(int(3.2 * A_)):
-        q = rng.random(2) * size
-        cotton(seed * 10 + i, 0, rng.integers(35, 75), .13, .3, g, (q[0], q[1], hf(q[None])[0]))
-    m = int(520 * A_ * dens)
-    r = z(np.column_stack([tile_points(rng, m, size), np.zeros(m)]))
-    blades(g, rng, r, combed(rng, m, .9), rng.uniform(.08, .26, m), rng.uniform(.0016, .003, m), rng.uniform(.05, .6, m), rng.uniform(.3, 1.4, m), pick(rng, m, [(.35, [28, 3, 7, 6]), (.35, [26, 27, 13, 12]), (.3, DEAD)]), 5, aoh=.12)
-    straw(g, rng, z, int(420 * A_ * dens), size, (.05, .15), (.0014, .003))
-    S_ = [star(27, 60 + i, .013, 9) for i in range(3)] + [star(26, 70, .011, 9)]
-    sprinkle(g, rng, S_, 2600 * A_ * dens, size, hf, .3, (.8, 1.4), where=lambda q: np.clip(1.3 * lush(q) + .1, 0, 1), clump=.35, r=.07, nc=14)
+    m = int(420 * A_ * dens)
+    r = z(np.column_stack([tile_points(rng, m, size, clump=.6, nclump=max(1, int(5 * A_)), r=.09), np.zeros(m)]))
+    blades(g, rng, r, combed(rng, m, .5), rng.uniform(.08, .26, m), rng.uniform(.0016, .003, m) * wide, rng.uniform(.05, .6, m), rng.uniform(.3, 1.4, m), pick(rng, m, [(.58, [28, 3, 7, 6]), (.28, [26, 27, 13, 12]), (.14, DEAD)]), 5 if wide < 2 else 3, aoh=.12)
+    straw(g, rng, z, int(190 * A_ * dens), size, (.05, .15), (.0014 * wide, .003 * wide))
+    T_ = [deergrass(seed * 5 + i, int([150, 100, 130][i] / wide ** .9), [.045, .032, .055][i], [.20, .15, .23][i], [.2, .35, .6][i]) for i in range(3)]
+    if wide > 1.2:
+        for t in T_:      # fewer, wider wires for the middle distance
+            q = t.merged("pl_grass"); c0 = q[0][:, :2].copy(); q[0][:, :2] = c0 * (1 + .25 * (wide - 1))
+    p = tile_points(rng, int(3.6 * A_ * min(1, dens * 1.5)), size, clump=.7, nclump=max(1, int(.8 * A_)), r=.16)
+    k = rng.integers(0, 3, len(p))
+    for i in range(3):
+        q = p[k == i]
+        g.stamp(T_[i], euler(rng.random(len(q)) * 6.283, np.abs(rng.normal(0, .08, len(q))), rng.uniform(.7, 1.3, len(q)) * (1 + .12 * (wide - 1))), np.column_stack([q, hf(q)]), phase=rng.random(len(q)), tint=rng.normal(.5, .1, len(q)))
+    if stars:
+        S_ = [star(27, 60 + i, .011, 8) for i in range(2)] + [star(26, 70, .010, 8)]
+        sprinkle(g, rng, S_, 900 * A_ * stars, size, hf, .3, (.8, 1.4), where=lambda q: np.clip(1.5 * lush(q) - .1, 0, 1), clump=.5, r=.06, nc=9)
+        sprinkle(g, rng, [asphodel(seed * 3 + i, [.17, .22][i]) for i in range(2)], 2.5 * A_, size, hf, .1, (.8, 1.2), clump=.8, r=.10, nc=1)
     return g
 
 
@@ -507,37 +588,39 @@ def frond(seed, H=.95, mode="green", pairs=15):
     S = 26
     dead = mode == "dead"
     t = np.linspace(0, 1, S)
-    st = r.uniform(.40, .50)                     # share of the length that is bare stalk
-    flat_ = r.uniform(.95, 1.35)                 # how far the blade is laid over from the vertical
-    pit = r.uniform(.04, .16) + flat_ * P.smooth(t, st - .16, st + .14) + (.30 if not dead else .9) * P.smooth(t, .72, 1.05)
+    st = r.uniform(.25, .36)                     # share of the length that is bare stalk
+    flat_ = r.uniform(.80, 1.30)                 # how far the blade is laid over from the vertical
+    pit = r.uniform(.04, .16) + flat_ * P.smooth(t, st - .16, st + .14) + (r.uniform(.25, .60) if not dead else .9) * P.smooth(t, .60, 1.05)
     LL = H * 1.75
-    d = np.column_stack([np.sin(pit), .06 * np.sin(4 * t + seed), np.cos(pit)])
+    d = np.column_stack([np.sin(pit), r.uniform(.05, .16) * np.sin(4 * t + seed), np.cos(pit)])
     q = np.vstack([[0, 0, -.02], np.cumsum(norm(d[1:]) * LL / (S - 1), 0)])
     str_ = 28 if dead or mode == "autumn" and r.random() < .5 else 29
     tubes(g, "pl_bloom", q[None], (np.interp(t, [0, .08, st, .8, 1], [.0050, .0036, .0028, .0012, .0005]) * H / .95)[None], sides=6, uspan=U(str_), v0=0, vscale=1.2, bend=(t ** 1.5 * .6)[None], phase=.5, cap=False)
     B = LL * (1 - st)
     ph = r.random()
-    age0 = {"green": r.choice([.03, .06, .10, .16], p=[.35, .35, .2, .1]), "autumn": r.uniform(.22, .50), "dead": r.uniform(.74, .90)}[mode]
+    age0 = {"green": r.choice([.03, .06, .11, .19, .28], p=[.33, .32, .2, .1, .05]), "young": .02, "autumn": r.uniform(.22, .50), "dead": r.uniform(.74, .90)}[mode]
     A1 = dict(root=[], d=[], nr=[], L=[], W=[], age=[], bend=[], phase=[], tint=[], curl=[]); A2 = {k: [] for k in A1}
     ribs = []
     for i in range(pairs):
         s = (i / pairs) ** .90
-        l = B * (.50 * (1 - s) ** .92 + .012) * r.uniform(.93, 1.05)
+        l = B * (.47 * (1 - s) ** .92 + .012) * r.uniform(.92, 1.05)
         for sg in (-1, 1):
-            if dead and r.random() < .15:
+            if r.random() < (.15 if dead else .02):
                 continue
-            u = st + (1 - st) * (s * .97 + .006 * sg)
+            l1 = l * (r.uniform(.86, 1.08) if dead or r.random() < .92 else r.uniform(.45, .7))      # one in twelve is bitten or broken short
+            u = st + (1 - st) * np.clip(s * .97 + .006 * sg + r.normal(0, .006), 0, .985)
             p, dd = interp(q, u)
             x = norm(np.cross(dd, [0, 0, 1.0])) * sg
             up = norm(np.cross(x * sg, dd))
-            e = norm(x + dd * (.22 + .55 * s) + up * r.normal(.03, .05))
-            n = int(np.clip(l / .0135, 4, 24))
+            e = norm(x + dd * (.22 + .55 * s) + up * r.normal(.10, .10) + dd * r.normal(0, .09))
+            n = int(np.clip(l1 / .0135, 4, 24))
             tt = np.linspace(0, 1, 6)
-            dr = (.10 + .10 * r.random()) if not dead else r.uniform(.4, .9)
-            c = p + np.outer(tt, e) * l - np.outer(tt ** 2.2, up) * l * dr
+            dr = r.uniform(.14, .36) if not dead else r.uniform(.4, .9)
+            sw = r.normal(.05, .07)          # the tip swings towards the frond's own
+            c = p + np.outer(tt, e) * l1 + np.outer(tt ** 2, dd) * l1 * sw - np.outer(tt ** 2.2, up) * l1 * dr
             if dead:
-                c = c + np.outer(tt ** 2, r.normal(0, .12, 3)) * l
-            ribs.append((c, l, u))
+                c = c + np.outer(tt ** 2, r.normal(0, .12, 3)) * l1
+            ribs.append((c, l1, u))
             pa = r.normal(0, .06) + (.18 * r.random() if mode == "autumn" else 0)
             uu = (np.arange(n) + .6) / (n + .4)
             pc = np.stack([np.interp(uu, tt, c[:, k]) for k in range(3)], 1)
@@ -545,68 +628,118 @@ def frond(seed, H=.95, mode="green", pairs=15):
             xx = norm(np.cross(pd, up))
             nn = norm(np.cross(xx, pd))
             for s2 in (-1, 1):
-                k = r.random(n) < (.86 if dead else .995)
+                k = r.random(n) < (.86 if dead else .985)
                 m = k.sum()
-                w = l / n
-                pl = np.maximum((.27 * l * (1 - uu) ** .85 * np.minimum(1, .72 + 1.4 * uu) + .0045), .005)[k] * r.uniform(.92, 1.06, m)
-                big = i < 5 and l > .16
+                w = l1 / n
+                pl = np.maximum((.27 * l1 * (1 - uu) ** .85 * np.minimum(1, .72 + 1.4 * uu) + .0045), .005)[k] * r.uniform(.92, 1.06, m)
+                big = l1 > .085
                 D = A2 if big else A1
                 D["root"].append(pc[k]); D["d"].append(norm(xx[k] * s2 + pd[k] * (.30 + .45 * uu[k][:, None]) + nn[k] * r.normal(0, .05 + .18 * dead, (m, 1)))); D["nr"].append(norm(nn[k] + r.normal(0, .06 + .30 * dead, (m, 3))))
                 D["L"].append(pl); D["W"].append(np.full(m, w * (.98 if not dead else .72)))
-                grad = {"green": .10 * uu[k] ** 3 * r.random(), "autumn": .20 * uu[k] ** 1.3 + .22 * s, "dead": .06 * uu[k]}[mode]
-                D["age"].append(np.clip(age0 + pa + grad + r.normal(0, .018 if mode == "green" else .035, m), .005, .955))
+                grad = {"young": 0 * uu[k], "green": .10 * uu[k] ** 3 * r.random(), "autumn": .20 * uu[k] ** 1.3 + .22 * s, "dead": .06 * uu[k]}[mode]
+                D["age"].append(np.clip(age0 + pa + grad + r.normal(0, .018 if mode in ("green", "young") else .035, m), .005, .955))
                 D["bend"].append(.6 * u ** 1.5 + .3 * uu[k]); D["phase"].append(np.full(m, (ph + .13 * i + .3 * (sg > 0)) % 1)); D["tint"].append(r.normal(.5, .08, m)); D["curl"].append(r.uniform(.02, .16, m) + (.5 * r.random(m) if dead else .12 * (mode == "autumn")))
-    for l_, D in ((0, A1), (3, A2)):
+    for l_, D in ((0, A1), (2, A2)):
         if D["root"]:
             Z = {k: np.concatenate(v) for k, v in D.items()}
-            pinnules(g, strip=np.where(r.random(len(Z["L"])) < .5, 9, 10) if mode != "green" else (9 if seed % 3 else 10), lobes=l_, **Z)
+            pinnules(g, strip=np.where(r.random(len(Z["L"])) < .5, 9, 10) if mode not in ("green", "young") else (9 if seed % 3 else 10), lobes=l_, **Z)
     Q = np.array([c for c, _, _ in ribs])
     strands(g, "pl_bloom", Q, np.array([.0012 + .006 * l for _, l, _ in ribs]), str_, up=[0, 0, 1.0], bend=np.array([.6 * u ** 1.5 for _, _, u in ribs])[:, None] + np.linspace(0, .3, 6)[None], width=lambda x: 1 - .7 * x)
+    m = 11                                  # the last hand's breadth: plain segments straight on the stalk, shrinking to the point
+    for sg in (-1, 1):
+        uu = np.linspace(.90, .995, m) + sg * .002
+        z = [interp(q, x) for x in uu]
+        pc, pd = np.array([a_ for a_, _ in z]), np.array([b_ for _, b_ in z])
+        x = norm(np.cross(pd, [0, 0, 1.0])) * sg
+        pinnules(g, pc, norm(x + pd * np.linspace(.5, 1.0, m)[:, None]), norm(np.cross(x * sg, pd)), np.linspace(.040, .010, m) * H, np.full(m, .0115 * H), np.clip(age0 + r.normal(.02, .02, m), .005, .95), 9 if mode not in ("green", "young") or seed % 3 else 10, .6, ph, .5, np.full(m, .1))
     e = q[-4:]
     pinnules(g, e[-1:], norm(e[-1] - e[-2])[None], np.array([[0, 0, 1.0]]), np.array([.02]), np.array([.007]), np.array([min(.95, age0 + .1)]), 9, .6, ph, .5, np.array([.1]))
     return g
 
 
-def bracken(seed=1, n=8, H=(.7, 1.05), kind="green", R=.30):
+PRESS = np.array([[[1.0, 0, .75], [0, 1, 0], [0, 0, .13]]])       # last year's frond, pressed down over its foot by the snow
+
+
+def bracken(seed=1, n=8, H=(.7, 1.05), kind="green", R=.30, fallen=2, young=2):
+    """A clump, never one height: tall fronds, half-grown ones between, last year's brown ones fallen flat underneath."""
     rng = np.random.default_rng(seed)
     g = Geo()
     K = {"green": ["green"], "autumn": ["autumn", "autumn", "autumn", "green", "dead"], "dead": ["dead"]}[kind]
+
+    def put(f, xy, h, m=None):
+        M = P.rot_z(np.array([h]))
+        g.stamp(f, M if m is None else M @ m, np.array([[*xy, 0.0]]), phase=rng.random(1), tint=rng.normal(.5, .09, 1))
     for i in range(n):
-        f = frond(seed * 20 + i, rng.uniform(*H), K[i % len(K)], pairs=14 + i % 3)
+        hh = rng.uniform(*H) * (rng.uniform(.45, .75) if i % 3 == 2 else 1)
+        f = frond(seed * 20 + i, hh, K[i % len(K)], pairs=int(rng.integers(12, 18)))
+        a = i * 2.39996 + rng.normal(0, .5)
+        d = R * np.sqrt((i + .3) / n) * rng.uniform(.6, 1.15)
+        put(f, (np.cos(a) * d, np.sin(a) * d), np.arctan2(np.sin(a) + .45 * np.sin(WIND_AZ), np.cos(a) + .45 * np.cos(WIND_AZ)) + rng.normal(0, .35))
+    for i in range(young if kind == "green" else 0):
+        put(frond(seed * 20 + 300 + i, rng.uniform(.24, .42), "young", pairs=10), rng.normal(0, R * .8, 2), rng.random() * 6.28)
+    for i in range(fallen):                 # laid down: the whole frond turned over its foot
+        f = frond(seed * 20 + 400 + i, rng.uniform(.5, .8), "dead", pairs=11)
+        put(f, rng.normal(0, R * .7, 2), rng.random() * 6.28, PRESS)
+    return g
+
+
+def bracken_stand(seed=1, D=1.6, n=34, kind="green"):
+    """A closed stand about D across that overlaps its neighbours: fronds shoulder to shoulder over dead litter, the canopy .5 to 1.15 m high and uneven,
+    thinning to young fronds at the rim."""
+    rng = np.random.default_rng(seed)
+    g = Geo()
+    F = [frond(seed * 50 + i, h, m, pairs=p) for i, (h, m, p) in enumerate(((1.10, "green", 16), (.98, "green", 15), (.88, "green", 15), (.80, "green", 14), (.70, "green", 13), (.60, "green", 13), (.36, "young", 10)))]
+    Dd = [frond(seed * 50 + 20 + i, .62, "dead", pairs=11) for i in range(3)]
+    R = D / 2
+    for i in range(n):
         a = i * 2.39996 + rng.normal(0, .3)
-        d = R * np.sqrt((i + .3) / n)
-        h = np.arctan2(np.sin(a) + .45 * np.sin(WIND_AZ), np.cos(a) + .45 * np.cos(WIND_AZ))
-        g.stamp(f, P.rot_z(np.array([h])), np.array([[np.cos(a) * d, np.sin(a) * d, 0]]), phase=rng.random(1), tint=rng.normal(.5, .08, 1))
+        r_ = R * np.sqrt((i + .5) / n)
+        k = int(np.clip(rng.normal(1.2 + 3.6 * (r_ / R) ** 2.5, 1.3), 0, 6))
+        h = WIND_AZ + rng.normal(0, 1.15) if r_ < R * .6 else np.arctan2(np.sin(a) + .5 * np.sin(WIND_AZ), np.cos(a) + .5 * np.cos(WIND_AZ)) + rng.normal(0, .5)
+        g.stamp(F[k], P.rot_z(np.array([h])) * rng.uniform(.88, 1.1), np.array([[np.cos(a) * r_, np.sin(a) * r_, 0]]), phase=rng.random(1), tint=rng.normal(.5, .10, 1))
+    for i in range(n // 3):
+        a, r_ = rng.random() * 6.28, R * np.sqrt(rng.random()) * .8
+        g.stamp(Dd[i % 3], P.rot_z(np.array([rng.random() * 6.28])) @ PRESS, np.array([[np.cos(a) * r_, np.sin(a) * r_, rng.uniform(.01, .10)]]), phase=rng.random(1), tint=rng.normal(.5, .1, 1))
     return g
 
 
 BUILD = {}
 for i, c in enumerate("abc"):
-    BUILD[f"PL_heather_flower_{c}"] = lambda i=i: LG.bush(Geo(), np.random.default_rng(201 + i), (0, 0, 0), [.25, .17, .33][i], [.30, .21, .36][i], LG.FLOWER, [1250, 1350, 1050][i], 0 if i < 1 else 1, low=.18, skirt=1.4)
-    BUILD[f"PL_moss_cushion_{c}"] = lambda i=i: moss_cushion(301 + i, [.11, .07, .16][i], [.055, .038, .070][i], [26, 26, 27][i], [4800, 2100, 7500][i])
+    BUILD[f"PL_heather_flower_{c}"] = lambda i=i: LG.bush(Geo(), np.random.default_rng(201 + i), (0, 0, 0), [.25, .17, .33][i], [.30, .21, .36][i], LG.FLOWER, [950, 1350, 1050][i], 0 if i < 1 else 1, low=.18, skirt=1.4)
+    BUILD[f"PL_moss_cushion_{c}"] = lambda i=i: moss_cushion(301 + i, [.11, .07, .16][i], [.055, .038, .070][i], [26, 26, 27][i], [13000, 5600, 21000][i])
     BUILD[f"PL_thrift_{c}"] = lambda i=i: thrift(401 + i, [.12, .085, .17][i], [.055, .042, .068][i], [32, 17, 60][i])
     BUILD[f"PL_bracken_green_{c}"] = lambda i=i: bracken(571 + i, [8, 5, 9][i], [(.42, .92), (.30, .66), (.50, 1.05)][i])
 for i, c in enumerate("ab"):
-    BUILD[f"PL_heather_green_{c}"] = lambda i=i: LG.bush(Geo(), np.random.default_rng(211 + i), (0, 0, 0), [.25, .18][i], [.28, .21][i], LG.GREENK, [1000, 1100][i], 1 if i else 0, low=.18, skirt=1.2)
+    BUILD[f"PL_heather_green_{c}"] = lambda i=i: LG.bush(Geo(), np.random.default_rng(211 + i), (0, 0, 0), [.25, .18][i], [.28, .21][i], LG.GREENK, [820, 1100][i], 1 if i else 0, low=.18, skirt=1.2)
     BUILD[f"PL_heather_winter_{c}"] = lambda i=i: LG.bush(Geo(), np.random.default_rng(221 + i), (0, 0, 0), [.25, .18][i], [.28, .21][i], LG.WINTER, [900, 1000][i], 1, low=.18, skirt=1.0)
-    BUILD[f"PL_heather_flower_1m_{c}"] = lambda i=i: heath_patch(1.0, 231 + i, LG.FLOWER)
+    BUILD[f"PL_heather_flower_8m_{c}"] = lambda i=i: heath_cover(265 + i, LG.FLOWER, 8.0, 270, 3.4, (.20, .36), 3, 1.30)
+    BUILD[f"PL_heather_green_8m_{c}"] = lambda i=i: heath_cover(275 + i, LG.GREENK, 8.0, 270, 3.4, (.18, .32), 3, 1.30, other=.05)
+    BUILD[f"PL_bog_8m_{c}"] = lambda i=i: cover(bog_patch, 8.0, 475 + i, dens=.34, wide=2.2, stars=0)
     BUILD[f"PL_heather_flower_drift_{c}"] = lambda i=i: heath_drift(239 + 7 * i, LG.FLOWER)
     BUILD[f"PL_heather_green_drift_{c}"] = lambda i=i: heath_drift(240 + 7 * i, LG.GREENK)
-    BUILD[f"PL_heather_green_1m_{c}"] = lambda i=i: heath_patch(1.0, 235 + 9 * i, LG.GREENK)
-    BUILD[f"PL_heather_green_2m_{c}"] = lambda i=i: heath_patch(2.0, 238 + 9 * i, LG.GREENK, 7.5, (.17, .28), (.17, .30), 560, 2, "pl_far_heath")
+    BUILD[f"PL_heather_green_2m_{c}"] = lambda i=i: heath_patch(2.0, 238 + 9 * i, LG.GREENK, 7.5, (.17, .28), (.17, .30), 560, 2)
     BUILD[f"PL_woolly_cushion_{c}"] = lambda i=i: woolly_cushion(321 + i, [.16, .10][i], [.075, .055][i])
     BUILD[f"PL_scurvygrass_{c}"] = lambda i=i: scurvy(421 + i, [80, 46][i], [11, 5][i], [.055, .040][i])
-    BUILD[f"PL_marigold_{c}"] = lambda i=i: marigold(431 + i, [38, 22][i], [22, 11][i])
+    BUILD[f"PL_marigold_{c}"] = lambda i=i: marigold(431 + i, [38, 22][i], [24, 12][i])
     BUILD[f"PL_cottongrass_{c}"] = lambda i=i: cotton(441 + i, [9, 5][i], [90, 60][i])
     BUILD[f"PL_bracken_autumn_{c}"] = lambda i=i: bracken(581 + i, [8, 6][i], [(.55, 1.0), (.4, .85)][i], "autumn")
     BUILD[f"PL_angelica_flower_{c}"] = lambda i=i: angelica(591 + i, [1.45, 1.05][i], [6, 4][i], [12, 9][i])
     BUILD[f"PL_bog_2m_{c}"] = lambda i=i: bog_patch(2.0, 455 + i, .75)
-for i, c in enumerate("abcd"):
+for i, c in enumerate("abc"):
+    BUILD[f"PL_heather_flower_4m_{c}"] = lambda i=i: heath_cover(261 + i, LG.FLOWER)
+    BUILD[f"PL_heather_green_4m_{c}"] = lambda i=i: heath_cover(271 + i, LG.GREENK, other=.05)
+    BUILD[f"PL_bog_4m_{c}"] = lambda i=i: cover(bog_patch, 4.0, 471 + i, dens=.85, wide=1.25, stars=0)
+for i, c in enumerate("abcdef"):
     BUILD[f"PL_bog_1m_{c}"] = lambda i=i: bog_patch(1.0, 451 + i)
+    if i < 4:
+        BUILD[f"PL_heather_flower_1m_{c}"] = lambda i=i: heath_patch(1.0, [231, 232, 281, 282][i], LG.FLOWER)
+        BUILD[f"PL_heather_green_1m_{c}"] = lambda i=i: heath_patch(1.0, [235, 244, 283, 284][i], LG.GREENK)
 BUILD["PL_heather_winter_1m_a"] = lambda: heath_patch(1.0, 236, LG.WINTER)
-BUILD["PL_heather_flower_2m_a"] = lambda: heath_patch(2.0, 237, LG.FLOWER, 7.5, (.17, .28), (.18, .31), 560, 2, "pl_far_moor")
+BUILD["PL_heather_flower_2m_a"] = lambda: heath_patch(2.0, 237, LG.FLOWER, 7.5, (.17, .28), (.18, .31), 560, 2)
 BUILD["PL_thrift_seed_a"] = lambda: thrift(411, .12, .05, 26, dead=.95, buds=0)
 BUILD["PL_bracken_dead_a"] = lambda: bracken(585, 8, (.5, .95), "dead")
+for i, c in enumerate("abc"):
+    BUILD[f"PL_bracken_stand_{c}"] = lambda i=i: bracken_stand(591 + i, [1.6, 1.8, 1.4][i], [34, 40, 27][i])
 BUILD["PL_angelica_seed_a"] = lambda: angelica(595, 1.5, 6, 12, "seed")
 BUILD["PL_angelica_leaves_a"] = lambda: angelica(596, 1.1, 0, 12)
 

@@ -61,29 +61,51 @@ def plait(g, Q, R, strip, sides=4, bend=.5, phase=.5, tint=.5, ao=1.0, rng=None,
     tubes(g, "pl_bloom", Q, R, sides=sides, uspan=U(np.broadcast_to(np.asarray(strip), (n,))), v0=(rng.random(n) if rng is not None else 0), vscale=19, bend=bend, phase=phase, tint=tint, ao=ao, cap=True, wob=wob)
 
 
+def scales(g, r, Q, L, kind, ao):
+    """Scale leaves in opposite pairs, each pair across the last, so close that four rows show; 1.6-2.2 mm long, keeled, tips just free of the stem.
+    They, not a picture of them, make the outline."""
+    R_, D_, F_, S_ = [], [], [], []
+    for q, l in zip(Q, L):
+        n = max(3, int(l / .0018))
+        u0 = norm(np.cross(q[-1] - q[0], r.normal(0, 1, 3)))
+        for i in range(n):
+            p, d = interp(q, (i + .5) / n)
+            u = norm(np.cross(d, u0)) if i % 2 else norm(np.cross(np.cross(d, u0), d))
+            for s in (-1, 1):
+                R_.append(p + u * s * .00035); D_.append(norm(d + u * s * (.36 + r.normal(0, .08)))); F_.append(u * s); S_.append(.0027 * r.uniform(.85, 1.15) * (1 if i < n - 2 else .8))
+    n = len(R_)
+    k = {"flower": [0, 0, 2], "green": [0, 0, 2, 2], "dead": [2, 5, 0], "old": [5, 5, 2]}[kind]
+    diamonds(g, "pl_heath", np.array(R_), np.array(D_), np.array(F_), np.array(S_), np.full(n, .0012), r.choice(k, n), mid=.42, fold=-.55, bend0=.4, bends=.05, tint=r.normal(.62, .12, n), ao=np.full(n, .85))
+
+
 def spike(seed, kind="flower", L=.075, lod=0):
     """One upright shoot along +Z from the origin. lod 0 for single bushes, 1 for metre tiles, 2 for two-metre tiles and drifts."""
     r = np.random.default_rng(seed)
     g = Geo()
-    S = [6, 4, 3][lod]
+    S = [6, 4, 3, 2][lod]
     ax = path(r, [0, 0, 0], [r.normal(0, .10), r.normal(0, .10), 1], L, S, .10, up=.1)
-    sd = [4, 3, 3][lod]
+    sd = [4, 3, 3, 3][lod]
     fl = kind in ("flower", "dead")
     gs = {"flower": [6, 6, 8], "green": [6, 6, 8, 7], "dead": [7, 6, 7], "old": [7, 7]}[kind]
     # the axis, clothed in leaves
-    rr = np.linspace(.0013, .0008, S) * (1.25 if lod == 2 else 1)
-    plait(g, ax[None], rr[None], [gs[0]], sd, bend=np.linspace(.1, .6, S)[None], rng=r, tint=.45)
+    rr = np.linspace(.0013, .0008, S) * [1, 1, 1.25, 2.2][lod]
+    if lod == 0:
+        scales(g, r, ax[None], [L], kind, .0)
+    plait(g, ax[None], rr[None] * (.62 if lod == 0 else 1), [gs[0]], sd, bend=np.linspace(.1, .6, S)[None], rng=r, tint=.45)
     # short side shoots
-    ns = {"flower": [9, 6, 3], "dead": [8, 5, 3], "green": [22, 13, 7], "old": [6, 4, 2]}[kind][lod]
+    ns = {"flower": [9, 6, 3, 2], "dead": [8, 5, 3, 2], "green": [22, 13, 7, 4], "old": [6, 4, 2, 2]}[kind][lod]
     t = r.uniform(.02, .34 if fl else .92, ns)
     c, d = [np.array(q) for q in zip(*[interp(ax, k) for k in t])]
     e = np.stack([perp(r, d[i], r.uniform(.45, .9), i * 2.4 + r.normal(0, .3)) for i in range(ns)])
-    l = (r.uniform(.010, .024, ns) if not fl else r.uniform(.012, .026, ns)) * (1.15 - .55 * t) * [1, 1.1, 1.35][lod]
+    l = (r.uniform(.010, .024, ns) if not fl else r.uniform(.012, .026, ns)) * (1.15 - .55 * t) * [1, 1.1, 1.35, 1.6][lod]
     e2 = norm(e + d * .7)
-    Q = np.stack([c, c + e * l[:, None] * .5, c + e * l[:, None] * .5 + e2 * l[:, None] * .5], 1)
-    w = r.uniform(.00095, .00125, ns) * [1, 1.15, 1.7][lod]
-    plait(g, Q, np.stack([w * .9, w * 1.1, w * .55], 1), r.choice(gs, ns), sd, bend=.5, tint=r.normal(.5, .14, ns), rng=r, ao=.8)
-    if lod == 0:        # a few leaves that stand off, so that the outline is not smooth
+    Q = np.stack([c, c + e * l[:, None] * .5, c + e * l[:, None] * .5 + e2 * l[:, None] * .5], 1)[:, ::2 if lod == 3 else 1]
+    w = r.uniform(.00095, .00125, ns) * [1, 1.15, 1.7, 2.8][lod]
+    if lod == 0:
+        w = w * .62
+        scales(g, r, Q, l, kind, .8)
+    plait(g, Q, np.stack([w * .9, w * 1.1, w * .55], 1)[:, ::2 if lod == 3 else 1], r.choice(gs, ns), sd, bend=.5, tint=r.normal(.5, .14, ns), rng=r, ao=.8)
+    if lod == 9:        # a few leaves that stand off, so that the outline is not smooth
         m = 40 if kind == "green" else 18
         k, a = r.integers(0, ns, m), r.random(m)[:, None]
         b = Q[k, 1] * (1 - a) + Q[k, 2] * a
@@ -93,7 +115,7 @@ def spike(seed, kind="flower", L=.075, lod=0):
     if not fl:
         return g
     # the flowers: all round, denser on the light side, nodding
-    m = {0: 46, 1: 30, 2: 17}[lod]
+    m = {0: 46, 1: 30, 2: 17, 3: 8}[lod]
     t = np.sort(r.uniform(.24, .97, m)) if lod else np.linspace(.24, .98, m) + r.normal(0, .008, m)
     c, d = [np.array(q) for q in zip(*[interp(ax, k) for k in np.clip(t, 0, 1)])]
     az = np.arange(m) * 2.4 + r.normal(0, .35, m)
@@ -102,13 +124,16 @@ def spike(seed, kind="flower", L=.075, lod=0):
     ped = r.uniform(.0014, .0034, m) * (1.25 - .75 * t)
     c2 = c + o * ped[:, None]
     top = t > (.86 if kind == "flower" else 2)
-    sz = r.uniform(.0040, .0051, m) * (1.12 - .22 * t) * [1, 1.12, 1.5][lod]
+    sz = r.uniform(.0040, .0051, m) * (1.12 - .22 * t) * [1, 1.12, 1.5, 2.5][lod]
     st = np.where(r.random(m) < .42, 0, np.where(r.random(m) < .55, 1, 2))
     spent = r.random(m) < (.97 if kind == "dead" else .07 * (t < .6))
     st = np.where(spent, 4, st)
     op = np.where(spent, r.uniform(.05, .35, m), np.clip(r.normal(.62 - .25 * t, .16, m), .1, .95))
     b = ~top
-    bells(g, c2[b], o[b], sz[b], st[b], op[b], lod, bend0=.6, tint=r.normal(.5, .15, b.sum()), twist=r.random(b.sum()) * 6.28)
+    bells(g, c2[b], o[b], sz[b], st[b], op[b], lod, n=3 if lod == 3 else 4, bend0=.6, tint=r.normal(.5, .15, b.sum()), twist=r.random(b.sum()) * 6.28)
+    if lod == 0:        # the corolla: four smaller, paler petals set between the sepals
+        q = b & ~spent
+        bells(g, c2[q] + o[q] * (sz[q] * .10)[:, None], o[q], sz[q] * .74, 2, op[q] * .8, 1, bend0=.6, tint=.6, twist=.785 + 0 * sz[q])
     if lod < 2:
         q = b & ~spent & (op > .45)
         i = np.where(q)[0]
@@ -205,7 +230,7 @@ def bush(g, rng, at=(0, 0, 0), R=.24, H=.30, kinds=(("flower", 1.0),), dens=900,
     if not wood:
         return g
     # wood: feet -> twigs -> limbs -> stock
-    l1, c1 = gather(rng, foot, d, [4.5, 5, 6][lod])
+    l1, c1 = gather(rng, foot, d, [4.5, 5, 6, 8][lod])
     m1 = len(c1)
     d1 = np.zeros((m1, 3)); np.add.at(d1, l1, d); d1 = norm(d1)
     n1 = c1 - d1 * H * .13 - np.column_stack([c1[:, :2] * .14, 0 * c1[:, 2]])
@@ -217,19 +242,19 @@ def bush(g, rng, at=(0, 0, 0), R=.24, H=.30, kinds=(("flower", 1.0),), dens=900,
     n2[:, 2] = np.maximum(n2[:, 2], .008)
     N1 = np.bincount(l1, minlength=m1); N2 = np.bincount(l2, weights=N1, minlength=m2)
     u8 = lambda n_: U(rng.choice([8, 9, 8], n_))  # noqa: E731
-    s_ = [(5, 4, 3), (4, 3, 3), (3, 3, 3)][lod]
+    s_ = [(5, 4, 3), (4, 3, 3), (3, 3, 3), (3, 3, 3)][lod]
     def wd(Q, r0, r1, sd, bd, ao_, st):
         t = np.linspace(0, 1, Q.shape[1])[None]
         tubes(g, "pl_heath", at + Q, r0[:, None] * (1 - t) + r1[:, None] * t, sides=sd, uspan=U(st), v0=rng.random(len(Q)), vscale=5, bend=bd[0] + (bd[1] - bd[0]) * np.repeat(t, len(Q), 0), phase=rng.random(len(Q)), ao=ao_, cap=False)
-    wd(curve(n1[l1], foot, d, [4, 3, 2][lod], rng), np.full(n, .0008), np.full(n, .0007), s_[2], (.35, .45), .55, np.full(n, 9))
+    wd(curve(n1[l1], foot, d, [7, 5, 2, 2][lod], rng, .04), np.full(n, .0008), np.full(n, .0007), s_[2], (.35, .45), .55, np.full(n, 9))
     rad = lambda c: .00075 * np.maximum(c, 1) ** .42  # noqa: E731
-    wd(curve(n2[l2], n1, d1, [5, 4, 3][lod], rng, .08), rad(N1) * 1.1, rad(N1) * .8, s_[1], (.12, .35), .5, rng.choice([8, 9], m1))
+    wd(curve(n2[l2], n1, d1, [10, 8, 3, 3][lod], rng, [.035, .04, .08, .08][lod]), rad(N1) * 1.1, rad(N1) * .8, s_[1], (.12, .35), .5, rng.choice([8, 9], m1))
     o = rng.normal(0, R * .05, (m2, 3)); o[:, 2] = -.012
-    wd(curve(o, n2, norm(d2 * [1, 1, .3]), [7, 5, 3][lod], rng, .09), rad(N2) * 1.5, rad(N2) * .95, s_[0], (0, .12), .45, np.full(m2, 8))
+    wd(curve(o, n2, norm(d2 * [1, 1, .3]), [12, 9, 3, 3][lod], rng, [.03, .035, .09, .09][lod]), rad(N2) * 1.5, rad(N2) * .95, s_[0], (0, .12), .45, np.full(m2, 8))
     _ = u8
     return g
 
 
-FLOWER = (("flower", .84), ("green", .16))
+FLOWER = (("flower", .92), ("green", .08))
 GREENK = (("green", .93), ("dead", .07))
 WINTER = (("dead", .60), ("green", .32), ("old", .08))
