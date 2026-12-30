@@ -33,13 +33,13 @@ from rast import interp, raster  # noqa: E402
 np.seterr(all="ignore")
 unit = BD.unit
 SRC = os.path.join(C.CACHE, "src")
-ORDER = ("breeks", "coat", "tunic", "kirtle", "jerkin", "mail", "apron", "bandolier", "sash", "cape", "hood", "aventail", "cloak")
+ORDER = ("breeks", "coat", "tunic", "kirtle", "jerkin", "mail", "apron", "bandolier", "sash", "cape", "hood", "aventail", "cloak", "kerchief")
 CLOTH = ORDER                                                                   # made anew; everything else of the old outfit is gear
 GAP = dict(jerkin=0.005, mail=0.003, apron=0.003, sash=0.004, bandolier=0.004, cape=0.006, hood=0.004, aventail=0.003, cloak=0.004)
-COVER = {"coat": ("jerkin", "mail", "cape", "aventail"), "tunic": (), "kirtle": ("apron", "cloak"), "jerkin": ("cape", "sash"), "mail": ("sash", "aventail"), "sash": ("cape",), "bandolier": ("cape",), "cape": ("hood",)}
-MARGIN = dict(jerkin=0.050, mail=0.050, apron=0.110, cape=0.040, sash=0.030, hood=0.030, aventail=0.035, cloak=0.085)
+COVER = {"coat": ("jerkin", "mail", "cape"), "tunic": (), "kirtle": ("apron",), "jerkin": ("cape", "sash"), "mail": ("sash",), "sash": ("cape",), "bandolier": ("cape",), "cape": ("hood",)}
+MARGIN = dict(jerkin=0.050, mail=0.050, apron=0.030, cape=0.040, sash=0.030, hood=0.030, aventail=0.035, cloak=0.060)
 BC = np.array([[4, 0, 0], [0, 4, 0], [0, 0, 4], [2, 2, 0], [0, 2, 2], [2, 0, 2], [1.4, 1.3, 1.3]]) / 4.0
-KEYS = ("sit", "cower", "kneel_tend")
+KEYS = ()                                                                       # no pose shapes any more: the bones carry the cloth
 H1, H2 = 1.75, 3.4                                                              # coarser triangles of LOD 1 and 2
 
 
@@ -91,12 +91,91 @@ def spread(u, A, k=8, f=0.93):
     return s
 
 
+def simple(loops):
+    """Loops that touch themselves in a point are taken apart there."""
+    out = []
+    for l in loops:
+        st, at = [], {}
+        for v in l:
+            if v in at:
+                i = at[v]; sub = st[i:]; out += [sub] if len(sub) > 2 else []
+                for u in sub[1:]:
+                    at.pop(u, None)
+                st = st[:i + 1]
+            else:
+                at[v] = len(st); st.append(v)
+        out += [st] if len(st) > 2 else []
+    return out
+
+
+def close_darts(q, wide=0.016, deep=0.14):
+    """An open dart in the edge of a hide (a narrow notch in a neckline) is sewn shut: a hem round it would stand up in two horns."""
+    x, F, uv, pid, k = q["xi"], q["F"], q["uv"], q["pid"], 0
+    for _ in range(4):                                                                 # border points that all but touch are one point
+        b = np.unique(RM.border(F)); d, j = cKDTree(x[b]).query(x[b], k=2); m = np.arange(len(x)); used = set()
+        for i in np.argsort(d[:, 1]):
+            u, v = int(b[i]), int(b[j[i, 1]])
+            if d[i, 1] < 0.006 and u not in used and v not in used:
+                used |= {u, v}; m[v] = u; x[u] = (x[u] + x[v]) / 2; q["W"][u] = (q["W"][u] + q["W"][v]) / 2
+        G = m[F]; ok = (G[:, 0] != G[:, 1]) & (G[:, 1] != G[:, 2]) & (G[:, 0] != G[:, 2]); F, uv, pid = G[ok], uv[ok], pid[ok]
+        _, f = np.unique(np.sort(F, 1), axis=0, return_index=True); f.sort(); F, uv, pid = F[f], uv[f], pid[f]
+        if not used:
+            break
+    say = []
+    for _ in range(3):                                                                 # small triangles that lie face down in the seam go, and what stands alone after that
+        n = np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]); c = x[F].mean(1); a = np.linalg.norm(n, axis=1); o = n / np.maximum(a, 1e-12)[:, None]; j = cKDTree(c).query(c, k=24)[1]; ok = (o * BD.unit(n[j].sum(1))).sum(1) > 0.2; say.append(int((~ok).sum()))
+        for _ in range(3):
+            e = np.sort(np.stack([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]], 1), 2); G = e[ok].reshape(-1, 2); key = lambda z: z[..., 0] * len(x) + z[..., 1]; u, m = np.unique(key(G), return_counts=True); k3 = np.isin(key(e), u[m > 1]).sum(1); ok &= k3 > 0
+            ok &= ~((np.isin(key(e), u[m == 1]).sum(1) == 2) & (a < np.median(a) * 0.5))
+        F, uv, pid = F[ok], uv[ok], pid[ok]
+    print("   triangles face down " + " -> ".join(map(str, say)), flush=True)
+    for _ in range(40):
+        best = None
+        for l in simple(RM.loops(RM.border(F))):
+            p = x[l]; m = len(l); s = np.r_[0, np.cumsum(np.linalg.norm(np.roll(p, -1, 0) - p, axis=1))]
+            if s[-1] < 0.2:                                                            # a hole in the cloth
+                best = 9, l; break
+            for a in range(m):
+                for h in range(2, min(m // 2, 40)):
+                    b = (a + h) % m; arc = (s[b] - s[a]) % s[-1]
+                    if arc > deep:
+                        break
+                    d = np.linalg.norm(p[a] - p[b])
+                    if d < wide and arc > 0.024 and arc > 3 * d and (best is None or arc - 3 * d > best[0]):
+                        best = arc - 3 * d, [l[(a + i) % m] for i in range(h + 1)]
+        if best is None:
+            break
+        l = best[1]; at = {int(v): (int(pid[f]), uv[f, c]) for f, c in zip(*np.nonzero(np.isin(F, l))) for v in (F[f, c],)}; ps = at[l[len(l) // 2]][0]; g = lambda i: at[i][1] if at[i][0] == ps else at[min((j for j in l if at[j][0] == ps), key=lambda j: np.linalg.norm(x[j] - x[i]))][1]; fs = []; us = []
+        while len(l) > 2:
+            m = len(l); d = [np.linalg.norm(x[l[i - 1]] - x[l[(i + 1) % m]]) for i in range(m)]; i = int(np.argmin(d)); t = [l[(i + 1) % m], l[i], l[i - 1]]; fs.append(t); us.append([g(j) for j in t]); l.pop(i)
+        F, uv, pid = np.vstack([F, fs]), np.concatenate([uv, np.asarray(us, uv.dtype)]), np.r_[pid, np.full(len(fs), ps, pid.dtype)]; k += 1
+    if k:
+        print(f"   {k} open darts sewn shut", flush=True)
+    on = np.zeros(len(x), bool); on[RM.border(F)] = True; e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); e = np.unique(np.concatenate([e, e[:, ::-1]]), axis=0); say = []
+    for _ in range(14):                                                                # where the two sides of the seam lapped over each other they are drawn apart
+        n = np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]); c = x[F].mean(1); o = BD.unit(n); down = (o * BD.unit(n[cKDTree(c).query(c, k=30)[1]].sum(1))).sum(1) < 0.3; say.append(int(down.sum()))
+        if not down.any():
+            break
+        t = np.zeros(len(x), bool); t[F[down]] = True; t[F[t[F].any(1)]] = True; t &= ~on; g = np.zeros_like(x); w = np.zeros(len(x)); np.add.at(g, e[:, 0], x[e[:, 1]]); np.add.at(w, e[:, 0], 1); x[t] = 0.4 * x[t] + 0.6 * g[t] / w[t, None]
+    for _ in range(3):                                                                 # what is left of it at the edge itself goes
+        n = np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]); c = x[F].mean(1); down = (BD.unit(n) * BD.unit(n[cKDTree(c).query(c, k=30)[1]].sum(1))).sum(1) < 0.3; ok = ~(down & (on[F].sum(1) > 1)); F, uv, pid = F[ok], uv[ok], pid[ok]; on[:] = False; on[RM.border(F)] = True
+    b = RM.border(F)
+    for _ in range(6):
+        g = np.zeros_like(x); w = np.zeros(len(x)); np.add.at(g, b[:, 0], x[b[:, 1]]); np.add.at(g, b[:, 1], x[b[:, 0]]); np.add.at(w, b.ravel(), 1); t = w == 2; x[t] = 0.5 * x[t] + 0.25 * g[t]
+    print(f"   lapped seam {say[0]} -> {say[-1]}", flush=True)
+    v = np.unique(F); m = np.zeros(len(x), np.int64); m[v] = np.arange(len(v)); n = len(x)
+    for key in list(q):
+        if key in ("xi", "W", "x"):
+            q[key] = (x if key == "xi" else q[key])[v]
+    q["sh"] = {c: a[v] for c, a in q["sh"].items()}; q["F"], q["uv"], q["pid"] = m[F], uv, pid; return q
+
+
 class Man:
     def __init__(s, cid):
         s.cid, s.B = cid, Body(cid); z = np.load(os.path.join(C.CACHE, cid + "_w.npz")); s.S = s.B.skinmats(s.B.clip_loc(str(z["i0"]), 0)); s.w = {}
         for n in z["names"]:
             n = str(n); q = {k: z[f"{n}.{k}"] for k in ("F", "uv", "pid", "W", "x", "idle", "panels", "hi_x", "hi_F", "hi_uv", "hi_pid")}; q["edges"] = json.loads(str(z[f"{n}.edges"])); q["thick"] = float(z[f"{n}.thick"]); q["sh"] = {k: z[f"{n}.sh_{k}"].astype(float) for k in KEYS if f"{n}.sh_{k}" in z.files}
-            q["F"] = q["F"].astype(np.int64); q["xi"] = q.pop("idle").astype(float); q["W"] = q["W"].astype(float); q["rim"] = rim_of(q["F"]); s.w[n] = q
+            q["F"] = q["F"].astype(np.int64); q["xi"] = q.pop("idle").astype(float); q["W"] = q["W"].astype(float); q = close_darts(q) if n == "jerkin" else q; q["rim"] = rim_of(q["F"]); s.w[n] = q
         m = np.load(os.path.join(C.CACHE, cid + "_m.npz")); s.m = {}
         for k in m.files:
             a, _, b = k.partition(".")
@@ -111,7 +190,7 @@ class Man:
     # ---------------------------------------------------------------- order of the sheets, in the pose people stand in
     def tight(s, parts, out, gap=0.0015):
         """Cloth runs under a belt, a wrist guard, a winding: it is drawn in there, not cut."""
-        for i, n in enumerate([k for k in ORDER if k in s.w and k not in ("cloak", "cape", "hood", "aventail")]):
+        for i, n in enumerate([k for k in ORDER if k in s.w and k not in ("cloak", "cape", "hood", "aventail", "kerchief")]):
             q = s.w[n]; A = fitw.adj(q["F"], len(q["xi"])); u = np.zeros((len(q["xi"]), 3)); top = [k for k in ("sash", "apron", "jerkin", "mail", "coat", "tunic", "kirtle") if k in s.w]; g = gap + 0.0014 * (top.index(n) if n in top else 3)
             for P in parts:
                 c = P.mean(0); a = np.linalg.svd(P - c, full_matrices=False)[2]; ring = np.ptp(P[:, 2]) < 0.12; ax = np.array([0, 0, 1.0]) if ring else a[0]
@@ -120,7 +199,7 @@ class Man:
                 e1 = unit(np.cross(ax, [0.3, 1, 0.2])); e2 = np.cross(ax, e1)
                 f = lambda p: ((p - c) @ e1, (p - c) @ e2, (p - c) @ ax)
                 gx, gy, gz = f(P); gr = np.hypot(gx, gy); R = np.median(gr); t = cKDTree(np.column_stack([gx / gr * R, gy / gr * R, gz])); vx, vy, vz = f(q["xi"]); r = np.hypot(vx, vy); d, k = t.query(np.column_stack([vx / r * R, vy / r * R, vz]), k=10); rg = gr[k].min(1)
-                b = (d[:, 0] < 0.011) & (r < rg + 0.055) & (r > rg - 0.03) & (q["W"][:, [s.B.bi[z] for z in s.B.bones if z.startswith(("lowerarm", "hand"))]].sum(1) > 0.3 if not ring and c[2] > 0.65 else True); w = np.where(b, np.maximum(r - (rg - g), 0), 0); w = spread(w[:, None], A, 7, 0.86)
+                b = (d[:, 0] < 0.011) & (r < rg + 0.055) & (r > rg - 0.03) & (q["W"][:, [s.B.bi[z] for z in s.B.bones if z.startswith(("lowerarm", "hand"))]].sum(1) > 0.3 if not ring and c[2] > 0.65 else q["W"][:, [s.B.bi[z] for z in s.B.bones if z.startswith(("upperarm", "lowerarm", "hand"))]].sum(1) < 0.2 if ring else True); w = np.where(b, np.maximum(r - (rg - g), 0), 0); w = spread(w[:, None], A, 7, 0.86)
                 u -= (e1 * (vx / r)[:, None] + e2 * (vy / r)[:, None]) * w
             q["xi"] = q["xi"] + u; q["belt"] = np.clip(np.linalg.norm(u, axis=1) / 0.001, 0, 1)
 
@@ -129,7 +208,7 @@ class Man:
 
     def clear(s, L, rounds=5):
         """Each sheet outside the ones under it: the outer one is lifted over the calmed shape of the inner one, then the inner one is laid in under the outer."""
-        names = [n for n in ORDER if n in L and n != "breeks"]; say = {}; soft = {}
+        names = [n for n in ORDER if n in L and n not in ("breeks", "kerchief")]; say = {}; soft = {}
         for n in names:
             x = L[n]["xi"].copy(); A = fitw.adj(L[n]["F"], len(x)); rim = np.zeros(len(x), bool); rim[L[n]["rim"]] = True
             for _ in range(14):
@@ -139,8 +218,12 @@ class Man:
             return L[u]["F"][~s.arm(L, u)] if n not in ("cape", "cloak", "aventail") and not (n == "mail" and u == "coat") else L[u]["F"]
         for i, n in enumerate(names[1:], 1):
             q = L[n]; A = fitw.adj(q["F"], len(q["xi"])); below = [u for u in names[:i] if not (n == "hood" and u != "cape")]; g = GAP[n]; under = [Cloud(soft[u] if n != "cloak" else L[u]["xi"], part(n, u), L[u]["rim"]) for u in below]; free = 1 - spread(q["belt"][:, None], A, 5, 0.75) if "belt" in q else 1.0; T = q["F"]
+            if n == "aventail":                                                  # the mail hangs over the smoke mask, not through it
+                d = s.m["outfit0"]; pn = [p["name"] if isinstance(p, dict) else p for p in json.loads(str(d["parts"]))]; mf = d["F"][np.isin(d["part"], [k for k, p in enumerate(pn) if p in ("mask", "mask_tie")])]
+                if len(mf):
+                    under.append(Cloud(lbs(s.S, d["W"].astype(float), d["x"].astype(float)), mf.astype(np.int64), [], 0.004)); g = 0.005
             if n == "cloak":                                                     # it stands off the back, more the lower
-                t = np.clip((s.B.L["shoulder_z"] - 0.06 - q["xi"][:, 2]) / 0.32, 0, 1); g = g + 0.030 * t * t * (3 - 2 * t)
+                t = np.clip((s.B.L["shoulder_z"] - 0.06 - q["xi"][:, 2]) / 0.32, 0, 1); g = g + (0.030 if s.cid.endswith("oldman") else 0.006) * t * t * (3 - 2 * t)
             for r in range(rounds):
                 x = q["xi"]; tot = np.zeros_like(x)
                 for c in under:
@@ -160,18 +243,25 @@ class Man:
 
     def covered(s, L, n):
         """Faces of a sheet that lie well inside another one's border."""
-        q = L[n]; hid = np.zeros(len(q["xi"]), bool)
+        q = L[n]; m = len(q["xi"]); deep = np.full(m, -1.0); arm = np.zeros(m, bool); arm[q["F"][s.arm(L, n)].ravel()] = True; A = fitw.adj(q["F"], m)
         for o in COVER.get(n, ()):
             if o not in L:
                 continue
-            arm = np.zeros(len(q["xi"]), bool); arm[q["F"][s.arm(L, n)].ravel()] = True
-            rm = L[o]["rim"]; rm = rm[L[o]["xi"][rm, 2] < s.B.L["neck_z"] - 0.09] if o == "cape" else rm; c = Cloud(L[o]["xi"], L[o]["F"], rm, 0.008); h, l, _, rd = c(q["xi"]); m = (h < 0.012) & (~arm | (o in ("cape", "mail", "aventail", "cloak"))) & (h > -0.07) & (l < 0.012) & (rd > MARGIN[o])
-            if o == "cloak":                                                    # only where it lies on the shoulders and goes with them
-                x = q["xi"]; m &= (x[:, 2] > s.B.L["shoulder_z"] - (0.12 * arm + 0.24 * ~arm)) | ~arm & (vnormals(x, q["F"])[:, 1] > 0.3) & (rd > 0.10)
-            hid |= m
+            rm = L[o]["rim"]; rm = rm[L[o]["xi"][rm, 2] < s.B.L["neck_z"] - 0.09] if o == "cape" else rm; c = Cloud(L[o]["xi"], L[o]["F"], rm, 0.008); h, l, _, rd = c(q["xi"]); ok = (h < 0.012) & (~arm | (o in ("cape", "mail", "aventail", "cloak"))) & (h > -0.07) & (l < 0.012)
+            deep = np.maximum(deep, np.where(ok, np.minimum(rd - MARGIN[o], 0.05), -0.03))
         if "cape" in L and n in ("coat", "jerkin", "sash", "bandolier"):         # nothing of the lower layers stands up inside the hood
-            r = L["cape"]["xi"][L["cape"]["rim"]]; o = lbs(s.S, np.eye(len(s.B.bones))[[s.B.bi["neck_01"]]], s.B.H("neck_01")[None])[0]; m = np.linalg.norm(r[:, :2] - o[:2], axis=1) < 0.14; x = q["xi"]; hid |= (x[:, 2] > np.percentile(r[m, 2], 20) - 0.035) & (np.linalg.norm(x[:, :2] - o[:2], axis=1) < 0.16)
-        return ~hid[q["F"]].any(1) if "cape" in L else ~hid[q["F"]].all(1)
+            r = L["cape"]["xi"][L["cape"]["rim"]]; o = lbs(s.S, np.eye(len(s.B.bones))[[s.B.bi["neck_01"]]], s.B.H("neck_01")[None])[0]; k = np.linalg.norm(r[:, :2] - o[:2], axis=1) < 0.14; x = q["xi"]; deep = np.maximum(deep, np.minimum(x[:, 2] - (np.percentile(r[k, 2], 20) - 0.035), 0.16 - np.linalg.norm(x[:, :2] - o[:2], axis=1)).clip(-0.03, 0.05))
+        if (deep > 0).sum() < 12:
+            return None
+        for _ in range(10):
+            deep = 0.4 * deep + 0.6 * A(deep[:, None])[:, 0]
+        return -deep
+
+    def cut(s, L, n, f):
+        """The sheet cut along f = 0 (f > 0 stays): a line, not the triangles' teeth. The cut edge lies out of sight and gets no hem."""
+        from drape import clip
+        q = L[n]; k = [q["xi"], q["x"], q["W"]]; X, F, uv, _, _, src = clip(np.hstack(k), q["F"], q["uv"], np.zeros((len(f), 2)), np.zeros(len(f), int), f, 0.004); nw = q["W"].shape[1]; g, _, _, _, _, _ = clip(np.column_stack([f, f]), q["F"], q["uv"], np.zeros((len(f), 2)), np.zeros(len(f), int), f, 0.004)
+        W = np.maximum(X[:, 6:6 + nw], 0); W = np.maximum(W - np.sort(W, 1)[:, -5][:, None], 0); L[n] = dict(q, xi=X[:, :3], x=X[:, 3:6], W=W / W.sum(1, keepdims=True), F=F, uv=uv, pid=q["pid"][src], sh={}, rim=rim_of(F), cut=np.abs(g[:, 0]) < 1e-6)
 
     # ---------------------------------------------------------------- the sheets of one level
     def level(s, lod):
@@ -184,10 +274,10 @@ class Man:
             W = A["W"]; t = np.sort(W, 1)[:, -4][:, None]; W = np.where(W >= t, W, 0); W /= W.sum(1, keepdims=True); L[n] = dict(F=F, uv=uv, pid=pid, xi=A["xi"], x=A["x"], W=W, sh={k: A["sh_" + k] for k in q["sh"]}, rim=rim_of(F))
         return L
 
-    def hem(s, q, keep, N, n):
+    def hem(s, q, N, n):
         """The turned-in edge: every free border goes round and back inside, so it has thickness from all sides."""
         F, x = q["F"], q["xi"]; e = RM.border(F); t = 0.0022 if n in ("mail", "aventail") else 0.0065 if n in ("cape", "jerkin") else 0.009 if n == "hood" else 0.0042; w = 0.012
-        ed = {(int(a), int(b)): f for f, T in enumerate(F) for a, b in ((T[0], T[1]), (T[1], T[2]), (T[2], T[0]))}; fi = np.array([ed[(int(a), int(b))] for a, b in e]); k = keep[fi]; e, fi = e[k], fi[k]
+        ed = {(int(a), int(b)): f for f, T in enumerate(F) for a, b in ((T[0], T[1]), (T[1], T[2]), (T[2], T[0]))}; fi = np.array([ed[(int(a), int(b))] for a, b in e]); k = ~q["cut"][e].all(1) if "cut" in q else np.ones(len(e), bool); e, fi = e[k], fi[k]
         if not len(e):
             return None
         d = unit(x[e[:, 1]] - x[e[:, 0]]); fn = unit(np.cross(x[F[fi, 1]] - x[F[fi, 0]], x[F[fi, 2]] - x[F[fi, 0]])); inw = np.cross(fn, d); vi, inv = np.unique(e, return_inverse=True); inv = inv.reshape(-1, 2); I, M_ = np.zeros((len(vi), 3)), np.zeros((len(vi), 3))
@@ -201,11 +291,11 @@ class Man:
                     np.add.at(a_, inv[:, j], V[inv[:, 1 - j]]); np.add.at(c_, inv[:, j], 1)
                 V[:] = unit(V + a_)
             I = unit(I - M_ * (I * M_).sum(1, keepdims=True))
-        y = x[vi] + I * w - M_ * t
+        y = np.vstack([x[vi] - I * 0.28 * t - M_ * 0.5 * t, x[vi] + I * w - M_ * t])          # round the edge, then back inside
         c = lambda f, v: np.argmax(F[f] == v[:, None], 1); ua, ub = q["uv"][fi, c(fi, e[:, 0])], q["uv"][fi, c(fi, e[:, 1])]; uc = q["uv"][fi].mean(1); p = np.stack([-(ub - ua)[:, 1], (ub - ua)[:, 0]], 1); p = unit(p); p *= np.sign(((uc - ua) * p).sum(1))[:, None]
-        o = len(x); a, b, a2, b2 = e[:, 0], e[:, 1], o + inv[:, 0], o + inv[:, 1]; T = np.concatenate([np.stack([b, a, a2], 1), np.stack([b, a2, b2], 1)]); U = np.concatenate([np.stack([ub, ua, ua + p * w], 1), np.stack([ub, ua + p * w, ub + p * w], 1)])
-        rn = unit(-I - 0.15 * M_); un = unit(-M_ - 0.1 * I); Na, Nb, Ia, Ib = rn[inv[:, 0]], rn[inv[:, 1]], un[inv[:, 0]], un[inv[:, 1]]; NN = np.concatenate([np.stack([Nb, Na, Ia], 1), np.stack([Nb, Ia, Ib], 1)])
-        return dict(vi=vi, y=y, F=T, uv=U, N=NN, out=I, pid=np.r_[q["pid"][fi], q["pid"][fi]])
+        o = len(x); a, b, z = e[:, 0], e[:, 1], len(vi); a1, b1, a2, b2 = o + inv[:, 0], o + inv[:, 1], o + z + inv[:, 0], o + z + inv[:, 1]; T = np.concatenate([np.stack(k, 1) for k in ((b, a, a1), (b, a1, b1), (b1, a1, a2), (b1, a2, b2))]); p1, p2 = p * 0.003, p * w; U = np.concatenate([np.stack(k, 1) for k in ((ub, ua, ua + p1), (ub, ua + p1, ub + p1), (ub + p1, ua + p1, ua + p2), (ub + p1, ua + p2, ub + p2))])
+        n0, n1, n2 = unit(0.75 * M_ - 0.65 * I), unit(-I - 0.1 * M_), unit(-M_ - 0.1 * I); g = lambda V, j: V[inv[:, j]]; NN = np.concatenate([np.stack(k, 1) for k in ((g(n0, 1), g(n0, 0), g(n1, 0)), (g(n0, 1), g(n1, 0), g(n1, 1)), (g(n1, 1), g(n1, 0), g(n2, 0)), (g(n1, 1), g(n2, 0), g(n2, 1)))])
+        return dict(vi=vi, y=y, F=T, uv=U, N=NN, out=I, pid=np.tile(q["pid"][fi], 4))
 
     def shift(s, d, lod):
         """The linen at the neck, laid anew over the untouched skin (round one had drawn the skin in under it, which tore the neck)."""
@@ -229,8 +319,8 @@ class Man:
         d = dict(s.m[f"outfit{lod}"]); d.update(s.shift(d, lod)); pn = [p["name"] if isinstance(p, dict) else p for p in json.loads(str(d["parts"]))]; new = set(s.w)
         drop = [i for i, n in enumerate(pn) if (n in new) or n.startswith(("fringe", "fur_", "roll_hood"))]              # frayed cards and fur tufts; the turned-in hem takes their place
         k = ~np.isin(d["part"], drop); x, W = d["x"].astype(float), d["W"].astype(float); xi = lbs(s.S, W, x)
-        if "hose" in pn and "kirtle" in s.w:                                    # her stockings show from the shoe to just inside the hem
-            k &= ~((d["part"] == pn.index("hose")) & (x[d["F"]][..., 2].max(1) > 0.40))
+        if "hose" in pn and "kirtle" in s.w:                                    # her stockings are a sheet of their own now
+            k &= d["part"] != pn.index("hose"); kn = np.isin(d["part"], [i for i, n in enumerate(pn) if n in ("kertail", "kerchief_knot", "kerchief_end0", "kerchief_end1")]); xi = xi.copy(); xi[np.unique(d["F"][kn])] += [0, -0.007, 0.001]          # the knot sits in the drawn cloth
         if "shift" in pn:                                                       # the linen under the clothes ends a little inside their neck
             i = d["part"] == pn.index("shift"); v = np.unique(d["F"][i]); hid = np.zeros(len(x), bool)
             for n in ("coat", "tunic", "kirtle", "jerkin", "mail"):
@@ -247,6 +337,15 @@ class Man:
         host = lambda n: "jerkin" if n.startswith("lace") and "jerkin" in L else next(k for k in ("coat", "tunic") if k in L) if n.startswith("sash_end") else "sash" if n.startswith("sash_") else "hood" if n.startswith("roll_hood") else "cape" if n.startswith("roll_cape") else "mail" if n.startswith("mcord") else "cloak" if n.startswith(("brooch", "cloak_t", "tuft_cloak")) else \
             "*" if n.startswith(("line", "sinker", "float", "lag_tab", "hood_patch")) else None
         old = {n: d["F"][d["part"] == i] for i, n in enumerate(pn) if n in L}; say = []; sh = {q: d[q].astype(float).copy() if q in d else np.zeros_like(xi) for q in KEYS}; xi, W = xi.copy(), W.copy()
+        # the knife hangs against the cloth and goes with it, not a hand's breadth out in the air
+        kn = np.isin(d["part"], [i for i, n in enumerate(pn) if n.startswith(("sheath", "chape", "knife")) and "thong" not in n]); th = np.isin(d["part"], [i for i, n in enumerate(pn) if n.startswith("knife_thong")])
+        if kn.any():
+            v = np.unique(d["F"][kn]); hs = [n for n in L if n in ("coat", "tunic", "kirtle", "apron", "jerkin", "mail")]; o = np.r_[0, np.cumsum([len(L[n]["xi"]) for n in hs])]; Xn = np.vstack([L[n]["xi"] for n in hs]); Wn = np.vstack([L[n]["W"] for n in hs]); Fn = np.vstack([L[n]["F"][~s.arm(L, n)] + a for n, a in zip(hs, o)]); c = Cloud(Xn, Fn, []); q0 = xi[v].copy(); q = q0.copy()
+            for _ in range(8):
+                h, l, nn, _r = c(q); m = nn[np.argsort(h)[: max(len(h) // 5, 4)]].mean(0) * [1, 1, 0]; q = q - unit(m) * (h.min() - 0.0035)
+            mv = (q - q0).mean(0); on = np.unique(Fn); up = q[q[:, 2] > np.median(q[:, 2])]; j = on[cKDTree(Xn[on]).query(up, k=4)[1]]; w = Wn[j].reshape(-1, Wn.shape[1]).mean(0); t = np.sort(w)[-4]; w = np.where(w >= t, w, 0); w /= w.sum(); xi[v] = q; W[v] = w; say.append(f"knife {1000 * np.linalg.norm(mv):.0f}")
+            if th.any():
+                v = np.unique(d["F"][th]); a = cKDTree(q0).query(xi[v])[0]; b = cKDTree(xi[np.unique(d["F"][d["part"] == pn.index("belt")])]).query(xi[v])[0]; t = np.clip(b / (a + b + 1e-6), 0, 1)[:, None]; xi[v] += t * mv; W[v] = W[v] * (1 - t) + w * t; r = np.sort(W[v], 1)[:, -4][:, None]; r = np.where(W[v] >= r, W[v], 0); W[v] = r / r.sum(1, keepdims=True)
         groups = {}
         for i, n in enumerate(pn):
             h = host(n)
@@ -259,11 +358,11 @@ class Man:
             v = np.unique(d["F"][np.isin(d["part"], ids)]); A = MD.join([MD.Cloud(xi, old[n], 0.006) for n in hs_]); q = xi[v]; ho, lo, no = A(q)
             trunk = lambda n: L[n]["F"][~s.arm(L, n)] if key == "sashend" else L[n]["F"]
             Xn = np.vstack([L[n]["xi"] for n in hs]); o = np.r_[0, np.cumsum([len(L[n]["xi"]) for n in hs])]; Fn = np.vstack([trunk(n) + a for n, a in zip(hs, o)]); Wn = np.vstack([L[n]["W"] for n in hs]); Bn = MD.Cloud(Xn, Fn, 0.006); hn, ln, nn = Bn(q)
-            u = nn * (np.clip(ho, 0.0004, 0.035) - hn)[:, None]; u *= np.clip(1.6 - ln / 0.02, 0, 1)[:, None]; dd, j = cKDTree(q).query(q, k=min(40, len(q))); g = np.exp(-(dd / 0.018) ** 2); u = (u[j] * g[..., None]).sum(1) / g.sum(1, keepdims=True); q = q + u
+            u = nn * (np.clip(ho, 0.0024 if key in ("lag", "hood") else 0.0004, 0.035) - hn)[:, None]; u *= np.clip(1.6 - ln / 0.02, 0, 1)[:, None]; dd, j = cKDTree(q).query(q, k=min(40, len(q))); g = np.exp(-(dd / 0.018) ** 2); u = (u[j] * g[..., None]).sum(1) / g.sum(1, keepdims=True); q = q + u
             hn, ln, nn = Bn(q); q += nn * np.where((hn < 0.0004) & (hn > -0.02) & (ln < 0.01) & (ho > 0.0005), 0.0006 - hn, 0)[:, None]; xi[v] = q
             on = np.unique(Fn); dd, j = cKDTree(Xn[on]).query(q, k=8); j = on[j]; g = 1 / (dd + 0.004); g /= g.sum(1, keepdims=True); V = np.einsum("nk,nkb->nb", g, Wn[j]); hsh = {z: np.vstack([L[n]["sh"].get(z, np.zeros_like(L[n]["xi"])) for n in hs]) for z in KEYS}
-            if key in ("brooch", "cloak", "sinker", "float", "lag", "hood", "sash"):
-                V[:] = V.mean(0)
+            if key in ("brooch", "cloak", "sinker", "float", "sash"):
+                V[:] = V.mean(0) if key != "brooch" else np.eye(V.shape[1])[s.B.bi["spine_03"]]
             t = np.sort(V, 1)[:, -4][:, None]; V = np.where(V >= t, V, 0); W[v] = V / V.sum(1, keepdims=True)
             for z in KEYS:
                 sh[z][v] = np.einsum("nk,nkj->nj", g, hsh[z][j]) if key not in ("sash", "sinker", "float") else 0
@@ -277,6 +376,11 @@ class Man:
 G, SIZE = 1024, 4096
 
 
+# three men, three beasts: harbour seal, a brown calf, a grey sheep in its winter wool
+HIDES = {"tiund_watch": ((0.50, 0.455, 0.375), dict(seed=12, kind="harbour", dark=(0.265, 0.235, 0.20))), "tiund_hornman": ((0.43, 0.285, 0.185), dict(seed=31, kind="calf", dark=(0.25, 0.165, 0.115))),
+         "tiund_netthrower": ((0.60, 0.555, 0.485), dict(seed=47, kind="sheep", dark=(0.34, 0.305, 0.27)))}
+
+
 def spec(cid, n):
     lk = BD.LOOK[cid]; fit = BD.FIT.get(cid, {}); t = dict(weave=lk["weave"], scale=0.62)
     if n in ("coat", "tunic", "kirtle"):
@@ -284,7 +388,7 @@ def spec(cid, n):
             t.update({k: fit[k] for k in ("quilt", "pitch") if fit.get(k)}); t["mud"] = 0.7; return "quilt", lk["tunic"], t, 1.0, (1, 0, 0, 0)
         return "wadmal", lk["tunic"], t, 1.0, (1, 0, 0, 0)
     if n == "breeks":
-        return "wadmal", lk["breeks"], dict(weave="twill", scale=0.62), 0.62, (1, 0, 0, 0)
+        return "wadmal", lk.get("breeks", (0.30, 0.262, 0.225)), dict(weave="twill", scale=0.62), 0.62, (1, 0, 0, 0)
     if n == "jerkin":
         return "hide", BD.HIDE, {}, 1.0, (0, 0, 1, 0)
     if n in ("mail", "aventail"):
@@ -294,7 +398,9 @@ def spec(cid, n):
     if n == "bandolier":
         return "leather", (0.21, 0.14, 0.095), dict(mud=0), 1.0, (0, 0, 1, 0)
     if n in ("hood", "cape"):
-        return "sealfur", (0.70, 0.635, 0.53), dict(seed=BD.SEAL), 1.1, (0, 0, 0, 0)
+        return ("sealfur", *HIDES[cid], 1.1, (0, 0, 0, 0))
+    if n == "kerchief":
+        return "wadmal", lk["kerchief"], dict(weave="linen", mud=0, scale=0.62, grime=0.7), 1.5, (0, 1, 0, 0)
     if n == "cloak" and cid == "islander_oldman":
         return "fleece", (0.75, 0.69, 0.59), {}, 0.9, (0, 0, 0, 0)
     if n == "cloak":
@@ -473,13 +579,17 @@ def run(cid, nopaint=False):
     for l in (1, 2):
         s.clear(LV[l], 6)
         for n, q in LV[l].items():
-            q["xi"] = fair(q["xi"], q["F"], 24 if n in ("hood", "cape") else 10)
+            q["xi"] = fair(q["xi"], q["F"], 70 if n == "jerkin" else 24 if n in ("hood", "cape", "cloak") else 18)
     for n, q in LV[0].items():
-        q["xi"] = fair(q["xi"], q["F"], 24 if n in ("hood", "cape") else 10)
+        q["xi"] = fair(q["xi"], q["F"], 70 if n == "jerkin" else 24 if n in ("hood", "cape", "cloak") else 18)
     out = []; ND_ = []
     for l in (0, 1, 2):
-        L = LV[l]; keep = {n: s.covered(L, n) for n in L}; LV[l] = L; ND_.append(keep)
-    print("   covered cloth taken away: " + ", ".join(f"{n} {int((~k).sum())}/{len(k)}" for n, k in ND_[0].items()), flush=True)
+        L = dict(LV[l]); fs = {n: s.covered(L, n) for n in L}; was = {n: len(q["F"]) for n, q in L.items()}
+        for n, f in fs.items():
+            if f is not None:
+                s.cut(L, n, f)
+        LV[l] = L; ND_.append({n: (was[n], len(q["F"])) for n, q in L.items()})
+    print("   covered cloth taken away: " + ", ".join(f"{n} {a - b}/{a}" for n, (a, b) in ND_[0].items()), flush=True)
     # light: how open to the sky every point of the full sheets is
     gF = d0["F"][k0]; xs = [s.w[n]["xi"] for n in s.w]; Fs = [s.w[n]["F"] for n in s.w]; body = lbs(s.S, B.W, B.co); ao = BD.ambient(xs + [xi0, body], Fs + [gF, B.tri])
     for n, a in zip(s.w, ao):
@@ -489,9 +599,9 @@ def run(cid, nopaint=False):
     for l in (0, 1, 2):
         R = {}
         for n, q in LV[l].items():
-            N = vnormals(q["xi"], q["F"]); kf = ND_[l][n]; hm = s.hem(q, kf, N, n); x, F, uv, W = q["xi"], q["F"][kf], q["uv"][kf], q["W"]; NN = N[F]; pid = q["pid"][kf]; sh = q["sh"]
+            N = vnormals(q["xi"], q["F"]); hm = s.hem(q, N, n); x, F, uv, W = q["xi"], q["F"], q["uv"], q["W"]; NN = N[F]; pid = q["pid"]; sh = q["sh"]
             if hm is not None:
-                o = np.zeros_like(N); o[hm["vi"]] = hm["out"]; NN = unit(NN - 0.45 * o[F]); x = np.vstack([x, hm["y"]]); W = np.vstack([W, W[hm["vi"]]]); F = np.vstack([F, hm["F"]]); uv = np.concatenate([uv, hm["uv"]]); NN = np.concatenate([NN, hm["N"]]); pid = np.r_[pid, hm["pid"]]; sh = {k: np.vstack([v, v[hm["vi"]]]) for k, v in sh.items()}
+                o = np.zeros_like(N); o[hm["vi"]] = hm["out"]; NN = unit(NN - 0.45 * o[F]); x = np.vstack([x, hm["y"]]); W = np.vstack([W, W[hm["vi"]], W[hm["vi"]]]); F = np.vstack([F, hm["F"]]); uv = np.concatenate([uv, hm["uv"]]); NN = np.concatenate([NN, hm["N"]]); pid = np.r_[pid, hm["pid"]]; sh = {k: np.vstack([v, v[hm["vi"]]]) for k, v in sh.items()}
             R[n] = dict(x=x, F=F, uv=uv, N=NN, W=W, pid=pid, sh=sh, nh=0 if hm is None else len(hm["F"]))
         sheets.append(R)
     gears = []

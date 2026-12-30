@@ -25,6 +25,8 @@ WHO = {
     "islander_gaelwoman": dict(lid=(0.4, 0.0), low=(0.6, 0.9), brow=((-0.8, 0.0), (-0.4, 1.4), (0.4, 1.6)), knit=(0.4, 0.2), mouth=((0.4, 1.3), (0.2, 0.7)), cheek=(0.4, 1.0), press=0.2, gaze=(3, 1), head=(-3, 4, -2), neck=-1, shoulder=(-4, -2), curl=2),
     "islander_oldman": dict(lid=(0.5, 0.9), low=(1.2, 1.0), brow=((0.8, 1.2), (0.9, 0.3), (-0.8, -1.2)), knit=(0.3, 0.3), mouth=((1.4, 1.0), (0.8, 0.6)), cheek=(1.6, 1.3), press=0.0, gaze=(-1, 2), head=(-2, -2, 3), neck=6, shoulder=(-7, -5), curl=14),
 }
+# no face is a mirror: nose tip to a side, jaw to a side, one corner of the mouth deeper (mm), the fold of one cheek deeper
+SKEW = {"tiund_lagleader": (1.3, -0.9, 0.7), "tiund_netthrower": (-1.0, 1.1, -0.6), "tiund_thrownetter": (1.8, 0.8, 0.9), "tiund_hornman": (-1.7, -1.2, 0.8), "tiund_smokeman": (0.9, 0, 0), "tiund_watch": (-0.9, 0.9, -0.5), "islander_woman": (0.8, -0.9, 0.6), "islander_gaelwoman": (-1.1, 0.8, 0.7), "islander_oldman": (1.5, 1.4, -1.0)}
 sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
 unit = lambda a: a / np.maximum(np.linalg.norm(a, axis=-1, keepdims=True), 1e-9)
 
@@ -52,6 +54,7 @@ def moves(c, S):
         up, out = S["mouth"][0][i] * mm, S["mouth"][1][i] * mm; g = G(0.027, 1.5945, 0.013, 0.010); h = G(0.037, 1.613, 0.016, 0.015)
         u[:, 2] += up * g + 0.5 * max(up, 0) * h; u[:, 0] += s * (out * g + 0.3 * out * h); u[:, 1] += 0.4 * out * g - 0.35 * max(up, 0) * h
         k = S["cheek"][i] * mm * G(0.036, 1.638, 0.019, 0.013); u[:, 2] += k; u[:, 1] -= 0.45 * k
+    a, b, t = S["skew"]; u[:, 0] += a * mm * np.exp(-(x / 0.017) ** 2 - ((z - 1.632) / 0.017) ** 2) * front + b * mm * sm(1.612, 1.570, z) * sm(-0.02, -0.07, y); u[:, 2] += t * mm * np.clip(x / 0.026, -1, 1) * np.exp(-((z - 1.5945) / 0.014) ** 2 - (x / 0.045) ** 4) * front
     lip = np.exp(-(x / 0.030) ** 4 - ((z - 1.5945) / 0.011) ** 2) * front
     u[:, 2] -= S["press"] * 0.35 * np.clip(z - 1.5945, -0.008, 0.008) * lip; u[:, 1] += S["press"] * 1.2 * mm * lip
     return u
@@ -59,7 +62,7 @@ def moves(c, S):
 
 def express(cid, P):
     """Changes P (pieces of cull.py) in place."""
-    S = WHO[cid]; D = np.load(os.path.join(C.ROOT, "Data/Photoreal/_cache/heads/out", cid + ".npz")); b = P["body"]; x0 = b["x"].astype(float); x = x0.copy()
+    S = dict(WHO[cid], skew=SKEW[cid]); D = np.load(os.path.join(C.ROOT, "Data/Photoreal/_cache/heads/out", cid + ".npz")); b = P["body"]; x0 = b["x"].astype(float); x = x0.copy()
     d, i = cKDTree(D["V"]).query(x0); c = D["C"][i].astype(float); head = (c[:, 2] > 1.55) & (d < 1e-3)
     x[head] += moves(c[head], S)
     for e, s in enumerate((1, -1)):                                         # the lids slide on the ball, round its middle

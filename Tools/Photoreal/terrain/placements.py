@@ -25,7 +25,8 @@ from splat import noise
 CELL, S = C.CELL, C.S
 G, sm = ndimage.gaussian_filter, C.smooth
 KIT = os.path.join(C.ROOT, "Data", "Photoreal", "Cliffs")
-SEA = {"cliff_low_b": 11, "cliff_low_a": 16, "cliff_wall_d": 27, "cliff_wall_c": 35, "columnar_wall_b": 27, "columnar_wall_a": 35, "cliff_wall_a": 53, "cliff_wall_b": 62, "cliff_wall_f": 76, "cliff_wall_e": 80}
+SEA = {"cliff_low_b": 11, "cliff_low_a": 16, "cliff_wall_d": 27, "cliff_wall_c": 35, "columnar_wall_b": 27, "columnar_wall_a": 35, "cliff_wall_a": 53, "cliff_wall_b": 62, "cliff_wall_f": 76, "cliff_wall_e": 80,
+       "cliff_wall_k": 38, "cliff_wall_g": 44, "cliff_wall_h": 48, "cliff_wall_l": 52, "cliff_wall_i": 58, "cliff_wall_j": 70}
 BANDS = {"band_c": 4, "band_a": 6, "band_b": 9}
 ENDS = {1: "cliff_end_r", -1: "cliff_end_l"}
 GULLY = {"cliff_gully_b": 35, "cliff_gully_a": 62}
@@ -136,12 +137,12 @@ class Tile:
                 for mir in (0, 1):
                     q = s.used.get((k_, mir))
                     near = min((np.hypot(wx - u, wz - v) for u, v in q[-400:]), default=1e9) if q else 1e9
-                    dull = 1.6 * max(0., 1 - near / APART) ** .5 + (.5 if k_ == last else 0)
+                    dull = 3.0 * max(0., 1 - near / APART) ** .5 + (.5 if k_ == last else 0)
                     for sk in (SINKS if why == "sea_wall" else (0.,)):
                         if t - sk < 7 or sk > .62 * t:
                             continue
                         own = (t - sk) * sc
-                        fit = abs(np.log(h / own)) if why == "sea_wall" else (3. * max(0., np.log(h / own)) + .12 * max(0., np.log(own / h)))
+                        fit = abs(np.log(h / own)) if why == "sea_wall" else (3. * max(0., np.log(h / own)) + .08 * max(0., np.log(own / h)))
                         c = 1.5 * fit + dull + .004 * sk + .08 * rng.random() + (.25 if k_.startswith("col") else 0)
                         if best is None or c < best[0]:
                             best = (c, k_, mir, sk)
@@ -357,34 +358,58 @@ class Tile:
             if s.at(s.mine.astype(np.float32), q["j"], q["i"]) < .5:
                 continue
             two = q["size"][0] > 66                                               # a long summit is two stacks grown together
-            sc = float(np.clip(max(q["size"][0] / (88 if two else 60), q["size"][1] / 46), .6, 1.5))
+            sc = float(np.clip(max(q["size"][0] / (76 if two else 60), q["size"][1] / 42), .6, 1.5))
             jj, ii = np.nonzero(s.core[max(0, int(q["j"]) - 14):int(q["j"]) + 15, max(0, int(q["i"]) - 14):int(q["i"]) + 15]); jj = jj + max(0, int(q["j"]) - 14); ii = ii + max(0, int(q["i"]) - 14)
             far = s.H[jj, ii] > q["top"] - 8; jj, ii = jj[far], ii[far]
-            low = []
-            for w_ in ((-1, 1) if two else (0,)):
-                shift = w_ * .24 * q["size"][0] / CELL
-                cj, ci = q["j"] + q["ax"][1] * shift, q["i"] + q["ax"][0] * shift
+            low, bare = [], np.ones(len(jj), bool)
+
+            def fit(cj, ci, sc, turns):
+                """the stack at (cj, ci), turned the way that carries most of the spots highest up"""
                 best = None
-                for turn in np.r_[np.pi * (w_ > 0) + np.array([-.35, 0, .35]), np.pi * (w_ <= 0) + np.array([-.35, 0, .35])]:
+                for turn in turns:
                     ang = np.arctan2(q["ax"][1], q["ax"][0]) + turn                       # the piece's own x along the longer axis of the summit
                     cx, cz = np.cos(ang), np.sin(ang)                                     # (x, z) of the piece's x; it looks along (-cz, cx)
                     dx, dz = (ii - ci) * CELL, (jj - cj) * CELL
-                    a, m = (dx * cx + dz * cz) / sc, (dx * -cz + dz * cx) / sc
-                    r = ndimage.map_coordinates(T, [m + 40, a + 40], order=0, mode="constant", cval=-99.)
-                    v = s.H[jj, ii][r > 20] - r[r > 20] * sc
-                    if len(v):
-                        b = float(np.quantile(v, .08)) - .3
-                        c = b + .5 * len(v)                                               # high up, and with as many of the spots on it as may be
+                    r = ndimage.map_coordinates(T, [(dx * -cz + dz * cx) / sc + 40, (dx * cx + dz * cz) / sc + 40], order=0, mode="constant", cval=-99.)
+                    v = s.H[jj, ii] - r * sc
+                    if (r > 20).any():
+                        b_ = float(np.quantile(v[r > 20], .08)) - .3
+                        c = b_ + .5 * (r > 20).sum()                                      # high up, and with as many of the spots on it as may be
                         if best is None or c > best[0]:
-                            best = (c, b, (-cz, cx))
-                if best is not None:
-                    s.put(k, cj, ci, best[1], best[2], sc, 0., "butte"); n += 1; low.append(best[1])
-            if not low:
-                continue
-            best = (min(low),)
+                            best = (c, b_, (-cz, cx), (r > 20) & (v - b_ < 16))
+                if best is None:
+                    return 0
+                s.put(k, cj, ci, best[1], best[2], sc, 0., "butte"); low.append(best[1]); bare[best[3]] = False
+                return 1
+            near = np.array([-.35, 0, .35])
+            for w_ in ((-1, 1) if two else (0,)):
+                shift = w_ * .24 * q["size"][0] / CELL
+                n += fit(q["j"] + q["ax"][1] * shift, q["i"] + q["ax"][0] * shift, sc, np.r_[np.pi * (w_ > 0) + near, np.pi * (w_ <= 0) + near])
+            for _ in range(2):                                                # spots left over on one side: a smaller one there
+                if bare.sum() < 3:
+                    break
+                far_ = np.hypot(jj - jj[bare].mean(), ii - ii[bare].mean()) * CELL; me = bare & (far_ < 35)
+                if me.sum() < 3 or not fit(jj[me].mean(), ii[me].mean(), .85, np.linspace(0, 2 * np.pi, 8, endpoint=False)):
+                    break
+                n += 1
+            # its faces: narrow walls all the way round, a few metres outside the protected rim, their turf just under it
+            rim = float(np.quantile(s.H[jj, ii], .2)) - .5; ring = 0
+            for deep, high in ((20., 58.),):
+                j0, i0 = max(0, int(q["j"]) - 26), max(0, int(q["i"]) - 26)
+                L_ = [v + [j0, i0] for v in s.lines(s.H[j0:j0 + 53, i0:i0 + 53], q["top"] - deep, 14)]
+                L_ = [v for v in L_ if np.hypot(*(v.mean(0) - [q["j"], q["i"]])) * CELL < 45]
+                w = s.walk(max(L_, key=len), soft=10.) if L_ else None
+                if w is None:
+                    continue
+                J, I, oj, oi, sg = w
+                made = s.fill(J, I, oj, oi, sg, 0, len(J) - 1, np.full(len(J), high), {"cliff_wall_i": 58, "cliff_wall_g": 44, "cliff_wall_l": 52}, 1.12, 0., "wall", back=-6.5, ends=False)
+                for v in made:
+                    M = measure(v[0]); v[3] = rim - (deep - 20.) - float(np.median(M["crest"][len(M["crest"]) // 4: 3 * len(M["crest"]) // 4])) * v[5]
+                ring += s.settle(made)
             y, x = np.ogrid[:s.H.shape[0], :s.H.shape[1]]
             on = np.hypot(y - q["j"], x - q["i"]) * CELL < max(q["size"]) / 2 + 10
-            s.cov |= on; s.low[on] = np.minimum(s.low[on], best[0])
+            s.cov |= on; s.low[on] = np.minimum(np.where(s.low[on] < 9e3, s.low[on], 1e4), min(rim - 60., s.H.max()))
+            print(f"    summit at {(q['i'] + s.i0) * CELL - S / 2:.0f}, {(q['j'] + s.j0) * CELL - S / 2:.0f}: {len(low)} stacks, {ring} walls round it", flush=True)
         return n
 
     def litter(s, budget):
@@ -565,6 +590,26 @@ def backs(H, under, places):
     return g
 
 
+def fins(H, places):
+    """walls of which an end stands free: metres of its side that neither the ground nor another piece covers, the worse of its two ends"""
+    g = np.zeros(len(places)); W = [n for n, p in enumerate(places) if p["piece"] in FIT or p["set"] in ("butte", "tor")]
+    T = cKDTree(np.array([(places[n]["x"], places[n]["z"]) for n in W]))
+    for n, p in enumerate(places):
+        if p["set"] != "wall":
+            continue
+        M = measure(p["piece"]); sc = p["scale"]; y = np.radians(p["yaw"]); ox, oz = -np.sin(y), np.cos(y); a = np.repeat([-1, 1], 3) * (M["w"] / 2 * sc + 3.); m = np.tile([.45, .7, .95], 2) * M["depth"] * sc
+        x, z = p["x"] - m * ox + a * oz, p["z"] - m * oz - a * ox; h = at(H, x, z)
+        for k in T.query_ball_point((p["x"], p["z"]), 85):
+            q = places[W[k]]
+            if W[k] != n:
+                u = np.radians(q["yaw"]); qx, qz = -np.sin(u), np.cos(u); dx, dz = x - q["x"], z - q["z"]
+                t = ndimage.map_coordinates(body(q["piece"]), [-(dx * qx + dz * qz) / q["scale"] + 20, (dx * qz - dz * qx) / q["scale"] * (-1 if q.get("mirror") else 1) + 50], order=0, mode="constant", cval=-99.)
+                h = np.maximum(h, np.where(t > -50, t * q["scale"] + q["base"] - q["sink"], -999))
+        own = p["base"] - p["sink"] + np.interp(np.array([-1, 1]) * M["w"] * .42 * (-1 if p.get("mirror") else 1), M["xs"], M["crest"]) * sc
+        g[n] = (own - h.reshape(2, 3).max(1)).max()
+    return g
+
+
 def loose(N8, N4, out):
     """scree and blocks laid on the fitted ground of both maps: a fan by the lowest part of its rim, and only where the ground under the rim is even enough"""
     o, n = [], [0, 0]
@@ -607,9 +652,12 @@ def stand(H, H4, keep, k4, out):
         wet = np.array([p["set"] in ("wall", "band") and p["base"] < -3 for p in out])      # a hill wall has no waterline
         bad = g > .2
         print(f"  round {turn}: hanging {int(bad.sum())} of {int((g > -99).sum())}, hollow backs {int(hollow.sum())}, hill walls in the sea {int(wet.sum())}", flush=True)
-        if not (bad | hollow | wet).any():
+        if not (bad | hollow | wet).any() and turn > 3:
             break
-        gone = list(np.nonzero(hollow | wet)[0]); bad &= ~(hollow | wet)
+        free_ = fins(A, out) > 24. if 1 <= turn <= 3 else np.zeros(len(out), bool)              # an end that stands open
+        if free_.any():
+            print(f"    open ends {int(free_.sum())}", flush=True)
+        gone = list(np.nonzero(hollow | wet | free_)[0]); bad &= ~(hollow | wet | free_)
         for n in np.nonzero(bad)[0]:
             p = out[n]; p["low"] = p.get("low", 0.) + g[n] + .4
             if p["low"] > 5. or turn >= 3:
@@ -651,7 +699,7 @@ def spires(H):
             if p["base"] - BELOW * p["scale"] < g:
                 break
             c = min(1.5, p["scale"] * 1.12)
-            out.append(dict(p, piece="sea_stack_d", scale=round(c, 3), yaw=(p["yaw"] + 100) % 360, base=round(p["base"] + 6 - crown("sea_stack_d") * c, 2)))
+            out.append(dict(p, piece="sea_stack_d", scale=round(c, 3), yaw=(p["yaw"] + 180) % 360, base=round(p["base"] + 20 * c - crown("sea_stack_d") * c, 2)))
     return out
 
 
@@ -702,6 +750,17 @@ def main():
         tall = float(q.get("top", 60)); k = min(STACKS, key=lambda v: abs(np.log(STACKS[v] / tall)))
         out.append(dict(piece=k, x=q["x"], z=q["z"], base=0.0, yaw=0.0, scale=round(tall / measure(k)["top"], 3), sink=0.0, set="named_stack"))
     out += [q for q in spires(H) if not names or any(np.hypot(q["x"] - v["x"], q["z"] - v["z"]) < 900 for v in out)]
+    import buried
+    A = [q for q in out if not q["piece"].startswith("boulder")]; low, off = {}, set()
+    for _, n, t in buried.over(A, H, buried.spots()):                            # a protected place comes out on top of its stack, and no wall stands over one
+        if A[n]["set"] in ("tor", "butte"):
+            low[n] = max(low.get(n, 0), t + .2)
+        else:
+            off.add(id(A[n]))
+    for n, t in low.items():
+        A[n]["base"] = round(A[n]["base"] - t, 2)
+    out = [q for q in out if id(q) not in off]
+    print(f"  {len(low)} stacks let down under their perches, {len(off)} pieces over a protected place left out", flush=True)
     H4, k4 = world.coarse(H, keep); k4 = k4.astype(np.float32)
     out = stand(H, H4, keep, k4, out)
     N8, N4 = conform(H, out, keep, print), conform(H4, out, k4, print)

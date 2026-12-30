@@ -547,7 +547,7 @@ def seal_mark(U, seed):
     return np.maximum(st(0.24, 0.29, f), 0.75 * st(0.40, 0.44, fine))
 
 
-def pelt(p, col, dark, length=0.013, width=0.00042, spots=1.0, dens=1.0):
+def pelt(p, col, dark, length=0.013, width=0.00042, spots=1.0, dens=1.0, mark=1.0):
     """A hair coat drawn hair by hair. Markings are chosen per hair at its root, so their edges are hairy, not blurred."""
     uv = p.uv
     h, w = uv.shape[:2]
@@ -570,7 +570,7 @@ def pelt(p, col, dark, length=0.013, width=0.00042, spots=1.0, dens=1.0):
     U, d, P = U[k], d[k], P[k]
     ln = length * rng.uniform(0.65, 1.2, n)
     # markings
-    m = seal_mark(U + rng.normal(0, 0.0013, (n, 2)), p.seed) * spots
+    m = seal_mark((U + rng.normal(0, 0.0013, (n, 2))) / mark, p.seed) * spots
     warm = fbm(U[None], 0.14, 3, 22 + p.seed)[0]
     c = lin(col) * (1 + 0.10 * warm)[:, None] * (1 + np.array([0.05, 0.0, -0.10]) * (0.5 + warm)[:, None])
     c = c * (1 - m[:, None]) + lin(dark) * m[:, None]
@@ -585,9 +585,22 @@ def pelt(p, col, dark, length=0.013, width=0.00042, spots=1.0, dens=1.0):
     return T.astype(np.float32), (Z * p.px).astype(np.float32)
 
 
+def hide_kind(p):
+    """Round three: three men, three hides. A harbour seal in dull tan with small, broken flecks; a brown calf; a grey sheep with a hand's length of wavy wool that lies in locks."""
+    k = p.opt.get("kind"); D = lin(p.opt["dark"]) / lin(p.col)
+    if k == "harbour":
+        a, h = pelt(p, p.col, p.opt["dark"], length=0.011, spots=0.80, mark=0.34); n = 0.5 + 0.5 * fbm(p.uv, 0.10, 3, 64); return a * (0.80 + 0.32 * n)[..., None], h
+    if k == "calf":
+        a, h = pelt(p, p.col, p.opt["dark"], length=0.012, spots=0.0); n = fbm(p.uv, 0.16, 3, 61); s = 0.5 + 0.5 * fbm(p.uv, 0.035, 3, 62); w = np.clip(0.30 + 0.55 * n, 0, 1)[..., None]
+        return a * (1 - w) + a * D * w * (0.85 + 0.3 * s[..., None]), h
+    a, h = pelt(p, p.col, p.opt["dark"], length=0.034, width=0.00055, spots=0.0); u, v = p.uv[..., 0], p.uv[..., 1]; wx = 0.007 * fbm(p.uv, 0.045, 2, 65) + 0.0011 * np.sin(v * 420 + 9 * fbm(p.uv, 0.05, 2, 66)); q = np.stack([(u + wx) * 1.0, v * 0.26], -1)
+    l = 0.5 + 0.5 * fbm(q, 0.0085, 3, 67); l = np.clip((l - 0.22) / 0.5, 0, 1); w = np.clip(0.30 + 0.75 * fbm(p.uv, 0.11, 3, 63), 0, 1)[..., None]                  # locks: long in the fall of the wool, narrow across, dark in the partings
+    a = a * (1 - w) + a * D * w; return a * (0.60 + 0.50 * l)[..., None], 0.6 * h + 0.0022 * l
+
+
 def m_sealfur(p):
     """Sealskin worn hair side out: short, stiff, silvery hair lying down the garment, dark blotches, greased and rubbed at the edges."""
-    a, h = pelt(p, p.col, (0.205, 0.180, 0.155), spots=p.opt.get("spots", 1))
+    a, h = hide_kind(p) if p.opt.get("kind") else pelt(p, p.col, (0.205, 0.180, 0.155), spots=p.opt.get("spots", 1))
     rub = st(0.25, 0.6, fbm(p.P, 0.11, 4, 24 + p.seed))
     a = a * (1 - 0.12 * rub[..., None] * np.array([0.6, 0.9, 1.3], np.float32))
     h = h + 0.0012 * fbm(p.uv, 0.035, 3, 17)

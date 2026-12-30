@@ -21,6 +21,7 @@ sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "outfits")]
 import build as BD  # noqa: E402
 import common as C  # noqa: E402
 import fitw  # noqa: E402
+import fold as FO  # noqa: E402
 import headwear as HW  # noqa: E402
 import remesh as RM  # noqa: E402
 from body import lbs, lbs_n, unlbs, vnormals  # noqa: E402
@@ -90,6 +91,35 @@ def one(job):
     return clip, trail, at, f"{np.percentile(l, 99):.2f}"
 
 
+def mend_holes(F, uv, pid, x, most=0.13):
+    """Tiny holes the triangulation leaves (a few threads wide; a hem would be sewn round each of them) are closed."""
+    e = RM.border(F); nx = {}; bad = set()
+    for a, b in e.tolist():
+        bad |= {a} if a in nx else set(); nx[a] = b
+    seen = set(); fs, us, ps = [], [], []
+    for a in list(nx):
+        if a in seen:
+            continue
+        l = [a]; seen.add(a)
+        while nx.get(l[-1]) is not None and nx[l[-1]] not in seen and len(l) < 40:
+            l.append(nx[l[-1]]); seen.add(l[-1])
+        if nx.get(l[-1]) != a or len(l) > 12 or len(l) < 3 or np.linalg.norm(x[l] - x[np.roll(l, 1)], axis=1).sum() > most:
+            continue
+        near = np.nonzero(np.isin(F, l).any(1))[0]; p = np.bincount(pid[near]).argmax(); at = {}
+        for f in near[pid[near] == p]:
+            for c in range(3):
+                at.setdefault(int(F[f, c]), uv[f, c])
+        known = [i for i in l if i in at]
+        if len(known) < 2:
+            continue
+        g = lambda i: at[i] if i in at else at[min(known, key=lambda k: np.linalg.norm(x[k] - x[i]))]
+        while len(l) > 2:                                                         # the flattest corner first
+            m = len(l); d = [np.linalg.norm(x[l[k - 1]] - x[l[(k + 1) % m]]) for k in range(m)]; k = int(np.argmin(d)); t = [l[(k + 1) % m], l[k], l[k - 1]]; fs.append(t); us.append([g(i) for i in t]); ps.append(p); l.pop(k)
+    if fs:
+        F, uv, pid = np.vstack([F, fs]), np.concatenate([uv, us]), np.r_[pid, ps]
+    return F, uv, pid
+
+
 class Wear:
     def __init__(s, cid):
         s.cid = cid; s.D = Dresser(cid); s.D.use_real_head(); s.B = s.D.B; s.g = {}; s.P = {}
@@ -97,7 +127,7 @@ class Wear:
         s.i0 = (s.seq[0][0], 0); s.seq = s.seq if cid.endswith('gaelwoman') else [q for q in s.seq if q[2] != 'loop' and q[2] != 'play']; s.idle = s.B.clip_loc(*s.i0); s.start = s.B.drape_loc(s.D.k); P0, N0 = floor(np.zeros(2), 1.1, 0.03); s.G = P0, N0
 
     def sheet(s, n, q, h, size=None):
-        F, uv, pid, A = RM.remesh(q["F"], q["uv"], q["pid"], dict(x=q["x"], W=q["W"]), h, size=size); W = A["W"]; W /= W.sum(1, keepdims=True)
+        F, uv, pid, A = RM.remesh(q["F"], q["uv"], q["pid"], dict(x=q["x"], W=q["W"]), h, size=size); F, uv, pid = mend_holes(F, uv, pid, A["x"]); W = A["W"]; W /= W.sum(1, keepdims=True)
         X2 = np.zeros((len(W), 2)); X2[F.ravel()] = (uv + pid[:, None, None] * [10.0, 0]).reshape(-1, 2)
         s.g[n] = dict(F=F, uv=uv, pid=pid, W=W, x=A["x"], X2=X2, panels=[str(p) for p in q["panels"]], edges=q["edges"], thick=q["thick"], src=q); return s.g[n]
 
@@ -268,37 +298,159 @@ def ring(B, J, name):
     names = [p["name"] if isinstance(p, dict) else p for p in json.loads(str(J["outfit0.parts"]))]; f = np.isin(J["outfit0.part"], [i for i, n in enumerate(names) if n == name]); v = np.unique(J["outfit0.F"][f]); return J["outfit0.x"][v].astype(float), J["outfit0.W"][v].astype(float)
 
 
+def unpleat(m, wz, least=0.006, sew=False):
+    """The draped fronts hung in one deep box pleat that a coat with a belt does not have. The hidden middle layer goes: what is left is a coat that laps over in
+    front (and, where it lay so, behind) and is open from the belt down, so that each tail can fall with its own thigh. With sew the pleat is taken out of the
+    cut altogether and the two sides are joined by a seam: a plain skirt."""
+    x, F = m["x"], m["F"]; N = vnormals(x, F); some = np.random.default_rng(2).permutation(len(x))[:9000]; t = cKDTree(x[some]); u = BD.unit; N0 = N
+    for _ in range(2):
+        d, j = t.query(x, k=40); g = np.exp(-(d / 0.05) ** 2); N0 = u(np.einsum("nk,nkj->nj", g, N0[some][j]))
+    turned = (u(np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]])) * N0[F].mean(1)).sum(1) < 0; pan = np.zeros(len(x), int); pan[F.ravel()] = np.repeat(m["pid"], 3); f = np.ones(len(x)); uvv = np.zeros((len(x), 2)); uvv[F.ravel()] = m["uv"].reshape(-1, 2); done = []; both = []
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    for i, p in enumerate(m["panels"]):
+        if str(p) not in ("front", "back"):
+            continue
+        on = np.nonzero(turned & (m["pid"] == i) & (x[F].mean(1)[:, 2] < wz + 0.02))[0]
+        if not len(on):
+            continue
+        T = F[on]; _, l = connected_components(coo_matrix((np.ones(2 * len(T)), (np.r_[T[:, 0], T[:, 1]], np.r_[T[:, 1], T[:, 2]])), (len(x),) * 2), directed=False); l = l[T[:, 0]]; vt = uvv[(pan == i) & (np.abs(x[:, 2] - (wz - 0.015)) < 0.01), 1].mean(); lowest = uvv[pan == i, 1].min()
+        for k in np.unique(l):
+            U = m["uv"][on[l == k]]; e1, e2 = U[:, 1] - U[:, 0], U[:, 2] - U[:, 0]; area = 0.5 * np.abs(e1[:, 0] * e2[:, 1] - e1[:, 1] * e2[:, 0]).sum(); q = U.reshape(-1, 2)
+            if area < least or np.ptp(q[:, 1]) < 0.18:
+                continue
+            c = np.arange(max(q[:, 1].min(), lowest) + 0.02, min(q[:, 1].max(), vt + 0.02) - 0.02, 0.012); a, b = [], []
+            for v in c:
+                r = q[np.abs(q[:, 1] - v) < 0.012, 0]; a.append(np.percentile(r, 1)); b.append(np.percentile(r, 99))
+            A, B_ = (np.polyfit(c, np.array(z), 2, w=1.0 / (0.004 + np.abs(np.array(z) - np.polyval(np.polyfit(c, z, 2), c)))) for z in (a, b)); v = np.clip(uvv[:, 1], c[0], c[-1]); w = (pan == i); both.append((i, A, B_, c[0], c[-1], vt)); g = np.maximum(np.maximum(np.polyval(A, v) + 0.004 - uvv[:, 0], uvv[:, 0] - np.polyval(B_, v) + 0.004), uvv[:, 1] - vt); f[w] = np.minimum(f[w], g[w]); done.append(f"{p} {100 * (np.mean(b) - np.mean(a)):.0f} cm")
+    if done and not sew:
+        BD.trim(m, f, pan, 0.0095)
+    for i, A, B_, c0, c1, vt in both if sew else ():
+        F, uv = m["F"].copy(), m["uv"].copy(); pan = np.zeros(len(m["x"]), int); pan[F.ravel()] = np.repeat(m["pid"], 3); uvv = m["uvv"]; on = pan == i; low, st = uvv[on, 1].min(), 0.02; top = vt + 0.05; under = m["x"][:, 1]
+        lo = lambda v: np.polyval(A, np.clip(v, c0, c1)); wd = lambda v: np.maximum(np.polyval(B_, np.clip(v, c0, c1)) - lo(v), 0) * np.clip((top - v) / 0.05, 0, 1)
+        r = [np.median((m["x"][on & (np.abs(uvv[:, 1] - v) < 0.02) & (np.abs(uvv[:, 0] - e) < 0.02)] * [0, 1, 0]).sum(1)) for v in (0.5 * (c0 + c1),) for e in (lo(v) - 0.01, lo(v) + wd(v) + 0.01)]; left = (r[0] < r[1]) == (str(m["panels"][i]) == "front")            # which of the two folds lies outside
+        a = (lambda v: lo(v)) if left else (lambda v: lo(v) - wd(v)); b = (lambda v: lo(v) + 2 * wd(v)) if left else (lambda v: lo(v) + wd(v))
+        u, v = uvv.T; inn = on & (v < top) & (u > a(v)) & (u < b(v)); k = np.round((v - low) / st).astype(int); K = np.unique(k[inn]); new = {int(q): len(uvv) + j for j, q in enumerate(K)}; vk = low + K * st; vk[0] = low; T = F.copy(); T[inn[F]] = [new[int(q)] for q in k[F[inn[F]]]]; side = np.where(inn[F], np.nan, u[F] - 0.5 * (a(v[F]) + b(v[F]))); side = np.sign(np.nansum(side, 1)); side[inn[F].all(1)] = np.nan; X = {}
+        for key in ("x", "bind", "W"):                                          # the seam lies where the two edges lay
+            t = cKDTree(uvv[on]); near = lambda e: m[key][on][t.query(np.column_stack([e(vk), vk]), k=3)[1]].mean(1); X[key] = 0.5 * near(a) + 0.5 * near(b)
+        vv = np.where(inn[F], low + k[F] * st, 0); vv = np.maximum(vv, low); nu = np.where((side < 0)[:, None], a(vv), b(vv)); uv = np.where(inn[F][..., None], np.stack([nu, vv], -1), uv); ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]) & np.isfinite(side); T, uv, pid = T[ok], uv[ok], m["pid"][ok]; _, first = np.unique(np.sort(T, 1), axis=0, return_index=True); T, uv, pid = T[first], uv[first], pid[first]
+        q = {key: np.vstack([m[key], X[key]]) for key in X}; q["uvv"] = np.vstack([uvv, np.column_stack([a(vk), vk])]); use, inv = np.unique(T, return_inverse=True); m.update({key: z[use] for key, z in q.items()}); m.update(F=inv.reshape(-1, 3), uv=uv, pid=pid)
+    print("   pleats opened: " + (", ".join(done) or "none"), flush=True); return m
+
+
+def gusset(m, half=0.043, h=0.0095):
+    """The hood cut anew: two sides and a gusset of a hand's breadth from the brow over the crown to the nape (as the hood from Skjoldehamn has one). A dome cannot
+    be laid flat in two halves; in three pieces the hair lies the same length everywhere. The shape stays."""
+    from drape import clip, edge_lines
+    X = np.hstack([m["x"], m["bind"], m["W"]]); nw = m["W"].shape[1]; x = m["x"]; z0 = x[:, 2].max() - 0.20; w = half * (1 + 0.25 * np.clip((x[:, 2] - z0) / 0.2, 0, 1)); f = w - np.abs(x[:, 0])
+    f = np.minimum(f, np.where(x[:, 1] < 0.5 * (x[:, 1].min() + x[:, 1].max()), x[:, 2] - z0 - 0.05, 1.0)); out = []; UV = []; names = ["hood_l", "hood_r", "gusset"]; c = np.array([0, 0.5 * (x[:, 1].min() + x[:, 1].max()), z0 + 0.06])
+    for k, g in ((2, f), (0, np.minimum(-f, x[:, 0])), (1, np.minimum(-f, -x[:, 0]))):
+        q, F, _, _, _, _ = clip(X, m["F"], np.zeros((len(m["F"]), 3, 2)), np.zeros((len(X), 2)), np.zeros(len(X), int), g, h); y = q[:, :3]
+        if k == 2:
+            a = np.arctan2(y[:, 1] - c[1], y[:, 2] - c[2]); a = np.where(a < -2.2, a + 2 * np.pi, a); u0 = np.column_stack([-y[:, 0], -a * 0.125])          # the hair runs back from the brow
+        else:
+            u0 = HW.side_uv(y, 1 if k == 0 else -1)
+        e1, e2 = y[F[:, 1]] - y[F[:, 0]], y[F[:, 2]] - y[F[:, 0]]; u, r = HW.flat(y, F, u0, 1500); out.append((q, F, u, np.full(len(F), k))); d1, d2 = u[F[:, 1]] - u[F[:, 0]], u[F[:, 2]] - u[F[:, 0]]; det = d1[:, 0] * d2[:, 1] - d1[:, 1] * d2[:, 0]; UV.append(f"{names[k]} {r.round(2)}, turned {100 * min((det > 0).mean(), (det < 0).mean()):.1f} %")
+    print("   hood laid flat, length on the cloth over length on the body p2 p50 p98: " + "; ".join(UV), flush=True); o = 0; P, T, U, I = [], [], [], []
+    for q, F, u, k in out:
+        P.append(q); T.append(F + o); U.append(u[F] + [0.8 * k[0], 0]); I.append(k); o += len(q)
+    P, T, U, I = np.vstack(P), np.vstack(T), np.concatenate(U), np.concatenate(I); _, first, inv = np.unique(np.round(P[:, :3], 6), axis=0, return_index=True, return_inverse=True); inv = inv.ravel(); T = inv[T]; ok = (T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2]); T, U, I = T[ok], U[ok], I[ok]; P = P[first]
+    g_ = np.zeros((len(P), 2), bool); g_[T[I == 2].ravel(), 0] = True; g_[T[I != 2].ravel(), 1] = True; on = g_.all(1); wd = half * (1 + 0.25 * np.clip((P[:, 2] - z0) / 0.2, 0, 1)); dx = np.where(on & (np.abs(np.abs(P[:, 0]) - wd) < 0.4 * h), np.sign(P[:, 0]) * wd - P[:, 0], 0); P[:, 0] += dx; P[:, 3] += dx          # the seam runs straight
+    T, U, I = mend_holes(T, U, I, P[:, :3])
+    pts, edge, _ = edge_lines(names, T, U, I); m.update(x=P[:, :3], bind=P[:, 3:6], W=P[:, 6:6 + nw], F=T, uv=U, pid=I, panels=np.array(names), edges={f"{p}/{e}": (pts[i].tolist(), "open" if e.startswith("cut") else "seam") for (p, e), i in edge.items()}); return m
+
+
+def pinafore(s, main, wz, half=0.225, drop=0.50, r=0.07, off=0.008):
+    """The apron: cut out of the very surface of the skirt, 8 mm over it, with the skirt's own weights: it cannot part from it in any pose."""
+    m = s.g[main]; B = s.B; F, y, W = m["F"], m["T"][s.i0], m["W"]; pn = np.array([str(p).startswith("sleeve") for p in m["panels"]])[m["pid"]]; F = F[~pn & (y[F][..., 2].max(1) < wz + 0.03)]; v = np.unique(F); A = fitw.adj(m["F"], len(y)); c = np.array([0.0, np.median(y[v, 1])]); z = y[v, 2]; th = np.arctan2(y[v, 0] - c[0], -(y[v, 1] - c[1])); rr = np.hypot(y[v, 0] - c[0], y[v, 1] - c[1])
+    zs = np.arange(z.min(), wz + 0.03, 0.02); ts = np.linspace(-2.2, 2.2, 89); R = np.zeros((len(zs), len(ts))); tr = cKDTree(np.column_stack([z / 0.02, th / 0.05])); d, j = tr.query(np.stack(np.meshgrid(zs / 0.02, ts / 0.05, indexing="ij"), -1).reshape(-1, 2), k=5); R = rr[j].max(1).reshape(R.shape); from scipy import ndimage as ND; from scipy.interpolate import RegularGridInterpolator as RG
+    R = ND.gaussian_filter(R, (1.2, 2.0)); X, Y = R * np.sin(ts), -R * np.cos(ts); S = np.concatenate([np.zeros((len(zs), 1)), np.cumsum(np.hypot(np.diff(X, axis=1), np.diff(Y, axis=1)), 1)], 1); S -= S[:, [44]]; cen = R[:, 44]; L = np.r_[0, np.cumsum(np.hypot(np.diff(zs), np.diff(cen)))]; L = L - np.interp(wz, zs, L)             # metres round the body and down the front
+    zz, tt = np.meshgrid(np.linspace(zs[0], zs[-1], 160), np.linspace(-1.9, 1.9, 220), indexing="ij"); at = np.column_stack([zz.ravel(), tt.ravel()]); r_ = RG((zs, ts), R)(at) + off; u = RG((zs, ts), S)(at); t = np.interp(at[:, 0], zs, L); x = np.column_stack([c[0] + r_ * np.sin(at[:, 1]), c[1] - r_ * np.cos(at[:, 1]), at[:, 0]])
+    ny = vnormals(y, m["F"]); ty = cKDTree(y[v])
+    for _ in range(6):                                                           # nowhere under the cloth of the skirt, also where that turns away at the side
+        dd, jj = ty.query(x, k=10); ww = 1 / (dd + 0.004) ** 2; ww /= ww.sum(1, keepdims=True); nn = (ny[v][jj] * ww[..., None]).sum(1); nn /= np.maximum(np.linalg.norm(nn, axis=1, keepdims=True), 1e-9); h_ = ((x - (y[v][jj] * ww[..., None]).sum(1)) * nn).sum(1); p_ = np.where(h_ > -0.05, np.maximum(off + 0.001 - h_, 0), 0).reshape(160, 220); p_ = np.maximum(ND.gaussian_filter(ND.maximum_filter(p_, 5), 2.0), 0.6 * p_); x = x + nn * p_.reshape(-1, 1)
+    # a clean pattern: rows across and columns down, straight sides that widen a little downwards, round corners
+    Xg, Ug, zg, ag = x.reshape(160, 220, 3), u.reshape(160, 220), zz[:, 0], tt[0]; nr, nc = 70, 57; tr_ = np.linspace(-drop, np.interp(wz + 0.004, zs, L), nr); U = np.zeros((nr, nc)); X_ = np.zeros((nr, nc, 3))
+    for i, t_ in enumerate(tr_):
+        low = np.clip(t_ + drop, 0, r); w_ = half * (1 - 0.16 * np.clip(1 + t_ / drop, 0, 1)) - r + np.sqrt(max(r * r - (r - low) ** 2, 0)); U[i] = np.linspace(-1, 1, nc) * w_; fz = np.interp(np.interp(t_, L, zs), zg, np.arange(160)); i0 = min(int(fz), 158); fz -= i0; ur, xr = Ug[i0] * (1 - fz) + Ug[i0 + 1] * fz, Xg[i0] * (1 - fz) + Xg[i0 + 1] * fz; X_[i] = np.stack([np.interp(U[i], ur, xr[:, k]) for k in range(3)], 1)
+    x = X_.reshape(-1, 3); u = U.ravel(); t = np.repeat(tr_, nc); G = np.arange(nr * nc).reshape(nr, nc); T = np.concatenate([np.stack([G[:-1, :-1], G[:-1, 1:], G[1:, 1:]], -1).reshape(-1, 3), np.stack([G[:-1, :-1], G[1:, 1:], G[1:, :-1]], -1).reshape(-1, 3)])
+    if (np.cross(x[T[:, 1]] - x[T[:, 0]], x[T[:, 2]] - x[T[:, 0]])[:, 1] * (np.abs(u[T].mean(1)) < 0.1)).sum() > 0:
+        T = T[:, ::-1]
+    d, j = cKDTree(y[v]).query(x, k=16); w = np.exp(-((d - d[:, :1]) / 0.012) ** 2); w /= w.sum(1, keepdims=True); V = np.einsum("nk,nkb->nb", w, W[v][j])          # smooth over the skirt's surface: small creases are bridged, the weights are the skirt's
+    g = dict(x=x, bind=x, W=V, uvv=np.column_stack([u, t]), F=T, uv=np.column_stack([u, t])[T], pid=np.zeros(len(T), int), panels=np.array(["apron"]), edges={}, thick=0.0035)
+    q = s.sheet("apron", g, 0.0165); q["T"] = {s.i0: q["x"].copy()}; q["W"] = FO.soft4(q["W"]); S_ = B.skinmats(s.idle); q["bind"] = unlbs(S_, q["W"], q["x"]); print(f"   apron: {len(q['F'])} tris cut out of the skirt's surface, {np.ptp(q['uv'].reshape(-1, 2), 0).round(2)} m", flush=True)
+
+
+def stockings(s, top=0.41, n=36):
+    """Her stockings: a knitted tube round each leg from the shoe up into the skirt, drawn round the skin (the old ones were a crumpled close cover that the long skirt had hidden)."""
+    B = s.B; X, F, uv, pid, W = [], [], [], [], []; o = 0; zs = np.arange(B.L["ankle_z"] - 0.012, top, 0.012); A = np.linspace(0, 2 * np.pi, n, endpoint=False) + np.pi / 2
+    for k, h in enumerate("lr"):
+        own = np.array([b.endswith("_" + h) and b.startswith(("thigh", "calf", "foot", "ball")) for b in B.bones]); T = B.tri[(B.W[:, own].sum(1) > 0.25)[B.tri].all(1)]; q = B.co[T]; R = np.zeros((len(zs), n)); C_ = np.zeros((len(zs), 2))
+        for i, z in enumerate(zs):
+            e = np.concatenate([np.stack([q[:, a], q[:, (a + 1) % 3]], 1) for a in range(3)]); up = (e[:, 0, 2] - z) * (e[:, 1, 2] - z) < 0; e = e[up]; t = (z - e[:, 0, 2]) / (e[:, 1, 2] - e[:, 0, 2]); p = e[:, 0, :2] + (e[:, 1, :2] - e[:, 0, :2]) * t[:, None]; near = np.linalg.norm(p - np.median(p, 0), axis=1) < 0.11; p = p[near]; c = 0.5 * (p.min(0) + p.max(0)); a = np.arctan2(p[:, 1] - c[1], p[:, 0] - c[0]); r = np.hypot(*(p - c).T); j = np.argsort(a); C_[i] = c; R[i] = np.interp(A, a[j], r[j], period=2 * np.pi)
+        from scipy import ndimage as ND
+        R = ND.gaussian_filter1d(ND.gaussian_filter1d(R, 1.0, axis=1, mode="wrap"), 1.2, axis=0) + 0.0032; C_ = ND.gaussian_filter1d(C_, 1.0, axis=0); sag = 0.0011 * np.sin(zs[:, None] * 190 + 2.2 * np.sin(A + k) + 1.3 * np.sin(2 * A)) * np.exp(-((zs[:, None] - zs[0] - 0.05) / 0.055) ** 2) * 1.6; R = (R + sag) * (1 - 0.45 * np.clip((zs[:, None] - top + 0.075) / 0.07, 0, 1) ** 1.5)          # it slips into small rings above the shoe
+        x = np.column_stack([(C_[:, :1] + R * np.cos(A)).ravel(), (C_[:, 1:] + R * np.sin(A)).ravel(), np.repeat(zs, n)]); d, j = cKDTree(B.co[np.unique(T)]).query(x, k=5); w = 1 / (d + 0.002) ** 2; w /= w.sum(1, keepdims=True); w = np.einsum("nk,nkb->nb", w, B.W[np.unique(T)][j]); G = np.arange(len(zs) * n).reshape(-1, n); u = np.arange(n + 1) / n * 0.31
+        for i in range(len(zs) - 1):
+            for a in range(n):
+                b = (a + 1) % n; F += [[o + G[i, a], o + G[i, b], o + G[i + 1, b]], [o + G[i, a], o + G[i + 1, b], o + G[i + 1, a]]]; U = lambda aa, ii: (u[aa] + 0.5 * k, zs[ii]); uv += [[U(a, i), U(a + 1, i), U(a + 1, i + 1)], [U(a, i), U(a + 1, i + 1), U(a, i + 1)]]; pid += [k, k]
+        X.append(x); W.append(w); o += len(x)
+    X, W = np.vstack(X), np.vstack(W); m = dict(x=X.copy(), bind=X.copy(), W=W / W.sum(1, keepdims=True), F=np.array(F), uv=np.array(uv), uvv=np.zeros((len(X), 2)), pid=np.array(pid), panels=np.array(["leg_l", "leg_r"]), edges={}, thick=0.003)
+    q = s.sheet("breeks", m, 0.0150); q["bind"] = q["x"]; q["T"] = {s.i0: lbs(B.skinmats(s.idle), q["W"], q["x"])}
+
+
+def hang(s, n, wz, fem):
+    """Skirt or coat tails: weights that follow the clips (fold.py)."""
+    q = s.g[n]; B = s.B; y = q["T"][s.i0]; arms = [B.bi[b] for b in B.bones if b.startswith(("upperarm", "lowerarm", "hand"))]; free = q["W"][:, arms].sum(1) < 0.2; ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1)); f = ss((wz - 0.015 - y[:, 2]) / 0.09) * free
+    if fem:                                                                      # a little more width at the hem: a working skirt has room for a long step
+        low = free & (y[:, 2] < wz - 0.3); c = np.array([0, np.median(y[low, 1])]); y[:, :2] += (y[:, :2] - c) * (0.22 * ss((wz - y[:, 2]) / (wz - y[low, 2].min())) * free)[:, None]
+    kw = dict(r=0.075, hit=60, fall=0.3, tear=1.4, it=480, reach=0.26, rad=0.03, gap=0.010) if fem else dict(r=0.065, hit=50, fall=2.0, tear=1.3, it=420, reach=0.20, rad=0.03, gap=0.012, hi=1.06)
+    if s.B.id.endswith("smokeman"):                                             # his front lap is wide: it must fall between the knees, not lie across them like a board
+        kw.update(hit=32, fall=6.0)
+    q["W"], q["bind"] = FO.fit(B, B.skinmats(s.idle), y, q["F"], q["W"], f, list(FO.SKIRT), FO.KEYS_F if fem else FO.KEYS, FO.legs(B), name=n, **kw)
+    if fem:
+        q["W"], q["bind"] = FO.iron(B, B.skinmats(s.idle), y, q["F"], q["W"], np.clip(f * 3, 0, 1), FO.KEYS_F)
+
+
+def drawn(s, n, under, fem):
+    """A shawl or a fleece on the shoulders: it starts with the weights of the dress under it and is then fitted over dress and arms through the clips."""
+    q = s.g[n]; B = s.B; y = q["T"][s.i0]; m = s.g[under]; z = m["T"][s.i0]; A = fitw.adj(q["F"], len(y)); S = B.skinmats(s.idle); d, i = cKDTree(z).query(y, k=24); w = np.exp(-((d - d[:, :1]) / 0.03) ** 2); w /= w.sum(1, keepdims=True); V = np.einsum("nk,nkb->nb", w, m["W"][i]); fore = [B.bi[b] for b in B.bones if b.startswith(("lowerarm", "hand"))]
+    for h in "lr":                                                               # never with the forearm
+        k = [i_ for i_ in fore if B.bones[i_].endswith("_" + h)]; V[:, B.bi["upperarm_" + h]] += V[:, k].sum(1); V[:, k] = 0
+    for _ in range(40):
+        V = 0.5 * V + 0.5 * A(V)
+    free = np.ones(len(y))
+    if fem:                                                                      # where the brooch holds the two laps together they are one piece on the breast: nothing pulls them apart
+        dp = np.linalg.norm(y - s.pin, axis=1); t = np.clip((dp - 0.045) / 0.13, 0, 1); free = t * t * (3 - 2 * t); br = np.zeros(V.shape[1]); br[B.bi["spine_03"]] = 1; V = V * free[:, None] + br * (1 - free[:, None])
+    bones = ["pelvis", "spine_01", "spine_02", "spine_03", "clavicle_l", "clavicle_r", "upperarm_l", "upperarm_r", "neck_01"]; V[:, [B.bi[b] for b in B.bones if b not in bones]] = 0; V /= V.sum(1, keepdims=True); q["W"] = V
+    q["W"], q["bind"] = FO.fit(B, S, y, q["F"], V, free, bones, FO.KEYS_F if fem else FO.KEYS, FO.legs(B, ("upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r"), [(m["bind"], m["F"], m["W"])]), r=0.06, hit=40, fall=0.4, tear=2.0, it=220, reach=0.12, rad=0.025, gap=0.009, name=n, exact=True, prior=1.0)
+
+
 def dress(cid):
-    s = Wear(cid); g = BD.load_drape(cid); B, L = s.B, s.B.L; J = np.load(os.path.join(C.CACHE, cid + "_m.npz")); arms = [B.bi[b] for b in B.bones if b.startswith(("upperarm", "lowerarm", "hand"))]; t0 = time.time(); nk = B.H("neck_01")
-    by, bw = ring(B, J, "belt"); wz = float(np.median(by[:, 2])); at = lambda b: (B.skinmats(s.start)[B.bi[b]] @ np.r_[B.H(b), 1])[:3]
+    s = Wear(cid); g = BD.load_drape(cid); B, L = s.B, s.B.L; J = np.load(os.path.join(C.CACHE, cid + "_m.npz")); arms = [B.bi[b] for b in B.bones if b.startswith(("upperarm", "lowerarm", "hand"))]; t0 = time.time(); nk = B.H("neck_01"); fem = "kirtle" in g
+    by, bw = ring(B, J, "belt"); wz = float(np.median(by[:, 2])); kn = B.H("calf_l")[2]
+    for n in ("mask", "kerchief", "kertail"):
+        g.pop(n, None)
+    g.pop("apron", None) if cid != "islander_woman" else None
     if "jerkin" in g:
         BD.round_hem(g["jerkin"])
-    if "mask" in g:
-        g.pop("mask")
-    if "kirtle" in g:                                                           # a working woman's kirtle ends over the ankle bone, clear of heel and grass
-        m = g["kirtle"]; pan = np.zeros(len(m["x"]), int); pan[m["F"].ravel()] = np.repeat(m["pid"], 3); sk = np.array([not str(p).startswith("sleeve") for p in m["panels"]]); BD.trim(m, np.where(sk[pan], m["bind"][:, 2] - (L["ankle_z"] + 0.085), 1.0), pan, 0.0095)
-    if "apron" in g:
-        m = g["apron"]; pan = np.zeros(len(m["x"]), int); pan[m["F"].ravel()] = np.repeat(m["pid"], 3); BD.trim(m, wz + 0.006 - m["bind"][:, 2], pan, 0.0095)
-    main = next(n for n in MAIN if n in g); S0 = B.skinmats(s.start)
-    q = s.sheet(main, g[main], 0.0165 if main == "kirtle" else 0.0155); s.armholes(main); x, W = q["x"], q["W"]; arm = W[:, arms].sum(1); belt = (np.abs(x[:, 2] - wz) < 0.014) & (arm < 0.2); neck = (np.hypot(x[:, 0], x[:, 1] - nk[1]) < 0.12) & (x[:, 2] > nk[2] - 0.05)
-    s.sim(main, (x[:, 2] > wz - 0.014) | (arm > 0.2), first=belt | neck); s.unfold(main, wz + 0.03)
-    free = (q["T"][s.i0][:, 2] < wz - 0.03) & (arm < 0.2); s.skirt(main, free, wz, **(dict(calf=0.85, back=0.96, side=0.75) if main == "kirtle" else dict(calf=0.25, sag=0.16))); hem = np.percentile(q["T"][s.i0][free][:, 2], 3); s.shapes(main); lay = [main]
+    main = next(n for n in MAIN if n in g); S0 = B.skinmats(s.start); m = g[main]
+    unpleat(m, wz, sew=fem)
+    hem = L["ankle_z"] + 0.17 if fem else kn + 0.07                                # a working woman's kirtle ends at the calf; the men's coats a hand above the knee
+    pan = np.zeros(len(m["x"]), int); pan[m["F"].ravel()] = np.repeat(m["pid"], 3); sk = np.array([not str(p).startswith("sleeve") for p in m["panels"]]); BD.trim(m, np.where(sk[pan], m["bind"][:, 2] - hem, 1.0), pan, 0.0040)
+    q = s.sheet(main, m, 0.0165 if fem else 0.0155); s.armholes(main); x, W = q["x"], q["W"]; arm = W[:, arms].sum(1); belt = (np.abs(x[:, 2] - wz) < 0.014) & (arm < 0.2); neck = (np.hypot(x[:, 0], x[:, 1] - nk[1]) < 0.12) & (x[:, 2] > nk[2] - 0.05)
+    s.sim(main, (x[:, 2] > wz - 0.014) | (arm > 0.2), first=belt | neck, only_idle=True); s.unfold(main, wz + 0.03); hang(s, main, wz, fem); lay = [main]; free = (q["T"][s.i0][:, 2] < wz - 0.03) & (arm < 0.2); hem = np.percentile(q["T"][s.i0][free][:, 2], 3)
     for n in ("jerkin", "mail"):
         if n in g:
             q = s.sheet(n, g[n], 0.0165); s.carry(n); s.lie(n, lay, reach=0.07, smooth=16); lay.append(n)
     if "apron" in g:
-        q = s.sheet("apron", g["apron"], 0.0175); s.sim("apron", q["x"][:, 2] > wz - 0.012, under=(main,)); s.skirt("apron", np.ones(len(q["x"]), bool), wz, calf=0.85, back=0.96, side=0.75)
-        m = s.g[main]; y = q["T"][s.i0]; z = m["T"][s.i0]; leg = np.nonzero(m["W"][:, [B.bi[b] for b in B.bones if b.split("_")[0] not in ("pelvis", "spine", "thigh", "calf")]].sum(1) < 0.01)[0]; d, i = cKDTree(z[leg]).query(y, k=6); i = leg[i]; w = 1 / (d + 0.004); w /= w.sum(1, keepdims=True); W = np.einsum("nk,nkb->nb", w, m["W"][i]); A = fitw.adj(q["F"], len(y))
-        for _ in range(8):
-            W = 0.5 * W + 0.5 * A(W)
-        W = np.maximum(W - np.sort(W, 1)[:, -5][:, None], 0); n = BD.unit(np.einsum("nk,nkj->nj", w, vnormals(z, m["F"])[i]))          # it lies on the skirt: one field of weights for both, and some ease
-        y = y + n * (0.012 * np.clip((wz - 0.03 - y[:, 2]) / 0.12, 0, 1))[:, None]; q["T"][s.i0] = y; q["W"] = top4(W); q["bind"] = unlbs(B.skinmats(s.idle), q["W"], y); s.shapes("apron")
+        pinafore(s, main, wz)
     for n in ("sash", "bandolier"):
         if n in g:
             q = s.sheet(n, g[n], 0.0140 if n == "sash" else 0.0120); s.carry(n); s.lie(n, [k for k in lay if k != "sash"], reach=0.06, smooth=12); lay.append(n)
     if "cape" in g:
         q = s.sheet("cape", g["cape"], 0.0150); s.carry("cape"); s.lie("cape", lay, reach=0.06, smooth=26)
-        q = s.sheet("hood", g["hood"], 0.0120); s.carry("hood"); y = q["T"][s.i0]; H = q["W"].copy(); s.lie("hood", ("cape",), reach=0.02, smooth=10); hz = (B.skinmats(s.idle)[B.bi["head"]] @ np.r_[B.H("head"), 1])[2]; a = np.clip((y[:, 2] - (hz - 0.06)) / 0.05, 0, 1)[:, None]; h = np.zeros_like(H); h[:, B.bi["head"]] = 1; V = q["W"] * (1 - a) + h * a; A = fitw.adj(q["F"], len(V))
+        q = s.sheet("hood", gusset(g["hood"]), 0.0120); s.carry("hood"); y = q["T"][s.i0]; H = q["W"].copy(); s.lie("hood", ("cape",), reach=0.02, smooth=10); hz = (B.skinmats(s.idle)[B.bi["head"]] @ np.r_[B.H("head"), 1])[2]; a = np.clip((y[:, 2] - (hz - 0.06)) / 0.05, 0, 1)[:, None]; h = np.zeros_like(H); h[:, B.bi["head"]] = 1; V = q["W"] * (1 - a) + h * a; A = fitw.adj(q["F"], len(V))
         for _ in range(8):
             V = 0.5 * V + 0.5 * A(V)
         q["W"] = top4(V); q["bind"] = unlbs(B.skinmats(s.idle), q["W"], y)
@@ -306,34 +458,22 @@ def dress(cid):
         q = s.sheet("aventail", g["aventail"], 0.0110); x = q["x"]; q["W"][:] = 0; q["W"][:, B.bi["head"]] = 1; s.sim("aventail", x[:, 2] > np.quantile(x[:, 2], 0.90), under=tuple(lay), only_idle=True, bend=2e-6, density=6.0); s.unfold("aventail", -9.0, rounds=8, more=40)          # its corners had rolled up
         low = q["T"][s.i0][:, 2]; H = q["W"].copy(); s.lie("aventail", lay, reach=0.02, smooth=6); a = np.clip((low - np.quantile(low, 0.05)) / 0.07, 0, 1)[:, None]; q["W"] = top4(q["W"] * (1 - a) * 0.6 + H * (0.4 + 0.6 * a)); q["bind"] = unlbs(B.skinmats(s.idle), q["W"], q["T"][s.i0])
     if "breeks" in g:
-        BD.slim_breeks(s.D, g, np.percentile(g[main]["bind"][:, 2], 0.5)); m = g["breeks"]; m["x"] = lbs(S0, m["W"], m["bind"]); q = s.sheet("breeks", m, 0.0170); q["bind"] = unlbs(S0, q["W"], q["x"]); q["T"] = {s.i0: lbs(B.skinmats(s.idle), q["W"], q["bind"])}; s.slim("breeks", hem)
+        BD.slim_breeks(s.D, g, np.percentile(g[main]["bind"][:, 2], 0.5)); m = g["breeks"]; m["x"] = lbs(S0, m["W"], m["bind"]); q = s.sheet("breeks", m, 0.0170); q["bind"] = unlbs(S0, q["W"], q["x"]); q["T"] = {s.i0: lbs(B.skinmats(s.idle), q["W"], q["bind"])}; s.slim("breeks", hem, 0.85)
     if "cloak" in g:
-        px, pw = ring(B, J, "brooch" if cid.endswith("gaelwoman") else "cloak_toggle"); pin = lbs(S0, pw, px).mean(0); c = s.sheet("cloak", g["cloak"], 0.020); x = c["x"]; m = s.g[main]; d, i = cKDTree(m["x"]).query(x, k=8); w = 1 / (d + 0.01); w /= w.sum(1, keepdims=True); c["W"] = np.einsum("nk,nkb->nb", w, m["W"][i]); A = fitw.adj(c["F"], len(x))
-        for _ in range(12):
-            c["W"] = 0.5 * c["W"] + 0.5 * A(c["W"])
-        c["W"] = top4(c["W"]); hold = (np.linalg.norm(x - pin, axis=1) < 0.055) | (x[:, 2] > nk[2] + 0.005) & (x[:, 1] > nk[1])
-        s.sim("cloak", hold, under=(main,), arms=30, bend=5e-5, density=0.7); s.unfold("cloak", -9.0, rounds=0, more=16, keep=np.linalg.norm(x - pin, axis=1) < 0.17); s.solve("cloak", np.ones(len(x), bool), CLOAK, through=False); V = c["W"].copy(); y = c["T"][s.i0]; s.lie("cloak", (main,), reach=0.03, smooth=30); sz = (B.skinmats(s.idle)[B.bi["upperarm_l"]] @ np.r_[B.H("upperarm_l"), 1])[2]
-        a = np.clip((y[:, 2] - (sz - 0.15)) / 0.13, 0, 1); a = (a * a * (3 - 2 * a))[:, None]; V = V * (1 - a) + c["W"] * a                                    # on the shoulders it goes with the dress under it
-        for d, k in (("l", 1), ("r", -1)):                                       # its sides give way to the elbows
-            e = (B.skinmats(s.idle)[B.bi["lowerarm_" + d]] @ np.r_[B.H("lowerarm_" + d), 1])[:3]; t = np.clip((y[:, 0] * k - 0.10) / 0.13, 0, 1) * np.clip((sz + 0.02 - y[:, 2]) / 0.12, 0, 1) * np.clip((y[:, 2] - e[2] + 0.30) / 0.22, 0, 1); t = (0.22 * t * t * (3 - 2 * t))[:, None]; V *= 1 - t; V[:, B.bi["upperarm_" + d]] += t[:, 0]
-        # it lies on the dress and the sleeves: near them it goes with them, a little with the arm under it, and has 2 cm of ease
-        Sx = B.skinmats(s.idle); z = m["T"][s.i0]; ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1)); arm = [B.bi[b + d] for b in ("upperarm_", "lowerarm_") for d in "lr"]; near = lambda ids, k: (lambda d, i: (d[:, 0], (lambda w: w / w.sum(1, keepdims=True))(1 / (d + 0.01)), ids[i]))(*cKDTree(z[ids]).query(y, k=k))
-        de, we, ie = near(np.arange(len(z)), 16); da, wa, ia = near(np.nonzero(m["W"][:, arm].sum(1) > 0.5)[0], 12); D_, A_ = np.einsum("nk,nkb->nb", we, m["W"][ie]), np.einsum("nk,nkb->nb", wa, m["W"][ia]); u = y - (z[ie] * we[..., None]).sum(1); u /= np.maximum(np.linalg.norm(u, axis=1, keepdims=True), 1e-6)
-        t = (0.3 * ss((0.09 - da) / 0.075))[:, None]; V = V * (1 - t) + A_ * t; h = ss((y[:, 2] - (sz - 0.35)) / 0.15); t = (ss((0.07 - de) / 0.05) * (0.5 + 0.4 * h))[:, None]; V = V * (1 - t) + D_ * t; nd, nj = cKDTree(y).query(y, k=60); g_ = np.exp(-(nd / 0.03) ** 2); g_ /= g_.sum(1, keepdims=True)
-        for _ in range(2):
-            V, u = np.einsum("nk,nkb->nb", g_, V[nj]), np.einsum("nk,nkb->nb", g_, u[nj])
-        y = y + u * (0.02 * ss((0.10 - de) / 0.08))[:, None]; c["T"][s.i0] = y; V = np.maximum(V - np.sort(V, 1)[:, -5][:, None], 0)
-        c["W"] = top4(V); c["bind"] = unlbs(B.skinmats(s.idle), c["W"], y); s.shapes("cloak")
-    for n in ("kerchief", "kertail"):
-        if n in g:                                                              # they sit well: kept as they are (make.py)
-            pass
+        px, pw = ring(B, J, "brooch" if fem else "cloak_toggle"); pin = lbs(S0, pw, px).mean(0); s.pin = lbs(B.skinmats(s.idle), pw, px).mean(0); m = g["cloak"]
+        if fem:                                                                  # no long cloak: a shawl to the elbow, its corners rounded, pinned on the breast
+            u = m["uvv"]; top = u[:, 1].max(); f = 0.47 - (top - u[:, 1]) - 0.13 * np.clip((np.abs(u[:, 0]) - 0.18) / 0.35, 0, 1) ** 2; BD.trim(m, f, np.zeros(len(u), int), 0.0040)
+        c = s.sheet("cloak", m, 0.0165 if fem else 0.020); x = c["x"]; m = s.g[main]; d, i = cKDTree(m["x"]).query(x, k=8); w = 1 / (d + 0.01); w /= w.sum(1, keepdims=True); c["W"] = top4(np.einsum("nk,nkb->nb", w, m["W"][i])); hold = (np.linalg.norm(x - pin, axis=1) < 0.055) | (x[:, 2] > nk[2] + 0.005) & (x[:, 1] > nk[1])
+        s.sim("cloak", hold, under=(main,), arms=30, bend=5e-5, density=0.7, only_idle=True); s.unfold("cloak", -9.0, rounds=0, more=16, keep=np.linalg.norm(x - pin, axis=1) < 0.17); drawn(s, "cloak", main, fem)
+    if fem:
+        stockings(s)
+        import scarf as SC
+        q = s.sheet("kerchief", SC.scarf(B, gusset), 0.0072); q["T"] = {s.i0: lbs(B.skinmats(s.idle), q["W"], q["x"])}; q["bind"] = q["x"]
     P = {}
     for n, q in s.g.items():
         for k in ("F", "uv", "pid", "W", "bind", "x"):
             P[f"{n}.{k}"] = q[k]
         P[f"{n}.idle"] = q["T"][s.i0]; P[f"{n}.panels"] = np.array(q["panels"]); P[f"{n}.edges"] = np.array(json.dumps(q["edges"])); P[f"{n}.thick"] = np.array(q["thick"])
-        for k, v in q.get("shape", {}).items():
-            P[f"{n}.sh_{k}"] = v
         for k in ("x", "F", "uv", "pid", "bind"):                                 # the dense sheet, for the finest folds
             P[f"{n}.hi_{k}"] = q["src"][k]
     np.savez_compressed(os.path.join(C.CACHE, cid + "_w.npz"), names=np.array(list(s.g)), i0=np.array(s.i0[0]), **P); print(f"[wear] {cid} {time.time() - t0:.0f} s  " + ", ".join(f"{n} {len(q['F'])}" for n, q in s.g.items()), flush=True)

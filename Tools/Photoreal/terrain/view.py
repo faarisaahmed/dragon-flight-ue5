@@ -257,7 +257,7 @@ def land_material(name, d, meta, ground, detail=True):
         hgt = v if hgt is None else t.math("ADD", hgt, v)
     sepz = t.new("ShaderNodeSeparateXYZ"); t.link(pos, sepz.inputs[0])
     nsep = t.new("ShaderNodeSeparateXYZ"); t.link(g.outputs["True Normal"], nsep.inputs[0])
-    tilt = t.math("SUBTRACT", 1.0, t.ramp(nsep.outputs[2], 0.80, 0.95))                        # sheep walks on the steep braes
+    tilt = t.math("MULTIPLY", t.math("SUBTRACT", 1.0, t.ramp(nsep.outputs[2], 0.80, 0.95)), t.ramp(nsep.outputs[2], 0.60, 0.74))                        # sheep walks on the steep braes
     walk = t.math("PINGPONG", t.math("ADD", sepz.outputs[2], t.math("MULTIPLY", n2.outputs[0], 5.0)), 0.55)
     hgt = t.math("ADD", hgt, t.math("MULTIPLY", t.math("MULTIPLY", walk, tilt), t.math("MULTIPLY", t.math("MULTIPLY", 0.36, t.ramp(n2.outputs[0], 0.42, 0.62)), t.math("SUBTRACT", 1.0, t.ramp(dist, 250, 900)))))
     hgt = t.math("MULTIPLY", hgt, turf)
@@ -329,7 +329,7 @@ def blocks(path, cam, ground, turf, reach=2600.0):
     if os.path.exists(st):
         q = json.load(open(st))
         P += [dict(piece=q["pieces"][r[5]], x=r[0], z=r[1], base=r[2], yaw=r[3], scale=r[4], sink=0.3 * r[4]) for r in q["rows"] if math.hypot(r[0] - cam[0], r[1] - cam[1]) < 1700]
-    base, missing = {}, {}
+    base, missing, one = {}, {}, {}
     for p in P:
         k = p["piece"]
         if k not in base:
@@ -344,13 +344,18 @@ def blocks(path, cam, ground, turf, reach=2600.0):
             for i, m_ in enumerate(o.data.materials):                               # the turf on the pieces is the land's own ground, by world position
                 if m_ and m_.name.startswith("M_CliffTurf"):
                     o.data.materials[i] = turf
+            for i, m_ in enumerate(o.data.materials):                               # one set of the kit's materials for all pieces, or their textures fill the memory
+                if m_ and m_ != turf:
+                    o.data.materials[i] = one.setdefault(m_.name.split(".")[0], m_)
             for m_ in o.data.materials:
                 if m_ == turf:
                     continue
                 b_ = m_ and next((q for q in m_.node_tree.nodes if q.type == "BSDF_PRINCIPLED"), None)
                 if b_ and not m_.get("hz") and b_.inputs["Base Color"].links:                                    # the kit under the same tint as the land's rock
                     s_ = b_.inputs["Base Color"].links[0].from_socket; h_ = m_.node_tree.nodes.new("ShaderNodeVectorMath"); h_.operation = "SCALE"
-                    h_.inputs["Scale"].default_value = rockmat.R["tint"]; m_.node_tree.links.new(s_, h_.inputs[0]); m_.node_tree.links.new(h_.outputs[0], b_.inputs["Base Color"])
+                    h_.inputs["Scale"].default_value = rockmat.R["tint"]; m_.node_tree.links.new(s_, h_.inputs[0])
+                    x_ = m_.node_tree.nodes.new("ShaderNodeVectorMath"); x_.operation = "MAXIMUM"; x_.inputs[1].default_value = (rockmat.R["floor"],) * 3
+                    m_.node_tree.links.new(h_.outputs[0], x_.inputs[0]); m_.node_tree.links.new(x_.outputs[0], b_.inputs["Base Color"])
                 if b_ and not m_.get("hz"):
                     m_["hz"] = 1; hazed(NT(m_), m_, b_)
         me, mw = base[k]
@@ -358,6 +363,7 @@ def blocks(path, cam, ground, turf, reach=2600.0):
         o.matrix_world = (Matrix.Translation((p["x"], -p["z"], p["base"] - p["sink"])) @ Matrix.Rotation(math.radians(-p["yaw"]), 4, "Z") @ Matrix.Scale(p["scale"], 4)
                           @ Matrix.Diagonal((-1 if p.get("mirror") else 1, 1, 1, 1)) @ mw)
         bpy.context.scene.collection.objects.link(o)
+    bpy.data.orphans_purge(do_recursive=True)
     print(len(P), "pieces; no light copy of", missing)
 
 

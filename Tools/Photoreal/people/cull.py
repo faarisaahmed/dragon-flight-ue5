@@ -9,6 +9,7 @@ import os
 import sys
 
 import numpy as np
+from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "outfits")]
@@ -229,7 +230,8 @@ def run(cid, report):
     if report:
         P = {k: v for k, v in np.load(os.path.join(C.CACHE, cid + "_c.npz"), allow_pickle=True)["P"].item().items()}
     if not report:
-        FA.express(cid, P); FA.bearing(cid, P, B)                        # everybody's own face and bearing
+        import brow as BW
+        P["brows"] = BW.geometry(cid, P["brows"]); FA.express(cid, P); FA.bearing(cid, P, B)                        # everybody's own face and bearing
     if not report:                                                     # first what the clothes were cut for: CONTRACT.md groups, MANIFEST_outfits.json limits
         J = json.load(open(os.path.join(C.PARTS, "MANIFEST_outfits.json")))["people"][cid]
         b = P["body"]; x = b["x"]
@@ -240,7 +242,7 @@ def run(cid, report):
         t = b["g.hide_torso"] | b["g.hide_collar"]
         g |= b["g.hide_torso"] & (x[:, 2] < J["delete_hide_torso_and_collar_only_below_z"]) | t & (np.abs(x[:, 0]) > J["delete_hide_torso_and_collar_also_beyond_x"])
         if cid in ("islander_woman", "islander_gaelwoman"):               # nothing of the legs is there inside the long skirt
-            lg = b["W"][:, [B.bi[k] for k in ("pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r")]].sum(1) > 0.5; g |= lg & (x[:, 2] > 0.40)
+            lg = b["W"][:, [B.bi[k] for k in ("pelvis", "thigh_l", "thigh_r", "calf_l", "calf_r")]].sum(1) > 0.5; g |= lg & (x[:, 2] > 0.20)
         keep = ~g[b["F"]].all(1)
         for q in ("F", "N", "uv", "uv2", "col", "mi"):
             b[q] = b[q][keep]
@@ -296,15 +298,20 @@ def run(cid, report):
         out[n] = take(p, keep)
         print(f"   {n}: {len(F)} -> {int(keep.sum())} tris", flush=True)
     tot = sum(len(p["F"]) for n, p in out.items() if n not in ("outfit1", "outfit2"))
-    for k in range(3):                                                 # cloth that comes through what is worn over it more often than it is rightly seen goes
-        ok, ko, per, pairs = layers(B, out); q = out["outfit"]; go = ko > 0.6 * ok; x = q["x"]
-        a = np.zeros(len(x)); c = np.zeros(len(x))                     # whole patches, not single triangles
+    import fitw
+    bco = np.asarray(B.co, float); bt = cKDTree(bco)
+    for k in range(3):                                                 # cloth that comes through what is worn over it is laid in under it there (nothing is cut out: that left teeth)
+        ok, ko, per, pairs = layers(B, out); q = out["outfit"]; x = q["x"].astype(float); F = q["F"].astype(np.int64); a = np.zeros(len(x)); c = np.zeros(len(x))
         for j in range(3):
-            np.add.at(a, q["F"][:, j], go); np.add.at(c, q["F"][:, j], 1)
-        v = a / np.maximum(c, 1); go = (v[q["F"]].mean(1) > 0.5) & (ok < 40 + 1.5 * ko) | go; print(f"   cloth through cloth (open, edge) {per}; {pairs}; {int(go.sum())} faces of the lower one taken away", flush=True)
-        if go.sum() < 5:
+            np.add.at(a, F[:, j], ko / np.maximum(ok + ko, 1)); np.add.at(c, F[:, j], 1)
+        _, w = np.unique(np.round(x, 5), axis=0, return_inverse=True); w = w.ravel(); T = w[F]; T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]; m = w.max() + 1; v = np.zeros(m); np.maximum.at(v, w, a / np.maximum(c, 1)); A = fitw.adj(T, m); v = np.clip(v / 0.35, 0, 1)[:, None]; u = v.copy()
+        for _ in range(4):
+            u = np.maximum(0.85 * A(u), v)
+        d, i = bt.query(x); n = (x - bco[i]) / np.maximum(d, 1e-6)[:, None]; far = np.clip((d - 0.003) / 0.006, 0, 1)[:, None]          # towards the skin: both sides of a hem go the same way
+        print(f"   cloth through cloth (open, edge) {per}; {pairs}; {int((v > 0.2).sum())} points laid in", flush=True)
+        if k == 2:
             break
-        out["outfit"] = take(q, ~go)
+        out["outfit"]["x"] = (x - n * far * u[w] * 0.006).astype(np.float32)
     tot = sum(len(p["F"]) for n, p in out.items() if n not in ("outfit1", "outfit2"))
     if tot > 89400:                                                    # over the limit: flat cloth gives some back
         out["outfit"] = thin(out["outfit"], ("kirtle", "apron", "tunic", "coat", "cloak", "jerkin", "mail", "sash", "cape", "breeks"), tot - 89400)

@@ -5,6 +5,7 @@ import os
 from PIL import Image
 
 import common as C
+import rockmat
 
 Image.MAX_IMAGE_PIXELS = None
 GR = os.path.join(C.ROOT, "Data", "Photoreal", "Ground")
@@ -22,7 +23,9 @@ WHAT = {
     "Flow_4096.png": "log catchment of the new streams.", "Coast_8192.png": "clip((metres from the shore, + at sea) + 24) * 2.",
     "Cover_A_4096.png": "NEW, optional: weights R Heath, G Bog, B Scree, A Rock as in the review pictures.",
     "Cover_B_4096.png": "NEW, optional: R Boulder, G Peat, B freshness of the turf, A wetness.",
-    "cliff_placements.json": "NEW: cliff kit pieces (piece, x, z, base, yaw, scale, sink, set).",
+    "Strata_LUT.png": "NEW: the pile of lava flows, one texel = 0.5 m from -128 m up; read by the rock material (importer.rock_material).",
+    "Strata_Offset_1024.png": "NEW: how far the pile lies tilted, metres = (v16 - 32768) / 256, over the whole world; read by the rock material.",
+    "cliff_placements.json": "NEW: cliff kit pieces (piece, x, z, base, yaw, scale, sink, set; mirror = 1: x turned about).",
     "stone_placements.json": "NEW: small stones in the turf below the crags; rows [x, z, ground, yaw, scale, piece index]. Take the height from the loaded map.",
 }
 n_pieces = len(json.load(open(os.path.join(C.OUT, "cliff_placements.json")))["placements"])
@@ -45,12 +48,16 @@ for k in sorted(os.listdir(GR)):
         continue
     im = Image.open(os.path.join(d, f"T_{k}_diff.jpg"))
     ground.append(dict(key=k, files=sorted(rel(os.path.join(d, q)) for q in os.listdir(d)), size=im.size, new_key=k not in OLDK, **layers[k], licence="CC0 (Poly Haven)" if layers[k].get("scans") else "own render of this project's CC0-based models (see made_from)", source=["https://polyhaven.com/a/" + s for s in dict.fromkeys(layers[k].get("scans", []))]))
+rock = [dict(file=rel(os.path.join(GR, "Rock", f)), size=Image.open(os.path.join(GR, "Rock", f)).size, MB=round(os.path.getsize(os.path.join(GR, "Rock", f)) / 1e6, 1)) for f in sorted(os.listdir(os.path.join(GR, "Rock")))]
 doc = dict(
-    domain="terrain", made_by="Tools/Photoreal/terrain (common, dem_fetch, fit, constraints, land, build, evolve, world, placements, fallpath, bakeground, ground, coast, seams, checks, ringcheck, view)",
-    files=files, ground=ground,
+    domain="terrain", made_by="Tools/Photoreal/terrain (common, dem_fetch, fit, constraints, land, build, evolve, gills, flows, rockmat, world, placements, fallpath, bakeground, ground, coast, seams, checks, ringcheck, view)",
+    files=files, ground=ground, rock_textures=dict(files=rock, licence="CC0 (Poly Haven); T_RockNoise is made here", source=["https://polyhaven.com/a/" + s[1] for s in rockmat.SCANS]),
+    importer=dict(rock_material=rockmat.recipe()),
     ground_not_made=sorted(k for k in list(OLDK) + ["Peat", "Boulder"] if k not in {g["key"] for g in ground}),
     kept_as_today="CliffMacro, FarRock, FarGrass, FarSnow: the shader uses their channel statistics as noise, new pictures there would break its thresholds.",
     integration=[
+        "ROCK: build the material of importer.rock_material and retire the Basalt layer (its files stay for older set-ups). Cover_A.a (Rock) counts as Grass; the shader alone decides where rock shows. The same tint and the same turf go onto the cliff pieces.",
+        "MIRRORED PIECES: placements with mirror = 1 need the piece's x turned about (instance scale -1, 1, 1, then the negative scale keeps Nanite's winding right; or a second mesh built with that scale). Ignoring it leaves gaps in the runs.",
         "Point the builder and the runtime at these files (or copy them over Data/World and the ground textures); nothing in Data/World was touched.",
         "LandscapeShader.inl: the layer tints were tuned to the old scans. Set TINT near 1 and DESAT 0, and take the tile size and IML of each layer from `ground` here.",
         "Boulder and Peat are new layers: add their samples, or leave them out (the land works without them).",

@@ -51,9 +51,10 @@ IRIS = {"tiund_lagleader": (0.47, 0.50, 0.50), "tiund_netthrower": (0.38, 0.47, 
 def eye(cid, a):
     """Whites less white, darker into the corners and up under the lid (v up; the iris is the disc in the middle)."""
     S = a.shape[0]; y, x = np.mgrid[0:S, 0:S] / (S - 1) - 0.5; r = np.hypot(x, y); white = np.clip((r - 0.225) / 0.03, 0, 1)
-    k = 1 - white * (0.13 + 0.20 * np.clip((np.abs(x) - 0.27) / 0.2, 0, 1)) - 0.34 * np.clip((-y - 0.06) / 0.16, 0, 1) * (1 - 0.4 * white)
-    a = a.astype(np.float32); L = a @ np.array([0.3, 0.55, 0.15], np.float32); t = np.array(IRIS[cid], np.float32); t = t / (t @ np.array([0.3, 0.55, 0.15])); w = (0.72 * np.clip((0.250 - r) / 0.012, 0, 1))[..., None]
+    k = 1 - white * (0.13 + 0.20 * np.clip((np.abs(x) - 0.27) / 0.2, 0, 1)) - 0.30 * np.clip((-y - 0.06) / 0.16, 0, 1) * (1 - 0.4 * white)
+    a = a.astype(np.float32); L = a @ np.array([0.3, 0.55, 0.15], np.float32); t = np.array(IRIS[cid], np.float32); t = t / (t @ np.array([0.3, 0.55, 0.15])); t = 0.45 * t + 0.55; w = (0.88 * np.clip((0.250 - r) / 0.012, 0, 1))[..., None]
     a = a * (1 - w) + (L[..., None] * t) * w
+    f = np.clip((r - 0.185) / 0.062, 0, 1); rim = f * f * (3 - 2 * f) * np.clip((0.262 - r) / 0.012, 0, 1); lid = np.clip((-y + 0.02) / 0.20, 0, 1) ** 1.3; a = a * (1 - 0.62 * rim - 0.0 * f)[..., None] * (1 - 0.50 * lid * (1 - white))[..., None] * np.where(r < 0.255, 0.86, 1.0)[..., None]          # dark rim of the iris, and the shadow of the upper lid on its upper third
     return np.clip(a * k[..., None] * (1 - white[..., None] * np.array([0, 0.012, 0.03])), 0, 255).astype(np.uint8)
 
 

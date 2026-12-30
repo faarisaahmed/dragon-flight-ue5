@@ -1,7 +1,7 @@
-"""Step 5 (Blender, cpu): the game files. One skinned mesh per LOD on the unchanged 53 bones, as FBX (with the pose shapes) and GLB (pictures inside).
+"""Step 5 (Blender, cpu): the game files. One skinned mesh per LOD on the unchanged 53 bones, as FBX and GLB (pictures inside).
 
   python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/people/export.py -- <id>[,<id>] [--lods 0,1,2]      <id>_c.npz -> Data/Photoreal/People/
-Export settings are those of Tools/People/build_people.py, plus shape keys and the vertex colour.
+Export settings are those of Tools/People/build_people.py, plus the vertex colour.
 """
 import json
 import os
@@ -206,7 +206,8 @@ def build(cid, lod, rig, bones, mats):
             g.add([v], w, "REPLACE")
     o.parent = rig
     o.modifiers.new("Armature", "ARMATURE").object = rig
-    o.shape_key_add(name="Basis")
+    if KEYS:
+        o.shape_key_add(name="Basis")
     for k in KEYS:
         d = np.vstack(sh[k])
         if np.abs(d).max() > 1e-4:
@@ -292,6 +293,8 @@ def run(cid):
             i.filepath_raw = os.path.join(C.TEX, os.path.basename(f).rsplit("_", 1)[0] + ".png"); assert os.path.exists(i.filepath_raw), i.filepath_raw
         bpy.ops.export_scene.fbx(filepath=base + ".fbx", use_selection=True, add_leaf_bones=False, bake_anim=False, mesh_smooth_type="FACE", apply_scale_options="FBX_SCALE_UNITS",
                                  armature_nodetype="NULL", path_mode="RELATIVE", embed_textures=False, use_armature_deform_only=True, colors_type="LINEAR", use_mesh_modifiers=False)
+        b = open(base + ".fbx", "rb").read(); rp = (os.path.realpath(C.ROOT) + "/").encode(); q = rp if rp in b else (C.ROOT + "/").encode(); q2 = b"./" * (len(q) // 2) + b"/" * (len(q) % 2)          # no absolute path of this machine in a shipped file (same length, the format counts bytes)
+        open(base + ".fbx", "wb").write(b.replace(q, q2))
         for i, f in was.items():
             i.filepath_raw = f
         bpy.ops.export_scene.gltf(filepath=base + ".glb", use_selection=True, export_format="GLB", export_animations=False, export_skins=True, export_influence_nb=4, export_apply=False, export_yup=True,

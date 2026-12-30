@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path[:0] = [HERE, os.path.join(os.path.dirname(HERE), "outfits")]
 import common as C  # noqa: E402
 from rast import raster  # noqa: E402
+import brow as BW  # noqa: E402
 import look as LK  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
@@ -68,6 +69,8 @@ def run(cid):
     for kind, S in (("BaseColor", 4096), ("Normal", 4096), ("ORM", 2048), ("Scatter", 1024)):
         h, d = im(f"{cid}_skin_head_{kind}", (S, S))[..., :3].copy(), im(f"{cid}_skin_body_{kind}", (S, S))[..., :3].copy()
         h, d = LK.skin(cid, kind, h, d, S, P)
+        if kind == "BaseColor":
+            h = BW.on_skin(cid, h, P)
         mh, md = used(H, S, S), used(Bd, S, S)
         h, d = calm(h, mh, 24 * S // 2048), calm(d, md, 24 * S // 2048)
         q = S // 4
@@ -86,8 +89,10 @@ def run(cid):
     for k in ("hair", "beard", "brows", "lashes"):
         if k not in P or not len(P[k]["F"]):
             continue
+        if k == "brows":
+            tot += save(BW.texture(cid), f"{cid}_brows.png"); continue
         a = im(f"{cid}_{k}_BaseColor").copy()
-        lo, hi = (0.30, 0.80) if k == "brows" else (0.12, 0.55) if k == "lashes" else (0.28, 0.85)          # thin hairs that end in a point
+        lo, hi = (0.12, 0.55) if k == "lashes" else (0.28, 0.85)          # thin hairs that end in a point
         f = np.clip((a[..., 3] / 255.0 - lo) / (hi - lo), 0, 1)
         a[..., 3] = np.round(f * 255)
         tot += save(LK.hair(cid, k, a), f"{cid}_{k}.png")

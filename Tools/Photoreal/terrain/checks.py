@@ -76,6 +76,8 @@ R["streams"] = dict(n=len(pt), joining=sum(any(own[q] != k for q in tr.query_bal
 import placements  # noqa: E402
 P_ = json.load(open(os.path.join(C.OUT, "cliff_placements.json")))["placements"]
 R["hill_pieces_hanging_over_half_metre"] = {n: int((placements.gaps(C.read_r16(os.path.join(C.OUT, f"Heightmap_{n}.r16")), P_) > .5).sum()) for n in ("8129", "4033")}
+import buried  # noqa: E402
+R["places_under_a_piece"] = len(buried.over([p for p in P_ if not p["piece"].startswith("boulder")], C.read_r16(os.path.join(C.OUT, "Heightmap_8129.r16")), buried.spots()))
 print(json.dumps(R, indent=1))
 V = {}
 D = C.OUT

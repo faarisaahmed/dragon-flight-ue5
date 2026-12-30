@@ -214,6 +214,15 @@ def side(h0, keep, ds, ex, X, Z, E, dump=None):
     land = G((~sea).astype(np.float32), 3.0)
     soft = G(base, 3.0) / np.maximum(land, .3)
     h = np.where(sea, h0, h0 + (soft - h0) * st * sm(16, 45, ds)).astype(np.float32)
+    # a lone protected spot on a cone of its own: the cone goes, the spot stands on a stack (placements.spires)
+    spire = np.zeros(h.shape, bool)
+    if core.any():
+        spire = tors(h0, core)[1]
+        if spire.any():
+            w = 1 - sm(0, 6, ndimage.distance_transform_edt(~spire).astype(np.float32))
+            low = G(ndimage.grey_opening(np.where(sea, 0, h), (21, 21)), 2.0) + 1.5
+            h = np.where(sea, h0, h + np.minimum(low - h, 0) * w).astype(np.float32)
+        spire = spire | buttes(h0, core)[1]
     # -- 1 cut back. Sources: the sea; gentle ground; the brow of the sea wall
     n1, n2 = noise(X, Z, 620, 211, 2), noise(X, Z, 170, 212, 2)
     lim = np.clip(1.16 + .20 * n1 + .16 * n2, .82, 1.75).astype(np.float32)
@@ -231,7 +240,6 @@ def side(h0, keep, ds, ex, X, Z, E, dump=None):
     # a protected place holds the rock under it
     top = np.where(core, h0, -1e9).astype(np.float32)
     if core.any():
-        spire = tors(h0, core)[1] | buttes(h0, core)[1]                                             # where a single spot stands far above its surroundings the kit puts a stack of rock round it: sheer
         r = LD.eikonal(-top, np.where(spire, 6., np.clip(2.1 + .7 * n2 + .4 * n1, 1.3, 3.6)).astype(np.float32), sea, CELL, 3)
         cut = np.maximum(cut, np.minimum(h0, -r))
     h = np.where(sea, h0, G(cut, .8) * st + cut * (1 - st)).astype(np.float32)
