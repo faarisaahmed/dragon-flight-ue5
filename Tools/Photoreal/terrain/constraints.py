@@ -22,9 +22,23 @@ BOX = {}                                                 # the true footprint of
 STACKS = []                                             # named rock stacks: (x, z)
 
 
+MOVED = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "moved.json")))        # what left the plug (reform.py)
+
+
+def moved_nodes():
+    """the path nodes of place_vardvik that go another way now: number -> (x, z)"""
+    out = {int(k): tuple(v) for k, v in MOVED["nodes"].items()}
+    for c in MOVED["chains"]:
+        L = np.array(c["along"], float); d = np.r_[0, np.cumsum(np.hypot(*np.diff(L, axis=0).T))]; t = np.linspace(0, d[-1], len(c["nodes"]) + 2)[1:-1]
+        out.update({n: (round(float(np.interp(q, d, L[:, 0])), 1), round(float(np.interp(q, d, L[:, 1])), 1)) for n, q in zip(c["nodes"], t)})
+    return out
+
+
 def pins():
     import places_lib as pl
     W = C.world()
+    for k, v in MOVED["plots"].items():
+        W["village"][int(k)] = dict(W["village"][int(k)], **v)
     out = []
 
     def add(x, z, r, blend, kind):
@@ -42,6 +56,9 @@ def pins():
     for s in json.load(open(os.path.join(C.OLD, "Settlements.json")))["settlements"]:
         add(s["x"], s["z"], 24, 80, "settlement")
         N = s["paths"].get("nodes", [])
+        if s["id"] == "place_vardvik":
+            for k, v in moved_nodes().items():
+                N[k] = [*v, *N[k][2:]]
         for n in N:
             add(n[0], n[1], 5, 26, "path" if n[3] == "path" else "node")      # way points only carry a height, which world.py writes anew
         for a, b in s["paths"].get("links", []):

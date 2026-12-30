@@ -133,7 +133,7 @@ def heap(g, c, R0, h, rng, n=None, bar=.046, r=.0012, kind="bark", floats=8, sto
         e = g.p[m][-1]; kp = (d.ravel() < (.90 if floor else 1.10)); tt = e[4][kp[e[4]].all(1)]; j = np.unique(tt); q = np.zeros(len(e[0]), int); q[j] = np.arange(len(j)); g.p[m][-1] = tuple(x[j] for x in e[:4]) + (q[tt], None)
     lm, lc = (TROPE, (1, .92, .85)) if kind != "pale" else (HEMP, (.8, .74, .62)); top = []
     for k in range(layers):
-        gather = rng.uniform(.34, .60) * .62; ext = rng.uniform(.95, 1.25) * (1 - .06 * k) * R0; nw, nh = int(2 * ext / (2 * bar * gather)) + 2, int(2 * ext / (bar * np.sqrt(1 - gather ** 2) * .92)) + 2; yaw = rng.random() * 6.283; ca, sa = np.cos(yaw), np.sin(yaw); off = rng.normal(0, .13, 2) * R0; ks = rng.random() * 40
+        gather = rng.uniform(.34, .60) * (.62 if layers > 4 else .78); ext = rng.uniform(.95, 1.25) * (1 - .06 * k) * R0; nw, nh = int(2 * ext / (2 * bar * gather)) + 2, int(2 * ext / (bar * np.sqrt(1 - gather ** 2) * .92)) + 2; yaw = rng.random() * 6.283; ca, sa = np.cos(yaw), np.sin(yaw); off = rng.normal(0, .13, 2) * R0; ks = rng.random() * 40
 
         def lay_(U, V):                                                             # U, V in -1..1
             pin = 1 - .45 * np.exp(-((V - .5 * np.sin(ks)) / .45) ** 2)                      # pulled together like a waist
@@ -141,9 +141,9 @@ def heap(g, c, R0, h, rng, n=None, bar=.046, r=.0012, kind="bark", floats=8, sto
             X1, Y1 = X1 + .16 * R0 * nz3(X1, Y1, 1.7, 1, 100 + 9 * k) + .05 * R0 * nz3(X1, Y1, 5.0, 1, 103 + 9 * k), Y1 + .16 * R0 * nz3(X1, Y1, 1.7, 1, 106 + 9 * k) + .05 * R0 * nz3(X1, Y1, 5.0, 1, 109 + 9 * k)
             X1, Y1 = X1 * sx, Y1 * sy; d = rim(X1, Y1); s_ = np.where(d > 1.05, 1.05 / np.maximum(d, 1e-6) * (1 + .16 * np.tanh((d - 1.05) * 2)), 1); X1, Y1 = X1 * s_, Y1 * s_          # what would run out past the rim lies bunched along it
             return np.stack([c[0] + X1, c[1] + Y1, surf(X1, Y1, .0015 * k + r + .010 * np.clip(nz3(X1, Y1, 6.0, 1, 130 + k), 0, 1))], -1)
-        i, j = np.meshgrid(np.arange(nw), np.arange(nh), indexing="ij"); u0 = i + (j % 2) * .5; sgm = np.linspace(0, 1, 4)
+        i, j = np.meshgrid(np.arange(nw), np.arange(nh), indexing="ij"); u0 = i + (j % 2) * .5; sgm = np.linspace(0, 1, 4 if layers > 4 else 3)
         for d in (-.5, .5):
-            ok = (u0 + d >= 0) & (u0 + d <= nw - .5) & (j < nh - 1); A = u0[ok][:, None] + d * sgm[None]; V = j[ok][:, None] + sgm[None]; L_ = lay_(A / (nw - .5) * 2 - 1, V / (nh - 1) * 2 - 1); H.strands(g, mat, L_, r, 3, np.clip(col * rng.uniform(.75, 1.3, (len(L_), 1)) * tone[k], 0, 1)); top.append(L_[:, ::3].reshape(-1, 3))
+            ok = (u0 + d >= 0) & (u0 + d <= nw - .5) & (j < nh - 1); A = u0[ok][:, None] + d * sgm[None]; V = j[ok][:, None] + sgm[None]; L_ = lay_(A / (nw - .5) * 2 - 1, V / (nh - 1) * 2 - 1); H.strands(g, mat, L_, r, 3, np.clip(col * rng.uniform(.75, 1.3, (len(L_), 1)) * tone[k], 0, 1)); top.append(L_[:, ::len(sgm) - 1].reshape(-1, 3))
             if d > 0:
                 H.soft_knots(g, mat, L_[:, 0], L_[:, 1] - L_[:, 0], np.roll(L_[:, 1] - L_[:, 0], 1, 0) + [1e-4, 0, 2e-4], r * 1.9, np.random.default_rng(len(L_)), col * .85); n_ = len(L_); rng.uniform(.8, 1.25, (n_, 1, 1)); rng.uniform(.8, 1.25, (n_, 6, 1)); rng.random(n_); rng.random((n_, 2))
         if line and k >= layers - 2:                                                       # the two last layers show their edges

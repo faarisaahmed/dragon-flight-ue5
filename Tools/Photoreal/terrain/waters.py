@@ -148,6 +148,10 @@ def alpha_picture():
     Image.fromarray((np.stack([c, c, c, v], 2) * 255 + .5).astype(np.uint8)).save(os.path.join(OUT, "textures", "T_Fall_alpha.png"))
 
 
+def near_falls(T, x, z):
+    return np.nonzero((T[:, 0] > x.min() - 20) & (T[:, 0] < x.max() + 20) & (T[:, 1] > z.min() - 20) & (T[:, 1] < z.max() + 20))[0]
+
+
 def main():
     os.makedirs(OUT, exist_ok=True); alpha_picture()
     J = json.load(open(W)); H = C.read_r16(os.path.join(C.OUT, "Heightmap_8129.r16")); F = feet(J)
@@ -155,7 +159,7 @@ def main():
         u, v = (x + C.S / 2) / C.CELL, (z + C.S / 2) / C.CELL; i, j = u.astype(int), v.astype(int); u, v = u - i, v - j
         i, j = np.clip(i, 0, C.N - 2), np.clip(j, 0, C.N - 2)
         return (H[j, i] * (1 - u) + H[j, i + 1] * u) * (1 - v) + (H[j + 1, i] * (1 - u) + H[j + 1, i + 1] * u) * v
-    B = {}; km = 0
+    B = {}; km = joins = 0; FL = [f for f in J["falls"] if f.get("path") and len(f["path"]) > 3]; FT = np.array([(f["x"], f["z"]) for f in FL])
     bag = lambda x, z, m: B.setdefault((int((x + C.S / 2) // (C.S / CELLS)), int((z + C.S / 2) // (C.S / CELLS))), dict(M_Stream=Bag(), M_Fall=Bag()))[m]  # noqa: E731
     for k, r in enumerate(J["rivers"]):
         L = river_line(r, k, F)
@@ -170,12 +174,27 @@ def main():
         # riffles: short steps, white where the water runs over them
         P_ = 5 + 3 * np.sin(k); saw = (s / P_ + .3 * np.sin(s / 13.)) % 1.; amp = np.minimum(.30, grad * P_ * .5) * np.clip((grad - .03) / .08, 0, 1)
         y = y + amp * (saw - .5) * .8
-        white = np.clip((grad - .05) / .30, 0, 1) * (.25 + .75 * np.clip((np.abs(saw - .92) < .14) + (saw < .22), 0, 1)) + np.clip((grad - .35) / .4, 0, 1)
-        steep = np.abs(np.gradient(y, 2.)) > 1.1                                                       # what falls is drawn by the falls
+        white = np.clip((grad - .08) / .40, 0, 1) * (.10 + .65 * np.clip((np.abs(saw - .92) < .12) + (saw < .16), 0, 1)) + .40 * np.clip((grad - .5) / .6, 0, 1)      # dark water that breaks white at its steps; white all over only where it falls
+        steep = np.zeros(len(x), bool); mine = []                                                    # what falls is drawn by the falls, everything else by the stream: no stretch is left out
+        for n_ in near_falls(FT, x, z):
+            f = FL[n_]; d0, d1 = np.hypot(x - f["x"], z - f["z"]), np.hypot(x - f["x1"], z - f["z1"]); i0 = int(np.argmin(d0)); i1 = i0 + int(np.argmin(d1[i0:]))
+            if d0[i0] < 16 and d1[i1] < 18 and i1 - i0 < 90:
+                i1 = max(i1, i0 + 1); steep[i0 + 1:i1] = True; mine.append((i0, i1, f["path"]))
         u = np.array([-1, -.45, 0, .45, 1.]); w = half + .62
         P = np.stack([x[:, None] + nx[:, None] * u * w[:, None], np.broadcast_to(y[:, None], (len(x), 5)), z[:, None] + nz[:, None] * u * w[:, None]], -1)
         gc = at(P[..., 0].ravel(), P[..., 2].ravel()).reshape(len(x), 5); P[..., 1] = np.clip(P[..., 1], gc - .62 * deep[:, None], gc - .42 * deep[:, None])       # never under its bed, never over its banks
         UV = np.stack([u[None] * w[:, None] + k * 3.1, np.broadcast_to(s[:, None], (len(x), 5))], -1); K = np.stack([np.broadcast_to(np.clip(white, 0, 1)[:, None], (len(x), 5)), np.zeros((len(x), 5)), np.zeros((len(x), 5))], -1)
+        mine.sort(key=lambda q: q[0]); link = []                                                      # from the stream to the lip, from one leap to the next, from the pool back to the stream
+        for n_, (i0, i1, q) in enumerate(mine):
+            link.append(((x[i0], z[i0], y[i0]), (q[0][0], q[0][1], q[0][2]), half[i0]))
+            t = mine[n_ + 1] if n_ + 1 < len(mine) and mine[n_ + 1][0] <= i1 + 2 else None; e = (t[2][0][0], t[2][0][1], t[2][0][2]) if t else (x[i1], z[i1], y[i1]); link.append(((q[-1][0], q[-1][1], q[-1][2] + .1), e, half[min(i1, len(x) - 1)] * 1.2))
+        for p0, p1, hw in link:
+            L_ = float(np.hypot(p1[0] - p0[0], p1[1] - p0[1]))
+            if L_ < 1.2 or L_ > 60:
+                continue
+            n_ = max(3, int(L_ / 1.5)); t = np.linspace(-.6 / L_, 1 + .6 / L_, n_); cx, cz, cy = (p0[v] + (p1[v] - p0[v]) * t for v in range(3)); d_ = np.array([p1[0] - p0[0], p1[1] - p0[1]]) / L_; v = np.array([-1, -.45, 0, .45, 1.]) * (hw + .5)
+            g_ = at(cx, cz); cy = np.minimum(cy + .1, np.maximum(g_ - .10, cy - 1.5)) if p0[2] - p1[2] < L_ else cy                                      # in the ground where that is lower
+            gr = np.clip((p0[2] - p1[2]) / L_, 0, 2); bag(p0[0], p0[1], "M_Stream").strip(np.stack([cx[:, None] - d_[1] * v, np.broadcast_to(cy[:, None], (n_, 5)), cz[:, None] + d_[0] * v], -1), np.stack([np.broadcast_to(v, (n_, 5)) + k * 3.1, np.broadcast_to((t * L_)[:, None], (n_, 5))], -1), np.stack([np.full((n_, 5), np.clip(.25 + .5 * gr, 0, .8)), np.zeros((n_, 5)), np.zeros((n_, 5))], -1)); joins += 1
         a = 0
         cell = ((x + C.S / 2) // (C.S / CELLS)).astype(int) * 100 + ((z + C.S / 2) // (C.S / CELLS)).astype(int)
         for b in range(1, len(x) + 1):
@@ -196,7 +215,7 @@ def main():
     for (i, j), b in sorted(B.items()):
         tot[f"Water_{i}_{j}.glb"] = write(os.path.join(OUT, f"Water_{i}_{j}.glb"), b)
     json.dump(tot, open(os.path.join(C.CACHE, "water_tris.json"), "w"))
-    print(round(km), "km of streams,", nf, "falls,", len(tot), "files,", sum(tot.values()), "triangles", round(sum(os.path.getsize(os.path.join(OUT, q)) for q in tot) / 1e6), "MB")
+    print(round(km), "km of streams,", nf, "falls,", joins, "joins of stream and fall,", len(tot), "files,", sum(tot.values()), "triangles", round(sum(os.path.getsize(os.path.join(OUT, q)) for q in tot) / 1e6), "MB")
 
 
 if __name__ == "__main__":

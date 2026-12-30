@@ -106,7 +106,8 @@ def test(f, verbose=True):
                 if e[2] < .03:
                     continue
                 m = (np.abs(Q - e) < .06).all(1) & (ql != i); d_ = float(np.linalg.norm(Q[m] - e, axis=1).min()) if m.any() else .06
-                if d_ > max(.015, h0):
+                near = np.nonzero(m)[0][np.argsort(np.linalg.norm(Q[m] - e, axis=1))[:6]]
+                if d_ > max(.015, h0) and not (len(near) and (((e - Q[near]) * qn[near]).sum(1) < 0).mean() > .8):            # inside a stake or a mast is tied
                     out["ropes"].append(dict(size=round(float(size[i]), 2), gap=round(d_, 3), at=np.round(e, 2).tolist()))
     # crossing: only solid, larger parts
     hard = np.array([not any(s in names[m] for s in SOFT) for m in mat]) & (size > .08)

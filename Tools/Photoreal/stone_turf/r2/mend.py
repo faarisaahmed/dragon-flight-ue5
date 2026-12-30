@@ -294,7 +294,7 @@ def klambra(g, place, L, H, rng, z0=.0, hc=(.20, .30), wb=(.17, .36), strip=(.03
                      rng.uniform(.3, 1.1, len(i)), rng.uniform(.3, 1.4, len(i)), rng.choice(T.GREEN, len(i)), 3, tint=.8)
     if bl and tufts > 0:                                                          # root hair: a short fuzz along the arrises of the blocks, thinner on their faces
         b = np.array(bl)
-        m = int(len(b) * 80 * min(tufts, 1.0))
+        m = int(len(b) * 46 * min(tufts, 1.0))
         i = rng.integers(0, len(b), m)
         v = rng.random(m); e = rng.random(m)
         u = np.where(e < .55, rng.choice([.03, .97], m), rng.random(m)); v = np.where((e > .55) & (e < .8), rng.choice([.03, .96], m), v)
@@ -510,7 +510,7 @@ def sod_edge(g, rng, E, out, h=.2, depth=.30, rows=None, proud=.03, closed=False
     if fr and pf:
         p, o = np.concatenate(pf), np.concatenate(of)
         T.fringe(g, rng, p, o, max(1, int(round(3 * fr))), .085, .0032, dead=1 - green * .35, droop=1.1)
-        q = p[rng.integers(0, len(p), int(len(p) * 3.0 * fr))]                       # roots out of the cut face
+        q = p[rng.integers(0, len(p), int(len(p) * 2.0 * fr))]                       # roots out of the cut face
         n = len(q)
         T.blades(g, rng, q - [0, 0, 1] * rng.uniform(0, .08, (n, 1)), rng.random(n) * 6.28, rng.uniform(.02, .09, n), rng.uniform(.0008, .0016, n), rng.uniform(1.6, 2.7, n), rng.uniform(-.3, .6, n), rng.choice(T.DEAD, n), 2, tint=.6)
     return h

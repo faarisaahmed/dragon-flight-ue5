@@ -49,7 +49,10 @@ def over(A, H, S):
     for s, (x, z, kind) in enumerate(S):
         h = float(P.at(H, np.array([x]), np.array([z]))[0])
         for n in T.query_ball_point((x, z), 75):
-            p = A[n]; y = np.radians(p["yaw"]); dx, dz = x - p["x"], z - p["z"]; sc = p["scale"]
+            p = A[n]
+            if p["set"] in ("tor", "hero"):                                  # these carry the spot on their top (world.spots, placements.massif)
+                continue
+            y = np.radians(p["yaw"]); dx, dz = x - p["x"], z - p["z"]; sc = p["scale"]
             a, m = (dx * np.cos(y) + dz * np.sin(y)) / sc * (-1 if p.get("mirror") else 1), (-dx * np.sin(y) + dz * np.cos(y)) / sc
             t = float(ndimage.map_coordinates(grid(p["piece"]), [[m + 80], [a + 80]], order=0, mode="constant", cval=-99.)[0])
             top = t * sc + p["base"] - p["sink"]

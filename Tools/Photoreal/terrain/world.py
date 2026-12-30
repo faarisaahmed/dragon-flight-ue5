@@ -13,7 +13,9 @@ from scipy import ndimage
 import coast
 import common as C
 import flows
+import hills
 import land as LD
+import reform
 import splat
 from isles import tiles
 
@@ -78,17 +80,24 @@ def heights():
     j, i = C.ij(4230.0, 6962.0); q = int(165 / CELL); yy, xx = np.ogrid[-q:q + 1, -q:q + 1]            # the clearing at Lundr is a stage: as it is
     a, b = slice(int(j) - q, int(j) + q + 1), slice(int(i) - q, int(i) + q + 1); keep[a, b] = np.maximum(keep[a, b], np.hypot(yy, xx) * CELL < 160)
     H, shel = coast.shape(H, keep, T, big)
-    np.save(os.path.join(C.CACHE, "keep.npy"), keep); np.save(os.path.join(C.CACHE, "shelter.npy"), shel.astype(np.float16))
+    np.save(os.path.join(C.CACHE, "keep_form.npy"), keep); np.save(os.path.join(C.CACHE, "shelter.npy"), shel.astype(np.float16))
     C.write_r16(os.path.join(C.CACHE, "form.r16"), H)                        # before the steep land gets its rock (rock)
     rock()
     print(len(done), "islands built; kept as today:", [name(t) for t in T if name(t) not in done and t["names"]], f"max {H.max():.0f} m")
 
 
+def KEEP0():
+    """the mask form() made; rock() narrows it to keep.npy"""
+    a, b = os.path.join(C.CACHE, "keep_form.npy"), os.path.join(C.CACHE, "keep.npy"); return a if os.path.exists(a) else b
+
+
 def rock():
     """the lava flows, gullies and scree of the steep land (flows.py) on the finished form"""
-    H, keep = C.read_r16(os.path.join(C.CACHE, "form.r16")), np.load(os.path.join(C.CACHE, "keep.npy"))
+    H, keep = C.read_r16(os.path.join(C.CACHE, "form.r16")), np.load(KEEP0())
     T, big = tiles(C.read_r16(OLD("Heightmap_8129.r16")))
-    H = flows.shape(H, keep, T, big, coast.exposure(H))
+    R, hd = reform.shape(H, keep)                                            # lone tents of land taken down, the plug's ground cleared; hd: what must stay as it is
+    H = flows.shape(R, hd, T, big, coast.exposure(R)); H = hills.shape(H, hd, T, big); H = reform.apron(H, R, hd)
+    np.save(os.path.join(C.CACHE, "keep_form.npy"), keep); keep = hd; np.save(os.path.join(C.CACHE, "keep.npy"), hd)
     C.write_r16(os.path.join(C.CACHE, "dry.r16"), H)                         # before the streams (water) and the cliff pieces (placements.py)
     save(H, keep)
     flows.table()
@@ -113,14 +122,52 @@ def save(H, keep, H4=None):
     C.write_r16(O("Heightmap_4033.r16"), H4); png16(O("Heightmap_4033.png"), H4)
 
 
+def spots(pieces):
+    """The lone spots (reform.SOFT: perches, viewpoints, cairns and so on) stand on the finished surface: the land, or the stack that carries them. What moved.json moves goes to its new place, in all three files."""
+    import buried
+    import constraints
+    H = C.read_r16(O("Heightmap_8129.r16")); at = lambda x, z: float(ndimage.map_coordinates(H, [[(z + S / 2) / CELL], [(x + S / 2) / CELL]], order=1)[0])  # noqa: E731
+    up = [p for p in pieces if p["set"] in ("tor", "stack", "named_stack", "butte", "hero")]; q = np.array([(p["x"], p["z"]) for p in up]); J = json.load(open(OLD("Places.json"))); mv = constraints.MOVED; diff = []; carried = went = 0
+    for p in J["places"]:
+        if p["id"] in mv["places"]:
+            p.update(mv["places"][p["id"]])
+        if p["kind"] in reform.SOFT and p["h"] > 1:
+            h = at(p["x"], p["z"]); far = {"viewpoint": 600., "perch": 110.}.get(p["kind"], 0.); t_ = [v for v in up if v["set"] == "tor" and np.hypot(v["x"] - p["x"], v["z"] - p["z"]) < 60]
+            if far and t_:
+                p["x"], p["z"] = t_[0]["x"], t_[0]["z"]; went += 1
+            elif far and h < p["h"] - 12:                                      # its spike is gone: it goes to the best high ground near by, not down the hole
+                n_ = int(far / CELL); j, i = int(round((p["z"] + S / 2) / CELL)), int(round((p["x"] + S / 2) / CELL)); a, b = slice(max(1, j - n_), min(N - 1, j + n_ + 1)), slice(max(1, i - n_), min(N - 1, i + n_ + 1)); w_ = H[a, b]; yy, xx = np.ogrid[a, b]; r_ = np.hypot(yy - j, xx - i) * CELL
+                sc_ = np.where((r_ < far) & (w_ > 2), w_ - .12 * r_ - 25 * np.clip(np.hypot(*np.gradient(w_, CELL)) - .7, 0, 2), -1e9); u, v_ = np.unravel_index(int(sc_.argmax()), sc_.shape)
+                if sc_[u, v_] > h + 3:
+                    p["x"], p["z"] = round((v_ + b.start) * CELL - S / 2, 1), round((u + a.start) * CELL - S / 2, 1); h = at(p["x"], p["z"]); went += 1
+            for k in np.nonzero(np.hypot(q[:, 0] - p["x"], q[:, 1] - p["z"]) < 90)[0]:
+                v = up[k]
+                if v["set"] == "hero":
+                    continue                                                 # the land goes up inside it (placements.massif)
+                y = np.radians(v["yaw"]); dx, dz, sc = p["x"] - v["x"], p["z"] - v["z"], v["scale"]; t = float(ndimage.map_coordinates(buried.grid(v["piece"]), [[(-dx * np.sin(y) + dz * np.cos(y)) / sc + 80], [(dx * np.cos(y) + dz * np.sin(y)) / sc * (-1 if v.get("mirror") else 1) + 80]], order=0, cval=-99.)[0])
+                if t > 0 and t * sc + v["base"] - v["sink"] > h:
+                    h = t * sc + v["base"] - v["sink"]; carried += 1
+            diff.append(h - p["h"]); p["h"] = round(h, 2)
+    json.dump(J, open(O("Places.json"), "w"), separators=(",", ":"), ensure_ascii=False)
+    w = json.load(open(O("World.json")))
+    for k, v in mv["plots"].items():
+        w["village"][int(k)].update(v, h=round(at(v["x"], v["z"]), 2))
+    json.dump(w, open(O("World.json"), "w"), separators=(",", ":"))
+    d = np.abs(diff); print(f"lone spots: {len(d)}, {int((d > 2).sum())} of them more than 2 m from the old height, largest {d.max():.0f} m; {carried} stand on a stack; {went} went to higher ground close by; {len(mv['plots'])} plots and {len(mv['places'])} places moved")
+
+
 def waypoints():
-    """way points of the villages' paths stand on the new ground (doors, squares, gates, racks and boats have not moved)"""
+    """way points of the villages' paths stand on the new ground (doors, squares, gates, racks and boats have not moved, but for moved.json's)"""
+    import constraints
     old, H = C.read_r16(OLD("Heightmap_8129.r16")), C.read_r16(O("Heightmap_8129.r16"))
     p = O("Settlements.json"); J = json.load(open(OLD("Settlements.json"))); worst, steep = 0.0, [0, 0, 0]
     so, sn = (np.hypot(*np.gradient(q, CELL)) for q in (old, H))
+    gone = constraints.moved_nodes()
     for s_ in J["settlements"]:
-        for nd in s_["paths"]["nodes"]:
-            if nd[3] == "path":
+        for n_, nd in enumerate(s_["paths"]["nodes"]):
+            if s_["id"] == "place_vardvik" and n_ in gone:
+                nd[0], nd[1] = gone[n_]
+            if nd[3] == "path" or (s_["id"] == "place_vardvik" and n_ in gone):
                 j, i = C.ij(nd[0], nd[1])
                 v = float(ndimage.map_coordinates(H, [[j], [i]], order=1)[0])
                 worst = max(worst, abs(v - nd[2])); nd[2] = round(v, 2)

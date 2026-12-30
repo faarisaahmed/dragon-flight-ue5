@@ -217,8 +217,8 @@ def netrack_a(rng):
     N.hung(g, r0(-2.75), r0(-0.45), rng, drop=1.05, over=.8, rail=.05, kind="old", open_=.11, bar=.07)
     N.hung(g, r0(0.35), r0(2.75), rng, drop=1.7, rail=.05, ground=0, open_=.07, bar=.08, kind="old", tie=.62, swag=.55)
     N.hung(g, r0(3.3), r0(5.6), rng, drop=1.3, over=1.05, rail=.05, open_=.11, bar=.075)
-    N.hung(g, r1(-5.6), r1(-4.0), rng, drop=.7, over=.62, rail=.05, kind="pale", open_=.10, bar=.045)
-    N.hung(g, r1(3.5), r1(5.2), rng, drop=.75, over=.7, rail=.05, kind="pale", open_=.11, bar=.05)
+    N.hung(g, r1(-5.6), r1(-4.0), rng, drop=.7, over=.62, rail=.05, kind="pale", open_=.105, bar=.054)
+    N.hung(g, r1(3.5), r1(5.2), rng, drop=.75, over=.7, rail=.05, kind="pale", open_=.115, bar=.058)
     # floats on a line over the lower rail, a heap, a cask with stones
     N.heap(g, (.85, .1, 0), .50, .34, rng, floats=9, stones=5, layers=4)
     H.rest(g, lambda k_: O.coil(k_, (.95, -1.35, .0), rng, R0=.23, d=.022, turns=5, layers=3, tail=[(1.3, -1.7, .02), (1.35, -2.1, .02)]))
@@ -230,7 +230,18 @@ def netrack_a(rng):
 def fishes(g, rng, a, b, r, step=(.085, .14), kind="HB_DryCod", s=(.95, 1.25), pair=True, dens=.96, side=None, low=False):
     """Split cod in pairs, tied tail to tail over the pole a-b (fish.py); herring are threaded one by one."""
     if kind == "HB_DryCod":
-        return H.CF.rail(g, np.random.default_rng(int(rng.integers(1 << 31))), a, b, r, step, (s[0] * .90, s[1] * .92), dens, rope=st.rope, low=low)
+        k = Geo(); n_ = H.CF.rail(k, np.random.default_rng(int(rng.integers(1 << 31))), a, b, r, step, (s[0] * .90, s[1] * .92), dens, rope=st.rope, low=low)
+        a, b = np.asarray(a, float), np.asarray(b, float); L = np.linalg.norm(b - a); ax = (b - a) / L; at, off = [], []                  # a long pole is bowed: the fish hang where the wood runs
+        for t in np.linspace(.03, .97, 13):
+            f = BD.pole(g, a + ax * L * t, ax, .14, tol=.97, r=r)
+            if f is not None:
+                d = (f[2].max(0) + f[2].min(0)) / 2 - (a + ax * L * t); at.append(t); off.append(d - ax * (d @ ax))
+        if at and np.abs(off).max() < .12:
+            off = np.array(off)
+            for ps in k.p.values():
+                for i, v in enumerate(ps):
+                    P = np.asarray(v[0], float); t = (P - a) @ ax / L; ps[i] = ((P + np.stack([np.interp(t, at, off[:, j]) for j in range(3)], 1)).astype("f4"),) + tuple(v[1:])
+        g.join(k); return n_
     k = N_fish(kind)
     a, b = np.asarray(a, float), np.asarray(b, float)
     ax = norm(b - a); L = np.linalg.norm(b - a); q = np.cross(ax, Z3)
@@ -1025,7 +1036,7 @@ def decoy_a(rng):
         pole0 = lambda y_: np.array([xw + (0 if s < 0 else .06), y_, zc + .42 * (abs(y_) + .25) / 6.70])  # noqa: E731
 
         def pole(y_):                                                           # where the wood really runs: it is bowed
-            f = BD.pole(g, pole0(y_), np.array([0, 1.0, 0]), .22, r=.05); return pole0(y_) if f is None else (f[2].max(0) + f[2].min(0)) / 2 * [1, 0, 1] + [0, y_, 0]
+            f = BD.pole(g, pole0(y_), np.array([0, 1.0, 0]), .60, r=.05); return pole0(y_) if f is None else (f[2].max(0) + f[2].min(0)) / 2 * [1, 0, 1] + [0, y_, 0]
         t1 = pole(s * 6.3) - [.085, 0, .02]; r0 = pole(s * .48) - [.085, 0, .02]
         q1, q0 = np.array([-1.5, s * 5.2, zc - .05]), np.array([-2.05, s * .32, zc - .18])
         tm = Geo(); Q = sailcloth(tm, [[r0, q0], [t1, q1]], rng, 74, 34, slack=1.055, hem=False, fix_at=[(i, 0) for i in np.linspace(0, 1, 13)] + [(0, .5), (0, 1), (1, 1), (.5, 1), (.75, 1), (.25, 1)])
@@ -1056,7 +1067,8 @@ def decoy_a(rng):
             for j in range(1, len(q) - 1, 2):
                 H.ring(g, q[j] - [0, 0, .004], norm(q[j + 1] - q[j - 1]), .0135, .0022, rng, n=12, sides=4, mat=HEMP, col=.6)
         gp = stake(g, (xw + .5, s * 6.42, 0), (.1, s * .4, 1), rng)
-        st.rope(g, st.catenary(t1 + [0, s * .1, 0], gp, .15, 14), .016, HEMP, 7, (.6, .52, .42))
+        pe = pole(s * 6.36); H.seizing(g, pe, (0, 1, 0), .047, .055, .016, own, HEMP, (.6, .52, .42))                      # three turns round the end of the pole, and down from its underside
+        st.rope(g, st.catenary(pe - [0, 0, .050], gp, .15, 14), .016, HEMP, 7, (.6, .52, .42))
     # tail streamers
     for i, (y, l, w) in enumerate(((0, 2.75, .34), (-.16, 2.0, .22), (.17, 2.3, .20))):
         a = tail + [.2, y, -.02]

@@ -78,6 +78,18 @@ P_ = json.load(open(os.path.join(C.OUT, "cliff_placements.json")))["placements"]
 R["hill_pieces_hanging_over_half_metre"] = {n: int((placements.gaps(C.read_r16(os.path.join(C.OUT, f"Heightmap_{n}.r16")), P_) > .5).sum()) for n in ("8129", "4033")}
 import buried  # noqa: E402
 R["places_under_a_piece"] = len(buried.over([p for p in P_ if not p["piece"].startswith("boulder")], C.read_r16(os.path.join(C.OUT, "Heightmap_8129.r16")), buried.spots()))
+# the soft spots (reform.SOFT) stand on the finished surface now, so their old height is no longer a promise: they are counted under `pins` but not judged
+import reform  # noqa: E402
+import slots  # noqa: E402
+R["soft_kinds"] = list(reform.SOFT)
+_J, _I, _E, _M = reform.summits(new); _on = _M > 1.5; _hero = [(p["x"], p["z"]) for p in P_ if p["set"] == "hero"]; _st = np.array([(p["x"], p["z"]) for p in P_ if p["set"] in ("tor", "stack", "named_stack", "butte")]); _bad = []
+for j, i, m in zip(_J[_on], _I[_on], _M[_on]):
+    x, z = i * C.CELL - C.S / 2, j * C.CELL - C.S / 2
+    if any(np.hypot(x - a, z - b) < 130 for a, b in _hero) or np.hypot(_st[:, 0] - x, _st[:, 1] - z).min() < 25 or new[j, i] > 260 and new[j, i] - m < 36:
+        continue                                                              # a whole rock or a stack covers it, or it is the peak of a real mountain
+    _bad.append([round(x), round(z), round(float(new[j, i] - m), 1)])
+R["summits_15m_over_their_60m_ring_uncovered"] = dict(n=len(_bad), of=int(len(_J)), worst=sorted(_bad, key=lambda q: -q[2])[:25])
+R["slots_seen_from_above"] = slots.main()
 print(json.dumps(R, indent=1))
 V = {}
 D = C.OUT

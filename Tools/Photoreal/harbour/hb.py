@@ -174,7 +174,7 @@ def net_mesh(g, net, P, r=.0016, rng=None, mat=TROPE, col=(.95, .9, .85), segs=N
     bent = np.arccos(np.clip(np.minimum((ta * t).sum(1), -(tc * t).sum(1)), -1, 1)) * L / 4 + sl
     cn = np.asarray(col) * (np.clip(.86 + .22 * NZ(P[A_], 2.2, 3), .5, 1.0) * own.uniform(.84, 1.12, len(L)))[:, None]
     side = norm(-Z3 * .8 + own.normal(0, .55, (len(L), 3))); side = side - t * (side * t).sum(1, keepdims=True)
-    for lo, hi, n in ((-1, r * .8, 1), (r * .8, r * 2.5, 2), (r * 2.5, r * 6, 3), (r * 6, 9, 5)) if len(L) < 4000 else ((-1, r * 1.5, 1), (r * 1.5, r * 5, 2), (r * 5, 9, 3)):
+    for lo, hi, n in ((-1, r * .8, 1), (r * .8, r * 2.5, 2), (r * 2.5, r * 6, 3), (r * 6, 9, 5)) if len(L) < 4000 and segs != 1 else ((-1, r * 2.2, 1), (r * 2.2, r * 9, 2), (r * 9, 9, 3)) if segs != 1 else ((-1, r * 6, 1), (r * 6, 9, 2)):
         j = E & (bent > lo) & (bent <= hi)
         if j.any():
             u = np.linspace(0, 1, n + 1)[None, :, None]; m = (np.maximum(L, net.bar * .5) * 1.0)[j, None, None]
