@@ -4,6 +4,7 @@ must), poses it with frames of the game's clips and photographs it in the shared
   python3 Tools/Photoreal/bl.py Tools/Photoreal/people/view.py -- <list file> [res] [samples] [out dir]
 
 A line: <id> <clip:frame|bind> <light> <name> <where> <dist> <az> <el> [lens] [lod]     where = full|bust|face|head|chest|waist|feet|hand_l|hand_r|x,y,z
+SHAPES=0 in the environment shows the bones alone, without the pose shapes (poses.py).
 """
 import os
 import sys
@@ -168,6 +169,12 @@ def pose(rig, B, clip, f):
             pb.matrix_basis = (b.parent.matrix_local.inverted() @ b.matrix_local).inverted() @ (P[b.parent.name].inverted() @ P[b.name])
         else:
             pb.matrix_basis = b.matrix_local.inverted() @ P[b.name]
+    import poses as PO                                                    # how the cloth lies when he sits, crouches or kneels
+    w = PO.share(B.bi, D); w = {"pose_" + k: v for k, v in w.items()}
+    for ob in [o for o in bpy.data.objects if o.parent == rig and o.type == "MESH" and o.data.shape_keys]:
+        for k in ob.data.shape_keys.key_blocks:
+            if k.name.startswith("pose_"):
+                k.value = w.get(k.name, 0.0) if os.environ.get("SHAPES") != "0" else 0.0
 
 
 def put(cid, lod=0):
@@ -193,18 +200,24 @@ def bake(rig, ob, B, clip, f):
         KEEP["bindN"] = (me.name_full, n.reshape(-1, 3) @ np.array(ob.matrix_world.to_3x3().normalized()).T, vi, w / np.maximum(w.sum(1, keepdims=True), 1e-6))
     _, n, vi, w = KEEP["bindN"]; D = np.asarray(B.skinmats(B.clip_loc(clip, f)) if clip != "bind" else np.tile(np.eye(4), (len(B.bones), 1, 1)))[:, :3, :3]
     sk = [k for k in (me.shape_keys.key_blocks if me.shape_keys else ()) if k.value > 0 and k.name.startswith("pose_")]
-    if sk:                                                               # an engine adds the change of the smooth normals that a morph target brings
-        F = np.zeros(len(me.loop_triangles) * 3 or 0, np.int32); me.calc_loop_triangles(); F = np.zeros(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("vertices", F); F = F.reshape(-1, 3)
-        def vn(block):
-            x = np.zeros(nv * 3, "f4"); block.data.foreach_get("co", x); x = x.reshape(-1, 3).astype(float); c = np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]); r = np.zeros_like(x)
-            u = np.unique(np.round(x, 5), axis=0, return_inverse=True)[1].reshape(-1); g = np.zeros((u.max() + 1, 3))
+    turned = None
+    if sk:                                                               # with a pose shape the normals are those of the bent surface, as the engine's Recompute Tangents gives them; what the file's own normals differ from the faces' stays
+        me.calc_loop_triangles(); F = np.zeros(len(me.loop_triangles) * 3, np.int32); me.loop_triangles.foreach_get("vertices", F); F = F.reshape(-1, 3); R = np.array(ob.matrix_world); co = np.zeros(nv * 3, "f4"); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3) @ R[:3, :3].T + R[:3, 3]; weld = np.unique(np.round(co, 5), axis=0, return_inverse=True)[1].reshape(-1)
+        def vn(x):
+            c = np.cross(x[F[:, 1]] - x[F[:, 0]], x[F[:, 2]] - x[F[:, 0]]); g = np.zeros((weld.max() + 1, 3))
             for j in range(3):
-                np.add.at(g, u[F[:, j]], c)
-            g /= np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-12); return g[u]
-        R3 = np.array(ob.matrix_world.to_3x3().normalized()); n = n + sum((vn(k) - vn(me.shape_keys.key_blocks[0])) * k.value for k in sk)[vi] @ R3.T; n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+                np.add.at(g, weld[F[:, j]], c)
+            return (g / np.maximum(np.linalg.norm(g, axis=1, keepdims=True), 1e-15))[weld]
+        moved = np.zeros(nv)
+        for k in sk:
+            q, q0 = np.zeros(nv * 3, "f4"), np.zeros(nv * 3, "f4"); k.data.foreach_get("co", q); me.shape_keys.key_blocks[0].data.foreach_get("co", q0); moved = np.maximum(moved, np.linalg.norm((q - q0).reshape(-1, 3) @ R[:3, :3].T, axis=1) * k.value)
+        turned = vn, np.clip(moved / 0.003, 0, 1), co
     M = np.einsum("vb,bij->vij", w, D); n = np.einsum("lij,lj->li", M[vi], n); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
     ob.hide_render = False; dg = bpy.context.evaluated_depsgraph_get(); dg.update(); still = bpy.data.meshes.new_from_object(ob.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg)
-    still.transform(ob.matrix_world); still.normals_split_custom_set(n.tolist()); o = bpy.data.objects.new("still", still); bpy.context.scene.collection.objects.link(o)
+    still.transform(ob.matrix_world)
+    if turned:
+        vn, mv, co = turned; x = np.zeros(nv * 3, "f4"); still.vertices.foreach_get("co", x); own = np.einsum("vij,vj->vi", M, vn(co)); own /= np.maximum(np.linalg.norm(own, axis=1, keepdims=True), 1e-9); t = vn(x.reshape(-1, 3).astype(float))[vi] + (n - own[vi]); t /= np.maximum(np.linalg.norm(t, axis=1, keepdims=True), 1e-9); n = np.where(mv[vi][:, None] > 0.5, t, n)
+    still.normals_split_custom_set(n.tolist()); o = bpy.data.objects.new("still", still); bpy.context.scene.collection.objects.link(o)
     for i, q in enumerate(ob.material_slots):
         if o.material_slots[i].material != q.material:
             o.material_slots[i].link = "OBJECT"; o.material_slots[i].material = q.material
@@ -212,13 +225,6 @@ def bake(rig, ob, B, clip, f):
 
 
 KEEP = {}
-
-
-def shapes(ob, clip, v=1.0):
-    if ob.data.shape_keys:
-        for k in ob.data.shape_keys.key_blocks:
-            if k.name.startswith("pose_"):
-                k.value = v if k.name == "pose_" + clip else 0.0
 
 
 def main(a):
@@ -234,7 +240,7 @@ def main(a):
             KEEP.clear(); rig, ob = put(cid, int(lod)); B = Body(cid); last = [cid, lod, None, None]
         c, _, f = clip.partition(":")
         if clip != last[2]:
-            pose(rig, B, c, int(f or 0)); shapes(ob, c, float(os.environ.get("SHAPES", 0))); bpy.context.view_layer.update(); bake(rig, ob, B, c, int(f or 0))
+            pose(rig, B, c, int(f or 0)); bpy.context.view_layer.update(); bake(rig, ob, B, c, int(f or 0))
         if light != last[3]:
             S.world(light)
         last = [cid, lod, clip, light]

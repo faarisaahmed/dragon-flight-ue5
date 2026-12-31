@@ -79,3 +79,29 @@ def shape(H, hd, tiles, big, log=print):
         o = one(h0, hd[a:b, c:d], sea, ds, off, X, Z); ch += int((np.abs(o - h0) > 1).sum()); H[a:b, c:d] = np.where(sea, h0, o)
     log(f"hills: {ch * CELL ** 2 / 1e6:.1f} km2 changed by more than a metre")
     return H
+
+
+def second(H, keep, W, log=print):
+    """on the watered land, before the rocks are placed: more of what sheep, frost and springs do to a green slope. Slips in swarms (a bare crescent, a hummocky tongue), shallow wet runnels that start at a spring line, and the
+    slope between them uneven at 15 to 60 m. Nothing within 24 m of water, nothing on protected ground, at most 5 m up or down"""
+    from scipy.spatial import cKDTree
+    ax = np.arange(C.N, dtype=np.float32) * CELL - S / 2; land = H > 2; q = np.concatenate([np.array([p[:2] for p in r["pts"]], float) for r in W["rivers"]] + [np.array([(f["x"], f["z"]), (f["x1"], f["z1"])], float) for f in W["falls"]]); w = np.ones(H.shape, bool); j, i = C.ij(q[:, 0], q[:, 1]); w[np.clip(j.round().astype(int), 0, C.N - 1), np.clip(i.round().astype(int), 0, C.N - 1)] = False
+    dry = sm(24, 48, ndimage.distance_transform_edt(w).astype(np.float32) * CELL); free = np.clip(1 - G((keep > 0).astype(np.float32), 2.6) * 2.4, 0, 1) * dry * sm(4, 14, H); del w, dry
+    from placements import HERO
+    for v in HERO:                                                                   # the whole rocks were cut for the ground they stand on
+        j, i = (int(t) for t in C.ij(v["x"], v["z"])); q = 60; yy, xx = np.mgrid[-q:q + 1, -q:q + 1]; free[j - q:j + q + 1, i - q:i + q + 1] *= sm(200, 300, np.hypot(yy, xx) * CELL)
+    g = G(H, 5.); gz, gx = np.gradient(g, CELL); n0 = np.hypot(gx, gz); del g; may = free * sm(.17, .30, n0) * (1 - sm(.75, 1.0, n0)); out = H.astype(np.float32).copy(); rng = np.random.default_rng(812); X = Z = None
+    for r0 in range(0, C.N, 1024):
+        X, Z = np.meshgrid(ax, ax[r0:r0 + 1024]); m = may[r0:r0 + 1024]
+        out[r0:r0 + 1024] += m * np.clip(n0[r0:r0 + 1024] * 2., 0, 1) * (1.5 * noise(X + 12 * noise(X, Z, 40, 820, 1), Z, 58, 821, 2) + .8 * noise(X, Z, 24, 822, 2))
+    J, I = np.nonzero((may > .7) & land); x, z = I * CELL - S / 2, J * CELL - S / 2; p = np.clip(noise(x.astype(np.float32), z.astype(np.float32), 520, 823, 2) + .35, .03, 1.2); n = int(len(J) * CELL ** 2 / 1e6 * 26); pick = rng.choice(len(J), n, replace=False, p=p / p.sum()); add = np.zeros(H.shape, np.float32)
+    for k in pick:
+        j, i = J[k], I[k]; L = float(np.clip(rng.lognormal(3.25, .42), 14, 70)); gl = n0[j, i]; dx, dz = -gx[j, i] / gl, -gz[j, i] / gl; q = int(3.6 * L / CELL) + 1; A, B = slice(max(0, j - q), j + q + 1), slice(max(0, i - q), i + q + 1); xx, zz = np.meshgrid(ax[B] - ax[i], ax[A] - ax[j]); lump = noise(xx + ax[i], zz + ax[j], 14, 824, 2)
+        u, v = (xx * dx + zz * dz) / L, (-xx * dz + zz * dx) / L + .16 * lump; run = rng.random() < .35
+        if run:                                                                      # a runnel: narrow, long, from a hollow where the water comes out
+            c = .25 * np.sin(u * 2.1 + rng.uniform(0, 6)); d = -np.clip(L * .045, .7, 1.8) * np.exp(-((v - c) / .20) ** 2) * sm(-.25, .1, u) * (1 - sm(1.9, 3.0, u))
+        else:
+            v = v * (1 + .35 * np.clip(u, -.5, 2)); D = float(np.clip(L * .10, 1.6, 4.5)); d = -D * (1 - sm(.80, 1.0, np.hypot(u * .85, v * (1 + .2 * lump)))) * (1 - sm(.1, .9, u)) + D * (.5 + .35 * lump) * np.exp(-((u - 1.35) / .55) ** 2 - (v / .75) ** 4)
+        add[A, B] += d
+    out += np.clip(add, -5, 5) * may; out = np.where(land, np.maximum(out, 1.0), H); log(f"hills, second pass: {n} slips and runnels, {(np.abs(out - H) > .5).sum() * CELL ** 2 / 1e6:.1f} km2 changed by more than half a metre")
+    return out.astype(np.float32)

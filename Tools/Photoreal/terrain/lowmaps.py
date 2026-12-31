@@ -99,6 +99,10 @@ def cover():
     twi = np.log(np.maximum(G(np.minimum(ha, 60), .8), .02) / np.maximum(G(s, 1), .03))
     wet = np.clip(.5 * sm(.6, 4.6, twi) + .55 * sm(.25, 2.2, wide) * gentle + .35 * sm(.1, .8, hol) - .15 * sm(.3, 1.5, -wide), 0, 1)
     home, _ = infield(H8, np.hypot(*np.gradient(H8, CELL)), n)
+    home = home * (1 - .85 * sm(.26, .46, s))                                       # the manured, even green lies on the flat by the houses; the brae behind them is sheep land
+    n4 = splat.noise(X + 25 * n3, Z, 78, 7, 3)
+    flush = sm(.12, .7, G(np.minimum(ha, 4), .7)) * sm(.16, .32, s) * (1 - sm(.8, 1.05, s)) * sm(-.25, .5, n2 + .4 * n4)      # wet streaks down the slopes below a spring: moss green and dark rush
+    rib = sm(.12, .75, h - G(h, 2.6)) * sm(.2, .4, s) * (1 - sm(.85, 1.05, s))                                          # dry convex ribs and the brows of slips: bleached, thin, stones through the turf
     high = sm(.42, .95, (h + 45 * n1 + 25 * n2) / snowl)
     shore = 1 - sm(20, 190, sd)
     # heath on dry, poor, gentle ground away from the salt; bog where it stays wet and flat; stones on the tops, under the walls and in the gullies
@@ -107,8 +111,10 @@ def cover():
     foot = np.clip(G(sm(.95, 1.3, s), 3.5) * 2.2, 0, 1) * (1 - sm(1.0, 1.25, s))
     stony = np.clip(.80 * high * (.65 + .5 * sm(-.6, .9, n2 + .5 * n3)) + .75 * foot * sm(-.5, .8, n2 + .6 * n3) + .7 * sm(3, 12, ha) * sm(.34, .6, s) + .5 * sm(.75, 1.05, s) * sm(-.2, 1, n2)
                     + .55 * m3[..., 1] + .25 * sm(.8, 2.4, -wide) * sm(-.3, .8, n2), 0, 1) * (1 - home)
+    heath = np.clip(heath + (.42 * sm(.0, .8, n4 + .3 * n2) * rib - .5 * flush) * (1 - home), 0, 1); stony = np.clip(stony + (.55 * rib * sm(.1, .9, n3 + .4 * n4) - .25 * flush) * (1 - home), 0, 1); bog = np.clip(bog + .35 * flush * (1 - sm(.35, .6, s)) * (1 - home), 0, 1)
     peat = bog * sm(.35, .9, n3 * .5 + n2 * .6 + .4) * sm(.015, .05, s)
     fresh = np.clip(.46 + .55 * wet + .12 * n1 + .10 * n2 + .30 * shore * sm(3, 9, h) - .30 * sm(90, 380, h) - .22 * sm(.2, 1.5, -wide) + .16 * sm(.3, .6, s) * sm(-.3, .8, n1) + .30 * foot, 0, 1)
+    fresh = np.clip(fresh + (.42 * flush - .40 * rib + .26 * n4 + .14 * n3) * sm(.10, .26, s), 0, 1)
     fresh = fresh * (1 - home) + np.clip(.86 + .10 * n2, 0, 1) * home
     # snow: what the wind (bearing World.json windBearing) drops behind every edge, what hollows and gullies keep, what the shade saves
     a = json.load(open(O("World.json")))["windBearing"]
@@ -141,7 +147,7 @@ def cover():
             R = 6 + f["w"] + .12 * drop * u; i0, j0 = (q[0] + S / 2) / cell, (q[1] + S / 2) / cell; m = int(R * 2 / cell) + 2; i, j = int(i0), int(j0)
             if m < i < n - m and m < j < n - m:
                 yy, xx = np.mgrid[j - m:j + m + 1, i - m:i + m + 1]; v = np.exp(-(((xx + .5 - i0) ** 2 + (yy + .5 - j0) ** 2) * cell ** 2) / (2 * R * R)); drip[j - m:j + m + 1, i - m:i + m + 1] = np.maximum(drip[j - m:j + m + 1, i - m:i + m + 1], v)
-    wet_all = np.maximum(np.maximum(wet, sm(4, 16, ha) * sm(.65, 1., s)), drip)
+    wet_all = np.maximum(np.maximum(np.maximum(wet, .8 * flush), sm(4, 16, ha) * sm(.65, 1., s)), drip)
     save(O("Cover_B_4096.png"), peat * land, home * land, fresh, wet_all * land)
     low = land & (s < .7)
     NOTE("low land km2", round(low.sum() * cell ** 2 / 1e6), "means", {k: round(float(v[low].mean()), 3) for k, v in dict(heath=heath, bog=bog, stony=stony, peat=peat, fresh=fresh, wet=wet, snow=snow > .5, home=home).items()})

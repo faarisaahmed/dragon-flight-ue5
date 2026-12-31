@@ -11,7 +11,7 @@ import numpy as np
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 OUT = os.path.join(ROOT, "Data", "Photoreal", "Ground", "Rock")
 MIP = os.path.join(ROOT, "Data", "Photoreal", "_cache", "terrain", "rockmips")
-WORLD = os.path.join(ROOT, "Data", "Photoreal", "World")
+WORLD = os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World")
 SCANS = [("Jointed", "marble_cliff_04", 14.0, 1.10), ("Sheet", "marble_cliff_05", 16.0, 1.45), ("Block", "marble_cliff_06", 9.0, 1.45)]        # name, scan, metres per tile (as on the cliff kit), normal gain
 
 R = dict(

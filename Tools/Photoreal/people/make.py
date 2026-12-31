@@ -36,7 +36,7 @@ SRC = os.path.join(C.CACHE, "src")
 ORDER = ("breeks", "coat", "tunic", "kirtle", "jerkin", "mail", "apron", "bandolier", "sash", "cape", "hood", "aventail", "cloak", "kerchief")
 CLOTH = ORDER                                                                   # made anew; everything else of the old outfit is gear
 GAP = dict(jerkin=0.007, mail=0.003, apron=0.003, sash=0.004, bandolier=0.004, cape=0.006, hood=0.004, aventail=0.003, cloak=0.004)
-COVER = {"coat": ("jerkin", "mail", "cape"), "tunic": (), "kirtle": ("apron",), "jerkin": ("cape", "sash"), "mail": ("sash",), "sash": ("cape",), "bandolier": ("cape",), "cape": ("hood",)}
+COVER = {"coat": ("jerkin", "mail", "cape"), "tunic": (), "kirtle": ("apron", "cloak"), "jerkin": ("cape", "sash"), "mail": ("sash",), "sash": ("cape",), "bandolier": ("cape",), "cape": ("hood",)}
 MARGIN = dict(jerkin=0.050, mail=0.050, apron=0.045, cape=0.040, sash=0.030, hood=0.030, aventail=0.035, cloak=0.060)
 BC = np.array([[4, 0, 0], [0, 4, 0], [0, 0, 4], [2, 2, 0], [0, 2, 2], [2, 0, 2], [1.4, 1.3, 1.3]]) / 4.0
 KEYS = ()                                                                       # no pose shapes any more: the bones carry the cloth
@@ -256,8 +256,8 @@ class Man:
         for o in COVER.get(n, ()):
             if o not in L:
                 continue
-            rm = L[o]["rim"]; rm = rm[L[o]["xi"][rm, 2] < s.B.L["neck_z"] - 0.09] if o == "cape" else rm; c = Cloud(L[o]["xi"], L[o]["F"], rm, 0.008); h, l, _, rd = c(q["xi"]); ok = (h < 0.012) & (~arm | (o in ("cape", "mail", "aventail", "cloak"))) & (h > -0.07) & (l < 0.012)
-            deep = np.maximum(deep, np.where(ok, np.minimum(rd - (np.where(q["xi"][:, 2] < s.B.H("pelvis")[2] + 0.10, 0.018, MARGIN[o]) if o == "jerkin" and n == "coat" else MARGIN[o]), 0.05), -0.03))          # a coat's skirt goes on for two centimetres under the jerkin's hem, no more: it moves with it
+            rm = L[o]["rim"]; rm = rm[L[o]["xi"][rm, 2] < s.B.L["neck_z"] - 0.09] if o == "cape" else rm; c = Cloud(L[o]["xi"], L[o]["F"], rm, 0.008); h, l, _, rd = c(q["xi"]); ok = (h < 0.012) & (~arm | (o in ("cape", "mail", "aventail"))) & (h > -0.07) & (l < 0.012)
+            deep = np.maximum(deep, np.where(ok, np.minimum(rd - (np.where(q["xi"][:, 2] < s.B.H("pelvis")[2] + 0.10, 0.018, MARGIN[o]) if o == "jerkin" and n == "coat" else 0.040 if o == "cloak" else MARGIN[o]), 0.05), -0.03))          # a coat's skirt goes on for two centimetres under the jerkin's hem, no more: it moves with it
         if "cape" in L and n in ("coat", "jerkin", "sash", "bandolier"):         # nothing of the lower layers stands up inside the hood
             r = L["cape"]["xi"][L["cape"]["rim"]]; o = lbs(s.S, np.eye(len(s.B.bones))[[s.B.bi["neck_01"]]], s.B.H("neck_01")[None])[0]; k = np.linalg.norm(r[:, :2] - o[:2], axis=1) < 0.14; x = q["xi"]; deep = np.maximum(deep, np.minimum(x[:, 2] - (np.percentile(r[k, 2], 20) - 0.035), 0.16 - np.linalg.norm(x[:, :2] - o[:2], axis=1)).clip(-0.03, 0.05))
         if (deep > 0).sum() < 12:
@@ -502,6 +502,29 @@ def old_atlas(cid, linen):
         Image.fromarray(a).save(os.path.join(SRC, f"{cid}_outfit_{k}.png"), compress_level=3)
 
 
+def wrinkles(s, n, P, N):
+    """Height (m) of the folds wool gets by being worn, finer than the sheet's triangles: rings round elbow and wrist, pulls from the armpit over breast and
+    shoulder blade, gathers over and under the belt. P: the texels' places in idle. Irregular in spacing, depth and length; each fold has a steep and a flat side."""
+    B = s.B; at = lambda b: (s.S[B.bi[b]] @ np.r_[B.H(b), 1])[:3]; k0 = sum(map(ord, s.cid)) % 17; H = np.zeros(P.shape[:2]); x, y, z = P[..., 0], P[..., 1], P[..., 2]; ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
+    wob = lambda f, k: np.sin(x * f + 1.7 * k + 1.3 * np.sin(z * f * 0.7 + k)) * np.sin(y * f * 0.9 + 0.6 * k + 1.1 * np.sin(x * f * 0.6 + 2 * k)) + 0.6 * np.sin(z * f * 0.8 + 2.3 * k + 1.2 * np.sin(y * f * 0.7))
+    def fold(c):                                                                 # c counts folds; height 0..1, crest rounded, one flank steeper
+        f = c % 1; r = np.where(f < 0.38, f / 0.38, (1 - f) / 0.62); return ss(r) - 0.42
+    for h in "lr":
+        a, e, w = at("upperarm_" + h), at("lowerarm_" + h), at("hand_" + h); sg = np.sign(a[0])
+        for p0, p1, whole_ in ((a, e, 0), (e, w, 1)):
+            L = np.linalg.norm(p1 - p0); u = (p1 - p0) / L; q = P - p0; t = q @ u; r = q - t[..., None] * u; rr = np.linalg.norm(r, axis=-1); on = ss((0.105 - rr) / 0.02) * ss((t + 0.02) / 0.03) * ss((L + 0.02 - t) / 0.03) * ((x * sg) > abs(a[0]) - 0.03)
+            f1 = np.cross(u, [0, 1.0, 0]); f1 /= np.linalg.norm(f1); ang = np.arctan2(r @ np.cross(u, f1), r @ f1); el = (L - t) if not whole_ else t; near = np.exp(-(el / 0.085) ** 2); cuff = np.exp(-((L - t) / 0.05) ** 2) if whole_ else 0.0
+            c = t / 0.026 + 0.95 * np.sin(ang + 0.8 * k0) + 0.70 * np.sin(2 * ang + k0) + 0.95 * wob(27, k0 + whole_); gate = ss(0.42 + 0.75 * wob(17, k0 + 3 + whole_)); H += on * fold(c) * gate * (0.0036 * near + 0.0013 * cuff + 0.0006)
+        ap = a + np.array([-0.035 * sg, 0.0, -0.075]); q = P - ap                                                     # pulls out of the armpit
+        for side in (-1, 1):
+            m = ss(-side * N[..., 1] * 3 + 0.4) * (np.sign(x) == sg); dx, dz = -q[..., 0] * sg, q[..., 2]; rr = np.hypot(dx, dz) + 1e-6; an = np.arctan2(dz, dx); c = an * 2.6 + 0.35 * wob(16, k0 + side) + 0.25 * k0; H += m * (np.abs(x) < abs(a[0]) + 0.01) * fold(c) * np.minimum(rr / 0.05, 1) * np.exp(-((rr - 0.05) / 0.075) ** 2) * ss(0.35 + 0.65 * wob(14, k0 + 5 + side)) * (0.0009 if side < 0 else 0.0024) * np.clip((np.abs(x) - 0.55 * abs(a[0])) / (0.25 * abs(a[0])), 0, 1)
+    v = np.nonzero(np.isin(s.m["outfit0"]["part"], [i for i, q in enumerate(json.loads(str(s.m["outfit0"]["parts"]))) if (q["name"] if isinstance(q, dict) else q) == "belt"]))[0]
+    if len(v):
+        o = s.m["outfit0"]; v = np.unique(o["F"][v]); b = lbs(s.S, o["W"][v].astype(float), o["x"][v].astype(float)); wz = np.median(b[:, 2]); cy = np.median(b[:, 1]); th = np.arctan2(x, -(y - cy)); trunk = np.abs(x) < abs(at("upperarm_l")[0]) + 0.02; dz = z - wz; c = th * 7.5 + 1.0 * wob(13, k0 + 7) + 0.5 * wob(29, k0 + 8) + 0.35 * np.sin(dz * 35 + 3 * th); g = np.where(dz > 0, ss((dz - 0.004) / 0.012) * np.exp(-(dz / 0.070) ** 2), ss((-dz - 0.004) / 0.012) * np.exp(-(dz / 0.105) ** 2)); H += trunk * fold(c) * g * ss(0.50 + 0.65 * wob(11, k0 + 9)) * 0.0042
+        c = dz / 0.036 + 1.3 * np.sin(2 * th + k0) + 1.2 * wob(11, k0 + 11); H += trunk * fold(c) * ss(dz / 0.02) * np.exp(-((dz - 0.045) / 0.045) ** 2) * ss(0.25 + 0.7 * wob(9, k0 + 12)) * 0.0017          # and the wool blouses over it
+    return H
+
+
 def paint(s, ch, scale, blob):
     """BaseColor, normal, ORM: the gear's texels moved, the panels painted anew at twice the size. Rows run with v (turned over when saved)."""
     cid = s.cid; S = SIZE; old_atlas(cid, s.linen); src = {k: np.asarray(Image.open(os.path.join(SRC, f"{cid}_outfit_{k}.png")))[::-1] for k in ("BaseColor", "Normal", "ORM")}; A = np.zeros((S, S, 4), np.uint8); A[..., 3] = 255; NM = np.zeros((S, S, 3), np.uint8); OR = np.zeros((S, S, 3), np.uint8); cov = np.zeros((S, S), bool); c4 = S // G
@@ -535,8 +558,13 @@ def paint(s, ch, scale, blob):
                 l = np.r_[0, np.cumsum(np.linalg.norm(np.diff(poly, axis=0), axis=1))]; t = np.linspace(0, l[-1], max(2, int(l[-1] / 0.0012))); pts.append(np.stack([np.interp(t, l, poly[:, 0]), np.interp(t, l, poly[:, 1])], 1)); ss.append(t + off); off += l[-1] + 0.1
             if pts:
                 d, j = cKDTree(np.vstack(pts)).query(U.reshape(-1, 2), workers=6, distance_upper_bound=0.06); Z = np.r_[np.concatenate(ss), 0.0]; ds["d_" + kind] = np.minimum(d, 0.06).reshape(h, w).astype(np.float32); ds["s_" + kind] = Z[j].reshape(h, w).astype(np.float32)
+        if c["n"] == "hood" and ds["d_seam"] is not None:                       # a fine seam sewn from inside, not a welt
+            ds["d_seam"] = ds["d_seam"] * 2.0
         NL = unit(I[..., 5:8]); p = M.Px(uv=U, P=I[..., 2:5].astype(np.float64), N=NL, ao=np.clip(I[..., 11], 0, 1), curv=I[..., 12], px=px, col=col, opt=opt, seed=opt.get("seed", (sum(map(ord, cid)) + len(c["n"]) * 7) % 97), info=info, **ds)
-        a, r, me, hh, al = M.MATS[mat](p); r, me, hh = (np.broadcast_to(np.asarray(v, np.float32), (h, w)) for v in (r, me, hh)); gy, gx = np.gradient(hh.astype(np.float64), px)
+        a, r, me, hh, al = M.MATS[mat](p); r, me, hh = (np.broadcast_to(np.asarray(v, np.float32), (h, w)) for v in (r, me, hh)); hh = hh.astype(np.float64)
+        if c["n"] in ("coat", "tunic", "kirtle") and mat == "wadmal":
+            wr = wrinkles(s, c["n"], p.P, NL); hh = hh + wr; a = a * (1 + np.clip(wr / 0.004, -0.6, 0.6) * 0.16)[..., None]          # crests a little worn, hollows a little darker
+        gy, gx = np.gradient(hh, px)
         R = c["R"]; gu, gv = np.clip(gx * R[0, 0] + gy * R[0, 1], -1.6, 1.6), np.clip(gx * R[1, 0] + gy * R[1, 1], -1.6, 1.6)
         # the folds of the dense drape, seen from the coarse sheet
         hx = q["hi_x"].astype(float); hN = vnormals(hx, q["hi_F"])[hF.ravel()]; t2, b2, _ = ras(huv); HN, m2 = interp(t2, b2, np.arange(3 * len(huv)).reshape(-1, 3), hN); jj = ND.distance_transform_edt(~m2, return_distances=False, return_indices=True); HN = unit(HN[jj[0], jj[1]])
@@ -640,6 +668,9 @@ def run(cid, nopaint=False):
     for k in ("hair", "beard"):
         if k in s.m:
             P[k] = s.m[k]
+    if "kerchief" in s.w and "hair" in P:
+        import scarf as SC
+        P["hair"] = SC.brow_hair(B, P["hair"])
     Si = s.S
     for l in (0, 1, 2):
         d, pn, k, xi, W, sh = gears[l]; o = np.array([[b["at"][0] - b["box"][1], b["at"][1] - b["box"][0]] for b in blob]) / G; names = list(pn); cat = {q: [] for q in ("x", "F", "N", "uv", "uv2", "col", "W", "mi", "part", *KEYS)}

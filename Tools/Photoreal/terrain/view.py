@@ -322,12 +322,13 @@ def blocks(path, cam, turf, L, reach=2600.0, eye=None):
     if os.path.exists(st):
         q = json.load(open(st))
         P += [dict(piece=q["pieces"][r[5]], x=r[0], z=r[1], base=r[2], yaw=r[3], scale=r[4], sink=0.3 * r[4]) for r in q["rows"] if math.hypot(r[0] - cam[0], r[1] - cam[1]) < 1700]
-    st = os.path.join(os.path.dirname(path), "field_placements.json")                      # walls, boulders: they stand on the ground with its small relief
-    if os.path.exists(st):
+    for st in (os.path.join(os.path.dirname(path), q + "_placements.json") for q in ("field", "bed")):                      # walls, boulders, the stones of the streams: they stand on the ground with its small relief
+        if not os.path.exists(st):
+            continue
         q = json.load(open(st)); R = np.array(q["rows"], float); e = eye or cam; d = np.hypot(R[:, 0] - e[0], R[:, 1] - e[1]); R = R[(d < 2200) & (R[:, 4] * 2.5 > d * .0008)]
-        P += [dict(piece=q["pieces"][int(r[5])], x=r[0], z=r[1], base=r[2], yaw=r[3], scale=r[4], sink=0.0) for r in R]
+        P += [dict(piece=q["pieces"][int(r[5])], x=r[0], z=r[1], base=r[2], yaw=r[3], scale=r[4], sink=0.0, soft=1) for r in R]
         print("field stones:", len(R))
-    soft = [k for k, p in enumerate(P) if p["piece"].startswith("boulder") and not p["piece"].startswith("boulder_sea") and math.hypot(p["x"] - (eye or cam)[0], p["z"] - (eye or cam)[1]) < 900]
+    soft = [k for k, p in enumerate(P) if p["piece"].startswith("boulder") and (p.get("soft") or not p["piece"].startswith("boulder_sea")) and math.hypot(p["x"] - (eye or cam)[0], p["z"] - (eye or cam)[1]) < 900]
     if soft:
         x, z = (np.array([P[k][q] for k in soft]) for q in "xz"); rel, _ = L.relief(x, z, np.hypot(x - (eye or cam)[0], z - (eye or cam)[1]))
         for k, v in zip(soft, rel):
@@ -335,14 +336,14 @@ def blocks(path, cam, turf, L, reach=2600.0, eye=None):
     base, missing, one = {}, {}, {}
     turf = bpy.data.materials.get("sod") or land_material("sod", 1.6)
     for p in P:
-        k = p["piece"]; whole = math.hypot(p["x"] - (eye or cam)[0], p["z"] - (eye or cam)[1]) < full; k = k + "|glb" if whole else k
+        k = p["piece"]; whole = math.hypot(p["x"] - (eye or cam)[0], p["z"] - (eye or cam)[1]) < full or k.startswith("crust"); k = k + "|glb" if whole else k                # (the skin of the land has no light copies)
         if k not in base:
             f = os.path.join(S.ROOT, "Data", "Photoreal", "Cliffs", k[:-4] + ".glb") if whole else os.path.join(lite, k + ".blend")
             if not os.path.exists(f):
                 missing[k] = missing.get(k, 0) + 1
                 continue
             if whole:
-                was = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f); got = [q for q in bpy.data.objects if q not in was]
+                was = set(bpy.data.objects); mats, pics = set(bpy.data.materials), set(bpy.data.images); bpy.ops.import_scene.gltf(filepath=f); got = [q for q in bpy.data.objects if q not in was]
             else:
                 with bpy.data.libraries.load(f) as (src, dst):
                     dst.objects = src.objects
@@ -371,6 +372,11 @@ def blocks(path, cam, turf, L, reach=2600.0, eye=None):
                     m_.node_tree.links.new(h_.outputs[0], x_.inputs[0]); m_.node_tree.links.new(x_.outputs[0], b_.inputs["Base Color"])
                 if b_ and not m_.get("hz"):
                     m_["hz"] = 1; hazed(NT(m_), m_, b_)
+            if whole:                                                               # what the importer leaves behind: a set of materials and pictures for every file
+                for q in [q for q in set(bpy.data.materials) - mats if q.users == 0]:
+                    bpy.data.materials.remove(q)
+                for q in [q for q in set(bpy.data.images) - pics if q.users == 0]:
+                    bpy.data.images.remove(q)
         me, mw = base[k]
         o = bpy.data.objects.new("b", me)
         o.matrix_world = (Matrix.Translation((p["x"], -p["z"], p["base"] - p["sink"])) @ Matrix.Rotation(math.radians(-p["yaw"]), 4, "Z") @ Matrix.Scale(p["scale"], 4)
@@ -382,7 +388,7 @@ def blocks(path, cam, turf, L, reach=2600.0, eye=None):
 
 def waters(L, cam, reach=5200.0):
     """World/Water/*.glb as they ship: the streams in their beds, the falls; and the spray, which the game makes with particles (World.json falls[].path)"""
-    d = os.path.join(ROOT, "Data", "Photoreal", "World", "Water"); c = 45000 / 8; got = {}
+    d = os.path.join(os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World"), "Water"); c = 45000 / 8; got = {}
     for f in sorted(os.listdir(d)):
         if not f.endswith(".glb"):
             continue
@@ -398,7 +404,7 @@ def waters(L, cam, reach=5200.0):
                     got[k] = stream_material() if k == "M_Stream" else fall_material(s_.material)
                 s_.material = got[k]
     print("water files:", len(got), "materials")
-    spray(json.load(open(os.path.join(ROOT, "Data", "Photoreal", "World", "World.json"))), cam, reach)
+    spray(json.load(open(os.path.join(os.path.dirname(d), "World.json"))), cam, reach)
 
 
 def stream_material():
@@ -589,14 +595,14 @@ def cloud_shadows(cover, z=2600.0):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("out"); ap.add_argument("--map", default=os.path.join(ROOT, "Data", "Photoreal", "World", "Heightmap_8129.r16")); ap.add_argument("--reach", type=float, default=3000)
+    ap.add_argument("out"); ap.add_argument("--map", default=os.path.join(os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World"), "Heightmap_8129.r16")); ap.add_argument("--reach", type=float, default=3000)
     ap.add_argument("--cam", action="append", required=True)
     ap.add_argument("--look", default="AgX - High Contrast"); ap.add_argument("--noblocks", action="store_true"); ap.add_argument("--agl", action="store_true"); ap.add_argument("--fov", type=float, default=62)
     ap.add_argument("--light", default="sun"); ap.add_argument("--sun", type=float, default=7.5); ap.add_argument("--turn", type=float, default=0)
     ap.add_argument("--res", default="1600x900"); ap.add_argument("--samples", type=int, default=64)
     ap.add_argument("--haze", type=float, default=52000); ap.add_argument("--clouds", type=float, default=0.4)
     ap.add_argument("--ground", default=GR); ap.add_argument("--exposure", type=float, default=0.5)
-    ap.add_argument("--place", default=os.path.join(ROOT, "Data", "Photoreal", "World", "cliff_placements.json")); ap.add_argument("--world", default=os.path.join(ROOT, "Data", "Photoreal", "World", "World.json")); ap.add_argument("--plants", type=float, default=0); ap.add_argument("--pieces", type=float, default=7000)
+    ap.add_argument("--place", default=os.path.join(os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World"), "cliff_placements.json")); ap.add_argument("--world", default=os.path.join(os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World"), "World.json")); ap.add_argument("--plants", type=float, default=0); ap.add_argument("--pieces", type=float, default=7000)
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
     FAR["pieces"] = a.pieces
     S.reset()

@@ -23,6 +23,12 @@ kernel void cells(device float* o [[buffer(0)]], device const float* q [[buffer(
     for (int i = 0; i < 27; i++) { int3 k = c + int3(i % 3, (i / 3) % 3, i / 9) - 1; if (all(k == ca)) continue; float3 s = float3(k) + .5f + A[0] * (h3(k, seed) - .5f); float3 v = s - sa; float d = (dot(p - s, p - s) - best) / (2 * max(length(v), 1e-4f)); b = min(b, d); }
     float3 r = h3(ca, seed + 7), g = h3(ca, seed + 13) - .5f; o[t * 4] = r.x - .5f + A[1] * dot(p - sa, g) * 2; o[t * 4 + 1] = b; o[t * 4 + 2] = r.y; o[t * 4 + 3] = r.z;
 }
+// the same cells, but where the middle of p's cell lies (in cells) and three numbers of its own
+kernel void sites(device float* o [[buffer(0)]], device const float* q [[buffer(1)]], constant int& seed [[buffer(2)]], device const float* A [[buffer(3)]], uint t [[thread_position_in_grid]]) {
+    float3 p = float3(q[t * 3], q[t * 3 + 1], q[t * 3 + 2]); p.x += A[1] * float(int(floor(p.z)) % 7); int3 c = int3(floor(p)); float best = 1e9; float3 sa = 0; int3 ca = c;
+    for (int i = 0; i < 27; i++) { int3 k = c + int3(i % 3, (i / 3) % 3, i / 9) - 1; float3 s = float3(k) + .5f + A[0] * (h3(k, seed) - .5f); float3 v = p - s; float d = dot(v, v); if (d < best) { best = d; sa = s; ca = k; } }
+    float3 r = h3(ca, seed + 7); sa.x -= A[1] * float(int(floor(p.z)) % 7); o[t * 6] = sa.x; o[t * 6 + 1] = sa.y; o[t * 6 + 2] = sa.z; o[t * 6 + 3] = r.x; o[t * 6 + 4] = r.y; o[t * 6 + 5] = r.z;
+}
 kernel void cols(device float* o [[buffer(0)]], device const float* q [[buffer(1)]], constant int& seed [[buffer(2)]], device const float* A [[buffer(3)]], uint t [[thread_position_in_grid]]) {
     float2 p = float2(q[t * 3], q[t * 3 + 1]); p.x += .5f * float(int(floor(p.y)) & 1); int2 c = int2(floor(p)); float best = 1e9, b = 1e9; float2 sa = 0; int2 ca = c;
     p = float2(q[t * 3], q[t * 3 + 1]);
@@ -41,13 +47,22 @@ def _run(k, q, seed, a, b):
     return o.view(-1, 4)
 
 
+def _sites(p, size, seed, jit):
+    """the middle of the cell p lies in, in metres, and three numbers of the cell"""
+    c = T(np.array(size)); o = torch.empty(len(p) * 6, device=DEV)
+    if len(p):
+        _K.sites(o, (p / c).contiguous(), int(seed), T([jit, 0.]), threads=len(p))
+    o = o.view(-1, 6); return o[:, :3] * c, o[:, 3:]
+
+
 KINDS = {  # share of the coarse breaks, of the fine ones, texture set
     "massive": dict(big=1.0, fine=.85, set="Crag"), "blocky": dict(big=.8, fine=1.35, set="Crag"), "slabs": dict(big=.6, fine=1.2, set="Crag"), "columns": dict(big=.55, fine=.30, set="Crag")}
 
 
 class Crag:
     """sdf: (array, lo, step), < 0 inside. flows: [(top, kind, tone, mauve, red band m)] bottom up. scale: 1 for a rock of 250 m, less for smaller ones. shelves: [(x, y, z, a, b, turn)]"""
-    def __init__(s, sdf, flows, seed, ground=None, shelves=(), dip=(.03, .02), zmin=-4., wob=1.6, scale=1., col=1.15, cleft=1., seam=1., calm=None):
+    def __init__(s, sdf, flows, seed, ground=None, shelves=(), dip=(.03, .02), zmin=-4., wob=1.6, scale=1., col=1.15, cleft=1., seam=1., calm=None, facets=False, dev=2.4):
+        s.facets, s.dev, s.dip = facets, dev, dip
         s.M, s.fl, s.seed, s.ground, s.shelves, s.zmin, s.sc, s.cw, s.cleft, s.seam = M.Field(*sdf), flows, seed, ground, shelves, zmin, scale, col, cleft, seam; s.calm = M.Field(*calm) if calm else None
         s.N = Noise(seed); a, lo, st = sdf; s.lo, s.hi = np.array(lo, float), np.array(lo) + (np.array(a.shape) - 1) * st; rng = np.random.default_rng(seed)
         s.f = [dict(set=KINDS[k]["set"], tone=t, mauve=m) for _, k, t, m, _ in flows]; s.set = T(np.array([R.ORDER.index(q["set"]) for q in s.f]), torch.long); s.nf = len(flows)
@@ -64,6 +79,21 @@ class Crag:
     def warp(s, p, w):
         return p + w * .22 * torch.stack([s.N.fbm(p / w * .55 + 5. * i, 2, 300 + i) for i in range(3)], 1) * 2
 
+    def snap(s, n, f, p, how=.8):
+        """a normal turned towards the rock's own joints: upright ones at three bearings, which swing slowly from place to place, and the bedding"""
+        az = torch.atan2(n[:, 1], n[:, 0]); ph = 1.7 * s.N.fbm(p * T([1 / 90., 1 / 90., 1 / 120.]), 2, 371) + .45 * f; st = np.pi / 3; a2 = torch.round((az - ph) / st) * st + ph + .16 * torch.sin(az * 5. + p[:, 2] * .2); up = ss(.62, .86, n[:, 2].abs())
+        h = torch.stack([torch.cos(a2), torch.sin(a2), n[:, 2].clamp(-.25, .42) * .55], 1); b = torch.stack([torch.full_like(az, -s.dip[0]), torch.full_like(az, -s.dip[1]), torch.ones_like(az)], 1) * torch.sign(n[:, 2:3]); t = h * (1 - up)[:, None] + b * up[:, None]; t = t / t.norm(dim=1, keepdim=True)
+        r = n + (t - n) * how; return r / r.norm(dim=1, keepdim=True).clamp(min=1e-6)
+
+    def broken(s, p, f):
+        """distance to the rock as a pile of flat faces: every cell of a coarse lattice has one plane, laid through the form where the cell lies and turned to the joints; every smaller cell a plane of its own on that one"""
+        k = s.sc; a0, a1, a2 = 1.9 * k, .95 * k ** .7, .34; z0, z1, z2 = 8.5 * k, 3.3 * k ** .7, 1.15; big, fine = s.big[f], s.fine[f]; amt = .45 + .75 * ss(-.35, .4, s.N.fbm(p / (24 * k), 2, 372) * 2)
+        s2, r2 = _sites(p, (z2, z2, z2 * .8), 611, .95); s1, r1 = _sites(s2, (z1, z1, z1 * .85), 612, .9); s0, r0 = _sites(s1, (z0, z0, z0 * 1.35), 613, .85)
+        e = .6 * k; M0 = s.M(s0); g = torch.stack([s.M(s0 + T([e if j == i else 0. for j in range(3)])) - s.M(s0 - T([e if j == i else 0. for j in range(3)])) for i in range(3)], 1); g = g / g.norm(dim=1, keepdim=True).clamp(min=1e-6); m = M0.clamp(-4 * k - 3, 4 * k + 3)
+        n0 = s.snap(g + .35 * (r0 - .5), f, s0, .72); n1 = s.snap(n0 + .75 * (r1 - .5), f, s1, .55); n2 = n1 + .85 * (r2 - .5); n2 = n2 / n2.norm(dim=1, keepdim=True)
+        v = m + ((s1 - s0) * n0).sum(1) + a0 * amt * big * (r0[:, 0] - .5); v = v + ((s2 - s1) * n1).sum(1) + a1 * amt * (r1[:, 0] - .5) * (.4 + .6 * fine)
+        return v + ((p - s2) * n2).sum(1) + a2 * fine * (r2[:, 0] - .5) * amt if s.facets == "fine" else v + ((p - s2) * n1).sum(1)
+
     def cut(s, p, d0, f, top, bot):
         """metres that have come off the form at p"""
         k = s.sc; n3 = lambda x, o, q: s.N.fbm(x, o, q) * 2                                 # noqa: E731
@@ -76,10 +106,10 @@ class Crag:
         q = s.warp(p, 40. * k) * T([1 / 21., 1 / 21., 1 / 150.]) / k; c = s.N.fbm(q, 2, 320).abs() * 2; c2 = s.N.fbm(q * T([2.9, 2.9, 2.6]) + 9, 1, 321).abs() * 2
         e = e + s.cleft * k * (3.4 * ss(.16, .0, c) * ss(-.2, .4, n3(p / 60. / k, 2, 322)) + .9 * ss(.12, .0, c2) * ss(-.25, .3, n3(p / 30. / k, 2, 323)))
         # whole plates gone, then blocks, then chips: flat faces, each with a tilt of its own
-        for i, (sz, tall, am, tilt, jit) in enumerate(((10. * k, 1.7, 2.3 * k, .60, .85), (3.8 * k ** .7, 1.5, 1.15 * k ** .7, .75, .9), (1.4, 1.35, .40, .85, .95), (.55, 1.2, .11, .8, .95))):
-            a = torch.full_like(t, 1.) * am * (big if i < 1 else (.35 + .65 * big) if i < 2 else fine) * (1 - cm * (.45, .55, .85, .8)[i])
-            u = _run("cells", (s.warp(p, sz * 1.6) if i == 0 else p + .10 * sz * torch.stack([s.N.fbm(p / sz / 2.2 + 5. * j, 1, 360 + j) for j in range(3)], 1)) / T([sz, sz, sz * tall]), s.seed % 977 + 31 * i, jit, tilt); m = .55 + .75 * ss(-.4, .4, n3(p / (sz * 5), 2, 330 + i))      # more broken here, less there
-            e = e + a * m * (u[:, 0] + .5); e = e + (0., .22, .10, .0)[i] * a / am * ss(.055, .0, u[:, 1] * sz / 3) * (u[:, 2] < .45)                                           # some breaks gape
+        for i, (sz, tall, am, tilt, jit) in enumerate(((.42, .8, .10, .8, .95),) if s.facets == "fine" else ((10. * k, 1.7, 2.3 * k, .60, .85), (3.8 * k ** .7, 1.5, 1.15 * k ** .7, .75, .9), (1.4, 1.35, .40, .85, .95), (.55, 1.2, .11, .8, .95))):
+            a = torch.full_like(t, 1.) * am * (fine if s.facets == "fine" else big if i < 1 else (.35 + .65 * big) if i < 2 else fine) * (1 - cm * (.45, .55, .85, .8)[i if s.facets != "fine" else 3])
+            u = _run("cells", (s.warp(p, sz * 1.6) if i == 0 and s.facets != "fine" else p + .10 * sz * torch.stack([s.N.fbm(p / sz / 2.2 + 5. * j, 1, 360 + j) for j in range(3)], 1)) / T([sz, sz, sz * tall]), s.seed % 977 + 31 * i, jit, tilt); m = .55 + .75 * ss(-.4, .4, n3(p / (sz * 5), 2, 330 + i))      # more broken here, less there
+            e = e + a * m * (u[:, 0] + .5); e = e + (0., .22, .10, .0)[i if s.facets != "fine" else 3] * a / am * ss(.055, .0, u[:, 1] * sz / 3) * (u[:, 2] < .45)                                           # some breaks gape
         # the columns: ribs with a groove between, now and then one broken off
         i = torch.nonzero(cm > .02)[:, 0]
         if len(i):
@@ -91,7 +121,9 @@ class Crag:
     def S0(s, p, info=False):
         f, top, bot = s.flow(p); d = s.M(p); m = torch.nonzero(d.abs() < 12 * max(s.sc, .5))[:, 0]
         if len(m):
-            e = s.cut(p[m], d[m], f[m], top[m], bot[m]); e = e - 1.6 * s.sc                       # as much stands out as goes in
+            e = s.cut(p[m], d[m], f[m], top[m], bot[m]); e = e - (.5 if s.facets == "fine" else 1.6) * s.sc                       # as much stands out as goes in
+            if s.facets:
+                q = s.broken(p[m], f[m]) - d[m]; w = s.dev * s.sc + .5; e = e * (1. if s.facets == "fine" else .85) + (1. if s.facets == "fine" else .36) * w * torch.tanh(q / w)              # flat faces, but never far from the form
             if s.calm is not None:
                 e = e * s.calm(p[m])
             d[m] = d[m] + e

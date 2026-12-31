@@ -258,7 +258,8 @@ def run(cid, report):
         s, k = r[n]
         F = p["F"]
         if n == "outfit":
-            keep = rings(F, len(p["x"]), (s + k > 0) | (p["mi"] == 2), 4); out[n] = take(p, keep); print(f"   outfit never seen: {int((~keep).sum())}"); continue
+            pn = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(p["parts"]))]; low = np.isin(p["part"], [i for i, q in enumerate(pn) if q in ("kirtle", "coat", "tunic", "apron", "breeks")]) & (p["x"][F][..., 2].max(1) < B.H("pelvis")[2] + 0.10)          # skirt and tails stay whole: how they lie seated or kneeling is only decided afterwards (settle.py)
+            keep = rings(F, len(p["x"]), (s + k > 0) | (p["mi"] == 2) | low, 4); out[n] = take(p, keep); print(f"   outfit never seen: {int((~keep).sum())}"); continue
         good = s > 0.25 * k
         if n == "body":
             # skin: seen faces and two rings; the rest goes. Hidden rest vertices are drawn in.

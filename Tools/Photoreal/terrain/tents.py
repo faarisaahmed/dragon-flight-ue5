@@ -14,17 +14,19 @@ import placements as P
 CELL, S, G = C.CELL, C.S, ndimage.gaussian_filter
 
 
-def cover(H, A, grow=1):
-    """cells of the map that a piece covers, seen from above"""
+def cover(H, A, grow=1, tops=False):
+    """cells of the map that a piece covers, seen from above (tops: how high it stands there, -99: nothing)"""
     m = np.full(H.shape, -99., np.float32)
     for p in A:
         if p["piece"].startswith(("boulder", "talus")):
             continue
-        hero = p["set"] == "hero"; g = P.hero(p)["top"] if hero else buried.grid(p["piece"]); k = g.shape[0] // 2; r = int((k if hero else min(k, 62)) * p["scale"] * 1.1 / CELL) + 1
+        hero = p["set"] in ("hero", "crust"); g = P.hero(p)["top"] if hero else buried.grid(p["piece"]); k = g.shape[0] // 2; r = int((k if hero else min(k, 62)) * p["scale"] * 1.1 / CELL) + 1
         j, i = C.ij(p["x"], p["z"]); a, b = int(j), int(i); s0, s1 = slice(max(0, a - r), min(C.N, a + r + 2)), slice(max(0, b - r), min(C.N, b + r + 2)); yy, xx = np.mgrid[s0, s1]
         dz, dx = (yy - j) * CELL, (xx - i) * CELL; y = np.radians(p["yaw"]); sc = p["scale"]; u, v = (dx * np.cos(y) + dz * np.sin(y)) / sc * (-1 if p.get("mirror") else 1), (-dx * np.sin(y) + dz * np.cos(y)) / sc
         jj, ii = np.round(v).astype(int) + k, np.round(u).astype(int) + k; ok = (jj >= 0) & (ii >= 0) & (jj < g.shape[0]) & (ii < g.shape[1]); t = np.where(ok, g[np.clip(jj, 0, g.shape[0] - 1), np.clip(ii, 0, g.shape[1] - 1)], -99.)
         q = m[s0, s1]; np.maximum(q, np.where(t > -50, t * sc + p["base"] - p["sink"], -99.), out=q)
+    if tops:
+        return m
     c = m > H - .5
     return ndimage.binary_closing(c, iterations=grow) if grow else c
 

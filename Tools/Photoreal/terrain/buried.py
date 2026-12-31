@@ -45,12 +45,18 @@ def spots():
 
 def over(A, H, S):
     """[(place in S, index in A, metres of rock over it)]"""
-    T = cKDTree([(p["x"], p["z"]) for p in A]); bad = []
+    T = cKDTree([(p["x"], p["z"]) for p in A]); bad = []; skin = [n for n, p in enumerate(A) if p["set"] == "crust"]
     for s, (x, z, kind) in enumerate(S):
         h = float(P.at(H, np.array([x]), np.array([z]))[0])
+        for n in skin:
+            p = A[n]
+            if max(abs(x - p["x"]), abs(z - p["z"])) < 91:
+                t = float(P.hero(p)["top"][int(round(z - p["z"])) + 200, int(round(x - p["x"])) + 200])
+                if t > h + .6:
+                    bad.append((s, n, t - h))
         for n in T.query_ball_point((x, z), 75):
             p = A[n]
-            if p["set"] in ("tor", "hero"):                                  # these carry the spot on their top (world.spots, placements.massif)
+            if p["set"] in ("tor", "hero", "crust"):                                  # these carry the spot on their top (world.spots, placements.massif)
                 continue
             y = np.radians(p["yaw"]); dx, dz = x - p["x"], z - p["z"]; sc = p["scale"]
             a, m = (dx * np.cos(y) + dz * np.sin(y)) / sc * (-1 if p.get("mirror") else 1), (-dx * np.sin(y) + dz * np.cos(y)) / sc

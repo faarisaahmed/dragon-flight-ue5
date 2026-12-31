@@ -694,6 +694,16 @@ def loose(N8, N4, out):
     return o
 
 
+def seat(H, H4, A):
+    """the blocks round the foot of a whole rock go down onto the finished ground (of both maps the lower), a third of their height into it"""
+    n = 0
+    for p in A:
+        if p["set"] == "apron":
+            a, c = extent(p["piece"]); g = min(float(at(N, np.array([p["x"]]), np.array([p["z"]]))[0]) for N in (H, H4)); b = round(g - .33 * (c - a)[2] * p["scale"] - a[2] * p["scale"], 2); n += abs(b - p["base"]) > .3; p["base"] = b
+    print(f"  {n} blocks at the foot of the plug set down again", flush=True)
+    return A
+
+
 def extent(k, _c={}):
     """corners of the exported file: across, into the land, up"""
     if k not in _c:
@@ -792,7 +802,7 @@ def hanging(H, A, share=.10):
     for n, p in enumerate(A):
         if p["piece"].startswith(("boulder", "talus")):
             continue
-        big = p["set"] == "hero"; g = hero(p)["top"] if big else buried.grid(p["piece"]); k = g.shape[0] // 2; sc = p["scale"]; r = int((k if big else min(k, 70)) * sc * 1.1 / CELL) + 1; j, i = (p["z"] + S / 2) / CELL, (p["x"] + S / 2) / CELL
+        big = p["set"] in ("hero", "crust"); g = hero(p)["top"] if big else buried.grid(p["piece"]); k = g.shape[0] // 2; sc = p["scale"]; r = int((k if big else min(k, 70)) * sc * 1.1 / CELL) + 1; j, i = (p["z"] + S / 2) / CELL, (p["x"] + S / 2) / CELL
         s0, s1 = slice(max(0, int(j) - r), min(N_, int(j) + r + 2)), slice(max(0, int(i) - r), min(N_, int(i) + r + 2)); yy, xx = np.mgrid[s0, s1]; dz, dx = (yy - j) * CELL, (xx - i) * CELL; y = np.radians(p["yaw"])
         u, v = (dx * np.cos(y) + dz * np.sin(y)) / sc * (-1 if p.get("mirror") else 1), (-dx * np.sin(y) + dz * np.cos(y)) / sc; jj, ii = np.round(v).astype(int) + k, np.round(u).astype(int) + k; ok = (jj >= 0) & (ii >= 0) & (jj < g.shape[0]) & (ii < g.shape[1])
         t = np.where(ok, g[np.clip(jj, 0, g.shape[0] - 1), np.clip(ii, 0, g.shape[1] - 1)], -99.); on = t > -50; t = np.where(on, t * sc + p["base"] - p["sink"], -99.).astype(np.float32); a, b, w = one[s0, s1], two[s0, s1], who[s0, s1]; up = t > a; b[:] = np.where(up, a, np.maximum(b, t)); w[up] = n; a[up] = t[up]
@@ -843,7 +853,7 @@ def after():
         if not bad:
             break
         A = [q for n, q in enumerate(A) if n not in bad]; print(f"  after: {len(bad)} buttresses over a drop taken away", flush=True)
-    doc["placements"] = A; doc["counts"] = {}
+    doc["placements"] = seat(H, H4, A); doc["counts"] = {}
     for p in A:
         doc["counts"][p["piece"]] = doc["counts"].get(p["piece"], 0) + 1
     json.dump(doc, open(f + ".tmp", "w"), separators=(",", ":")); os.replace(f + ".tmp", f)
@@ -909,7 +919,7 @@ def main():
     names = [a for a in sys.argv[1:] if not a.startswith("--")]
     old = C.read_r16(os.path.join(C.OLD, "Heightmap_8129.r16"))
     H = C.read_r16(os.path.join(C.CACHE, "wet.r16")); keep = np.load(os.path.join(C.CACHE, "keep.npy")); shel = np.load(os.path.join(C.CACHE, "shelter.npy"))
-    W = world_json()
+    W = world_json(); import hills; H = hills.second(H, keep, W)
     T, big = isles.tiles(old)
     out, used = [], {}
     ds = (ndimage.distance_transform_edt(H > 0) * CELL).astype(np.float32)

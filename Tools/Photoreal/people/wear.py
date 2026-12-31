@@ -452,7 +452,8 @@ def dress(cid, shawl=None, short=False):
             q = s.sheet(n, g[n], 0.0140 if n == "sash" else 0.0120); s.carry(n); s.lie(n, [k for k in lay if k != "sash"], reach=0.06, smooth=12); lay.append(n)
     if "cape" in g:
         q = s.sheet("cape", g["cape"], 0.0150); s.carry("cape"); s.lie("cape", lay, reach=0.06, smooth=26)
-        q = s.sheet("hood", gusset(g["hood"]), 0.0120); s.carry("hood"); y = q["T"][s.i0]; H = q["W"].copy(); s.lie("hood", ("cape",), reach=0.02, smooth=10); hz = (B.skinmats(s.idle)[B.bi["head"]] @ np.r_[B.H("head"), 1])[2]; a = np.clip((y[:, 2] - (hz - 0.06)) / 0.05, 0, 1)[:, None]; h = np.zeros_like(H); h[:, B.bi["head"]] = 1; V = q["W"] * (1 - a) + h * a; A = fitw.adj(q["F"], len(V))
+        import scarf as SC
+        q = s.sheet("hood", gusset(SC.slack(g["hood"], B)), 0.0110); s.carry("hood"); y = q["T"][s.i0]; H = q["W"].copy(); s.lie("hood", ("cape",), reach=0.02, smooth=10); hz = (B.skinmats(s.idle)[B.bi["head"]] @ np.r_[B.H("head"), 1])[2]; a = np.clip((y[:, 2] - (hz - 0.06)) / 0.05, 0, 1)[:, None]; h = np.zeros_like(H); h[:, B.bi["head"]] = 1; V = q["W"] * (1 - a) + h * a; A = fitw.adj(q["F"], len(V))
         for _ in range(8):
             V = 0.5 * V + 0.5 * A(V)
         q["W"] = top4(V); q["bind"] = unlbs(B.skinmats(s.idle), q["W"], y)
@@ -474,7 +475,7 @@ def dress(cid, shawl=None, short=False):
     if fem:
         stockings(s)
         import scarf as SC
-        q = s.sheet("kerchief", SC.scarf(B, gusset), 0.0072); q["T"] = {s.i0: lbs(B.skinmats(s.idle), q["W"], q["x"])}; q["bind"] = q["x"]
+        q = s.sheet("kerchief", SC.scarf(B, gusset), 0.0064); q["T"] = {s.i0: lbs(B.skinmats(s.idle), q["W"], q["x"])}; q["bind"] = q["x"]
     P = {}
     for n, q in s.g.items():
         for k in ("F", "uv", "pid", "W", "bind", "x"):

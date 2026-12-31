@@ -154,8 +154,11 @@ def main():
 def stones(m, start, W, B):
     """the loose stones and boulders follow the ground that was changed under them; those that would lie inside a house are taken out"""
     was = Map.__new__(Map); was.path, was.H, was.n, was.c = m.path, start, m.n, m.c; H = [b for p, b in zip(W, B) if b is not None and p["kind"] not in FREE]
-    for name in ("field", "stone", "cliff"):
-        f = os.path.join(WORLD, name + "_placements.json"); J = json.load(open(f)); R = J["placements"] if name == "cliff" else J["rows"]; k = [i for i, r in enumerate(R) if name != "cliff" or r["piece"].startswith("boulder")]
+    for name in ("field", "bed", "stone", "cliff"):
+        f = os.path.join(WORLD, name + "_placements.json")
+        if not os.path.exists(f):
+            continue
+        J = json.load(open(f)); R = J["placements"] if name == "cliff" else J["rows"]; k = [i for i, r in enumerate(R) if name != "cliff" or r["piece"].startswith("boulder")]
         if name == "cliff":
             x, z, s = (np.array([R[i][q] for i in k], float) for q in ("x", "z", "scale"))
         else:

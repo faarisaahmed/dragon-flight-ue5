@@ -15,10 +15,11 @@ NC = 8
 
 def geometry(cid, p):
     rng = np.random.default_rng(sum(map(ord, cid)) + 5); n = len(p["x"]) // 8; x = p["x"].reshape(n, 8, 3).astype(float); c = 0.5 * (x[:, 0::2] + x[:, 1::2]); r0 = np.abs(c[:, 0, 0]); keep = np.nonzero(rng.random(n) < WHO[cid][2] * (0.4 + 0.6 * np.clip((r0 - np.percentile(r0, 1)) / 0.012, 0, 1)))[0]
+    lone = cKDTree(c[:, 0]).query(c[keep, 0], k=min(6, n))[0][:, -1]; r1 = r0[keep]; keep = keep[(lone < 2.2 * np.median(lone)) & (r1 > np.percentile(r0, 3))]          # no single dark strokes beside the brow
     ax = c[:, 3] - c[:, 0]; L = np.linalg.norm(ax, axis=1, keepdims=True); t = ax / np.maximum(L, 1e-9); w = x[:, 1] - x[:, 0]; w -= (w * t).sum(1, keepdims=True) * t; w /= np.maximum(np.linalg.norm(w, axis=1, keepdims=True), 1e-9)
     X, U, src = [], [], []; most = 430; per = max(1, int(np.ceil(most / max(len(keep), 1)))); per = min(per, 3); keep = keep if len(keep) * per <= most else rng.permutation(keep)[: most // per]
     for k in range(per):
-        i = keep; m = len(i); along, side = rng.normal(0, 0.0011, (m, 1)), rng.normal(0, 0.0010, (m, 1)); q = c[i] + (t[i] * along + w[i] * side)[:, None]; s = rng.uniform(0.62, 1.0, m)[:, None, None]; q = q[:, :1] + (q - q[:, :1]) * s
+        i = keep; m = len(i); along, side = rng.normal(0, 0.0011 + 0.0010 * (k > 0), (m, 1)), rng.normal(0, 0.0010 + 0.0009 * (k > 0), (m, 1)); q = c[i] + (t[i] * along + w[i] * side)[:, None]; s = rng.uniform(0.62, 1.0, m)[:, None, None]; q = q[:, :1] + (q - q[:, :1]) * s
         a = rng.normal(0, 0.10, m)[:, None, None]; r = np.linspace(0, 1, 4)[None, :, None]; q = q + w[i][:, None] * a * r ** 1.5 * L[i][:, None] * s; h = 0.00055 * np.sign(rng.random(m) - 0.5)[:, None, None]; e = np.stack([q - w[i][:, None] * h, q + w[i][:, None] * h], 2); X.append(e.reshape(m, 8, 3))
         cell = rng.integers(0, NC, m); v = np.repeat(1 - np.linspace(0, 1, 4), 2); u = (cell[:, None] + np.tile([0.03, 0.97], 4)) / NC; U.append(np.stack([u, np.tile(v, (m, 1))], 2)); src.append(i)
     X, U, src = np.concatenate(X), np.concatenate(U), np.concatenate(src); m = len(X); T = np.array([[2 * j + a for a in q] for j in range(3) for q in ((0, 1, 3), (0, 3, 2))]); F = (T[None] + 8 * np.arange(m)[:, None, None]).reshape(-1, 3)

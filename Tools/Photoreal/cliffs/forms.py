@@ -47,7 +47,7 @@ def line(x, y, L):
 def solid(T, lo, st, zlo, zhi, g=1.):
     """signed field of what lies under the height T, on a grid of g metres"""
     k = max(1, int(round(g / st))); t = T[::k, ::k]; z = np.arange(zlo, zhi + g, g); v = t[:, :, None] > z[None, None]
-    a = ndi.distance_transform_edt(v) - ndi.distance_transform_edt(~v); a = np.where(v, a - .5, a + .5) * g
+    a = ndi.distance_transform_edt(~v) - ndi.distance_transform_edt(v); a = np.where(v, a + .5, a - .5) * g                    # < 0 in the rock (it was the other way round: every cut stood out as a swelling)
     near = np.clip(z[None, None] - t[:, :, None], -g, g); a = np.where(np.abs(a) < 1.2 * g, .5 * a + .5 * near, a)
     return a.astype("f4"), (lo[0], lo[1], zlo), g
 
@@ -140,7 +140,7 @@ def klakkr_top(gr, st=.5):
     # the pile: a few thick flows on the rock, thinner ones where its foot goes down to the sea; all of them dip the same way
     fl = [(-1., "massive", .95, .3, 0.), (7., "blocky", 1., .2, .4), (13., "massive", 1.04, .2, .3), (24., "blocky", .96, .45, .9), (30., "massive", 1.05, .15, .3), (44., "slabs", .98, .4, .6), (52., "massive", 1.03, .2, 1.4), (74., "massive", 1., .15, 1.), (81., "blocky", .95, .5, 2.2),
           (118., "columns", 1.05, .1, .8), (127., "blocky", .96, .5, 2.6), (166., "massive", 1.02, .15, 1.2), (174., "slabs", .94, .55, 2.4), (212., "massive", 1.05, .1, .8), (220., "blocky", .95, .45, 1.8), (330., "massive", 1.02, .2, 0.)]
-    C_ = M.contacts(fl, 41, lo, hi, DIP, 1.8); near = 1 - sm(4, 18, ndi.maximum_filter(T, size=int(11 / st)) - T); U = T
+    fl = [(a, b_, 1 + (c - 1) * 2.6, d_, e_ * 1.5) for a, b_, c, d_, e_ in fl]; C_ = M.contacts(fl, 41, lo, hi, DIP, 1.8); near = 1 - sm(4, 18, ndi.maximum_filter(T, size=int(11 / st)) - T); U = T
     pick = [i for i, q in enumerate(fl) if q[4] >= .8 and q[0] > 40]; U = beds(T, C_[pick], rng, x, y, (.62 + .10 * sm(-10, 40, x)) * (1 - near) * sm(8, 45, T - L), .52); T = np.minimum(U, T + 9)
     # down to the sea on the bay's side: the same beds as broken steps, 2 to 10 m, on the slope of the land, dying out to both ends
     foot = L + 1.0 + 3.2 * n1 + 1.0 * n2; low = [i for i, q in enumerate(fl) if q[0] < 90]; S_ = beds(foot, C_[low], rng, x, y, 1.1, .74); win = sm(-2212, -2168, wz) * (1 - sm(-1995, -1952, wz)) * (1 - sm(-30, 6, x)); S_ = np.where(L > .2, S_, L - 4) - 7 * (1 - win) - 5 * sm(1.0, 1.9, -(n3 + .4 * n1)); T = np.maximum(T, S_)
@@ -270,7 +270,7 @@ def flow_long_b(b, h, tris):
 @form
 def klakkr(b, h, tris):
     """Vardvik's plug: one leaning fin with a broken crest that falls to the north, a long back to the saddle on the land side, an arm to the west, its lowest beds going down to the sea in broken steps, a lookout below the main tooth"""
-    gr = b.ground = ground_of(); T, lo, x, y, fl = klakkr_top(gr); sd = solid(np.maximum(T, -20), lo, .5, -8., 262.); K = crag.Crag(sd, fl, 41, ground=gr, dip=DIP, zmin=-6., wob=1.8, shelves=[(212. - ORG[0], ORG[1] + 2054.3, 228.35, 7.5, 6., 1.2), (215. - ORG[0], ORG[1] + 2144., 150.7, 6., 5., 1.5)])
-    M.build(b, K, h or .25, tris or 1_800_000, dict(guano=.14, green=.40, gold=.24, pale=.14, mauve=.14, ochre=.18, wet=.50, tone=.84, tide=True), ground=gr, cover=1.05, thick=3.0, steep=1.25, lean=.95, rough_=1.9, bury=3.)
+    gr = b.ground = ground_of(); T, lo, x, y, fl = klakkr_top(gr); sd = solid(np.maximum(T, -20), lo, .5, -8., 262.); K = crag.Crag(sd, fl, 41, ground=gr, dip=DIP, zmin=-6., wob=1.8, shelves=[(212. - ORG[0], ORG[1] + 2054.3, 228.35, 7.5, 6., 1.2), (215. - ORG[0], ORG[1] + 2144., 150.7, 6., 5., 1.5)], facets="soft", seam=2.0)
+    M.build(b, K, h or .25, tris or 1_800_000, dict(guano=.14, green=.34, gold=.24, pale=.05, mauve=.16, ochre=.20, wet=.55, tone=.68, tide=True), ground=gr, cover=1.05, thick=3.0, steep=1.25, lean=.95, rough_=1.9, bury=3.)
     c = (0., 0., 130.)
     return [((-330., -330., 60.), c, 40), ((-420., 60., 25.), (-20, 0, 105.), 40), ((330., -120., 190.), c, 40), ((120., 330., 230.), c, 40), ((-10., -10., 640.), (0., 5., 100.), 40), ((-100., -75., 95.), (-20., -30., 120.), 35)]

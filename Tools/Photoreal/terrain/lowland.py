@@ -9,7 +9,7 @@ import os
 import fx
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-GR, WD = os.path.join(ROOT, "Data", "Photoreal", "Ground"), os.path.join(ROOT, "Data", "Photoreal", "World")
+GR, WD = os.path.join(ROOT, "Data", "Photoreal", "Ground"), os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World")
 LOW = json.load(open(os.path.join(GR, "Low", "low.json"))) if os.path.exists(os.path.join(GR, "Low", "low.json")) else {}
 LAY = json.load(open(os.path.join(GR, "layers.json")))
 P = dict(

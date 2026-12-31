@@ -25,6 +25,8 @@ def share(im, lim):
 
 want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for f in sorted(glob.glob(os.path.join(KIT, "*.glb"))):
+    if os.path.basename(f).startswith("crust_"):                              # view.py takes these as they are
+        continue
     n = os.path.basename(f)[:-4]
     o = os.path.join(OUT, n + ".blend")
     if (want and n not in want) or (os.path.exists(o) and os.path.getmtime(o) > os.path.getmtime(f)):

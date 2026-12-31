@@ -16,14 +16,14 @@ AREAS = {"home bay": (-1500, 1900, -3900, -700), "Fuglabjarg": (-7400, -3600, -1
 def top(H, A, box):
     x0, x1, z0, z1 = box; x, z = np.arange(x0, x1, 1.), np.arange(z0, z1, 1.); c_ = C.S / (H.shape[0] - 1); land = ndimage.map_coordinates(H, np.meshgrid((z + C.S / 2) / c_, (x + C.S / 2) / c_, indexing="ij"), order=1); mesh = np.full(land.shape, -99., np.float32)
     for p in A:
-        r = 80 * p["scale"] * 1.42 if p["set"] != "hero" else 200
+        r = 80 * p["scale"] * 1.42 if p["set"] not in ("hero", "crust") else 200 if p["set"] == "hero" else 95
         if not (x0 - r < p["x"] < x1 + r and z0 - r < p["z"] < z1 + r):
             continue
         a, b, c, d = max(0, int(p["z"] - r - z0)), min(len(z), int(p["z"] + r - z0)), max(0, int(p["x"] - r - x0)), min(len(x), int(p["x"] + r - x0))
         if b <= a or d <= c:
             continue
         dz, dx = np.meshgrid(z[a:b] - p["z"], x[c:d] - p["x"], indexing="ij"); y = np.radians(p["yaw"]); sc = p["scale"]; u, m = (dx * np.cos(y) + dz * np.sin(y)) / sc * (-1 if p.get("mirror") else 1), (-dx * np.sin(y) + dz * np.cos(y)) / sc
-        g = P.hero(p)["top"] if p["set"] == "hero" else buried.grid(p["piece"]); k = g.shape[0] // 2; t = ndimage.map_coordinates(g, [m + k, u + k], order=0, cval=-99.); q = mesh[a:b, c:d]; np.maximum(q, np.where(t > -50, t * sc + p["base"] - p["sink"], -99), out=q)
+        g = P.hero(p)["top"] if p["set"] in ("hero", "crust") else buried.grid(p["piece"]); k = g.shape[0] // 2; t = ndimage.map_coordinates(g, [m + k, u + k], order=0, cval=-99.); q = mesh[a:b, c:d]; np.maximum(q, np.where(t > -50, t * sc + p["base"] - p["sink"], -99), out=q)
     return land, mesh
 
 

@@ -6,7 +6,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 OLD = os.path.join(ROOT, "Data", "World")                       # today's world: read only
-OUT = os.path.join(ROOT, "Data", "Photoreal", "World")
+OUT = os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World")          # WORLD_DIR: a copy, for trials
 GROUND = os.path.join(ROOT, "Data", "Photoreal", "Ground")
 CACHE = os.path.join(ROOT, "Data", "Photoreal", "_cache", "terrain")
 REVIEW = os.path.join(ROOT, "Data", "Photoreal", "_review", "terrain")

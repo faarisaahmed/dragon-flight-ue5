@@ -105,6 +105,8 @@ def decimate(p, target):
     for s in range(len(C.SLOTS)):
         me.materials.append(None)
     me.uv_layers.new(name="u").data.foreach_set("uv", p["uv"].astype("f4").ravel())
+    if "uv2" in p:
+        me.uv_layers.new(name="v").data.foreach_set("uv", p["uv2"].astype("f4").ravel())
     me.polygons.foreach_set("material_index", p["slot"].astype("i4"))
     o = bpy.data.objects.new("d", me); bpy.context.scene.collection.objects.link(o)
     m = o.modifiers.new("d", "DECIMATE"); m.ratio = target / n; m.use_collapse_triangulate = True
@@ -121,7 +123,9 @@ def decimate(p, target):
     e.loop_triangles.foreach_get("vertices", F); e.loop_triangles.foreach_get("loops", l); e.loop_triangles.foreach_get("material_index", mi)
     x = np.empty(len(e.vertices) * 3, "f4"); e.vertices.foreach_get("co", x); x = x.reshape(-1, 3)
     u = np.empty(len(e.loops) * 2, "f4"); e.uv_layers[0].data.foreach_get("uv", u)
-    N = np.empty(len(e.loops) * 3, "f4"); e.corner_normals.foreach_get("vector", N)
+    N = np.empty(len(e.loops) * 3, "f4"); e.corner_normals.foreach_get("vector", N); more = {}
+    if "uv2" in p:
+        u2 = np.empty(len(e.loops) * 2, "f4"); e.uv_layers[1].data.foreach_get("uv", u2); more["uv2"] = u2.reshape(-1, 2)[l].reshape(-1, 3, 2); more["col"] = np.tile(p["col"][0, 0], (k, 3, 1))
     kd = KDTree(len(p["x"]))
     for i, v in enumerate(p["x"]):
         kd.insert(v, i)
@@ -129,17 +133,42 @@ def decimate(p, target):
     W = np.zeros((len(x), p["W"].shape[1]), "f4")
     # normals of the full mesh: the corner nearest in place and direction would need care at seams; the vertex mean is enough here
     vn = np.zeros((len(p["x"]), 3)); np.add.at(vn, p["F"].ravel(), p["N"].reshape(-1, 3))
-    Nv = np.zeros((len(x), 3))
+    Nv = np.zeros((len(x), 3)); sh = {q: np.zeros((len(x), 3), "f4") for q in KEYS if q in p}
     for i, v in enumerate(x):
+        t = 0
         for _, j, d in kd.find_n(v, 3):
-            w = 1 / (d + 1e-4); W[i] += p["W"][j] * w; Nv[i] += vn[j] * w
+            w = 1 / (d + 1e-4); W[i] += p["W"][j] * w; Nv[i] += vn[j] * w; t += w
+            for q in sh:
+                sh[q][i] += p[q][j] * w
+        for q in sh:
+            sh[q][i] /= t
     W /= W.sum(1, keepdims=True); Nv /= np.maximum(np.linalg.norm(Nv, axis=1, keepdims=True), 1e-9)
     F = F.reshape(-1, 3)
-    return dict(x=x, F=F, N=Nv[F].astype("f4"), uv=u.reshape(-1, 2)[l].reshape(-1, 3, 2), slot=mi, W=W)
+    return dict(x=x, F=F, N=Nv[F].astype("f4"), uv=u.reshape(-1, 2)[l].reshape(-1, 3, 2), slot=mi, W=W, **more, **sh)
+
+
+def whole(p0, p, share):
+    """A coarser level is made anew from the pattern (make.py). Where a sheet lost a piece there (the Gaelic woman's shawl is folded over at the pin, and the cut of
+    the flat pattern failed on it), it is thinned from the full sheet instead."""
+    nm = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(p0["parts"]))]; ar = lambda q, i: np.linalg.norm(np.cross(*(q["x"][q["F"][q["part"] == i]][:, k] - q["x"][q["F"][q["part"] == i]][:, 0] for k in (1, 2))), axis=1).sum() / 2
+    for i, n in enumerate(nm):
+        if n not in SHEETS or not (p0["part"] == i).any() or ar(p, i) > 0.88 * ar(p0, i):
+            continue
+        a = sub(p, p["part"] != i); b = decimate(sub(p0, p0["part"] == i), int((p0["part"] == i).sum() * share)); o = len(a["x"]); print(f"   {n}: {ar(p, i):.3f} of {ar(p0, i):.3f} m2 left in the coarse level, thinned from the full one: {len(b['F'])} tris", flush=True)
+        q = dict(a); m = len(b["F"]); b["part"] = np.full(m, i, a["part"].dtype); b["mi"] = np.full(m, 0, a["mi"].dtype)
+        for k in a:
+            if k in b:
+                q[k] = np.concatenate([a[k], b[k] + (o if k == "F" else 0)]).astype(a[k].dtype)
+        p = q
+    return p
+
+
+SHEETS = ("coat", "tunic", "kirtle", "jerkin", "mail", "apron", "sash", "cape", "hood", "aventail", "cloak", "kerchief")
 
 
 def pieces(cid, lod):
     P = np.load(os.path.join(C.CACHE, cid + "_c.npz"), allow_pickle=True)["P"].item()
+    full = P["outfit"]
     if lod:
         P["outfit"] = P[f"outfit{lod}"]
     P.pop("outfit1", None); P.pop("outfit2", None)
@@ -147,9 +176,12 @@ def pieces(cid, lod):
     for n, p in P.items():
         p = dict(p)
         p["uv"], p["slot"] = slots(n, p)
+        if lod and n == "outfit":
+            g = dict(full); g["uv"], g["slot"] = slots(n, g); p = whole(g, p, (0, 0.36, 0.13)[lod])
         if lod and n in ("hair", "beard"):
-            p = thin(p, (0, 0.42, 0.11)[lod])
-            if lod == 2:
+            few = n == "hair" and len(p["F"]) < 3500                             # only the hair at the brow: thinned as hard as a head of hair it falls to single strands
+            p = thin(p, (0, 0.42, 0.24 if few else 0.11)[lod])
+            if lod == 2 and not few:
                 p = decimate(p, max(60, int(len(p["F"]) * 0.5)))
         elif lod and n in ("brows", "lashes"):
             if lod == 2 and n == "lashes":
@@ -167,7 +199,38 @@ def pieces(cid, lod):
             o = len(q[0]["x"])
             p = {k: np.concatenate([q[0][k], q[1][k] + (o if k == "F" else 0)]) for k in q[0]}
         out[n] = p
+    if lod:
+        under(cid, out, (0, 0.020, 0.032)[lod], (0, 0.004, 0.012)[lod])
     return out
+
+
+OVER = ("kirtle", "coat", "tunic", "jerkin", "cloak", "cape")
+
+
+def under(cid, out, near, need):
+    """Thinned sheets cut the corners of what they lie on. Skin and shift are drawn in until they are below the garment over them (skin by `need`, the shift by a third of it), and the
+    apron is lifted off the skirt. Hands, neck and head stay as they are."""
+    o = out["outfit"]; pn = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(o["parts"]))]; lay = np.full(len(o["x"]), -1); lay[o["F"].ravel()] = np.repeat(o["part"], 3); of = lambda *n: [i for i, q in enumerate(pn) if q in n]
+    FREE = [i for i, q in enumerate(np.load(os.path.join(C.CACHE, cid + "_c.npz"), allow_pickle=True)["bones"]) if str(q).startswith(("hand", "thumb", "index", "middle", "ring", "pinky", "neck", "head"))]
+    a, b = np.meshgrid(np.arange(9) / 8, np.arange(9) / 8); k = a + b <= 1.0001; a, b = a[k], b[k]
+    for n, sel, other, sign, gap in (("outfit", of("shift"), OVER, 1, need / 3), ("body", None, OVER, 1, need), ("body", None, ("shift",), 1, need / 3), ("outfit", of("apron"), ("kirtle",), -1, need / 2)):
+        if sel is not None and not sel:
+            continue
+        if not of(*other):
+            continue
+        T = o["x"][o["F"][np.isin(o["part"], of(*other))]].astype(float); fn = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]); fn /= np.maximum(np.linalg.norm(fn, axis=1), 1e-12)[:, None]; c = (T[:, None, 0] * (1 - a - b)[None, :, None] + T[:, None, 1] * a[None, :, None] + T[:, None, 2] * b[None, :, None]).reshape(-1, 3); cn = np.repeat(fn, len(a), 0); t = KDTree(len(c))
+        for i, q in enumerate(c.tolist()):
+            t.insert(q, i)
+        t.balance(); p = out[n]; x = p["x"].astype(float); w = np.unique(np.round(x, 5), axis=0, return_inverse=True)[1].reshape(-1); T1 = x[p["F"]]; f1 = np.cross(T1[:, 1] - T1[:, 0], T1[:, 2] - T1[:, 0]); vn = np.zeros((w.max() + 1, 3))
+        for j in range(3):
+            np.add.at(vn, w[p["F"][:, j]], f1)
+        vn = (vn / np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12))[w]; hit = [t.find_n(q, 12) for q in x.tolist()]; d = np.array([[r[2] for r in q] for q in hit]); i = np.array([[r[1] for r in q] for q in hit]); nn = cn[i]; h = ((x[:, None] - c[i]) * nn).sum(-1)
+        ok = (d < near) & ((nn * vn[:, None]).sum(-1) > 0.3) & (d - np.abs(h) < 0.006); push = np.where(ok, sign * h + gap, 0).max(1).clip(0, near)
+        if sel is not None:
+            push = push * np.isin(lay, sel)
+        else:
+            push = np.minimum(push, 0.018) * (p["W"][:, FREE].sum(1) < 0.25)
+        g = np.zeros(w.max() + 1); np.maximum.at(g, w, push); p["x"] = (x - sign * vn * g[w][:, None]).astype(p["x"].dtype)
 
 
 def build(cid, lod, rig, bones, mats):
