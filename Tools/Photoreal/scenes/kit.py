@@ -66,7 +66,11 @@ def hazed(t, m, b):
     if al:
         f = t.math("MULTIPLY", f, al.inputs["Alpha"].links[0].from_socket)
     c = t.math("POWER", t.math("MAXIMUM", t.vec("DOT_PRODUCT", geo.outputs["Incoming"], tuple(-q for q in AIR["sun"])), 0.), AIR["g"])
-    t.link(t.mix(c, (*AIR["col"], 1.), (*(a + q for a, q in zip(AIR["col"], AIR["glow"])), 1.)), e.inputs[0])
+    col = (*AIR["col"], 1.)
+    if AIR.get("strip"):                                                                       # the air far off has the colour of the sky above it in that direction
+        q = t.new("ShaderNodeSeparateXYZ"); t.link(geo.outputs["Incoming"], q.inputs[0]); an = t.math("ARCTAN2", t.math("MULTIPLY", q.outputs[1], -1.), t.math("MULTIPLY", q.outputs[0], -1.)); u = t.math("DIVIDE", t.math("SUBTRACT", math.pi - AIR["turn"], an), 2 * math.pi)
+        v = t.new("ShaderNodeCombineXYZ"); t.link(u, v.inputs[0]); v.inputs[1].default_value = .5; x = t.new("ShaderNodeTexImage"); x.image = bpy.data.images[AIR["strip"]]; t.link(v.outputs[0], x.inputs[0]); col = x.outputs[0]
+    t.link(t.vec("ADD", col, t.vec("SCALE", AIR["glow"], scale=c)), e.inputs[0])
     t.link(t.math("MULTIPLY", f, cam), mx.inputs[0]); t.link(b.outputs[0] if hasattr(b, "outputs") else b, mx.inputs[1]); t.link(e.outputs[0], mx.inputs[2])
     t.link(mx.outputs[0], out.inputs[0])
 
@@ -106,6 +110,11 @@ def lean():
     for m in bpy.data.materials:
         if not m.get("lit"):                                                         # the haze is an emission: without this every triangle of the picture is a lamp in Cycles' light tree (14 GB)
             m.cycles.emission_sampling = "NONE"
+        for b in (n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED") if m.use_nodes else ():               # 17 km from the origin a float is 2 mm: light walking through skin goes astray there and faces turn orange
+            w = b.inputs["Subsurface Weight"]
+            for q in list(w.links):
+                m.node_tree.links.remove(q)
+            w.default_value = 0.
     print("pictures left on the disk:", n, flush=True)
 
 
@@ -121,12 +130,15 @@ def haze_all():
     print("air on", n, "materials", flush=True)
 
 
-def sky(light, turn=0., sun=None, strength=1., exposure=0., haze=30000., H=600., eye=2., col=(1., 1., 1.), glow=0., look="AgX - Medium High Contrast", lamp=(1., .93, .84), angle=.55, el=None, amb=None, sat=1.):
+def sky(light, turn=0., sun=None, strength=1., exposure=0., haze=30000., H=600., eye=2., col=(1., 1., 1.), glow=0., look="AgX - Medium High Contrast", lamp=(1., .93, .84), angle=.55, el=None, amb=None, sat=1., heading=None):
     """a photographed sky (Poly Haven, CC0) and, with `sun`, its sun as a lamp of that strength where the picture has it (el: its height set by hand). turn: degrees about the zenith"""
     path = os.path.join(S.CACHE, "hdri", S.LIGHTS.get(light, (light,))[0] + "_4k.hdr"); im = bpy.data.images.load(path, check_existing=True); w, h = im.size
     px = np.empty(w * h * 4, "f4"); im.pixels.foreach_get(px); px = px.reshape(h, w, 4)
     band = np.minimum(px[h // 2 + 4:h // 2 + h // 30, :, :3], 3).mean((0, 1)); lum = TV.ndblur(px[..., :3].sum(2)); r, c = divmod(int(np.argmax(lum[h // 2:])), w); r += h // 2
-    e, az = (r + .5) / h * math.pi - math.pi / 2, (c + .5) / w * 2 * math.pi; e = rad(el) if el is not None else e; ph = math.pi - az - rad(turn)
+    e, az = (r + .5) / h * math.pi - math.pi / 2, (c + .5) / w * 2 * math.pi; e = rad(el) if el is not None else e
+    if heading is not None:                                                                    # where the sun shall stand
+        turn = math.degrees(math.pi - az) - 90 + heading
+    ph = math.pi - az - rad(turn)
     d = (math.cos(ph) * math.cos(e), math.sin(ph) * math.cos(e), math.sin(e))
     print("sun heading", round((90 - math.degrees(ph)) % 360), "height", round(math.degrees(e)), "horizon", np.round(band, 2), flush=True)
     S.world(light, turn) if light in S.LIGHTS else None
@@ -141,6 +153,10 @@ def sky(light, turn=0., sun=None, strength=1., exposure=0., haze=30000., H=600.,
         q = bpy.data.objects.new("sun", bpy.data.lights.new("sun", "SUN")); q.data.energy, q.data.angle, q.data.color = sun, rad(angle), lamp
         q.rotation_euler = Vector(d).to_track_quat("Z", "Y").to_euler(); sc.collection.objects.link(q)
     sc.view_settings.exposure, sc.view_settings.look = exposure, look
+    q = np.minimum(px[h // 2 + 6:h // 2 + h // 70, :, :3], 4.).mean(0).reshape(256, w // 256, 3).mean(1); k = np.exp(-.5 * (np.arange(-24, 25) / 8.) ** 2); k /= k.sum(); q = np.stack([np.convolve(np.r_[q[-24:, i], q[:, i], q[:24, i]], k, "valid") for i in range(3)], 1)
+    if sat != 1.:
+        g = q.mean(1, keepdims=True); q = g + (q - g) * sat
+    o = bpy.data.images.new("horizon", 256, 1, float_buffer=True); o.colorspace_settings.name = "Non-Color"; o.pixels.foreach_set(np.concatenate([q * strength * np.array(col), np.ones((256, 1))], 1).astype("f4").ravel()); o.update(); o.pack(); o.use_fake_user = True; AIR.update(strip="horizon", turn=rad(turn))
     AIR.update(col=tuple(float(a) * b * strength for a, b in zip(band, col)), d=haze, H=H, eye=eye, sun=d, glow=tuple(glow * q for q in lamp))
     return d
 
@@ -220,7 +236,7 @@ def land_material(L=None, wet=0.):
         s = t.new("ShaderNodeSeparateColor"); t.link(x.outputs[0], s.inputs[0]); w = s.outputs[0]
         M = os.path.join(PR, "Materials"); a = lambda q, k, tile, d=False: tex_node(t, os.path.join(M, q, f"T_{q}_{k}"), tile, d)  # noqa: E731
         n1 = t.new("ShaderNodeTexNoise"); n1.inputs["Scale"].default_value = .55; n1.inputs["Detail"].default_value = 5; t.link(pos, n1.inputs["Vector"]); n2 = t.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 2.3; n2.inputs["Detail"].default_value = 6; t.link(pos, n2.inputs["Vector"])
-        k = t.ramp(n1.outputs[0], .42, .60); e = t.mix(k, a("ST_Trodden", "BaseColor_2K.png", 2.3), a("ST_Earth", "BaseColor_2K.png", 1.9)); e = t.vec("SCALE", e, scale=1 - .45 * wet)
+        k = t.ramp(n1.outputs[0], .42, .60); e = t.mix(k, a("ST_Trodden", "BaseColor_2K.png", 2.3), a("ST_Earth", "BaseColor_2K.png", 1.9)); e = t.vec("MULTIPLY", e, tuple((1 - .45 * wet) * q for q in (1.1, .98, .80)))
         nn = t.mix(k, a("ST_Trodden", "Normal_2K.jpg", 2.3, True), a("ST_Earth", "Normal_2K.jpg", 1.9, True))
         v = t.vec("SCALE", t.vec("SUBTRACT", nn, (.5, .5, 1.)), scale=1.6); en = t.vec("NORMALIZE", t.vec("ADD", t.new("ShaderNodeNewGeometry").outputs["Normal"], v))                    # the maps lie flat on the plan
         pud = t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", n2.outputs[0], .5), t.math("MULTIPLY", n1.outputs[0], .7)), .745 - .05 * wet, .765 - .05 * wet), t.ramp(w, .7, 1.)) if wet else 0.
@@ -230,6 +246,25 @@ def land_material(L=None, wet=0.):
             sp = t.mix(w, .05, .5, "FLOAT"); t.link(sp, b.inputs["Specular IOR Level"])
     t.link(col, b.inputs["Base Color"]); t.link(ro, b.inputs["Roughness"]); t.link(t.vec("NORMALIZE", no), b.inputs["Normal"])
     return m
+
+
+def water(L, cam, amp=.05, wave=5., seed=1, wind=60., wide=60., small=.35):
+    """terrain/view.py's sea with real waves in the mesh near a low camera. amp: height of the swell in metres (r.m.s.), wave: its longest wavelength, small: strength of the ripples in the shader"""
+    TV.sea(L.H4); o = bpy.context.object; m = o.data.materials[0]; bpy.data.objects.remove(o); rng = np.random.default_rng(seed)
+    for q in m.node_tree.nodes:
+        if q.type == "BUMP":
+            q.inputs["Strength"].default_value = small
+        if q.type == "BSDF_PRINCIPLED":
+            q.inputs["Roughness"].default_value = .045
+    R = np.concatenate([[.3], np.geomspace(1., 700., 900), np.geomspace(900., 110000., 40)]); A = np.linspace(rad(cam[3] - wide), rad(cam[3] + wide), 900); r, a = np.meshgrid(R, A, indexing="ij"); x, z = cam[0] + r * np.sin(a), cam[1] - r * np.cos(a); h = np.zeros(x.shape)
+    for i in range(80):                                                                        # a short sea off one wind, crests sharper than troughs
+        wl = wave * rng.uniform(.03, 1.) ** 1.7 + .22; d = rad(wind + rng.normal(0, 32)); k = 2 * math.pi / wl; ph = k * (x * math.sin(d) - z * math.cos(d)) + rng.uniform(0, 6.28); w = amp * .33 * (wl / wave) ** .72
+        fade = np.clip((wl / 2.6 - r * .006) / (wl / 2.6), 0, 1); s_ = np.sin(ph); h += w * fade * (s_ + .22 * np.cos(2 * ph))
+    n, k = r.shape; i = np.arange((n - 1) * k).reshape(n - 1, k)[:, :-1].ravel(); F = np.stack([i, i + 1, i + 1 + k, i + k], 1); me = bpy.data.meshes.new("water"); me.from_pydata([], [], []); me.vertices.add(n * k); me.vertices.foreach_set("co", np.stack([x, -z, h], -1).astype("f4").ravel())
+    me.loops.add(len(F) * 4); me.loops.foreach_set("vertex_index", F.ravel().astype("i4")); me.polygons.add(len(F)); me.polygons.foreach_set("loop_start", np.arange(len(F), dtype="i4") * 4); me.polygons.foreach_set("use_smooth", np.ones(len(F), bool)); me.update(calc_edges=True); me.materials.append(m)
+    if me.polygons[0].normal.z < 0:
+        me.flip_normals()
+    w = bpy.data.objects.new("water", me); bpy.context.scene.collection.objects.link(w); return w
 
 
 # --------------------------------------------------------------------------------------------------------------------------------- houses, boats, things
@@ -470,7 +505,7 @@ def grass(L, cam, head, near=14., reach=60., bend=9., wide=62., wear=True, keep=
             return ("sedge_wet" if rng.random() < .35 else "bog"), "abc"
         if v("heath") > rng.random():
             return ("heather_flower" if v("flower") > .25 + .5 * rng.random() else "heather_green" if big or rng.random() < .8 else "crowberry"), "ab"
-        if (v("home") > .5 or v("graze") > rng.random()) and rng.random() > long:
+        if (v("home") > .5 or v("graze") > rng.random()) and long * 1.0 <= float(noise(X[i], Z[i], 3.2, 3)) * .55 + float(noise(X[i], Z[i], 9., 4)) * .45:
             return "turf_short", "ab"
         return ("fescue_long" if v("dry") > .5 + .3 * rng.random() or big else "fescue_mid"), "ab"
     inn = lambda x, z, m: ((x - x0) * math.sin(hd) - (z - z0) * math.cos(hd)) > cw * np.hypot(x - x0, z - z0) - m  # noqa: E731
@@ -492,7 +527,7 @@ def grass(L, cam, head, near=14., reach=60., bend=9., wide=62., wear=True, keep=
         st = 2.5; m = int(reach / st) + 1; g = np.arange(-m, m + 1) * st; X, Z = (q.ravel() for q in np.meshgrid(x0 + g, z0 + g)); X = X + rng.uniform(-.9, .9, len(X)); Z = Z + rng.uniform(-.9, .9, len(Z)); r = np.hypot(X - x0, Z - z0)
         o = (r > nr - .5) & (r < reach * rng.uniform(.75, 1., len(r))) & inn(X, Z, 3.); X, Z, r = X[o], Z[o], r[o]
         if len(X):
-            G = ask(X, Z); u = np.array([-1.4, 0, 1.4]); mean = np.mean([bare(X + a, Z + b) for a in u for b in u], 0)
+            G = ask(X, Z); u = np.array([-1.4, 0, 1.4]); B = np.stack([bare(X + a, Z + b) for a in u for b in u]); mean = np.maximum(B.mean(0), B.max(0) - .35)
             for i in range(len(X)):
                 k = choose(G, i, True)
                 if k and mean[i] < .30 and not (keep and not keep(X[i], Z[i])):
@@ -545,7 +580,7 @@ class Figure:
         def turn(b, R, at=None):
             c = P(b) if at is None else at; k = s.kids[bi[b]]; A = np.eye(4); A[:3, :3] = R; A[:3, 3] = c - R @ c; M[k] = A @ M[k]
         if ground:
-            g = {q: ground(*P("ball_" + q)[:2]) for q in "lr"}; low = min(g.values()) if not seat else ground(*P("pelvis")[:2]); goal = {q: P("foot_" + q) + [0, 0, g[q]] for q in "lr"}; foot = {q: M[bi["foot_" + q]][:3, :3].copy() for q in "lr"}
+            g = {q: ground(*P("ball_" + q)[:2]) for q in "lr"}; low = min(g.values()) if not seat else ground(*P("pelvis")[:2]) - float(seat); goal = {q: P("foot_" + q) + [0, 0, g[q]] for q in "lr"}; foot = {q: M[bi["foot_" + q]][:3, :3].copy() for q in "lr"}
             M[:, 2, 3] += low
             for q in "lr":
                 a, k, e = P("thigh_" + q), P("calf_" + q), P("foot_" + q); l1, l2 = np.linalg.norm(k - a), np.linalg.norm(e - k); t = goal[q]; d = t - a; D = min(np.linalg.norm(d), (l1 + l2) * .999)
@@ -595,6 +630,10 @@ def keyed(*a):
     return hashlib.md5(json.dumps(a, sort_keys=True, default=lambda q: round(float(q), 3)).encode()).hexdigest()[:12]
 
 
+def fkey(L, lod, r):
+    x, z = r["at"]; return keyed("p", lod, r, [L.z(x + a, z + b) for a, b in ((0, 0), (.4, 0), (0, .4), (-.4, 0), (0, -.4))])          # posed anew when the ground under it changes
+
+
 def keep(key, objs):
     """figures are posed in a run of their own (scenes.py --prep) and stored: the importers leave gigabytes behind"""
     os.makedirs(FOLK, exist_ok=True); bpy.data.libraries.write(os.path.join(FOLK, key + ".blend"), set(objs), path_remap="ABSOLUTE", compress=True)
@@ -620,10 +659,10 @@ def people(L, rows, lod=0):
     if not PREP:
         out = []; seen = set()
         for r in rows:
-            q = kept(keyed("p", lod, r)); assert q, "run --prep first"; out += q; k = (r["who"], r["clip"], r["f"]); assert k not in seen, "the same figure in the same pose twice"; seen.add(k)
+            q = kept(fkey(L, lod, r)); assert q, "run --prep first"; out += q; k = (r["who"], r["clip"], r["f"]); assert k not in seen, "the same figure in the same pose twice"; seen.add(k)
         return out
     from body import Body
-    rows = [dict(r, key=keyed("p", lod, r)) for r in rows]
+    rows = [dict(r, key=fkey(L, lod, r)) for r in rows]
     if all(kept(r["key"], [HERE + "/kit.py"] if 0 else []) for r in rows) and not os.environ.get("FRESH"):
         print("people: made before", flush=True); return []
     rows = [dict(r, who=(r["who"] if "_" in r["who"] else ("islander_" if r["who"] in ("woman", "oldman", "gaelwoman") else "tiund_") + r["who"])) for r in rows]; seen = set(); out = []
@@ -636,7 +675,15 @@ def people(L, rows, lod=0):
             gz = None
             if r.get("gaze"):
                 q = r["gaze"]; gx, gy = q[0] - x, -(q[1] - z); hh = (L.z(q[0], q[1]) if len(q) < 4 else 0) + q[2] - h0; gz = np.array([(ca * gx + sa * gy), (-sa * gx + ca * gy), hh]) / sc
-            mine = []; F = Figure(B, r["clip"], r["f"], gr, gz, r.get("seat", False)); PV.pose(rig, F, "x", 0); bpy.context.view_layer.update(); PV.bake(rig, ob, F, "x", 0); o = bpy.data.objects["still"]; o.name = "person_" + cid; o.data.name = o.name
+            mine = []; drop = 1e-6 if r.get("seat") else False
+            for _ in range(4 if drop else 1):                                                     # who sits, sits ON the ground: lowered until the seat of the clothes touches it
+                F = Figure(B, r["clip"], r["f"], gr, gz, drop); PV.pose(rig, F, "x", 0); bpy.context.view_layer.update(); PV.bake(rig, ob, F, "x", 0); o = bpy.data.objects["still"]
+                if drop:
+                    q = np.empty(len(o.data.vertices) * 3, "f4"); o.data.vertices.foreach_get("co", q); q = q.reshape(-1, 3); c = F.M[B.bi["pelvis"]][:3, 3]; k = np.hypot(q[:, 0] - c[0], q[:, 1] - c[1]) < .16; gap = float(np.percentile(q[k, 2], 1)) - gr(c[0], c[1]); print("seat above the ground", r["who"], round(gap, 3), flush=True)
+                    if gap < .015 or _ == 3:
+                        break
+                    drop += gap - .005; me_ = o.data; bpy.data.objects.remove(o); bpy.data.meshes.remove(me_)
+            o.name = "person_" + cid; o.data.name = o.name
             W = Matrix.Translation((x, -z, h0)) @ Matrix.Rotation(a, 4, "Z") @ Matrix.Scale(sc, 4); o.matrix_world = W; out.append(o); mine.append(o)
             feet = [(F.M[B.bi["ball_" + q]][:3, 3], q) for q in "lr"]
             r["test"] = [round(float((W @ Vector(p)).z) - L.z((W @ Vector(p)).x, -(W @ Vector(p)).y), 3) for p, _ in feet] if gr else "on a deck"
@@ -790,10 +837,14 @@ def fire(at, r=.32, h=1.0, power=1., seed=0, lamp=260.):
 
 
 def embers(k):
+    """glowing coals: the exported picture of the coals in the orange of 1000 degrees, not white"""
     for m in bpy.data.materials:
-        if "Embers" in m.name:
+        if "Embers" in m.name or "RealFire" in m.name:
             for b in (n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED"):
-                b.inputs["Emission Strength"].default_value = k
+                e = b.inputs["Emission Color"]; b.inputs["Emission Strength"].default_value = k if "Embers" in m.name else 0.
+                c = e if e.links else b.inputs["Base Color"]                                    # hearth.glb and brazier.glb carry no emission of their own
+                if c.links and "Embers" in m.name:
+                    t = TV.NT(m); src = c.links[0].from_socket; t.link(t.vec("MULTIPLY", src, (1., .32, .07)), e)
 
 
 # --------------------------------------------------------------------------------------------------------------------------------- camera
@@ -813,8 +864,8 @@ def fov(lens):
 
 
 def begin(res, samples):
-    S.reset(); sc = S.cycles(res, samples); sc.cycles.device = os.environ.get("DEV", "GPU"); bpy.context.preferences.addons["cycles"].preferences.metalrt = os.environ.get("MRT", "OFF")                       # its trees need twice the memory of Blender's own
-    sc.cycles.transparent_max_bounces = 48; sc.cycles.max_bounces = 6; sc.render.use_persistent_data = False; sc.cycles.volume_step_rate = 2.; sc.cycles.volume_max_steps = 128; sc.cycles.sample_clamp_indirect = 6.; sc.render.threads_mode = "FIXED"; sc.render.threads = 4 if sc.cycles.device == "GPU" else 8; sc.render.use_simplify = True; sc.cycles.texture_limit_render = os.environ.get("TEX", "2048"); return sc
+    S.reset(); sc = S.cycles(res, samples); sc.cycles.device = os.environ.get("DEV", "CPU"); bpy.context.preferences.addons["cycles"].preferences.metalrt = os.environ.get("MRT", "OFF")            # on the CPU: the GPU keeps 5-10 GB of path states and copies on top
+    sc.cycles.debug_use_compact_bvh = True; sc.cycles.transparent_max_bounces = 48; sc.cycles.max_bounces = 6; sc.render.use_persistent_data = False; sc.cycles.volume_step_rate = 2.; sc.cycles.volume_max_steps = 128; sc.cycles.sample_clamp_indirect = 6.; sc.render.threads_mode = "FIXED"; sc.render.threads = 4 if sc.cycles.device == "GPU" else 8; sc.render.use_simplify = True; sc.cycles.texture_limit_render = os.environ.get("TEX", "2048"); return sc
 
 
 def tests():

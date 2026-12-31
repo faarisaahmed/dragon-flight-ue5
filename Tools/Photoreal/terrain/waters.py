@@ -187,7 +187,7 @@ def main():
         mine.sort(key=lambda q: q[0]); link = []                                                      # from the stream to the lip, from one leap to the next, from the pool back to the stream
         for n_, (i0, i1, q) in enumerate(mine):
             link.append(((x[i0], z[i0], y[i0]), (q[0][0], q[0][1], q[0][2]), half[i0]))
-            t = mine[n_ + 1] if n_ + 1 < len(mine) and mine[n_ + 1][0] <= i1 + 2 else None; e = (t[2][0][0], t[2][0][1], t[2][0][2]) if t else (x[i1], z[i1], y[i1]); link.append(((q[-1][0], q[-1][1], q[-1][2] + .1), e, half[min(i1, len(x) - 1)] * 1.2))
+            t = mine[n_ + 1] if n_ + 1 < len(mine) and mine[n_ + 1][0] <= i1 + 2 else None; e = (t[2][0][0], t[2][0][1], t[2][0][2]) if t else (lambda k: (x[k], z[k], y[k]))(min(i1, len(x) - 1)); link.append(((q[-1][0], q[-1][1], q[-1][2] + .1), e, half[min(i1, len(x) - 1)] * 1.2))
         for p0, p1, hw in link:
             L_ = float(np.hypot(p1[0] - p0[0], p1[1] - p0[1]))
             if L_ < 1.2 or L_ > 60:

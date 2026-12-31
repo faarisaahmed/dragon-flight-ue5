@@ -177,7 +177,7 @@ class Massif:
             c = (c + T(rs.uniform(.12, .88, (len(k), 3)))) * sc_ + o0; site[q:q + len(k)] = c; m = geo.nz((s.M(c) < .8 * a + 4) & (s.M(c) > -.8 * a - 5)); p = c[m]
             d = s.S0(p); m, p, d = [v[geo.nz((d < -.06 * a) & (d > -.75 * a))] for v in (m, p, d)]
             out = sum((s.S0(p + v) > 0).float() for v in e); r = T(rs.random(len(m)))
-            off[q + m] = ((out >= 3) & (r < .62) | (out == 2) & (r < .20) | (out == 1) & (r < .006)).to(torch.uint8)
+            off[q + m] = ((out >= 3) & (r < .55) | (out == 2) & (r < .035)).to(torch.uint8)
         s.site, s.off, s.n3, s.o3, s.s3 = site.reshape(-1).contiguous(), off.contiguous(), n, o0, sc_
         s.I3 = T(np.array([0, 0, 0, *n]), torch.int32); s.A3 = T(np.r_[np.ones(3), np.ones(3)]); s.chip = True
 

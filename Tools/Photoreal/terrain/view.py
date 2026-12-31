@@ -130,18 +130,21 @@ class NT:
         return o.outputs[0]
 
 
-def land_material(name):
-    """the rock (rockmat.py) over the ground (lowland.py), both by world position alone; attribute `bn` is the normal of the bare height map, so that small relief does not turn into rock"""
+def land_material(name, lean=0.0):
+    """the rock (rockmat.py) over the ground (lowland.py), both by world position alone; attribute `bn` is the normal of the bare height map, so that small relief does not turn into rock
+    lean: for the sod on the cliff pieces (slot M_CliffTurf): its normal is bent up by this much before the slope is read, since sod hangs over the edge of a ledge and stays grass"""
     import fx
     import lowland
     m = bpy.data.materials.new(name)
-    m.use_nodes = True
+    m.use_nodes = True; m.use_fake_user = True
     t = NT(m)
     b = m.node_tree.nodes["Principled BSDF"]
     b.inputs["Specular IOR Level"].default_value = 0.05                                                     # plants hide the gloss of their leaves from each other: more than this greys the land against the sun
     geo = t.new("ShaderNodeNewGeometry"); pos = geo.outputs["Position"]
     bn = t.new("ShaderNodeAttribute"); bn.attribute_name = "bn"
     N = t.vec("NORMALIZE", t.mix(bn.outputs["Alpha"], geo.outputs["Normal"], bn.outputs["Vector"]))
+    if lean:
+        N = t.vec("NORMALIZE", t.vec("ADD", geo.outputs["Normal"], (0.0, 0.0, lean)))
     c = fx.Nodes(t, bpy)
     s = t.new("ShaderNodeSeparateXYZ"); t.link(pos, s.inputs[0]); x, y, z = (fx.X(c, q) for q in s.outputs)
     sn = t.new("ShaderNodeSeparateXYZ"); t.link(N, sn.inputs[0]); nz = c.max(fx.X(c, sn.outputs[2]), .05)
@@ -330,6 +333,7 @@ def blocks(path, cam, turf, L, reach=2600.0, eye=None):
         for k, v in zip(soft, rel):
             P[k]["base"] += float(v)
     base, missing, one = {}, {}, {}
+    turf = bpy.data.materials.get("sod") or land_material("sod", 1.6)
     for p in P:
         k = p["piece"]; whole = math.hypot(p["x"] - (eye or cam)[0], p["z"] - (eye or cam)[1]) < full; k = k + "|glb" if whole else k
         if k not in base:

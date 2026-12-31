@@ -207,7 +207,7 @@ class Build:
                          "normalTexture": {"index": i + 1}, "occlusionTexture": {"index": i + 2}})
         f = os.path.join(KIT, self.name + ".glb")
         glb.write(f, prims, mats, ims, name=self.name)
-        if self.plants:
+        if self.plants or os.path.exists(f[:-4] + ".plants.json"):                       # an old list must not outlive its piece
             d = {}
             for p in self.plants:
                 d.setdefault(p[0], []).append(p[1:])

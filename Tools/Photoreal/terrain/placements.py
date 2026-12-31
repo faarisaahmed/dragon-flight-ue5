@@ -781,8 +781,8 @@ def apron(H):
             bx, bz = float(x.ravel()[v]), float(z.ravel()[v])
             if len(made) < 11 and all(np.hypot(bx - a, bz - b) > 27 for a, b in made):
                 a, b = (ndimage.map_coordinates(g, [[(bz + S / 2) / CELL], [(bx + S / 2) / CELL]], order=1)[0] for g in (gx, gz)); made.append((bx, bz)); bx, bz = float(ii.ravel()[v]) - 200. + q["x"], float(jj.ravel()[v]) - 200. + q["z"]; u = (i.ravel()[v] - ii.ravel()[v], j.ravel()[v] - jj.ravel()[v])
-                out.append(dict(piece="talus_fan_" + "abc"[rng.integers(3)], x=round(bx, 2), z=round(bz, 2), base=round(float(h0.ravel()[v]) - .4, 2), yaw=round(float(np.degrees(np.arctan2(-u[0], u[1]))), 1), scale=round(float(rng.uniform(.9, 1.5)), 3), sink=.3, set="talus"))
-    return out
+                out.append(dict(piece="talus_fan_" + "abc"[rng.integers(3)], x=round(bx, 2), z=round(bz, 2), base=round(float(h0.ravel()[v]) - .4, 2), yaw=round(float(np.degrees(np.arctan2(-u[0], u[1]))), 1), scale=round(float(rng.uniform(.9, 1.5)), 3), sink=.3, set="talus", fall=float(-(a * u[0] + b * u[1]) / np.hypot(*u))))
+    return [{k: v for k, v in q.items() if k != "fall"} for q in out if q.get("fall", 1) > .38]                     # on flatter ground a fan shows its cut rim
 
 
 def roof(k, _c={}):
@@ -849,6 +849,9 @@ def main():
     H4, k4 = world.coarse(H, keep); k4 = k4.astype(np.float32)
     out = stand(H, H4, keep, k4, out)
     N8, N4 = conform(H, out, keep, print), conform(H4, out, k4, print)
+    import seal
+    N8, N4, out = seal.pits(N8, N4, out, keep, seal.riverpoints())                              # no hole between walls that face each other
+    N8, N4 = seal.yards(seal.seal(N8, out, keep)), seal.yards(seal.seal(N4, out, k4))                                    # no open slot behind a crest
     out = loose(N8, N4, out)
     doc = dict(version=3, generator="Tools/Photoreal/terrain/placements.py",
                note="Metres, web axes: x east, z south (= UE Y), base = height of the piece's own z = 0 before `sink` is taken off. yaw is UE yaw (degrees, x towards y) for a mesh imported so that its face looks along local +Y "

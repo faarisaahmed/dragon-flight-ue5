@@ -2,6 +2,7 @@
 import json
 import os
 
+import numpy as np
 from PIL import Image
 
 import common as C
@@ -69,17 +70,20 @@ def lowland_recipe():
 LD_ = os.path.join(GR, "Low"); lowj = json.load(open(os.path.join(LD_, "low.json")))
 low = [dict(file=rel(os.path.join(LD_, f)), size=Image.open(os.path.join(LD_, f)).size, MB=round(os.path.getsize(os.path.join(LD_, f)) / 1e6, 1), **{k: v for k, v in lowj.get(f[5:].split("_")[0].split(".")[0], {}).items()}) for f in sorted(os.listdir(LD_)) if not f.endswith(".json")]
 wd_ = os.path.join(C.OUT, "Water"); wf = [f for f in sorted(os.listdir(wd_)) if f.endswith(".glb")]
+WJ = json.load(open(os.path.join(C.OUT, "World.json"))); RKM = sum(float(np.hypot(*np.diff(np.array([q[:2] for q in r["pts"]], float), axis=0).T).sum()) for r in WJ["rivers"]) / 1000
 water = dict(files=[rel(os.path.join(wd_, f)) for f in wf], MB=round(sum(os.path.getsize(os.path.join(wd_, f)) for f in wf) / 1e6), texture=rel(os.path.join(wd_, "textures", "T_Fall_alpha.png")), slots=["M_Stream", "M_Fall"],
-             what="451 km of streams on the very line and width of Lines_8192, with riffles and plunge pools, and 990 falls that fan out and tear on World.json falls[].path; 5625 m cells, metres, world origin", vertex="COLOR_0: R white water, G how thin the fall is; UV0 metres across and along", licence="made here")
+             what=f"{RKM:.0f} km of streams on the very line and width of Lines_8192, with riffles and plunge pools, and {len(WJ['falls'])} falls that fan out and tear on World.json falls[].path; 5625 m cells, metres, world origin", vertex="COLOR_0: R white water, G how thin the fall is; UV0 metres across and along", licence="made here")
 doc = dict(
-    domain="terrain", made_by="Tools/Photoreal/terrain (common, dem_fetch, fit, constraints, land, build, evolve, gills, flows, rockmat, world, placements, fallpath, bakeground, ground, coast, seams, checks, ringcheck, view; the low land: lowmaps, airtex, fx, lowland, waters)",
+    domain="terrain", made_by="Tools/Photoreal/terrain (common, dem_fetch, fit, constraints, land, build, evolve, gills, reform, hills, flows, dem_stacks, seal, slots, buried, rockmat, world, placements, fallpath, bakeground, ground, coast, seams, checks, ringcheck, view; the low land: lowmaps, airtex, fx, lowland, waters)",
     files=files, water=water, ground=ground, low_land_textures=low, rock_textures=dict(files=rock, licence="CC0 (Poly Haven); T_RockNoise is made here", source=["https://polyhaven.com/a/" + s[1] for s in rockmat.SCANS]),
     importer=dict(rock_material=rockmat.recipe(), low_land=lowland_recipe()),
     ground_not_made=sorted(k for k in list(OLDK) + ["Peat", "Boulder"] if k not in {g["key"] for g in ground}),
     kept_as_today="CliffMacro, FarRock, FarGrass, FarSnow: the shader uses their channel statistics as noise, new pictures there would break its thresholds.",
     known_faults=[
         "The review pictures draw kitlite.py's light copies of the pieces (up to 170 000 triangles, 1K textures), not the exported .glb; only rock_30m and rock_3m load the exported files near the camera (FULL=90).",
-        "Close to: a black gap under the turf lip of some wall tops, an open ditch between the wall's crest and the land behind it, and soft texture with hard borders between material slots at 3 m. checks.py does not find these: its hollow-back test looks at the height map only.",
+        "Slots behind the crests: seal.py lifts the hidden ground until they are full, on both maps, and fills holes between walls that face each other. What is left (checks.slots_seen_from_above, `trenches`) is a fringe one or two metres wide that a 5.5 m map cannot follow; there is more of it on the 4033 map. `slots` counts every notch at a ragged wall foot too and is no count of faults.",
+        "Close to (3 m): the old wall pieces (cliff_wall_*, cliff_low_*, gullies, columnar_wall_*) still have crumpled faces and hard borders between their material slots. Only klakkr, the sea stacks and flow_long are new.",
+        "Bare summits: checks.summits_15m_over_their_60m_ring_uncovered lists what still stands over 15 m above its ring without a stack on it. The largest are on far isles.",
         "Low land: stream and fall meshes sit on the 8129 map only. On ground over 45 degrees the displaced turf is stretched. Where a stream runs through a kit piece it is not cut into it.",
         "Nothing of this has been opened in Unreal."],
     integration=[
@@ -100,6 +104,8 @@ doc = dict(
         "The 4033 map (Mac) holds nothing narrower than about 25 m; low_land.height gives the small relief there too, but the stream beds and the water meshes were fitted to the 8129 map only: on the 4033 map the water has to be dropped onto the ground again (waters.py with that map).",
         f"cliff_placements.json holds {n_pieces:,} pieces: stream them per cell, Nanite instances only, no actor for each.",
         "Hang each waterfall on World.json falls[].path, not on the height map: the cliff pieces stand up to 22 m in front of the bare ground and would swallow the water. ",
+        "VARDVIK'S PLUG is one piece now (klakkr, set `hero`). Its old lawn is gone: seven plots, one perch and the village paths over it moved to the saddle on its land side (terrain/moved.json; already in World.json, Places.json and Settlements.json here). The lookout is a small shelf below the main tooth. Lone spots (perches, viewpoints, cairns, picture stones, landmarks, lair candidates) have the new ground's height, some also a new x, z on the nearest high ground: use Places.json from here.",
+        "SOD ON THE PIECES (slot M_CliffTurf) reads its slope from its own normal bent up (view.py, land_material lean 1.6): it hangs over ledges and must stay grass, or the rock mask turns it grey.",
         "Settlements.json here belongs to this heightmap: path way-points moved in height only.",
         "Rebuild everything baked from the land: map ink (map_ink.py), scatter, foliage, lair and site snapping, navigation. Nothing of that was run here.",
     ],

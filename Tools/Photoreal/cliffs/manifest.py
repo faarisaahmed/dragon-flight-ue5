@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 Image.MAX_IMAGE_PIXELS = None
 CRAG = "New piece. Takes over what DragonScatter's Crags use today (/Game/World/Models/cliffs/rock_face_01, rock_face_02): sheer faces along the shore."
 STACK = "New piece. Replaces the rings of /Game/World/Models/cliffs/mountainside that BuildStackSkins puts round the heightfield cones, and the cones themselves."
-USE = [("cliff_wall_", CRAG), ("cliff_low_", "New piece: the low rocky shore, 11 to 16 m."), ("cliff_end_", "New piece: the end of a wall, running down into the slope (r: to the right as seen from the sea)."), ("band_", "New piece: a long low ledge on a hillside, both ends in the ground; replaces the scattered crags of round one."), ("columnar_wall_", CRAG), ("cliff_corner_", "New piece: turns the coast through 90 degrees."), ("cliff_nose_", "New piece: ends a wall in the sea."), ("cliff_gully_", "New piece: stands between two walls and hides the join."),
+USE = [("klakkr", "New hero: Vardvik's plug, one mesh. Replaces the ring of wall pieces round the old plug, its flat top and its spike. Stands once, at x 205, z -2065, base 0, yaw 0, scale 1; the land comes up inside it."), ("flow_long_", "New piece: a lava flow laid bare along a hillside, 118 or 92 m long, 8 to 20 m high, both ends in the ground; takes the place of band_a, _b, _c."), ("cliff_wall_", CRAG), ("cliff_low_", "New piece: the low rocky shore, 11 to 16 m."), ("cliff_end_", "New piece: the end of a wall, running down into the slope (r: to the right as seen from the sea)."), ("band_", "New piece: a long low ledge on a hillside, both ends in the ground; replaces the scattered crags of round one."), ("columnar_wall_", CRAG), ("cliff_corner_", "New piece: turns the coast through 90 degrees."), ("cliff_nose_", "New piece: ends a wall in the sea."), ("cliff_gully_", "New piece: stands between two walls and hides the join."),
        ("sea_stack_", STACK), ("sea_arch", "New landmark; nothing to replace."), ("crag_", "New piece, for the scattered crags of the uplands (today: rock_face_01/02 scaled down)."),
        ("talus_fan_", "New piece: lies at the foot of a wall or crag, its top edge (y = 0) against the rock."), ("boulder_", "Stands in for the scattered rocks of /Game/World/Models/rocks."), ("shore_platform_", "New piece: lies in the sea at a wall's foot; its back edge goes into the wall."),
        ("rock_shelter", "New piece: a wall with a cave mouth about 17 m wide, 8 m high and 16 m deep that a 15 m dragon can lie in; its own floor, nearly level, z = 0.0 to 0.6 m.")]
@@ -41,13 +41,14 @@ def facts(p):
 
 def main():
     import kit
+    import forms  # noqa: F401  (klakkr, the sea stacks, flow_long: built by massif.py)
     t = os.path.join(OUT, "tests.json")
     T = json.load(open(t)) if os.path.exists(t) else {}
     F, tot = {}, 0
     for p in sorted(glob.glob(OUT + "/*.glb")):
         n = os.path.basename(p)[:-4]
         d = facts(p)
-        d["what"] = " ".join((kit.PIECES[n].__doc__ or "").split())
+        d["what"] = " ".join(((kit.PIECES.get(n) or getattr(forms, n)).__doc__ or "").split())
         d["replaces"] = next(t for k, t in USE if n.startswith(k))
         q = p[:-4] + ".plants.json"
         if os.path.exists(q):
@@ -73,8 +74,9 @@ def main():
     tm = sum(os.path.getsize(f) for f in glob.glob(OUT + "/rock/*.jpg")) / 1e6
     json.dump(dict(
         kit="Layered flood basalt of the Faroe kind: cliffs, stacks, crags, screes, boulders, shore",
-        licence="Shapes made here from scripts; every scan used is CC0 (Poly Haven, ambientCG), listed per material. No credit is required. Reference photographs in _refs/cliffs were only looked at.",
+        licence="Shapes made here from scripts; every scan used is CC0 (Poly Haven, ambientCG), listed per material. The form of klakkr (its crest and flanks) was worked from the real relief of Tindholmur, Faroe Islands, in ArcticDEM v4.1: DEM(s) created by the Polar Geospatial Center from Maxar imagery, CC BY 4.0, https://www.pgc.umn.edu/data/arcticdem/ (must appear in the game's credits). Nothing else needs a credit. Reference photographs in _refs/cliffs were only looked at.",
         axes="glTF: Y up, metres. After import Z is up; a wall's face looks towards -Y and its back (y = +20) goes into the land; z = 0 is mean sea level for walls, stacks, arch, corner, nose, gullies and platforms (they go on to z = -4.5), and the ground line for crags, boulders, talus and the shelter (they go on to z = -1.5).",
+        whole_rocks="klakkr, sea_stack_a to _e, flow_long_a and _b are built by massif.py from forms.py: a form (relief, crest line) is cut into lava flows with bent, unevenly spaced contacts, each flow into columns that tilt and fan, and the broken ones fall out. They are not cut from the kit's one pile of flows, so do not line them up with the walls. Taken out of the shipped set because nothing places them (make.py builds them again): crag_a to _d, cliff_nose_a. Kept but not placed at present: band_a, _b, _c, cliff_corner_a, rock_shelter, sea_arch, sea_stack_e.",
         joining=dict(contacts_m=[q[0] for q in kit.LAVA], how="Every piece is cut from one pile of lava flows (kit.py, LAVA): the contacts between flows pass through the ends of all walls, corners and gullies at the same heights, so pieces stand side by side at the same z with their bands in line. Overlap neighbours by 7 m (terrain/placements.py, LAP) and keep one scale along a run; a run ends in a cliff_end or turned into the hill. The height map must be cut away inside the piece (placements.py, conform).",
                      lengths_m=dict(cliff_wall_a=56, cliff_wall_b=58, cliff_wall_c=60, cliff_wall_d=58, cliff_wall_e=52, cliff_wall_f=60, cliff_wall_g=42, cliff_wall_h=70, cliff_wall_i=40, cliff_wall_j=62, cliff_wall_k=46, cliff_wall_l=54, cliff_low_a=58, cliff_low_b=54, cliff_end_l=48, cliff_end_r=48, band_a=46, band_b=58, band_c=32, columnar_wall_a=48, columnar_wall_b=44, rock_shelter=46, cliff_gully_a=13, cliff_gully_b=18, cliff_corner_a="16 on each side of its origin; takes a wall on its left end and one behind it", cliff_nose_a="34 wide, runs back 40")),
         importer=[
