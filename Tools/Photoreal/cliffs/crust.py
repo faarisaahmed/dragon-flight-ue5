@@ -93,6 +93,7 @@ def plan():
         d = np.abs(R - old) > .12; d &= np.maximum(R, old) > .3; d |= (free < .5) & (np.load(PLAN)["free"] / 255. > .5 if "free" in np.load(PLAN).files else near < 9); redo = [n for n in T if n not in have or d[c == int(n.split("_")[2])][:, c == int(n.split("_")[1])].sum() > 5]; print(len(T), "tiles stay,", len(redo), "of them to be built again")
         for n in have - set(T):
             os.remove(os.path.join(KIT, n + ".glb"))
+            q = os.path.join(KIT, n + ".plants.json"); os.path.exists(q) and os.remove(q)
     np.savez_compressed(PLAN, R=(R * 255).astype("u1"), free=(np.clip(free, 0, 1) * 255).astype("u1"), tiles=json.dumps(T), redo=json.dumps(redo))
     print(len(T), "tiles; bare rock", round(sum(v[2] for v in T.values()) / 1e4), "ha; hill land with scarps", round(sum(v[3] for v in T.values()) / 1e4), "ha"); return T
 
