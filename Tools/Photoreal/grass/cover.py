@@ -5,6 +5,7 @@ Bands by true distance to the camera: LOD0 to 7 m, LOD1 to 16, LOD2 to 34, LOD3 
 import json
 import math
 import os
+import time
 
 import bpy
 import numpy as np
@@ -19,11 +20,12 @@ KINDS = dict(lawn="abcd", pasture="abcd", meadow="abcd", rough="abcd", old="abc"
 FAR_ = ((44., 90.), (90., 160.), (160., 260.)); FARSTEP = (1.95, 2.15, 2.5)                       # the nap patches and their three LODs
 ROOT = (.62, .54, .46)                                                                           # the foot of a blade against its tip: brown and wet. Cycles adds the shade itself; Unreal takes the square of it (MANIFEST "ground")
 LIB = {}
+COUNT = [0]                                                                                       # names of their own: Blender looks for a free one in the whole list otherwise
 
 
 def field():
-    """x 1.2: seen from a standing man's height the field is brighter than its mean over all angles. The nap's leaves stand in the open light, those of a clump half in each other's shade"""
-    J = json.load(open(CAL)) if os.path.exists(CAL) else {}; F = {k: tuple(1.2 * q for q in v) for k, v in J.items() if k[0] != "_"}
+    """x 1.06: seen from a standing man's height the field is brighter than its mean over all angles. The nap's leaves stand in the open light, those of a clump half in each other's shade"""
+    J = json.load(open(CAL)) if os.path.exists(CAL) else {}; F = {k: tuple(1.06 * q for q in v) for k, v in J.items() if k[0] != "_"}
     for a, b in (("napshort", "pasture"), ("naplong", "meadow"), ("napold", "old")):
         if b in F:
             F[a] = tuple(1.3 * q for q in F[b])
@@ -72,7 +74,7 @@ def lib(name, NT, tint=None):
 def hue(x, z, rng=None):
     """the colours of a pasture: yellow-green, blue-green, dull and bright, in patches from a hand to a room; mean 1"""
     a = noise(x, z, .55, 41) * .4 + noise(x, z, 1.9, 42) * .35 + noise(x, z, 6.5, 43) * .25 - .5; b = noise(x, z, .8, 44) * .45 + noise(x, z, 3.1, 45) * .55 - .5; r = 0 if rng is None else rng.normal(0, .07, np.shape(x))
-    return np.stack([(1 + a * .62 + r) * (1 + b * .55), (1 + a * .16 + r) * (1 + b * .50), (1 - a * .85 + r) * (1 + b * .50)], -1)
+    return np.stack([(1 + a * .62 + r) * (1 + b * .55), (1 + a * .16 + r) * (1 + b * .50), (1 - a * .30 + r) * (1 + b * .50)], -1)
 
 
 def eye(cam):
@@ -99,13 +101,13 @@ def choose(x, z, G, rng, long=0., wall=None, rank=1.):
 
 def lay(NT, L, cam, head, ask, tint, reach=260., wide=62., bare=None, walls=None, soft=None, keep=None, long=0., rank=1., near=1e9, seed=11, calm=1., other=None):
     """tint: (image, x0, y0, span) with the ground's own colour. bare, walls, soft: functions of (x, z) -> 0..1. near: beyond this distance no clumps (pictures from the air)"""
-    rng = np.random.default_rng(seed); x0, z0, h0 = cam; hd = math.radians(head); cw = math.cos(math.radians(wide)); up = max(h0 - L.z(x0, z0), 0.); F = field(); names = list(KINDS); got = {}; sc = bpy.context.scene.collection
+    t0 = time.time(); rng = np.random.default_rng(seed); x0, z0, h0 = cam; hd = math.radians(head); cw = math.cos(math.radians(wide)); up = max(h0 - L.z(x0, z0), 0.); F = field(); names = list(KINDS); got = {}; sc = bpy.context.scene.collection
     inn = lambda x, z, m: ((x - x0) * math.sin(hd) - (z - z0) * math.cos(hd)) > cw * np.hypot(x - x0, z - z0) - m  # noqa: E731
 
     def plant(x, z, kind, hi, lod, s=(1.0, 1.22), lift=-.004, e=.20):
         H = L.height(x, z); hx = L.height(x + e, z) - L.height(x - e, z); hy = L.height(x, z - e) - L.height(x, z + e); col = hue(x, z, rng); size = rng.uniform(*s, len(x)); yaw = rng.normal(0, .55, len(x))
         for i in range(len(x)):
-            k = names[kind[i]]; ab = KINDS[k]; nm = f"{k}_{ab[rng.integers(len(ab))]}" + (f"_lod{lod}" if lod else ""); o = bpy.data.objects.new("PL_" + nm, lib(nm, NT, tint)); sc.objects.link(o); nrm = Vector((-hx[i] / (2 * e), -hy[i] / (2 * e), 1)).normalized(); c = F.get(k, (.05, .055, .015))
+            k = names[kind[i]]; ab = KINDS[k]; nm = f"{k}_{ab[rng.integers(len(ab))]}" + (f"_lod{lod}" if lod else ""); COUNT[0] += 1; o = bpy.data.objects.new(f"PL_{nm}.{COUNT[0]:06d}", lib(nm, NT, tint)); sc.objects.link(o); nrm = Vector((-hx[i] / (2 * e), -hy[i] / (2 * e), 1)).normalized(); c = F.get(k, (.05, .055, .015))
             o.matrix_world = Matrix.Translation((x[i], -z[i], float(H[i]) + lift)) @ Vector((0, 0, 1)).rotation_difference(nrm.lerp(Vector((0, 0, 1)), .25).normalized()).to_matrix().to_4x4() @ Matrix.Rotation(yaw[i], 4, "Z") @ Matrix.Diagonal((size[i], size[i], size[i] * hi[i], 1)); o.color = (*(col[i] / np.array(c)), 1); got[k] = got.get(k, 0) + 1
     for lod, ((r0, r1), st) in enumerate(zip(BANDS, STEP)):
         r1 = min(r1, near, reach); lo, hi_ = (math.sqrt(max(q * q - up * up, 0)) for q in (r0, r1))
@@ -127,11 +129,11 @@ def lay(NT, L, cam, head, ask, tint, reach=260., wide=62., bare=None, walls=None
         if len(x):
             k, hi = choose(x, z, ask(x, z), rng, long); o = (k == names.index("lawn")) | (k == names.index("pasture")); x, z, hi = x[o], z[o], hi[o]; plant(x, z, np.full(len(x), names.index("tuft")), hi * rng.uniform(.6, 1.15, len(x)), lod, (.8, 1.35))
     if other:                                                                                  # daisies, buttercups and clover in companies on the short turf
-        n = int((2 * 27.) ** 2 * 2.2); x, z = x0 + rng.uniform(-27, 27, n), z0 + rng.uniform(-27, 27, n); f = noise(x, z, 4., 21) * .6 + noise(x, z, 1.1, 22) * .4; o = (np.hypot(x - x0, z - z0) < math.sqrt(max(27. ** 2 - up * up, 0))) & inn(x, z, .5) & (f > .56 + .2 * rng.random(n)); x, z, f = x[o], z[o], f[o]
+        n = int((2 * 27.) ** 2 * 3.5); x, z = x0 + rng.uniform(-27, 27, n), z0 + rng.uniform(-27, 27, n); f = noise(x, z, 4., 21) * .6 + noise(x, z, 1.1, 22) * .4; o = (np.hypot(x - x0, z - z0) < math.sqrt(max(27. ** 2 - up * up, 0))) & inn(x, z, .5) & (f > .50 + .2 * rng.random(n)); x, z, f = x[o], z[o], f[o]
         if len(x):
             G = ask(x, z); k, _ = choose(x, z, G, rng, long); o = ((k == 0) | (k == 1)) & ((bare(x, z) if bare else 0 * x) < .15) & (np.asarray(G["home"].v) * np.ones(len(x)) + rng.random(len(x)) * .8 > .5); g = np.asarray(G["base"].v) * np.ones((len(x), 1)); H = L.height(x, z)
             for i in np.nonzero(o)[0]:
-                me = other("PL_sward_flower_" + "abca"[int(noise(x[i], z[i], 9., 23) * 3.99)]); q = bpy.data.objects.new("PL_sward_flower", me); sc.objects.link(q); s = rng.uniform(.8, 1.15); q.matrix_world = Matrix.Translation((x[i], -z[i], float(H[i]) - .004)) @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Diagonal((s, s, s * rng.uniform(.8, 1.3), 1)); q.color = (*(1. / np.maximum(g[i], .004)), 1)
+                me = other("PL_sward_flower_" + "abca"[int(noise(x[i], z[i], 9., 23) * 3.99)]); q = bpy.data.objects.new(f"PL_sward_flower.{i:06d}", me); sc.objects.link(q); s = rng.uniform(.8, 1.15); q.matrix_world = Matrix.Translation((x[i], -z[i], float(H[i]) - .004)) @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Diagonal((s, s, s * rng.uniform(.8, 1.3), 1)); q.color = (*(1. / np.maximum(g[i], .004)), 1)
             got["flower"] = int(o.sum())
     for lod, ((r0, r1), st) in enumerate(zip(FAR_, FARSTEP)):                                           # the nap: islands 3 m across, by the mean of what grows there
         r1 = min(r1, max(reach, 0)); lo, hi_ = (math.sqrt(max(q * q - up * up, 0)) for q in (r0, r1))
@@ -146,4 +148,4 @@ def lay(NT, L, cam, head, ask, tint, reach=260., wide=62., bare=None, walls=None
         if not len(X):
             continue
         k, hi = choose(X, Z, ask(X, Z), rng, long); o = k >= 0; X, Z, k, hi = X[o], Z[o], k[o], hi[o]; to = np.array([names.index(q) for q in ("napshort", "napshort", "naplong", "naplong", "napold", "napshort")] + list(range(6, 9))); plant(X, Z, to[k], hi, lod, (.95, 1.25), -.02, 1.2)
-    print("sward:", got, flush=True); return got
+    print("sward:", got, round(time.time() - t0), "s", flush=True); return got

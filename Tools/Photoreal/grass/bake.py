@@ -2,7 +2,7 @@
 
 field: how bright a field of each kind looks from above, at 45 and at 15 degrees (field.json), so that clumps, patches and ground have one colour
 base:  1.6 m of what lies between the blades   fine: 4 m of planted sward   nap: 24 m of pasture with its lumps, tufts, old growth and sheep paths   brae: 48 m of a slope, trodden into steps along its contour
-Every map: <name>_diff (colour over its own mean x .5: 128 = the mean), _nor_gl (from the height), _arm (R open sky, G roughness, B height). Under the white sky a picture holds its own shade: the dark between the tufts is in it."""
+Every map: <name>_diff (colour over its own mean x .36, linear), _nor_gl (from the height), _arm (R open sky, G roughness, B height). Under the white sky a picture holds its own shade: the dark between the tufts is in it."""
 import argparse
 import json
 import math
@@ -19,6 +19,7 @@ import studio as S  # noqa: E402
 import importlib.util as iu  # noqa: E402
 sys.path.insert(0, os.path.join(os.path.dirname(HERE), "terrain"))
 sp = iu.spec_from_file_location("terrain_view", os.path.join(os.path.dirname(HERE), "terrain", "view.py")); TV = iu.module_from_spec(sp); sp.loader.exec_module(TV); NT = TV.NT
+SCALE = .36                                                                                      # what 1 x the mean is in a _diff map (linear): the brightest tips are 2.8 times as bright
 TMP = os.path.join(S.ROOT, "Data", "Photoreal", "_cache", "grass"); OUT = os.path.join(C.PL, "textures"); PAL = np.array((.050, .056, .020)); GROUND = dict(base=(.028, .027, .0115))
 
 
@@ -48,7 +49,7 @@ def based(t, b):
     f = os.path.join(OUT, "pl_sward_base_diff_2k.jpg")
     if not os.path.exists(f):
         b.inputs[0].default_value = (*GROUND["base"], 1); return
-    pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; t.link(t.vec("MULTIPLY", t.img(f, t.scaled(pos, 1.6)), tuple(2 * q for q in GROUND["base"])), b.inputs[0])
+    pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; t.link(t.vec("MULTIPLY", t.img(f, t.scaled(pos, 1.6)), tuple(q / SCALE for q in GROUND["base"])), b.inputs[0])
 
 
 def tiled(T, x, y, make, over=.6):
@@ -99,7 +100,7 @@ def blur(a, s):
 
 def finish(name, T, lit, z, sig, k_h):
     n = z.shape[0]; c = T / n; mean = lit.reshape(-1, 3).mean(0); lo, hi = np.percentile(z, (.2, 99.8)); h = np.clip((z - lo) / (hi - lo), 0, 1); s = sum(blur(z, q / c) * w for q, w in sig); gy, gx = np.gradient(np.pad(s, 1, mode="wrap")); gx, gy = gx[1:-1, 1:-1] / c, -gy[1:-1, 1:-1] / c; N = np.stack([-gx * k_h, -gy * k_h, np.ones_like(gx)], -1); N /= np.linalg.norm(N, axis=-1, keepdims=True)
-    lum = lit @ (.21, .72, .07); ao = np.clip(lum / np.percentile(lum, 97), 0, 1); d = np.clip(lit / mean * .5, 0, 1)
+    lum = lit @ (.21, .72, .07); ao = np.clip(lum / np.percentile(lum, 97), 0, 1); d = np.clip(lit / mean * SCALE, 0, 1)
     save(name + "_diff", np.where(d <= .0031308, d * 12.92, 1.055 * np.maximum(d, 1e-6) ** (1 / 2.4) - .055)); save(name + "_nor_gl", N * .5 + .5); save(name + "_arm", np.stack([ao, np.full_like(ao, .93), h], -1)); info = os.path.join(HERE, "maps.json"); J = json.load(open(info)) if os.path.exists(info) else {}
     J[name] = dict(tile_m=T, height_m=[float(lo), float(hi)], mean_linear=[float(q) for q in mean], contrast=float(lum.std() / lum.mean())); json.dump(J, open(info, "w"), indent=1); print(name, J[name], flush=True)
 
@@ -142,7 +143,7 @@ def b_fine(a):
     X, Y = (q.ravel() for q in np.meshgrid(np.arange(n) * w, np.arange(n) * w)); X, Y = X + rng.uniform(-.5, .5, len(X)) * w, Y + rng.uniform(-.5, .5, len(X)) * w; q, g = f2(X, Y), f3(X, Y); K = np.where(q < .40, "lawn", np.where(g > .80, "old", "pasture")); m = 34; X, Y, K = np.r_[X, rng.random(m) * T], np.r_[Y, rng.random(m) * T], np.r_[K, np.repeat("tuft", m)]; ph, sv = [per(T, k, 20 + k) for k in (3, 8, 13)], rng.random((len(X), 4))
 
     def make(i, x, y):
-        k = K[i]; a1, a2, a3 = (p(x, y) - .5 for p in ph); r = sv[i]; col = PAL / np.array(F[k]) * np.array((1 + .5 * a1 + .3 * a3, 1 + .12 * a1, 1 - .7 * a1)) * (1 + .5 * a2 + .15 * (r[0] - .5)); s = 1 + .22 * r[1]; put(f"{k}_{C.KINDS[k][int(r[2] * len(C.KINDS[k]))]}", x, y, float(hf(x, y)), (r[3] - .5) * 2.2, s, s * (.72 + .62 * ph[2](x, y)), col)
+        k = K[i]; a1, a2, a3 = (p(x, y) - .5 for p in ph); r = sv[i]; col = PAL / np.array(F[k]) * np.array((1 + .5 * a1 + .3 * a3, 1 + .12 * a1, 1 - .25 * a1)) * (1 + .5 * a2 + .15 * (r[0] - .5)); s = 1 + .22 * r[1]; put(f"{k}_{C.KINDS[k][int(r[2] * len(C.KINDS[k]))]}", x, y, float(hf(x, y)), (r[3] - .5) * 2.2, s, s * (.72 + .62 * ph[2](x, y)), col)
     tiled(T, X, Y, make); maps("pl_sward_fine", T, a, ((.012, .6), (.05, .8)), .9)
 
 
@@ -151,7 +152,7 @@ def pasture(T, seed, K, X, Y, hf, step=lambda x, y: (0, 0), lod=1, gap=None):
     F = C.field(); n = max(3, int(T / 1.9)); ph = [per(T, q, seed + 20 + i) for i, q in enumerate((max(3, int(T / 6.5)), n, int(T / .6), int(T / .95)))]; sv = np.random.default_rng(seed + 9).random((len(X), 4)); L = "_lod1" if lod else ""
 
     def make(i, x, y):
-        k = K[i]; a1, a2, a3, a4 = (p(x, y) - .5 for p in ph); r = sv[i]; h = (a1 * .3 + a2 * .35 + a3 * .35); b = a4 * .5 + a1 * .4; g = 1. if gap is None else gap[i]; col = PAL / np.array(F[k]) * np.array((1 + .75 * h, 1 + .18 * h, 1 - 1. * h)) * (1 + .6 * b + .2 * (r[0] - .5)); s = 1 + .22 * r[1]
+        k = K[i]; a1, a2, a3, a4 = (p(x, y) - .5 for p in ph); r = sv[i]; h = (a1 * .3 + a2 * .35 + a3 * .35); b = a4 * .5 + a1 * .4; g = 1. if gap is None else gap[i]; col = PAL / np.array(F[k]) * np.array((1 + .75 * h, 1 + .15 * h, 1 - .3 * h)) * (1 + .6 * b + .2 * (r[0] - .5)); s = 1 + .22 * r[1]
         put(f"{k}_{C.KINDS[k][int(r[2] * len(C.KINDS[k]))]}{L}", x, y, float(hf(x, y)), (r[3] - .5) * 2.2, s, s * (.72 + .62 * (a3 + .5)) * g, col, (*step(x, y), 1))
     tiled(T, X, Y, make)
 
@@ -172,12 +173,12 @@ def b_nap(a):
 
 def b_brae(a):
     """a steep pasture, trodden into steps along its contour (v = up the slope): grass hangs over the edge of each, dark under it, broken and forked"""
-    T = 48.; rng = np.random.default_rng(9); n1, n2, n3, n4, l1, l2 = per(T, 7, 1), per(T, 19, 2), per(T, 5, 3), per(T, 40, 4), per(T, 58, 5), per(T, 13, 6)
-    ph = lambda x, y: (y / T * 40 + 2.3 * n1(x, y) + 1.0 * n2(x, y) + .22 * n4(x, y)) % 1.; on = lambda x, y: np.clip((n2(x, y) * .45 + n3(x, y) * .25 + n4(x, y) * .3 - .40) / .13, 0, 1)  # noqa: E731
+    T = 48.; rng = np.random.default_rng(9); n5, n1, n2, n3, n4, l1, l2 = per(T, 71, 7), per(T, 7, 1), per(T, 19, 2), per(T, 5, 3), per(T, 40, 4), per(T, 58, 5), per(T, 13, 6)
+    ph = lambda x, y: (y / T * 34 + 3.4 * n1(x, y) + 2.2 * n2(x, y) + .75 * n4(x, y) + .35 * n5(x, y)) % 1.; on = lambda x, y: np.clip((n2(x, y) * .30 + n3(x, y) * .2 + n4(x, y) * .3 + n5(x, y) * .2 - .47) / .13, 0, 1)  # noqa: E731
     rise = lambda x, y: np.clip(1 - np.abs(ph(x, y) - .14) / .14, 0, 1) * on(x, y)  # noqa: E731        the riser, a hand wide, under the lip of the next step
-    hf = lambda x, y: on(x, y) * (.20 * np.clip((ph(x, y) - .14) / .10, 0, 1) - .20 * np.clip((ph(x, y) - .24) / .76, 0, 1)) + .12 * l1(x, y) + .10 * l2(x, y)  # noqa: E731
+    hf = lambda x, y: on(x, y) * (.28 * np.clip((ph(x, y) - .14) / .10, 0, 1) - .28 * np.clip((ph(x, y) - .24) / .76, 0, 1)) + .12 * l1(x, y) + .10 * l2(x, y)  # noqa: E731
     ground(T, hf, based, 1200, .5); X, Y = grid(T, .37, rng); r = rng.random(len(X)); q, w, lump = rise(X, Y), l2(X, Y), l1(X, Y); f = ph(X, Y); K = np.where((f > .24) & (f < .52) & (on(X, Y) > .5), np.where(w + .3 * (r - .5) > .58, "old", "meadow"), np.where(lump * .6 + r * .4 > .62, "meadow", np.where(w < .42, "lawn", "pasture"))); o = q < .10 + .5 * r * r; e = .15
-    pasture(T, 4, K[o], X[o], Y[o], hf, lambda x, y: (float(hf(x - e, y) - hf(x + e, y)) / e / 2, float(np.clip(hf(x, y - e) - hf(x, y + e), -.2, .2)) / e / 2 - .25), gap=1 - .6 * q[o]); maps("pl_sward_brae", T, a, ((.06, .5), (.18, 1.)), 1.2)
+    pasture(T, 4, K[o], X[o], Y[o], hf, lambda x, y: (float(hf(x - e, y) - hf(x + e, y)) / e / 2, float(np.clip(hf(x, y - e) - hf(x, y + e), -.2, .2)) / e / 2 - .25), gap=1 - .6 * q[o]); maps("pl_sward_brae", T, a, ((.06, .4), (.18, 1.)), .75)
 
 
 def main():

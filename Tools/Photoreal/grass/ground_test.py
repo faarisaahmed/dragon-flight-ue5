@@ -33,8 +33,8 @@ def one(a, at, sh, li):
         up = max(1.7, r * .22); cx, cz = x - r * math.sin(d), z + r * math.cos(d); h = max(L.z(cx, cz) + 1.7, L.z(x, z) + up); pit = math.degrees(math.atan2(L.z(x, z) - h, r)) + 1.5
     if li != "overcast":
         s["heading"] = (head + a.side) % 360
-    K.sky(haze=14000., H=500., eye=h, **s); mat = K.land_material(L); lens = 28. if r < 5 else 35.; L.mesh((cx, cz, h, head), h, 80. if down else K.fov(lens), mat); K.grass(L, (cx, cz, h), head, near=28., reach=120., cut=11., wide=180. if down else 62., long=.2); K.camera(cx, cz, h, head, pit, lens)
-    K.haze_all(); K.lean(); K.shed(); K.tests(); K.mem("ready"); K.S.render(os.path.join(os.path.abspath(a.out), f"{at}_{sh}_{li}{'_old' if os.environ.get('OLDGRASS') else ''}.png"))
+    K.sky(haze=14000., H=500., eye=h, **s); mat = K.land_material(L); lens = 28. if r < 5 else 35.; L.mesh((cx, cz, h, head), h, 80. if down else K.fov(lens), mat); K.grass(L, (cx, cz, h), head, near=28., reach=120. if not down else 9., cut=11., wide=180. if down else 62., long=.2); K.camera(cx, cz, h, head, pit, lens)
+    K.mem('grass'); K.haze_all(); K.lean(); K.shed(); K.tests(); K.mem("ready"); K.S.render(os.path.join(os.path.abspath(a.out), f"{at}_{sh}_{li}{'_old' if os.environ.get('OLDGRASS') else ''}.png"))
 
 
 main()

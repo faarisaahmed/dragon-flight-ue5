@@ -609,7 +609,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
     def ask(x, z, what="tint"):
         x, z = np.asarray(x, "f8"), np.asarray(z, "f8"); b = L.base(x, z); sl = np.hypot(L.at(L.gx, x, z), L.at(L.gz, x, z))
         G = lowland.low(c, fx.X(c, x), fx.X(c, -z), fx.X(c, b), fx.X(c, sl), fx.X(c, np.zeros(x.shape, "f4")), surface=what); G["slope"] = fx.X(c, sl); return G
-    old = bool(os.environ.get("OLDGRASS")); n, span = (900, 2 * reach + 12) if old else (1400, 2 * max(reach, 300.) + 12); g = (np.arange(n) + .5) / n * span - span / 2; X, Z = np.meshgrid(x0 + g, z0 + g[::-1])
+    old = bool(os.environ.get("OLDGRASS")); n, span = (900, 2 * reach + 12) if old else (900, 2 * max(reach, 300.) + 12); g = (np.arange(n) + .5) / n * span - span / 2; X, Z = np.meshgrid(x0 + g, z0 + g[::-1])
     A = np.concatenate([ask(X[k:k + 100].ravel(), Z[k:k + 100].ravel())["base"].v for k in range(0, n, 100)]).reshape(n, n, 3)
     im = bpy.data.images.new("ground_tint", n, n, float_buffer=True); im.colorspace_settings.name = "Non-Color"; px = np.ones((n, n, 4), "f4"); px[..., :3] = A; im.pixels.foreach_set(px.ravel()); got = dict(tuft=0, tile=0, clump=0, rank=0)
     field = lambda R, x, z: np.clip(R.at(x, z), 0, 1) if R is not None and L.wear is not None else np.zeros(np.shape(x), "f4")  # noqa: E731
@@ -714,7 +714,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
     if rows:
         j = np.array([q[0] for q in rows]); s = np.array([q[2] for q in rows]); sown(X[j], Z[j], .4, [(q[1], SC.lib("PL_" + q[1])) for q in rows], rng.uniform(0, 6.28, len(j)), s, s, 1); got["clump"] = len(rows)
     if not old:
-        SW.lay(TV.NT, L, SW.eye(cam), head, ask, (im, x0 - span / 2, -z0 - span / 2, span), reach=max(reach, 260.), wide=min(wide, 80.), bare=bare, walls=walls, soft=lambda x, z: field(L.calm, x, z), keep=keep, long=long, rank=rank, other=SC.lib)
+        SW.lay(TV.NT, L, SW.eye(cam), head, ask, (im, x0 - span / 2, -z0 - span / 2, span), reach=max(reach, 260.) if reach > 60 else reach, wide=min(wide, 180.), bare=bare, walls=walls, soft=lambda x, z: field(L.calm, x, z), keep=keep, long=long, rank=rank, other=SC.lib)
     TV.tinted(im, x0 - span / 2, -z0 - span / 2, span); bpy.data.orphans_purge(do_recursive=True); print("plants:", got, flush=True)
 
 

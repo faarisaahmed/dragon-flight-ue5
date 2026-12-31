@@ -39,6 +39,7 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
 - **The disk is nearly full (18 to 30 GB free).** Under 20 GB the guard stops the biggest job over 10 GB. Keep jobs under 10 GB, one
   heavy job at a time, and delete your own test renders and temporary .blend files as soon as you have looked at them. Never delete
   anything you did not make.
+- **A scan missing from `_cache/polyhaven/tex` or `_cache/ambientcg`?** On 31 December the ones no script needed were cleared to save space (materials/build.py and cliffs/lib.py still name some). Get one again with `Tools/Photoreal/fetch.py`; the licence lines are still in `_cache/CREDITS.txt`. Old review PNGs are JPGs now.
 
 ## The bar
 - **Approved look (29 December 2026):** the user saw `_review/progress_5_*.jpg`, liked the style overall and singled out the
