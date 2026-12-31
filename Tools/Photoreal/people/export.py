@@ -152,9 +152,9 @@ def whole(p0, p, share):
     the flat pattern failed on it), it is thinned from the full sheet instead."""
     nm = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(p0["parts"]))]; ar = lambda q, i: np.linalg.norm(np.cross(*(q["x"][q["F"][q["part"] == i]][:, k] - q["x"][q["F"][q["part"] == i]][:, 0] for k in (1, 2))), axis=1).sum() / 2
     for i, n in enumerate(nm):
-        if n not in SHEETS or not (p0["part"] == i).any() or ar(p, i) > 0.88 * ar(p0, i):
+        if n not in SHEETS + SMALL or not (p0["part"] == i).any() or ar(p, i) > (0.85 if n in SHEETS else 0.01) * ar(p0, i):
             continue
-        a = sub(p, p["part"] != i); b = decimate(sub(p0, p0["part"] == i), int((p0["part"] == i).sum() * share)); o = len(a["x"]); print(f"   {n}: {ar(p, i):.3f} of {ar(p0, i):.3f} m2 left in the coarse level, thinned from the full one: {len(b['F'])} tris", flush=True)
+        a = sub(p, p["part"] != i); b = decimate(sub(p0, p0["part"] == i), int((p0["part"] == i).sum() * share) if n in SHEETS else 44); o = len(a["x"]); print(f"   {n}: {ar(p, i):.3f} of {ar(p0, i):.3f} m2 left in the coarse level, thinned from the full one: {len(b['F'])} tris", flush=True)
         q = dict(a); m = len(b["F"]); b["part"] = np.full(m, i, a["part"].dtype); b["mi"] = np.full(m, 0, a["mi"].dtype)
         for k in a:
             if k in b:
@@ -164,6 +164,7 @@ def whole(p0, p, share):
 
 
 SHEETS = ("coat", "tunic", "kirtle", "jerkin", "mail", "apron", "sash", "cape", "hood", "aventail", "cloak", "kerchief")
+SMALL = ("sinker0", "sinker1", "sinker2", "sinker3", "sinker4", "spout", "sash_knot")          # small, but one knows the man by them from afar: never left out
 
 
 def pieces(cid, lod):
@@ -207,13 +208,16 @@ def pieces(cid, lod):
 OVER = ("kirtle", "coat", "tunic", "jerkin", "cloak", "cape")
 
 
+WAIST = 0.98
+
+
 def under(cid, out, near, need):
     """Thinned sheets cut the corners of what they lie on. Skin and shift are drawn in until they are below the garment over them (skin by `need`, the shift by a third of it), and the
     apron is lifted off the skirt. Hands, neck and head stay as they are."""
     o = out["outfit"]; pn = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(o["parts"]))]; lay = np.full(len(o["x"]), -1); lay[o["F"].ravel()] = np.repeat(o["part"], 3); of = lambda *n: [i for i, q in enumerate(pn) if q in n]
     FREE = [i for i, q in enumerate(np.load(os.path.join(C.CACHE, cid + "_c.npz"), allow_pickle=True)["bones"]) if str(q).startswith(("hand", "thumb", "index", "middle", "ring", "pinky", "neck", "head"))]
     a, b = np.meshgrid(np.arange(9) / 8, np.arange(9) / 8); k = a + b <= 1.0001; a, b = a[k], b[k]
-    for n, sel, other, sign, gap in (("outfit", of("shift"), OVER, 1, need / 3), ("body", None, OVER, 1, need), ("body", None, ("shift",), 1, need / 3), ("outfit", of("apron"), ("kirtle",), -1, need / 2)):
+    for n, sel, other, sign, gap in (("outfit", of("shift"), OVER, 1, need / 3), ("body", None, OVER, 1, need), ("body", None, ("shift",), 1, need / 3), ("outfit", of("coat", "tunic"), ("jerkin", "mail"), 1, need / 2), ("outfit", of("apron"), ("kirtle",), -1, need / 2)):
         if sel is not None and not sel:
             continue
         if not of(*other):
@@ -227,7 +231,7 @@ def under(cid, out, near, need):
         vn = (vn / np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12))[w]; hit = [t.find_n(q, 12) for q in x.tolist()]; d = np.array([[r[2] for r in q] for q in hit]); i = np.array([[r[1] for r in q] for q in hit]); nn = cn[i]; h = ((x[:, None] - c[i]) * nn).sum(-1)
         ok = (d < near) & ((nn * vn[:, None]).sum(-1) > 0.3) & (d - np.abs(h) < 0.006); push = np.where(ok, sign * h + gap, 0).max(1).clip(0, near)
         if sel is not None:
-            push = push * np.isin(lay, sel)
+            push = push * np.isin(lay, sel) * (1 if n != "outfit" or "jerkin" not in other or "kirtle" in other else x[:, 2] < WAIST)          # coat under jerkin: the tails only, the shoulders would open
         else:
             push = np.minimum(push, 0.018) * (p["W"][:, FREE].sum(1) < 0.25)
         g = np.zeros(w.max() + 1); np.maximum.at(g, w, push); p["x"] = (x - sign * vn * g[w][:, None]).astype(p["x"].dtype)

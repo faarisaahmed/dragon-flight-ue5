@@ -315,7 +315,7 @@ def run(cid, report):
         out["outfit"]["x"] = (x - n * far * u[w] * 0.006).astype(np.float32)
     tot = sum(len(p["F"]) for n, p in out.items() if n not in ("outfit1", "outfit2"))
     if tot > 89400:                                                    # over the limit: flat cloth gives some back
-        out["outfit"] = thin(out["outfit"], ("kirtle", "apron", "tunic", "coat", "cloak", "jerkin", "mail", "sash", "cape", "breeks"), tot - 89400)
+        out["outfit"] = thin(out["outfit"], ("kirtle", "apron", "tunic", "coat", "cloak", "jerkin", "mail", "sash", "cape", "breeks", "hood", "bandolier"), tot - 89400)
     np.savez_compressed(os.path.join(C.CACHE, cid + "_c.npz"), P=np.array(out, dtype=object), bones=np.array(bones))
     print(f"[cull] {cid} total {sum(len(p['F']) for n, p in out.items() if n not in ('outfit1', 'outfit2'))} tris", flush=True)
 

@@ -43,6 +43,8 @@ TV = _mod("terrain_view", "terrain", "view.py", first=["terrain"])
 sys.path.insert(0, os.path.join(TOOLS, "terrain"))
 import fx  # noqa: E402
 import lowland  # noqa: E402
+SW = _mod("sward_cover", "grass", "cover.py")                                    # the grass itself: standing clumps near by ...
+FARG = _mod("sward_far", "grass", "far.py")                                      # ... and what the ground's material shows of it further off. OLDGRASS=1 in the environment: as it was before
 
 SC.V.MACRO = 0.0
 rad = math.radians
@@ -81,7 +83,7 @@ TV.hazed = hazed
 
 
 MAPS = ["Cover_", "Lines_", "Coast_", "Masks"]                                       # the maps of the whole land
-HERO = ["T_ST_", "T_Low", "T_Rock", "T_Grass", "T_Mud", "T_Heath", "Cover_", "Lines_", "Coast_", "Strata", "pl_grass", "T_LowHag"]          # what fills the picture: 2K; the rest at 1K
+HERO = ["T_ST_", "T_Low", "T_Rock", "T_Grass", "T_Mud", "T_Heath", "Cover_", "Lines_", "Coast_", "Strata", "pl_grass", "pl_sward", "T_LowHag"]          # what fills the picture: 2K; the rest at 1K
 
 
 def small(g, n=1024):
@@ -262,6 +264,8 @@ def land_material(L=None, wet=0., tide=False):
     m = TV.land_material("land"); nt = m.node_tree; t = TV.NT(m); b = nt.nodes["Principled BSDF"]
     inn = {k: b.inputs[k].links[0].from_socket for k in ("Base Color", "Roughness", "Normal")}
     col, ro, no = inn["Base Color"], inn["Roughness"], inn["Normal"]
+    if not os.environ.get("OLDGRASS"):
+        col, ro, no = FARG.sward(t, bpy, col, ro, no, sun=AIR["sun"], planted=0. if "--bare" in sys.argv else 56.)
     if wet:
         col = t.vec("SCALE", col, scale=1 - .22 * wet); ro = t.math("MULTIPLY", ro, 1 - .35 * wet)
     if tide:                                                                                  # what the last tide left wet: dark and smooth to a metre above the water, green weed just over it
@@ -605,7 +609,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
     def ask(x, z, what="tint"):
         x, z = np.asarray(x, "f8"), np.asarray(z, "f8"); b = L.base(x, z); sl = np.hypot(L.at(L.gx, x, z), L.at(L.gz, x, z))
         G = lowland.low(c, fx.X(c, x), fx.X(c, -z), fx.X(c, b), fx.X(c, sl), fx.X(c, np.zeros(x.shape, "f4")), surface=what); G["slope"] = fx.X(c, sl); return G
-    n, span = 900, 2 * reach + 12; g = (np.arange(n) + .5) / n * span - span / 2; X, Z = np.meshgrid(x0 + g, z0 + g[::-1])
+    old = bool(os.environ.get("OLDGRASS")); n, span = (900, 2 * reach + 12) if old else (1400, 2 * max(reach, 300.) + 12); g = (np.arange(n) + .5) / n * span - span / 2; X, Z = np.meshgrid(x0 + g, z0 + g[::-1])
     A = np.concatenate([ask(X[k:k + 100].ravel(), Z[k:k + 100].ravel())["base"].v for k in range(0, n, 100)]).reshape(n, n, 3)
     im = bpy.data.images.new("ground_tint", n, n, float_buffer=True); im.colorspace_settings.name = "Non-Color"; px = np.ones((n, n, 4), "f4"); px[..., :3] = A; im.pixels.foreach_set(px.ravel()); got = dict(tuft=0, tile=0, clump=0, rank=0)
     field = lambda R, x, z: np.clip(R.at(x, z), 0, 1) if R is not None and L.wear is not None else np.zeros(np.shape(x), "f4")  # noqa: E731
@@ -673,9 +677,9 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
             continue
         K_ = kinds(X, Z, w > .6); soft = field(L.calm, X, Z) if L.wear is not None else 0 * X; wl = walls(X, Z); rows = []; far1 = {}
         for i, q in enumerate(K_):
-            if not q:
+            if not q or (not old and q[0].startswith(("turf", "fescue"))):                         # the grass is sown by grass/cover.py, below
                 continue
-            if wl[i] > .4 and rng.random() < .75 * rank:
+            if old and wl[i] > .4 and rng.random() < .75 * rank:
                 q = ("fescue_mid" if rng.random() < .5 else "fescue_long"), "ab"
             if not q[0].startswith(COMBED):                                                    # moss and heather come in cushions: whole tiles, one to a metre; patches further off
                 far1.setdefault((math.floor(X[i] / (1. if w < .6 else 2.7)), math.floor(Z[i] / (1. if w < .6 else 2.7))), q); continue
@@ -709,6 +713,8 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
         got["rank"] = len(xx)
     if rows:
         j = np.array([q[0] for q in rows]); s = np.array([q[2] for q in rows]); sown(X[j], Z[j], .4, [(q[1], SC.lib("PL_" + q[1])) for q in rows], rng.uniform(0, 6.28, len(j)), s, s, 1); got["clump"] = len(rows)
+    if not old:
+        SW.lay(TV.NT, L, SW.eye(cam), head, ask, (im, x0 - span / 2, -z0 - span / 2, span), reach=max(reach, 260.), wide=min(wide, 80.), bare=bare, walls=walls, soft=lambda x, z: field(L.calm, x, z), keep=keep, long=long, rank=rank, other=SC.lib)
     TV.tinted(im, x0 - span / 2, -z0 - span / 2, span); bpy.data.orphans_purge(do_recursive=True); print("plants:", got, flush=True)
 
 

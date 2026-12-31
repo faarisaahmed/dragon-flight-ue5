@@ -52,9 +52,9 @@ def plan():
     s = np.hypot(*np.gradient(g, CELL)).astype("f4"); top = tents.cover(H, A, 0, True); cov = ndi.binary_closing(top > H - .5); area = np.zeros(H.shape, bool); hill = np.zeros(H.shape, "f4")
     for x0, x1, z0, z1, _, h_, _ in AREAS.values():
         j0, i0 = (int(v) for v in C.ij(x0, z0)); j1, i1 = (int(v) for v in C.ij(x1, z1)); area[j0:j1, i0:i1] = True; hill[j0:j1, i0:i1] = np.maximum(hill[j0:j1, i0:i1], h_)
-    built = world.houses(9.); off = ndi.binary_dilation(keep, iterations=1) | built
+    off = world.houses(6.)
     for p in W["village"]:                                                       # (also the houses plots.py has added or moved)
-        j, i = (int(round(v)) for v in C.ij(p["x"], p["z"])); q = 3; off[max(0, j - q):j + q + 1, max(0, i - q):i + q + 1] = True
+        j, i = (int(round(v)) for v in C.ij(p["x"], p["z"])); q = 2; off[max(0, j - q):j + q + 1, max(0, i - q):i + q + 1] = True
     for st_ in json.load(open(W_("Settlements.json")))["settlements"]:
         for nd in st_["paths"]["nodes"]:
             j, i = (int(round(v)) for v in C.ij(nd[0], nd[1])); off[max(0, j - 1):j + 2, max(0, i - 1):i + 2] = True
@@ -64,7 +64,7 @@ def plan():
     near = ndi.distance_transform_edt(~off).astype("f4") * CELL
     bare = (s > 1.08) & ~cov & (H > -5) & area & (near > 4); bare = ndi.binary_closing(bare, iterations=1) & ~cov & area; lb, n = ndi.label(bare); ar = np.bincount(lb.ravel()); bare &= ar[lb] >= 4
     # one cell on into its neighbours: the turf round it, and the pieces beside it
-    R = np.clip(G(ndi.binary_dilation(bare, iterations=1).astype("f4"), .8) * 1.35, 0, 1) * sm(3, 9, near)
+    R = np.clip(G(ndi.binary_dilation(bare, iterations=1).astype("f4"), .8) * 1.35, 0, 1) * sm(3, 9, near) * sm(3.5, 8, H)                 # not on the beach
     # scarps: where the hills are green, 15 to 42 degrees steep, open ground
     d = ndi.distance_transform_edt(~cov).astype("f4") * CELL; import evolve  # noqa: F401
     scarp = sm(.22, .36, s) * (1 - sm(.95, 1.2, s)) * sm(9, 16, near) * sm(8, 20, d) * hill * (H > 4)
@@ -82,7 +82,18 @@ def plan():
     T = {}                                                                         # the home bay whole; beyond it the smooth cones first (tents.py), then the largest faces, as many as a sitting builds
     for q, most in zip(mine, (999, 60, 110)):
         T.update(sorted(q, key=lambda e: -e[1][2] * (3 if e[0] in cone else 1))[:most])
-    np.savez_compressed(PLAN, R=(R * 255).astype("u1"), scarp=(np.clip(scarp, 0, 1) * 255).astype("u1"), tiles=json.dumps(T))
+    old = np.load(PLAN)["R"].astype("f4") / 255 if os.path.exists(PLAN) else None; have = {f[:-4] for f in os.listdir(KIT) if f.startswith("crust_") and f.endswith(".glb")}; redo = list(T)
+    if have and "--fresh" not in sys.argv:                                         # go on from what is built: only what is wanted otherwise now, and the skin closes at the border of the last tile
+        T = {n: v for n, v in T.items() if n in have or np.hypot(v[0] - 100, v[1] + 2380) < 420}
+    on = np.zeros((k + 1, k + 1), bool)
+    for n in T:
+        on[int(n.split("_")[2]), int(n.split("_")[1])] = True
+    R *= sm(2, 16, ndi.distance_transform_edt(on[c][:, c]).astype("f4") * CELL)
+    if have and "--fresh" not in sys.argv and old is not None:
+        d = np.abs(R - old) > .12; d &= np.maximum(R, old) > .3; redo = [n for n in T if n not in have or d[c == int(n.split("_")[2])][:, c == int(n.split("_")[1])].sum() > 5]; print(len(T), "tiles stay,", len(redo), "of them to be built again")
+        for n in have - set(T):
+            os.remove(os.path.join(KIT, n + ".glb"))
+    np.savez_compressed(PLAN, R=(R * 255).astype("u1"), scarp=(np.clip(scarp, 0, 1) * 255).astype("u1"), tiles=json.dumps(T), redo=json.dumps(redo))
     print(len(T), "tiles; bare rock", round(sum(v[2] for v in T.values()) / 1e4), "ha; hill land with scarps", round(sum(v[3] for v in T.values()) / 1e4), "ha"); return T
 
 
@@ -98,7 +109,7 @@ class World:
     def __init__(s):
         import flows
         import tents
-        s.H = undo(C.read_r16(W_("Heightmap_8129.r16")), "8129"); z = np.load(PLAN); s.R, s.scarp = z["R"].astype("f4") / 255, z["scarp"].astype("f4") / 255; s.tiles = json.loads(str(z["tiles"]))
+        s.H = undo(C.read_r16(W_("Heightmap_8129.r16")), "8129"); z = np.load(PLAN); s.R, s.scarp = z["R"].astype("f4") / 255, z["scarp"].astype("f4") / 255; s.tiles, s.redo = json.loads(str(z["tiles"])), json.loads(str(z["redo"]))
         A = [p for p in json.load(open(W_("cliff_placements.json")))["placements"] if p["set"] != "crust"]; s.top = tents.cover(s.H, A, 0, True); s.sea = (ndi.distance_transform_edt(s.H > 0) * CELL).astype("f4"); s.seg = segments(json.load(open(W_("World.json")))); s.flows = flows
 
     def cut(s, a, x, z, order=1):
@@ -156,7 +167,8 @@ _IN = {}
 def inner(w):
     """metres the land goes down under the skin, where the skin is sure to cover it: the inside of the bare rock, a cell from its edge; LOW metres square to the face"""
     if "a" not in _IN:
-        _IN["a"] = np.clip(w.R * 1.9 - .75, 0, 1) * (w.top < w.H - .5) * LOW * np.minimum(np.sqrt(1 + (np.square(np.gradient(w.H, CELL)[0]) + np.square(np.gradient(w.H, CELL)[1]))), 3.2)
+        a = np.clip(w.R * 4 - 3, 0, 1) * ~ndi.binary_dilation(w.top > w.H - .5, iterations=2) * LOW * np.minimum(np.sqrt(1 + (np.square(np.gradient(w.H, CELL)[0]) + np.square(np.gradient(w.H, CELL)[1]))), 3.2)
+        _IN["a"] = G(ndi.grey_closing(a, 3), .6) * (w.top < w.H - .5)                      # no single cell is left standing as a spike
     return _IN["a"]
 
 
@@ -181,7 +193,7 @@ def build(w, name, dens, guano, log=print):
             d = s.S0(p); d = d + .030 * s.N.fbm(p * 1.9, 3, 90) * 2 * ss(.6, .1, d.abs()); d = torch.maximum(d, -(s.M(p) + THICK)); i, j = s.A_.i(p[:, 0], p[:, 1]); d = torch.maximum(d, s.A_.a[i, j])
             return torch.maximum(d, torch.maximum((p[:, 0] - (cx)).abs(), (p[:, 1] + cz).abs()) - (TILE / 2 + 1.5))
     sd = forms.solid(T_, lo, st, z0, z1, 1.0 if z1 - z0 > 170 else .5); flows_ = [(q[1], *q[2:]) for q in fl]; K = Skin(sd, flows_, 4141, zmin=z0 - 50, scale=.6, col=.85, cleft=.8, seam=1.5, facets="soft", dev=2.8); K.A_ = M.Map(gone - 7., lo, st)
-    K.C = X_.Contacts(lo, st, t_(np.concatenate([E, np.full((1, *E.shape[1:]), 9e3, "f4")]))); K.Cm = M.Map(np.concatenate([np.full((1, *E.shape[1:]), -99.), E, np.full((1, *E.shape[1:]), 9e3)]), lo, st)
+    K.crease = .72 if dens > 1.6 else .5; K.C = X_.Contacts(lo, st, t_(np.concatenate([E, np.full((1, *E.shape[1:]), 9e3, "f4")]))); K.Cm = M.Map(np.concatenate([np.full((1, *E.shape[1:]), -99.), E, np.full((1, *E.shape[1:]), 9e3)]), lo, st)
     ln = [np.random.default_rng(q[0]) for q in fl] + [np.random.default_rng(1)]; a = np.array([(r_.uniform(0, 6.28), r_.uniform(.05, .2)) for r_ in ln]); K.lean = t_(np.stack([np.cos(a[:, 0]) * a[:, 1], np.sin(a[:, 0]) * a[:, 1]], 1)); K.z0 = t_(np.array([z0] + [q[1] for q in fl]))
     b = make.Build(name, 4141); b.ground = None; ground = lambda x_, y_: low_of(w, np.asarray(x_), -np.asarray(y_))  # noqa: E731
     P, Q = X_.contour(K.S, np.array([*lo, z0]), np.array([lo[0] + TILE + 2 * m, lo[1] + TILE + 2 * m, z1]), h, log=lambda *a: None); F = X_.tris(P, Q); P, F, _ = X_.biggest(P, F, 400); F = M.crumbs(P, F, 500)
@@ -201,8 +213,8 @@ def build(w, name, dens, guano, log=print):
     q = b.rng.choice(len(F), min(len(F), 20000), replace=False); nn = np.cross(P[F[q, 1]] - P[F[q, 0]], P[F[q, 2]] - P[F[q, 0]]); nn = nn / np.maximum(np.linalg.norm(nn, axis=1), 1e-9)[:, None]; c = P[F[q]].mean(1)
     if (K.S(t_(c + .4 * nn)) < K.S(t_(c - .4 * nn))).float().mean() > .5:                          # the normals look out of the rock
         F = F[:, ::-1].copy()
-    M.dress(K, b, P, F, dict(guano=guano, green=.62, gold=.30, pale=.07, mauve=.20, ochre=.20, wet=.55, tone=.72, tide=True), ground)
-    b.plants += M.turf(K, b, dense, b.rng, g=1.0, cover=.92, thick=1.5, steep=1.2, ground=ground, lean=.9, rough_=1.7)
+    M.dress(K, b, P, F, dict(guano=guano, green=.55, gold=.22, pale=.03, mauve=.20, ochre=.20, wet=.55, tone=.62, tide=True), ground)
+    b.plants += M.turf(K, b, dense, b.rng, g=.8, cover=.92, thick=1.3, steep=1.2, ground=ground, lean=.9, rough_=1.7)
     if os.environ.get("CLIFFS_LOOK"):
         for q in b.parts:
             q["P"] = q["P"] - t_(np.array([cx, -cz, 0.]))
@@ -227,16 +239,17 @@ def main():
     a = sys.argv[1:]; only = a[a.index("--only") + 1:] if "--only" in a else None; todo = [q for q in a if q in ("plan", "build", "place")] or ["plan", "build", "place"]
     if "plan" in todo:
         plan()
-        if not only:
-            for f in os.listdir(KIT):
-                if f.startswith("crust_"):
-                    os.remove(os.path.join(KIT, f))
     if "build" in todo:
         w = World(); t0 = time.time()
-        for n in only or sorted(w.tiles, key=lambda k: np.hypot(w.tiles[k][0] - 200, w.tiles[k][1] + 2200)):
-            f = os.path.join(KIT, n + ".glb")
-            if only or not (os.path.exists(f) and os.path.getmtime(f) > os.path.getmtime(PLAN)):
-                q = of(*w.tiles[n][:2]); d = np.hypot(w.tiles[n][0] - 200, w.tiles[n][1] + 2200); build(w, n, q[4] * (np.clip(900 / d, .5, 1.8) if q[4] > 1 else 1), q[6])          # finest round the harbour
+        size = {k: 0. for k in AREAS}; most = dict(zip(AREAS, (300., 60., 80.)))                                    # MB: the disk is short; the home bay from the harbour outwards, elsewhere the worst cones first (order of the plan)
+        for n in only or sorted(w.tiles, key=lambda k: np.hypot(w.tiles[k][0] - 200, w.tiles[k][1] + 2200) if of(*w.tiles[k][:2])[4] > 1 else 1e5):
+            f = os.path.join(KIT, n + ".glb"); q = of(*w.tiles[n][:2]); a_ = [k for k, v in AREAS.items() if v is q][0]
+            if size[a_] > most[a_] and not only:
+                continue
+            if only or not (os.path.exists(f) and (n not in w.redo or os.path.getmtime(f) > os.path.getmtime(PLAN))):
+                d = np.hypot(w.tiles[n][0] - 200, w.tiles[n][1] + 2200); build(w, n, q[4] * (np.clip(1100 / d, .4, 2.) if q[4] > 1 else 1), q[6])          # finest round the harbour
+            size[a_] += os.path.getsize(f) / 1e6 if os.path.exists(f) else 0
+        print({k: round(v) for k, v in size.items()}, "MB")
         print("built in", round(time.time() - t0), "s")
     if "place" in todo:
         place(only)

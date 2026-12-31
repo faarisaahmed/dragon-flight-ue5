@@ -43,6 +43,9 @@ def river_line(r, k, feet=None):
     x, z, w = (np.interp(q, d, p[:, i]) for i in (0, 1, 3)); x, z = smooth(x, 3), smooth(z, 3)
     half = w / 2 * width(len(x), k); half = np.where(half > .8, .8 + (half - .8) * .62, half)
     t = np.clip(np.arange(len(x)) / 40, 0, 1); half *= .12 + .88 * t * t * (3 - 2 * t)                      # it seeps out of wet ground and is a trickle for 80 m
+    if len(x) > 20:                                                                    # no ditch: it swings from side to side of its bed and its banks are uneven, stone by stone
+        g = np.random.default_rng(5000 + k); n_ = len(x); e = np.clip(np.minimum(np.arange(n_), np.arange(n_)[::-1]) / 8., 0, 1); a, b = np.gradient(x), np.gradient(z); m = np.maximum(np.hypot(a, b), 1e-6); s_ = (2.2 * smooth(g.normal(0, 1, n_), 2.) + 2.6 * (smooth(g.normal(0, 1, n_), 4.) if n_ > 30 else 0)) * np.clip(half, .25, 1.5) * e
+        s_ = np.clip(s_, -2.4, 2.4); x, z = x - b / m * s_, z + a / m * s_; half = half * np.clip(1 + .62 * smooth(g.normal(0, 1, n_), 1.1), .5, 1.7)
     if feet is not None and len(feet):
         near = feet[(feet[:, 0] > x.min() - 30) & (feet[:, 0] < x.max() + 30) & (feet[:, 1] > z.min() - 30) & (feet[:, 1] < z.max() + 30)]
         for fx, fz, fw, drop in near:
@@ -101,7 +104,7 @@ def write(path, bags):
 def fall(bag, f, rng, faces):
     """threads of water that come down one fall. Each leaves the lip in the stream's bed, flies clear, strikes what stands out below it (fallpath.py has measured the rock behind), whitens, spreads, parts and
     runs on where the face recedes; between them the wet rock shows. Behind them hangs a thin veil. Without measurements the traced middle line stands for the face."""
-    p = np.array(f["path"], float); st = .5; key = f"{f['x']:.1f}_{f['z']:.1f}"; w0 = f["w"]; top, foot = p[0, 2], p[-1, 2]; drop = top - foot
+    p = np.array(f["path"], float); st = .5 if f["top"] - f["bottom"] < 14 else .75; key = f"{f['x']:.1f}_{f['z']:.1f}"; w0 = f["w"]; top, foot = p[0, 2], p[-1, 2]; drop = top - foot
     if drop < 2.5:
         return
     ys = np.arange(top, foot + st * .5, -st); ys = np.r_[ys[:-1] if len(ys) > 3 else ys, foot]
@@ -164,9 +167,9 @@ STONE = ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c", "boulder_angular_a",
 
 def stones(out, rng, x, z, nx, nz, half, grad, at):
     """what the water has left in its bed and along it: gravel is the ground's own, these are the stones of 0.2 to 1.6 m, more and larger where it is steep"""
-    g = np.clip(smooth(grad, 3) if len(grad) > 26 else grad, 0, 1.2); lam = 2. * (.10 + .10 * np.minimum(half, 3) + .55 * np.clip(g, 0, .6)) * (half > .28); i = np.repeat(np.arange(len(x)), rng.poisson(lam * np.clip(1 + .9 * np.sin(np.arange(len(x)) / 9. + x[0]), .15, 2)))
+    g = np.clip(smooth(grad, 3) if len(grad) > 26 else grad, 0, 1.2); lam = 2. * (.22 + .22 * np.minimum(half, 3) + 1.1 * np.clip(g, 0, .6)) * (half > .28); i = np.repeat(np.arange(len(x)), rng.poisson(lam * np.clip(1 + .9 * np.sin(np.arange(len(x)) / 9. + x[0]), .15, 2)))
     if len(i):
-        s = rng.normal(0, .62, len(i)) * (half[i] + .55); d = np.clip(rng.lognormal(-1.05, .55, len(i)) * (.8 + .9 * g[i]), .18, 1.7); a = rng.uniform(-1, 1, len(i)); X, Z = x[i] + nx[i] * s + nz[i] * a, z[i] + nz[i] * s - nx[i] * a; out.append(np.c_[X, Z, at(X, Z) - .32 * d, d])
+        s = np.where(rng.random(len(i)) < .7, rng.choice([-1., 1.], len(i)) * (half[i] * rng.uniform(.75, 1.15, len(i)) + rng.exponential(.45, len(i))), rng.uniform(-.8, .8, len(i)) * half[i]); d = np.clip(rng.lognormal(-.62, .52, len(i)) * (.75 + .9 * g[i]), .25, 2.2); a = rng.uniform(-1, 1, len(i)); X, Z = x[i] + nx[i] * s + nz[i] * a, z[i] + nz[i] * s - nx[i] * a; out.append(np.c_[X, Z, at(X, Z) - .26 * d, d])
 
 
 def pool(out, rng, f, at):
@@ -231,7 +234,7 @@ def main():
         # riffles: short steps, white where the water runs over them
         P_ = 5 + 3 * np.sin(k); saw = (s / P_ + .3 * np.sin(s / 13.)) % 1.; amp = np.minimum(.30, grad * P_ * .5) * np.clip((grad - .03) / .08, 0, 1)
         y = y + amp * (saw - .5) * .8
-        white = np.clip((grad - .16) / .45, 0, 1) * (.10 + .65 * np.clip((np.abs(saw - .92) < .12) + (saw < .16), 0, 1)) + .40 * np.clip((grad - .5) / .6, 0, 1)      # dark water that breaks white at its steps; white all over only where it falls
+        white = np.clip((grad - .11) / .33, 0, 1) * (.26 + .60 * np.clip((np.abs(saw - .92) < .12) + (saw < .16), 0, 1)) + .38 * np.clip((grad - .42) / .5, 0, 1)      # dark water that breaks white at its steps; white all over only where it falls
         white = smooth(white, 1.3) if len(white) > 12 else white                                       # and no hard edge where it starts and stops
         steep = np.zeros(len(x), bool); mine = []                                                    # what falls is drawn by the falls, everything else by the stream: no stretch is left out
         for n_ in near_falls(FT, x, z):

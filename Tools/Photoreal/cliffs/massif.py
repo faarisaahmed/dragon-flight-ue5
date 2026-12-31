@@ -232,7 +232,7 @@ def dress(K, b, P, F, look, ground=None):
     ta, tb = skin.adjacency(T(F, torch.int32), len(P)); lab = skin.settle(lab.astype("i8"), ta, tb, ar, .15, rounds=2, smooth_it=2)
     lab = np.asarray(lab.cpu() if hasattr(lab, "cpu") else lab); az = lab / NAZ * 2 * np.pi; ln = np.where((lab >= NAZ)[:, None], np.stack([az * 0, az * 0, np.where(lab == NAZ, 1., -1.)], 1), np.stack([np.cos(az), np.sin(az), az * 0], 1)); lab = np.where(np.abs((n * ln).sum(1)) < .51, way(n), lab)      # settling may have handed a face to a neighbour's sheet that stretches it
     c = T(P[F].mean(1)); f = torch.cat([K.flow(q)[0] for q in c.split(2_000_000)]).clamp(max=K.nf - 1); m = K.set[f].cpu().numpy()
-    s, Fn_, lb, N = creased(P, F, lab * 16 + m); p = T(P)[s]; l = T(lb // 16, torch.long)
+    s, Fn_, lb, N = creased(P, F, lab * 16 + m, getattr(K, "crease", .72)); p = T(P)[s]; l = T(lb // 16, torch.long)
     a = l.float() / NAZ * 2 * np.pi; side = torch.stack([-p[:, 0] * torch.sin(a) + p[:, 1] * torch.cos(a) + 5.3 * a, p[:, 2] + 2.7 * a], 1); uv = torch.where((l >= NAZ)[:, None], p[:, :2], side)
     PT = T(P); d, fv, i, top = [torch.cat(v) for v in zip(*[K.S0(q, True) for q in PT.split(1_500_000)])]
     k = K.f; K.f = K.f + [K.f[-1]]; col, wet, _ = skin.paint(K, PT, T(F, torch.int32).contiguous(), dict(f=fv, u=PT[:, 0] * 0, pid=(torch.cat([K.plates(q, (9., 9., 13.), 231) for q in PT.split(1_500_000)]) * 9999).long(), top=top), look); K.f = k

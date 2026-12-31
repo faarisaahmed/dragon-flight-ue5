@@ -37,7 +37,7 @@ for f in sorted(glob.glob(os.path.join(KIT, "*.glb"))):
     except Exception as e:  # noqa: BLE001        a piece being written by its maker just now
         print("skip", n, e); continue
     me = [q for q in bpy.data.objects if q.type == "MESH"]
-    goal = 9000 if n.startswith("boulder") else 2500000 if n == "klakkr" else 170000
+    goal = 9000 if n.startswith("boulder") else 1100000 if n == "klakkr" else 170000
     for q in me:
         bpy.context.view_layer.objects.active = q
         t = sum(len(p.vertices) - 2 for p in q.data.polygons)

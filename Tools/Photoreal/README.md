@@ -27,6 +27,15 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   again. After any change to the height maps run `scenes/plots.py`, then `scenes/paths.py --apply` (houses must neither hang nor
   drown), and after `placements.py` also `fallpath.py` and `waters.py`. Swap finished files in at the end, in one go. In the shared
   scratch folder use a sub-folder of your own, never generic file names.
+- **Owner's remark (31 December), on the six scenes: "incredible", but in some pictures the grass looks like "just rock colored green
+  because it doesn't have any depth", and the path has "no personality like with dirt or anything".** Both are right. Grass must read
+  as grass at every distance: blades standing in layers with dark gaps, dead straw and moss below, tufts of uneven height and hue, a
+  rough outline on ridges, and from 50 m to 1 km a nap that catches light and shade, never a smooth painted skin. A path must tell who
+  uses it: mud, prints, loose stones, a crumbling turf edge, wet and dry stretches. A separate worker (folders `Tools/Photoreal/grass`
+  and `Tools/Photoreal/paths`, hooks in `scenes/kit.py`) is on this now; nobody else changes grass or path meshes and materials.
+  **Whoever draws the final scenes again:** wait for the file `Data/Photoreal/_cache/ground_ready` (now and then with one long wait,
+  not with many short ones; after nine hours go on and say so), read the "ground" notes in `Data/Photoreal/Plants/MANIFEST_plants.json`
+  and `Data/Photoreal/Materials/MANIFEST_paths.json`, and use the new grass and paths in all eight pictures. Do not undo them.
 - **The disk is nearly full (18 to 30 GB free).** Under 20 GB the guard stops the biggest job over 10 GB. Keep jobs under 10 GB, one
   heavy job at a time, and delete your own test renders and temporary .blend files as soon as you have looked at them. Never delete
   anything you did not make.

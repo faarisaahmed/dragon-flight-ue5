@@ -365,16 +365,16 @@ class Man:
             if not hs_:
                 continue
             v = np.unique(d["F"][np.isin(d["part"], ids)]); A = MD.join([MD.Cloud(xi, old[n], 0.006) for n in hs_]); q = xi[v]; ho, lo, no = A(q)
-            trunk = lambda n: L[n]["F"][~s.arm(L, n)] if key == "sashend" else L[n]["F"]
+            trunk = lambda n: L[n]["F"][~s.arm(L, n)] if key in ("sashend", "line") else L[n]["F"]
             Xn = np.vstack([L[n]["xi"] for n in hs]); o = np.r_[0, np.cumsum([len(L[n]["xi"]) for n in hs])]; Fn = np.vstack([trunk(n) + a for n, a in zip(hs, o)]); Wn = np.vstack([L[n]["W"] for n in hs]); Bn = MD.Cloud(Xn, Fn, 0.006); hn, ln, nn = Bn(q)
             u = nn * (np.clip(ho, 0.0024 if key in ("lag", "hood") else 0.0004, 0.035) - hn)[:, None]; u *= np.clip(1.6 - ln / 0.02, 0, 1)[:, None]; dd, j = cKDTree(q).query(q, k=min(40, len(q))); g = np.exp(-(dd / 0.018) ** 2); u = (u[j] * g[..., None]).sum(1) / g.sum(1, keepdims=True); q = q + u
             hn, ln, nn = Bn(q); q += nn * np.where((hn < 0.0004) & (hn > -0.02) & (ln < 0.01) & (ho > 0.0005), 0.0006 - hn, 0)[:, None]; xi[v] = q
             on = np.unique(Fn); dd, j = cKDTree(Xn[on]).query(q, k=8); j = on[j]; g = 1 / (dd + 0.004); g /= g.sum(1, keepdims=True); V = np.einsum("nk,nkb->nb", g, Wn[j]); hsh = {z: np.vstack([L[n]["sh"].get(z, np.zeros_like(L[n]["xi"])) for n in hs]) for z in KEYS}
-            if key in ("brooch", "cloak", "sinker", "float", "sash"):
+            if key in ("brooch", "cloak", "sinker", "float", "sash", "line"):          # one stiff piece (the coil of line went with the sleeve beside it and was torn apart)
                 V[:] = V.mean(0) if key != "brooch" else np.eye(V.shape[1])[s.B.bi["spine_03"]]
             t = np.sort(V, 1)[:, -4][:, None]; V = np.where(V >= t, V, 0); W[v] = V / V.sum(1, keepdims=True)
             for z in KEYS:
-                sh[z][v] = np.einsum("nk,nkj->nj", g, hsh[z][j]) if key not in ("sash", "sinker", "float") else 0
+                sh[z][v] = np.einsum("nk,nkj->nj", g, hsh[z][j]) if key not in ("sash", "sinker", "float", "line") else 0
             say.append(f"{key} {1000 * np.linalg.norm(u, axis=1).max():.0f}")
         if lod == 0:
             print("   gear laid on the cloth, mm moved: " + ", ".join(say), flush=True)

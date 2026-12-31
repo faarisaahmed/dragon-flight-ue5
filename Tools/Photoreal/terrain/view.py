@@ -413,7 +413,7 @@ def stream_material():
     pos = t.new("ShaderNodeNewGeometry").outputs["Position"]
     a = t.new("ShaderNodeVertexColor"); s = t.new("ShaderNodeSeparateColor"); t.link(a.outputs[0], s.inputs[0])
     n = t.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 1.7; n.inputs["Detail"].default_value = 7; n.inputs["Roughness"].default_value = 0.72; t.link(pos, n.inputs["Vector"])
-    f = t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", s.outputs[0], 0.40), n.outputs[0]), 0.66, 1.0), 0.85)
+    f = t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", s.outputs[0], 0.58), n.outputs[0]), 0.66, 1.0), 0.85)
     t.link(t.mix(f, (0.017, 0.016, 0.010, 1), (0.62, 0.66, 0.67, 1)), b.inputs["Base Color"]); t.link(t.math("ADD", 0.05, t.math("MULTIPLY", f, 0.55)), b.inputs["Roughness"])
     r = t.new("ShaderNodeTexNoise"); r.inputs["Scale"].default_value = 1.1; r.inputs["Detail"].default_value = 4; t.link(pos, r.inputs["Vector"])
     bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.5; bp.inputs["Distance"].default_value = 0.10; t.link(t.math("ADD", r.outputs[0], t.math("MULTIPLY", f, 0.8)), bp.inputs["Height"]); t.link(bp.outputs[0], b.inputs["Normal"])

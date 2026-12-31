@@ -696,11 +696,16 @@ def loose(N8, N4, out):
 
 def seat(H, H4, A):
     """the blocks round the foot of a whole rock go down onto the finished ground (of both maps the lower), a third of their height into it"""
-    n = 0
+    n = m = 0
     for p in A:
+        if p["set"] == "talus":                                                       # and no fan of scree keeps a rim in the air
+            sc = p["scale"]; y = np.radians(p["yaw"]); ox, oz = -np.sin(y), np.cos(y); lo, hi = extent(p["piece"]); t = np.linspace(-1, 1, 9); X = np.r_[t * lo[0] * .9, np.full(5, lo[0]) * .8, np.full(5, hi[0]) * .8] * sc; Y = np.r_[np.full(9, lo[1]) * .88, np.linspace(lo[1], hi[1] * .5, 5), np.linspace(lo[1], hi[1] * .5, 5)] * sc
+            q = float(np.minimum(*[at(N, p["x"] - Y * ox + X * oz, p["z"] - Y * oz - X * ox) for N in (H, H4)]).min())
+            if q > 0 and p["base"] - p["sink"] + lo[2] * sc > q - .1:
+                m += 1; p["base"] = round(q + p["sink"] - .1 - lo[2] * sc, 2)
         if p["set"] == "apron":
             a, c = extent(p["piece"]); g = min(float(at(N, np.array([p["x"]]), np.array([p["z"]]))[0]) for N in (H, H4)); b = round(g - .33 * (c - a)[2] * p["scale"] - a[2] * p["scale"], 2); n += abs(b - p["base"]) > .3; p["base"] = b
-    print(f"  {n} blocks at the foot of the plug set down again", flush=True)
+    print(f"  {n} blocks at the foot of the plug set down again, {m} fans of scree let down", flush=True)
     return A
 
 

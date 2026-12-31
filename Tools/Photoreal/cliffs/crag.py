@@ -56,7 +56,7 @@ def _sites(p, size, seed, jit):
 
 
 KINDS = {  # share of the coarse breaks, of the fine ones, texture set
-    "massive": dict(big=1.0, fine=.85, set="Crag"), "blocky": dict(big=.8, fine=1.35, set="Crag"), "slabs": dict(big=.6, fine=1.2, set="Crag"), "columns": dict(big=.55, fine=.30, set="Crag")}
+    "massive": dict(big=1.0, fine=.85, set="Sheet"), "blocky": dict(big=.8, fine=1.35, set="Sheet"), "slabs": dict(big=.6, fine=1.2, set="Sheet"), "columns": dict(big=.55, fine=.30, set="Jointed")}                    # (T_BasaltCrag is a pale, even plaster: at 10 m it gave the rock away)
 
 
 class Crag:
