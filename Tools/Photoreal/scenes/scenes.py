@@ -1,6 +1,12 @@
-"""The full scenes.   python3 Tools/Photoreal/bl.py Tools/Photoreal/scenes/scenes.py -- <scene> <out.png> [--res 960x540] [--samples 48] [--cam k] [--bare]
-lane: a village lane at Kaupangr   camp: the hunters' camp on Lundr at dusk   harbour, flight: Vardvik   birds: Fuglabjarg   moor: sheep and a stream
---bare: without the plants, for quick looks at the placing"""
+"""The full scenes, made of the exported files alone.
+
+  python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/scenes/lite.py -- <names>        far LODs of the houses (also --mid, --far, --full); once, and after a house changed
+  python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/scenes/scenes.py -- <scene> x --prep     poses the people and animals on today's ground and stores them
+  python3 Tools/Photoreal/bl.py Tools/Photoreal/scenes/scenes.py -- <scene> <out.png> [--res 960x540] [--samples 48] [--cam k] [--bare]
+
+lane: Ketilshofn between the turf houses   camp: the hunters' camp on Lundr at dusk (cam 2 the fire, cam 0 the nets)   harbour, flight: Vardvik   birds: Fuglabjarg   moor: sheep by a stream on Vardey
+--bare: without the plants, for quick looks at the placing. It renders on the CPU (DEV=GPU for the graphics card, which needs 5-10 GB more).
+Clips: Data/People (clips.py). Skies: Poly Haven, CC0. Nothing is retouched after the render."""
 import argparse
 import json
 import math
@@ -122,15 +128,15 @@ def rocks(L, cam, mat, far=1500.):
 
 def harbour(a):
     """Vardvik from a boat in the harbour, half an hour after sunrise: jetty, square, drawn-up boats, people at work, sheep on the slope"""
-    cx, cz, head, eye, lens = [(35., -2291., 39., 1.45, 29), (4., -2296., 52., 1.35, 35)][a.cam]
+    os.environ.setdefault("HERO", "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, eye, lens = [(35., -2291., 39., 1.45, 29), (4., -2296., 52., 1.35, 35)][a.cam]
     K.sky("low", heading=188., sun=8., el=23., strength=.95, exposure=.4, haze=4200., H=260., eye=1.5, glow=.35, lamp=(1., .80, .58), angle=1.1)
     L = K.Ground(HM, cx - 1100, cz - 1500, 2200); P = K.village(L, 70, -2350, 620, span=420., n=2800, view=(cx, cz, head, 36), full=1.)
     J = near(P, 70, -2317); deck = J["z0"] + 1.10; print("deck above the water", round(deck, 2), flush=True); S = K.stand
     boat = lambda n, x, z, t, d, roll=0.: K.put(n, K.T(x, z, -d, t, 1.), "boat")  # noqa: E731
-    boat("faering_afloat_a", 43.6, -2305.5, 205., .29); boat("faering_afloat_a", 41., -2318.5, 130., .27); boat("sexaering_a", *at(J, 17.5, 3.6), J["turn"] + 3, .36); boat("knarr_a~lite", 22., -2331. + 8, 28., 1.05)
+    boat("faering_afloat_a", 43.6, -2305.5, 205., .29); boat("faering_afloat_a", 41., -2318.5, 130., .27); boat("sexaering_a~lite", *at(J, 17.5, 3.6), J["turn"] + 3, .36); boat("knarr_a~lite", 22., -2331. + 8, 28., 1.05)
     for n, u, v, t in (("dress_barrels_a", 3., 1.0, 10), ("dress_creels_a", 14.5, -1.0, 80), ("dress_ropes_a", 20.5, 1.1, 190)):
         K.put(n, K.T(*at(J, u, v), deck, J["turn"] + t, 1.), "thing")
-    S(L, "dress_netheap_a", 59.5, -2333.5, 30.); S(L, "dress_codrack_a", 75.5, -2338.5, 100.); S(L, "dress_tools_a", 72., -2322.5, 40.); S(L, "dress_creels_a", 48.5, -2338., 200.)
+    S(L, "dress_netheap_a~lite", 59.5, -2333.5, 30.); S(L, "dress_codrack_a~lite", 75.5, -2338.5, 100.); S(L, "dress_tools_a", 72., -2322.5, 40.); S(L, "dress_creels_a", 48.5, -2338., 200.)
     K.people(L, [
         dict(who="oldman", clip="work_coil", f=150, at=at(J, 21.2, .1), turn=J["turn"] + 60, h=deck),
         dict(who="woman", clip="walk_f", f=40, at=at(J, 10.5, .2), turn=J["turn"] + 180, h=deck),
@@ -160,11 +166,11 @@ def rel(cam, u, v, w):
 
 def flight(a):
     """Vardvik as the rider sees it at about 100 m: the bay, the farms with their smoke, the jarl's garth"""
-    cx, cz, head, h, lens, pit = [(-45., -1335., 27., 126., 24, -8.), (60., -2060., 338., 95., 24, -11.)][a.cam]
-    K.sky("sun", heading=172., sun=3.4, el=36., strength=1., exposure=.6, haze=15000., H=500., eye=h, glow=.12)
-    L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); P = K.village(L, 60, -1950, 1050, span=2100., n=4096, view=(cx, cz, head, 41), full=1.)
+    os.environ.setdefault("HERO", "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, h, lens, pit = [(-45., -1335., 27., 126., 24, -8.), (300., -1440., 38., 190., 30, -19.)][a.cam]
+    K.sky("sun", heading=172., sun=3.4, el=36., strength=1., exposure=.6 if a.cam == 0 else .3, haze=15000., H=500., eye=h, glow=.12)
+    L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); P = K.village(L, 60, -1950, 1050, span=2100., n=4096, view=(cx, cz, head, 41), full=1., lod="~far")
     boat = lambda n, x, z, t, d: K.put(n, K.T(x, z, -d, t, 1.), "boat")  # noqa: E731
-    boat("knarr_a~lite", 82., -1560., 150., 1.05); boat("knarr_b~lite", 60., -2240., 60., 1.0)
+    boat("knarr_a~lite", 82., -1560., 150., 1.05); boat("knarr_a~far", 60., -2240., 60., 1.0)
     for x, z, t in ((40., -1660., 80.), (96., -1705., 200.), (150., -1700., 120.), (30., -2210., 20.)):
         boat("faering_afloat_a", x, z, t, .28)
     for k, (x, z) in enumerate(((255, -1850), (300, -1770), (330, -1960), (150, -1530), (250, -1600))):

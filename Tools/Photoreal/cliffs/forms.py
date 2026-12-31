@@ -101,40 +101,58 @@ def ground_of(path=None):
     return lambda x, y: ndi.map_coordinates(h, [(ORG[1] - np.asarray(y) - z0) / C.CELL, (np.asarray(x) + ORG[0] - x0) / C.CELL], order=1, mode="nearest")
 
 
+def beds(T, C, rng, x, y, amount, cap=.55):
+    """each flow of the pile C a steep riser and a sloping ledge on the slope T; neither is the same twice along the hill, and here and there one dies out"""
+    E_ = np.concatenate([np.full((1, *T.shape), -30.), C]); k = np.clip((T[None] >= E_).sum(0) - 1, 0, len(E_) - 2); a = np.take_along_axis(E_, k[None], 0)[0]; h = np.take_along_axis(E_, k[None] + 1, 0)[0] - a; f = np.clip((T - a) / h, 0, 1); q = np.zeros(T.shape); p = np.zeros(T.shape)
+    for i in np.unique(k):
+        m = k == i; q[m] = fbm(rng, x, y, 30., 2)[m]; p[m] = fbm(rng, x + 90, y, 46., 2)[m]
+    w = np.clip(cap + .13 * q, .25, .86); g = np.where(f < w, .22 * f / w, .22 + .78 * (f - w) / (1 - w)); return T + (g - f) * h * np.clip(.72 + .55 * p, 0, 1) * amount
+
+
 def klakkr_top(gr, st=.5):
-    """height of the plug's form over its plan, on the land gr -> heights, corner, x, y, flows"""
-    rng = np.random.default_rng(41); lo, hi = np.array([-125., -112.]), np.array([128., 142.]); n = ((hi - lo) / st).astype(int) + 1
+    """height of the plug's form over its plan, on the land gr -> heights, corner, x, y, flows, where the rock may be cut (0..1)"""
+    rng = np.random.default_rng(41); lo, hi = np.array([-172., -128.]), np.array([128., 146.]); n = ((hi - lo) / st).astype(int) + 1
     x, y = np.meshgrid(lo[0] + np.arange(n[0]) * st, lo[1] + np.arange(n[1]) * st, indexing="ij"); wx, wz = x + ORG[0], ORG[1] - y; L = gr(x, y)
-    W = np.array([(0, 0), (.05, .08), (.20, .32), (.52, .72), (.82, .93), (1, 1)]); E = np.array([(0, 0), (.08, .13), (.30, .42), (.62, .72), (1, 1)]); dem = tindholmur()
-    n1, n2, n3 = fbm(rng, wx, wz, 30, 3), fbm(rng, wx, wz, 11, 2), fbm(rng, wx, wz, 60, 2)
+    # sheer to the sea, hollow and long to the land: Tindholmur's two sides
+    W = np.array([(0, 0), (.05, .09), (.20, .33), (.52, .74), (.82, .93), (1, 1)]); E = np.array([(0, 0), (.08, .16), (.28, .47), (.60, .79), (1, 1)]); dem = tindholmur()
+    n1, n2, n3 = fbm(rng, wx, wz, 34, 3), fbm(rng, wx, wz, 12, 3), fbm(rng, wx, wz, 60, 2)
 
     def fin(C_, gully, arm=False):
         q = [(a, -c, *r) for a, c, *r in C_]; d, V, side, al = line(wx, -wz, q); east = side > 0
-        w = np.where(east, V[..., 2], V[..., 1]) * (1 + .10 * n3); rec = 2.6 * n1 + 1.3 * n2                           # the face stands forward and back
-        for s0, depth, wide, lean, sd in gully:                                                             # clefts that run up it, none of them plumb
-            u = (al - s0 - lean * d) / wide; rec = rec + np.where(east == (sd > 0), depth * np.exp(-np.abs(u) ** 1.6) * sm(1, 9, d), 0)
-        d = np.maximum(d + rec * sm(0, 7, d), 0) + .0; t = np.maximum(d - .13 * w, 0) / w / .87; p = np.where(east, np.interp(np.minimum(t, 1), *E.T), np.interp(np.minimum(t, 1), *W.T)); f = np.minimum(L, V[..., 0] - 12); T = V[..., 0] - (V[..., 0] - f) * p - np.maximum(t - 1, 0) * w * 2.2
+        w = np.where(east, V[..., 2], V[..., 1]) * (1 + .10 * n3); rec = 2.6 * n1 + 1.1 * n2
+        for s0, depth, wide, lean, sd in gully:                                                             # gullies that run up it, none of them plumb, widening downhill
+            u = (al - s0 - lean * d) / (wide * (.7 + d / 60.)); rec = rec + np.where(east == (sd > 0), depth * np.exp(-np.abs(u) ** 1.6) * sm(1, 9, d), 0)
+        d = np.maximum(d + rec * sm(0, 7, d), 0); t = np.maximum(d - .09 * w, 0) / w / .91; p = np.where(east, np.interp(np.minimum(t, 1), *E.T), np.interp(np.minimum(t, 1), *W.T)); f = np.minimum(L, V[..., 0] - 12); T = V[..., 0] - (V[..., 0] - f) * p - np.maximum(t - 1, 0) * w * 2.2
         if dem is not None and not arm:                                                       # Tindholmur's own unevenness, at the same place of its flank
-            H, row, top = dem; c = np.clip(560 - al * 1.25, 60, 690); r0 = np.interp(c, np.arange(len(row)), G(row.astype(float), 3)); j = np.clip(r0 + np.where(east, -d, d) * 1.45, 0, H.shape[0] - 1); T = T + np.clip(ndi.map_coordinates(H - G(H, 9), [j, c], order=1), -9, 9) * .55 * sm(2, 10, d) * (1 - sm(.8, 1., t))
+            H, row, top = dem; c = np.clip(560 - al * 1.25, 60, 690); r0 = np.interp(c, np.arange(len(row)), G(row.astype(float), 3)); j = np.clip(r0 + np.where(east, -d, d) * 1.45, 0, H.shape[0] - 1); T = T + np.clip(ndi.map_coordinates(H - G(H, 9), [j, c], order=1), -9, 9) * .75 * sm(2, 10, d) * (1 - sm(.8, 1., t))
         return T, d, al
-    T, d, al = fin(CREST, [(38, 9, 5.5, .28, -1), (82, 11, 6.5, -.22, -1), (124, 6, 6, .18, -1), (158, 5, 5, -.3, -1), (30, 7, 6, .25, 1), (70, 10, 8, -.15, 1), (112, 9, 7, .2, 1), (150, 8, 6, -.1, 1)]); A, da, aa = fin(ARM, [(22, 7, 4, .3, -1), (40, 6, 4, -.3, -1), (30, 7, 4, .2, 1), (52, 5, 4, -.2, 1)], True)
+    T, d, al = fin(CREST, [(38, 9, 5.5, .28, -1), (82, 11, 6.5, -.22, -1), (124, 6, 6, .18, -1), (158, 5, 5, -.3, -1), (30, 7, 6, .25, 1), (58, 6, 5, .1, 1), (84, 11, 8, -.15, 1), (112, 9, 7, .2, 1), (150, 8, 6, -.1, 1)]); A, da, aa = fin(ARM, [(22, 7, 4, .3, -1), (40, 6, 4, -.3, -1), (30, 7, 4, .2, 1), (52, 5, 4, -.2, 1)], True)
     B, _, _ = fin(RIB, [(18, 6, 5, .4, 1), (44, 9, 6, -.3, 1), (74, 7, 6, .3, 1), (34, 7, 6, .2, -1), (66, 7, 6, -.2, -1)], True)
     D_, _, _ = fin(SPUR, [(14, 4, 5, .3, 1), (34, 5, 5, -.3, -1), (50, 4, 4, .2, 1)], True); B = np.maximum(B, D_)
     # teeth: blades that lean along the crest, each with its own height
-    for C_, D, tt in ((CREST, T, [(20, 5, 3.4), (33, 4, 3.), (43, 12, 4.4), (53, 4, 2.6), (84, 6, 3.4), (95, 4, 2.4), (107, 7, 3.6), (122, 4, 3), (136, 5, 3.2), (145, 7, 3.4), (178, 7, 3.4), (190, 4, 3.4)]), (ARM, A, [(12, 3, 3), (26, 4, 3.6), (39, 6, 4), (50, 3, 3), (62, 5, 4), (74, 4, 3)]), (RIB, B, [(25, 4, 3.2), (52, 5, 3.6), (81, 4, 3.2)])):
+    for C_, D, tt in ((CREST, T, [(20, 5, 3.4), (33, 4, 3.), (43, 12, 4.4), (49, 9, 2.0), (55, 6, 2.4), (62, 9, 2.6), (84, 6, 3.4), (95, 4, 2.4), (107, 7, 3.6), (122, 4, 3), (136, 5, 3.2), (145, 7, 3.4), (178, 7, 3.4), (190, 4, 3.4)]), (ARM, A, [(12, 3, 3), (26, 4, 3.6), (39, 6, 4), (50, 3, 3), (62, 5, 4), (74, 4, 3)]), (RIB, B, [(25, 4, 3.2), (52, 5, 3.6), (81, 4, 3.2)])):
         c = np.array(C_, float); s_ = np.r_[0, np.cumsum(np.hypot(*np.diff(c[:, :2], axis=0).T))]
         for s0, up, wd in tt:
             px, pz, ph = (np.interp(s0, s_, c[:, k]) for k in range(3)); px += rng.uniform(-2, 2); a = rng.uniform(-.5, .5); u, v = (wx - px) * np.cos(a) + (wz - pz) * np.sin(a), -(wx - px) * np.sin(a) + (wz - pz) * np.cos(a)
-            r = np.maximum(np.abs(u) / (wd * .75), np.abs(v) / (wd * 1.25)); np.maximum(D, np.where(r < 2.6, ph + up - 1.5 * u - np.maximum(r - .12, 0) * wd * rng.uniform(1.1, 2.1), -99), out=D)
-    T = np.maximum(np.maximum(T, A), B); fl = pile(-6., 250., rng)
-    C_ = M.contacts(fl, 41, lo, hi); pick = [0]                                       # the ledges one sees from afar are the backs of the thick flows
-    for k in range(1, len(C_)):
-        if fl[k][0] - fl[pick[-1]][0] >= (20, 30, 24, 36)[len(pick) % 4]:
-            pick.append(k)
-    near = 1 - sm(3, 16, ndi.maximum_filter(T, size=int(11 / st)) - T); U = terraces(T, C_[pick], rng, x, y); T = T + (.90 - .55 * near) * (U - T)          # not on the crest: the teeth keep their points
-    for sx, sz, h_, a in ((212., -2054.3, 228.35, 11.), (215., -2144., 150.7, 8.5)):                      # the lookout's shelf, the drying rack's ledge
-        r = np.hypot(wx - sx, wz - sz); T = np.where(r < a, h_, np.where(r < a + 26, np.clip(T, h_ - (r - a) * 2.4, h_ + (r - a) * 2.2), T))
+            r = np.hypot(np.abs(u) / (wd * .8), np.abs(v) / (wd * 1.3)); np.maximum(D, np.where(r < 2.6, ph + up - .8 * u - np.maximum(r - .1, 0) * wd * rng.uniform(1.5, 2.6), -99), out=D)
+    T = np.maximum(np.maximum(T, A), B)
+    # the pile: a few thick flows on the rock, thinner ones where its foot goes down to the sea; all of them dip the same way
+    dx, dy = DIP; z0 = lambda q: q                                                                                        # noqa: E731,F841
+    fl = [(-1., "massive", .95, .3, 0.), (7., "blocky", 1., .2, .4), (13., "massive", 1.04, .2, .3), (24., "blocky", .96, .45, .9), (30., "massive", 1.05, .15, .3), (44., "slabs", .98, .4, .6), (52., "massive", 1.03, .2, 1.4), (74., "massive", 1., .15, 1.), (81., "blocky", .95, .5, 2.2),
+          (118., "columns", 1.05, .1, .8), (127., "blocky", .96, .5, 2.6), (166., "massive", 1.02, .15, 1.2), (174., "slabs", .94, .55, 2.4), (212., "massive", 1.05, .1, .8), (220., "blocky", .95, .45, 1.8), (330., "massive", 1.02, .2, 0.)]
+    C_ = M.contacts(fl, 41, lo, hi, DIP, 1.8); near = 1 - sm(4, 18, ndi.maximum_filter(T, size=int(11 / st)) - T); U = T
+    for k in range(1, len(C_)):                                                              # one ledge after the other, from the foot up: a bench of soft ground at the red bands, the next flow set back a little
+        pass
+    pick = [i for i, q in enumerate(fl) if q[4] >= .8 and q[0] > 40]; U = beds(T, C_[pick], rng, x, y, (.62 + .38 * sm(-10, 40, x)) * (1 - near), .52); T = U
+    # down to the sea on the bay's side: the same beds as broken steps, 2 to 10 m, on the slope of the land, dying out to both ends
+    foot = L + 1.0 + 3.2 * n1 + 1.0 * n2; low = [i for i, q in enumerate(fl) if q[0] < 90]; S_ = beds(foot, C_[low], rng, x, y, 1.1, .74); win = sm(-2212, -2168, wz) * (1 - sm(-1995, -1952, wz)) * (1 - sm(-30, 6, x)); S_ = np.where(L > .2, S_, L - 4) - 7 * (1 - win) - 5 * sm(1.0, 1.9, -(n3 + .4 * n1)); T = np.maximum(T, S_)
+    u = T - L; T = np.where((u < 5) & (x > -40), T - (5 - u) * 1.2, T)                                   # where it meets the turf the rock dives under it: no roots creeping out over the slope
+    for sx, sz, h_, a in ((212., -2054.3, 228.35, 7.5), (215., -2144., 150.7, 6.)):                    # the lookout's shelf, the drying rack's ledge: a broken lip, not a drum
+        r = np.hypot(wx - sx, wz - sz); q = np.arctan2(wz - sz, wx - sx); r = r * (1 + .22 * np.sin(2 * q + sx) + .13 * np.sin(5 * q + 1) + .08 * n2); T = np.where(r < a, h_, np.where(r < a + 30, np.clip(T, h_ - (r - a) * 1.25 - 1.5 * n2 * sm(0, 5, r - a), h_ + (r - a) * 2.2), T))
     return T, lo, x, y, fl
+
+
+DIP = (.115, -.075)                                                                                 # the flows sink to the east and rise to the south, about 8 degrees
 
 
 def fin(x, y, L, crest, gully, rng, scale, prof=((0, 0), (.05, .09), (.20, .30), (.52, .68), (.82, .93), (1, 1)), back=((0, 0), (.08, .13), (.30, .42), (.62, .72), (1, 1))):
@@ -219,8 +237,9 @@ def flow_long_b(b, h, tris):
 
 @form
 def klakkr(b, h, tris):
-    """Vardvik's plug: one leaning fin with a broken crest that falls to the north, a long back to the saddle on the land side, an arm to the west where the spike stood, a lookout below the main tooth"""
-    gr = b.ground = ground_of(); T, lo, x, y, fl = klakkr_top(gr); sd = solid(np.maximum(T, -20), lo, .5, -8., 262.); K = M.Massif(sd, fl, 41, ground=gr, zmin=-6., shelves=[(212. - ORG[0], ORG[1] + 2054.3, 228.35, 10.5, 7.5, 1.2), (215. - ORG[0], ORG[1] + 2144., 150.7, 8., 5.5, 1.5)])
-    M.build(b, K, h or .23, tris or 1_750_000, dict(guano=.18, green=.62, gold=.36, pale=.16, wet=.42, tone=1.25, tide=True), ground=gr, cover=.80, thick=3.2, steep=1.45, lean=1.0, rough_=1.4)
-    c = (0., 0., 140.)
-    return [((-330., -330., 60.), c, 40), ((-60., -420., 120.), c, 40), ((330., -120., 190.), c, 40), ((120., 330., 230.), c, 40), ((-10., -10., 640.), (0., 5., 100.), 40), ((-175., -150., 130.), (-20., 0., 175.), 40)]
+    """Vardvik's plug: one leaning fin with a broken crest that falls to the north, a long back to the saddle on the land side, an arm to the west, its lowest beds going down to the sea in broken steps, a lookout below the main tooth"""
+    import crag
+    gr = b.ground = ground_of(); T, lo, x, y, fl = klakkr_top(gr); sd = solid(np.maximum(T, -20), lo, .5, -8., 262.); K = crag.Crag(sd, fl, 41, ground=gr, dip=DIP, zmin=-6., wob=1.8, shelves=[(212. - ORG[0], ORG[1] + 2054.3, 228.35, 7.5, 6., 1.2), (215. - ORG[0], ORG[1] + 2144., 150.7, 6., 5., 1.5)])
+    M.build(b, K, h or .25, tris or 1_800_000, dict(guano=.14, green=.40, gold=.24, pale=.14, mauve=.14, ochre=.18, wet=.50, tone=.84, tide=True), ground=gr, cover=1.05, thick=3.0, steep=1.25, lean=.95, rough_=1.9, bury=3.)
+    c = (0., 0., 130.)
+    return [((-330., -330., 60.), c, 40), ((-420., 60., 25.), (-20, 0, 105.), 40), ((330., -120., 190.), c, 40), ((120., 330., 230.), c, 40), ((-10., -10., 640.), (0., 5., 100.), 40), ((-100., -75., 95.), (-20., -30., 120.), 35)]

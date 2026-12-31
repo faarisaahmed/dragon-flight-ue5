@@ -208,21 +208,37 @@ def corners(P, F, lab):
 NAZ = 16
 
 
+def creased(P, F, lab, lim=.88):
+    """corner normals that round what is nearly flat and break where the rock breaks (over 28 degrees), a vertex for every normal and label -> source vertex, faces, label, normal"""
+    f = T(F, torch.long); q = T(P)[f]; fn = torch.cross(q[:, 1] - q[:, 0], q[:, 2] - q[:, 0], dim=1); u = fn / fn.norm(dim=1, keepdim=True).clamp(min=1e-12); nv = len(P)
+    acc = torch.zeros(nv, 3, device=DEV)
+    for k in range(3):
+        acc.index_add_(0, f[:, k], fn)
+    # two sweeps: a corner first leans to the mean of its vertex only as far as its own face agrees with it, then the faces that agree are averaged by what they lean to
+    cor = f.reshape(-1); fid = torch.arange(len(f), device=DEV).repeat_interleave(3); m = acc / acc.norm(dim=1, keepdim=True).clamp(min=1e-12); side = ((m[cor] * u[fid]).sum(1) > lim)
+    # faces that do not agree with the mean are grouped by the axis they face
+    ax = u[fid].abs().argmax(1) * 2 + (u[fid].gather(1, u[fid].abs().argmax(1, keepdim=True))[:, 0] > 0).long() + 1; g = torch.where(side, torch.zeros_like(ax), ax); key = (cor.cpu() * 7 + g.cpu()) * 512 + torch.as_tensor(np.asarray(lab, 'i8'))[fid.cpu()]; _, inv = torch.unique(key // 512, return_inverse=True); inv = inv.to(DEV); n = torch.zeros(int(inv.max()) + 1, 3, device=DEV); n.index_add_(0, inv, fn[fid]); n = n / n.norm(dim=1, keepdim=True).clamp(min=1e-12)
+    uq, iv = torch.unique(key, return_inverse=True); iv = iv.to(DEV); src = (uq // 512 // 7).to(DEV);         # (on the processor: the graphics chip sorts numbers over 2^31 wrongly)
+    nn = torch.zeros(len(uq), 3, device=DEV); nn[iv] = n[inv]
+    return src, iv.view(-1, 3).to(torch.int32).contiguous(), (uq % 512).cpu().numpy(), nn
+
+
 def dress(K, b, P, F, look, ground=None):
     """texture by the plane each face lies in, normals smooth inside a plane and sharp at a break, colour from the kit's rules"""
     n = np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]); ar = np.linalg.norm(n, axis=1) / 2; n /= np.maximum(ar[:, None] * 2, 1e-12)
-    lab = np.where(np.abs(n[:, 2]) > .76, NAZ + (n[:, 2] < 0), np.floor((np.arctan2(n[:, 1], n[:, 0]) / (2 * np.pi) + 1) * NAZ + .5).astype(int) % NAZ)
-    ta, tb = skin.adjacency(T(F, torch.int32), len(P)); lab = skin.settle(lab.astype("i8"), ta, tb, ar, .10, rounds=2, smooth_it=2)
+    vn = fast.vnormals(T(P), T(F, torch.int32).contiguous()); vn = skin.smooth(T(F, torch.int32), vn, 10); vn = (vn / vn.norm(dim=1, keepdim=True).clamp(min=1e-9)).cpu().numpy(); sn = vn[F].mean(1); sn /= np.maximum(np.linalg.norm(sn, axis=1, keepdims=True), 1e-9)
+    way = lambda n: np.where(np.abs(n[:, 2]) > .76, NAZ + (n[:, 2] < 0), np.floor((np.arctan2(n[:, 1], n[:, 0]) / (2 * np.pi) + 1) * NAZ + .5).astype(int) % NAZ)  # noqa: E731
+    lab = way(sn); az = lab / NAZ * 2 * np.pi; ln = np.where((lab >= NAZ)[:, None], np.stack([az * 0, az * 0, np.where(lab == NAZ, 1., -1.)], 1), np.stack([np.cos(az), np.sin(az), az * 0], 1)); lab = np.where((n * ln).sum(1) < .52, way(n), lab)      # the larger plane's sheet, unless this face would stretch it more than 2 : 1
+    ta, tb = skin.adjacency(T(F, torch.int32), len(P)); lab = skin.settle(lab.astype("i8"), ta, tb, ar, .15, rounds=2, smooth_it=2)
     c = T(P[F].mean(1)); f = torch.cat([K.flow(q)[0] for q in c.split(2_000_000)]).clamp(max=K.nf - 1); m = K.set[f].cpu().numpy()
-    src, Fn, lb = corners(P, F, lab * 16 + m); s = T(src, torch.long); p = T(P)[s]; Fn_ = T(Fn, torch.int32).contiguous(); l = T(lb // 16, torch.long)
+    s, Fn_, lb, N = creased(P, F, lab * 16 + m); p = T(P)[s]; l = T(lb // 16, torch.long)
     a = l.float() / NAZ * 2 * np.pi; side = torch.stack([-p[:, 0] * torch.sin(a) + p[:, 1] * torch.cos(a) + 5.3 * a, p[:, 2] + 2.7 * a], 1); uv = torch.where((l >= NAZ)[:, None], p[:, :2], side)
-    Nc, Na = fast.vnormals(p, Fn_), fast.vnormals(T(P), T(F, torch.int32).contiguous())[s]; w = ss(.965, .90, (Nc * Na).sum(1, keepdim=True)); N = Na * (1 - w) + Nc * w; N = N / N.norm(dim=1, keepdim=True).clamp(min=1e-9)
     PT = T(P); d, fv, i, top = [torch.cat(v) for v in zip(*[K.S0(q, True) for q in PT.split(1_500_000)])]
-    k = K.f; K.f = K.f + [K.f[-1]]; col, wet, _ = skin.paint(K, PT, T(F, torch.int32).contiguous(), dict(f=fv, u=PT[:, 0] * 0, pid=(torch.cat([K.plates(q, (11., 11., 15.), 231) for q in PT.split(1_500_000)]) * 9999).long(), top=top), look); K.f = k
+    k = K.f; K.f = K.f + [K.f[-1]]; col, wet, _ = skin.paint(K, PT, T(F, torch.int32).contiguous(), dict(f=fv, u=PT[:, 0] * 0, pid=(torch.cat([K.plates(q, (9., 9., 13.), 231) for q in PT.split(1_500_000)]) * 9999).long(), top=top), look); K.f = k
     # the red band at a flow's top
-    tf = K.tuff[fv]; t = ss(tf + .5, tf - .1, top - PT[:, 2]) * (tf > 0); r = T([.100, .058, .046]) * (1 + .5 * K.N.fbm(PT * .9, 3, 95))[:, None]; col = col + (r - col) * (t * .62)[:, None]
+    tf = K.tuff[fv]; t = ss(tf + .9, tf - .5, top - PT[:, 2] + .8 * K.N.fbm(PT * .35, 3, 94)) * (tf > 0) * ss(-.35, .25, K.N.fbm(PT * T([.045, .045, .0]), 2, 93)); r = T([.112, .066, .050]) * (1 + .5 * K.N.fbm(PT * .9, 3, 95))[:, None]; col = col + (r - col) * (t * .62)[:, None]
     if ground is not None:                                                    # moss and earth where the land comes up to it
-        g = PT[:, 2] - T(ground(P[:, 0], P[:, 1])); e = ss(2.8, .2, g + 1.6 * K.N.fbm(PT * .7, 3, 96)) * .6; col = col + (T([.070, .078, .032]) - col) * e[:, None]
+        g = PT[:, 2] - T(ground(P[:, 0], P[:, 1])); e = ss(3.6, .2, g + 2.0 * K.N.fbm(PT * .5, 3, 96)) * .65; col = col + (T([.074, .078, .036]) - col) * e[:, None]
     b.parts.append(dict(P=p, N=N, UV=uv, F=Fn_, tint=col[s], wet=wet[s], mat=T(lb % 16, torch.long)[Fn_[:, 0].long()]))
     return ar.sum()
 
@@ -280,14 +296,17 @@ def crumbs(P, F, least=400):
 
 def build(b, K, h, tris, look, cover=.55, thick=2.0, steep=1.15, ground=None, bury=5., sod=True, **sodk):
     t = time.time(); P, Q = X.contour(K.S, K.lo, K.hi, h, log=print); F = X.tris(P, Q); P, F, nc = X.biggest(P, F, 1); n0 = len(F)
-    if ground is not None:
-        o = P[:, 2] < ground(P[:, 0], P[:, 1]) - bury; F = F[~o[F].all(1)]
-    F = F[~(P[F][:, :, 2] < K.zmin + 2 * h).all(1)]; F = crumbs(P, F); u, inv = np.unique(F, return_inverse=True); P, F = P[u], inv.reshape(-1, 3).astype("i4"); dense = P
-    if len(F) > tris:
-        for g in (2, 4, 6, 7, 7):
-            if len(F) > 1.04 * tris:
-                P, F = fs.simplify(P, F, target_reduction=1 - tris / len(F), agg=g); P, F = np.asarray(P, "f4"), np.asarray(F, "i4")
+    dense = P
+
+    def hidden(P, F):                                                         # what lies under the ground, and the flat floor of the grid
+        o = np.zeros(len(P), bool) if ground is None else P[:, 2] < ground(P[:, 0], P[:, 1]) - bury; return o[F].all(1) | (P[F][:, :, 2] < K.zmin + 2 * h).all(1)
+    want = tris / max(1 - hidden(P, F).mean(), .2)                              # simplified while it is still closed: at an open edge the simplifier draws threads across the rock
+    if len(F) > want:
+        for g in (1, 2, 4, 6, 7):
+            if len(F) > 1.04 * want:
+                P, F = fs.simplify(P, F, target_reduction=1 - want / len(F), agg=g); P, F = np.asarray(P, "f4"), np.asarray(F, "i4")
         a = np.linalg.norm(np.cross(P[F[:, 1]] - P[F[:, 0]], P[F[:, 2]] - P[F[:, 0]]), axis=1); F = F[a > 1e-8]; P, F, _ = X.biggest(P, F, 1)
+    F = F[~hidden(P, F)]; F = crumbs(P, F, 60); u, inv = np.unique(F, return_inverse=True); P, F = P[u], inv.reshape(-1, 3).astype("i4"); e_ = np.linalg.norm(P[F[:, 1]] - P[F[:, 0]], axis=1); print(f"  longest edge {e_.max():.1f} m", flush=True)
     if (np.cross(P[F[:, 0]].astype("f8"), P[F[:, 1]]) * P[F[:, 2]]).sum() < 0:
         F = F[:, ::-1].copy()
     ar = dress(K, b, P, F, look, ground); print(f"  {b.name}: rock {n0 / 1e6:.2f} M -> {len(F) / 1e6:.2f} M triangles, {ar:.0f} m2, {nc - 1} loose bits dropped, {time.time() - t:.0f} s", flush=True)
@@ -304,7 +323,7 @@ def look(b, cams, ground, lens=1., sun=(-.55, -.6, .62), over=False, res=(1000, 
     M_.update(P=torch.cat([M_["P"], P]), N=torch.cat([M_["N"], N]), UV=torch.cat([M_["UV"], P[:, :2]]), tint=torch.cat([M_["tint"], c]), wet=torch.cat([M_["wet"], P[:, 0] * 0]), F=torch.cat([M_["F"], T(F + k, torch.int32)]).contiguous(), mat=torch.cat([M_["mat"], torch.full((len(F),), make.NAMES.index("Pool"), device=DEV)]))
     for i, (e, t, l) in enumerate(cams):
         kw = dict(sunc=(0, 0, 0), skyc=(1.7, 1.8, 1.95)) if over else dict(sun=sun)
-        fast.render(M_["P"], M_["F"], M_["N"], view.shade(M_, int(os.environ.get("CLIFFS_TEX", "2048"))), e, t, lens=l * lens, res=res, ss=2, exposure=1.35, **kw).save(os.path.join(make.LOOKDIR, f"L_{b.name}_{i}{'o' if over else ''}.jpg"), quality=88)
+        fast.render(M_["P"], M_["F"], M_["N"], view.shade(M_, int(os.environ.get("CLIFFS_TEX", "2048"))), e, t, lens=l * lens, res=res, ss=2, exposure=float(os.environ.get('CLIFFS_EXP', '1.35')), **kw).save(os.path.join(make.LOOKDIR, f"L_{b.name}_{i}{'o' if over else ''}.jpg"), quality=88)
 
 
 def main():

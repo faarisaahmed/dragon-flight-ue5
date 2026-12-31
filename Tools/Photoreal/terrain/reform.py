@@ -186,15 +186,21 @@ def shape(H, keep, log=print):
 
 
 def apron(H, ref, hd, log=print):
-    """scree against the foot of the plug: higher below its clefts, thin or none on its ribs, 34 to 38 degrees, over the smooth ground of `ref`"""
+    """What has come down from the plug: one hollow slope of scree and turf, 38 degrees under the rock and running out to nothing 60 to 100 m on. On the land side it reaches a third of the way up, as on
+    Tindholmur's gentle side; on the bay's side the rock's own beds go down to the sea (forms.klakkr_top) and only a little lies between them. ref: the smooth ground before flows and hills."""
     sys.path.append(os.path.join(C.ROOT, "Tools", "Photoreal", "cliffs"))
     import forms
-    j0, i0 = (int(v) for v in C.ij(-160., -2420.)); n = 130; sl = np.s_[j0:j0 + n, i0:i0 + n]; h, r = H[sl].copy(), ref[sl]; ax = np.arange(n) * CELL; X, Z = np.meshgrid(i0 * CELL - S / 2 + ax, j0 * CELL - S / 2 + ax)
+    j0, i0 = (int(v) for v in C.ij(-160., -2420.)); n = 130; sl = np.s_[j0:j0 + n, i0:i0 + n]; h, r = H[sl].copy(), ref[sl].copy(); k = hd[sl] > 0; ax = np.arange(n) * CELL; X, Z = np.meshgrid(i0 * CELL - S / 2 + ax, j0 * CELL - S / 2 + ax)
+    d0 = ndimage.distance_transform_edt(~k) * CELL; free = sm(5, 34, d0)
+    hump = (np.hypot((X - 262) / 74, (Z + 1972) / 56) < 1 + .12 * noise(X, Z, 50, 615, 2)) & (r > 0) & (d0 > 9); m = membrane(r, hump, (6, 3, 1.5, .8)); r = np.where(hump, m, r); r = np.where((X < 165) & ~k, np.minimum(r, G(h, 1.5) + 2.5), r)      # (an old pinnacle on the shore, too.) the shoulder at the south-east corner stood like a cone against the rock
     gr = lambda x, y: ndimage.map_coordinates(r, [(forms.ORG[1] - np.asarray(y) - Z[0, 0]) / CELL, (np.asarray(x) + forms.ORG[0] - X[0, 0]) / CELL], order=1, mode="nearest")  # noqa: E731
     T, lo, *_ = forms.klakkr_top(gr); t = ndimage.map_coordinates(T, [(X - forms.ORG[0] - lo[0]) / .5, (forms.ORG[1] - Z - lo[1]) / .5], order=1, cval=-99.)
-    inn = ndimage.binary_opening(t > r + 6); d, (jj, ii) = ndimage.distance_transform_edt(~inn, return_indices=True); d = d * CELL; free = sm(6, 44, ndimage.distance_transform_edt(hd[sl] == 0) * CELL)
-    near = (1 - sm(45, 95, d)) * free; h = h + (r + .8 * noise(X, Z, 26, 611, 3) - h) * near                         # no benches right under it
-    A = np.clip(12 + 11 * noise(X, Z, 60, 612, 2), 0, 30); e = (inn & ~ndimage.binary_erosion(inn)).astype(float); foot = G(e * (r + A * (r > 3)), 3.0) / np.maximum(G(e, 3.0), 1e-6); foot = G(foot[jj, ii], 2.5); s0 = foot - np.where(d < 60, .72 * d - .0022 * d * d, .72 * 60 - 7.9 + .45 * (d - 60)) + 1.2 * noise(X, Z, 30, 613, 3) * sm(0, 20, d)
-    s0 = np.minimum(s0, h + (G(A[jj, ii], 2.5) + 5) * (1 - sm(12, 78, d)))                                      # it thins out downhill and never fills a valley
-    f = np.where(inn, np.minimum(r + G(A, 1.0), t - 4), s0); f = np.where((h > 0) & (f > h), h + (f - h) * free, h); lump = np.clip(f - h, 0, 3) / 3; f = np.where(inn, f, G(f, 1.0)); f = f + lump * .5 * noise(X, Z, 13, 614, 2); H = H.copy(); H[sl] = np.where(h > 0, np.maximum(f, .3), H[sl])
+    w = np.arctan2(-(Z + 2070.), X - 212.); wd = np.degrees(w); want = np.interp(wd, [-180, -150, -110, -75, -30, 10, 50, 85, 120, 150, 180], [4, 6, 13, 28, 48, 56, 50, 30, 12, 6, 4])      # how high it reaches, by the way one looks at it: 0 east, 90 north, -90 south
+    A = np.clip(want * (1 + .34 * noise(X, Z, 46, 612, 2)), 0, 70); inn = ndimage.binary_opening(t > r + np.maximum(A, np.where(np.abs(wd) > 105, 24, 9))); lb, _ = ndimage.label(inn); inn = lb == np.bincount(lb[lb > 0]).argmax(); d, (jj, ii) = ndimage.distance_transform_edt(~inn, return_indices=True); d = d * CELL
+    near = (1 - sm(50, 110, d)) * free; h = h + (r + .8 * noise(X, Z, 26, 611, 3) - h) * near                         # no benches right under it
+    e = (inn & ~ndimage.binary_erosion(inn)).astype(float); foot = G(e * (r + A * (r > 3)), 2.2) / np.maximum(G(e, 2.2), 1e-6); foot = G(foot[jj, ii], 2.0); a_ = np.maximum(G(A[jj, ii], 2.0), 4.)
+    run = np.clip(d / (2.05 * a_), 0, 1); s0 = foot - .5 * a_ * 0 - np.where(run < 1, a_ * (1.60 * run - .60 * run ** 2), a_ + .55 * (d - 2.05 * a_)) + 1.1 * noise(X, Z, 30, 613, 3) * sm(0, 20, d)
+    s0 = np.minimum(s0, h + a_ * (1 - run) ** 1.35 + 1.5)                                                            # it thins out downhill and never fills a valley
+    f = np.where(inn, np.minimum(r + G(A, 1.0), t - 4), s0); f = np.where((h > 0) & (f > h), h + (f - h) * free, h); lump = np.clip(f - h, 0, 3) / 3; f = np.where(inn, f, G(f, .9))
+    f = f + lump * free * (.7 * noise(X, Z, 14, 614, 2) - 1.6 * np.clip(noise(X + 9, Z, 31, 616, 2) - .25, 0, 1)); out = np.where(k | (h <= 0), h, np.maximum(f, .3)); H = H.copy(); H[sl] = np.where(k, H[sl], out)
     log(f"  scree under the plug: {int((lump > .3).sum() * CELL ** 2)} m2, up to {float((f - h).max()):.0f} m"); return H

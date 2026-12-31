@@ -8,7 +8,7 @@ from geo import DEV, V, Noise, ss
 
 SETS = {  # the rock sets: scan, metres per tile as used here (scan size x enlargement), relief gain on top of the enlargement
     "Sheet": ("marble_cliff_05", 16.0, 1.5), "Jointed": ("marble_cliff_04", 14.0, 1.15), "Block": ("marble_cliff_06", 9.0, 1.7), "Ledge": ("marble_cliff_03", 7.5, 1.7),
-    "Rib": ("marble_cliff_01", 6.0, 1.3), "Dark": ("dark_rock_02", 3.0, 1.1), "Tuff": ("rock_face", 3.0, 1.0)}
+    "Rib": ("marble_cliff_01", 6.0, 1.3), "Dark": ("dark_rock_02", 3.0, 1.1), "Tuff": ("rock_face", 3.0, 1.0), "Crag": ("rock_face_03", 8.1, 0.)}
 ORDER = list(SETS)
 
 

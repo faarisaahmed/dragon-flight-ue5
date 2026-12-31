@@ -191,6 +191,23 @@ def softs():
     soft("Scree", 5., [g("Scree", 1)], .40)
 
 
+def crag(n=8192):
+    """The skin of the whole rocks (crag.py): weathered basalt at the scans' true size (rock_face_03 2.7 m, dark_rock_02 and rock_face_04 2 m, rock_boulder_dry 1.8 m, Poly Haven, CC0), three or four times over an 8.1 m
+    tile and mixed by a noise so that no metre comes back; no scan's own large light and dark, nearly grey, relief at 0.6 of the scans': the mesh has the breaks, this only the grain."""
+    P = [("rock_face_03", 3, 1.0), ("dark_rock_02", 4, .75), ("rock_face_04", 4, .55), ("rock_boulder_dry", 5, .55)]; W = []; Ds, Ns, Os = [], [], []
+    for i, (s_, k, w_) in enumerate(P):
+        q = n // k; tl = lambda a: np.pad(np.tile(a, (k, k, 1)), ((0, n - q * k), (0, n - q * k), (0, 0)), mode="wrap")  # noqa: E731,B023
+        d = lin8(np.asarray(Image.open(lib._find(s_, "diff")).convert("RGB").resize((q, q), Image.LANCZOS))); L = d @ np.array([.2126, .7152, .0722], "f4"); lo = ndi.gaussian_filter(L, q * .11, mode="wrap", truncate=2.5) if q < 1500 else ndi.zoom(ndi.gaussian_filter(L[::8, ::8], q * .11 / 8, mode="wrap"), q / L[::8, ::8].shape[0], order=1, mode="grid-wrap", grid_mode=True)[:q, :q]
+        r = np.clip(L / np.maximum(lo, 1e-3), .25, 2.6) ** .85; c = d / np.maximum(L, 1e-4)[..., None]; c = 1 + (c / c.reshape(-1, 3).mean(0) - 1) * .30; Ds.append(tl((r / r.mean())[..., None] * c)); del d, L, lo, r, c
+        a = np.asarray(Image.open(lib._find(s_, "nor_gl")).convert("RGB").resize((q, q), Image.LANCZOS), "f4") / 127.5 - 1; Ns.append(tl(a[..., :2] / np.maximum(a[..., 2:], .3) * .62)); del a
+        f = lib._find(s_, "arm"); o = np.asarray(Image.open(f).convert("RGB").resize((q // 2, q // 2), Image.BOX), "f4") / 255 if f else np.ones((q // 2, q // 2, 3), "f4") * .85; m = n // 2; h = q // 2; Os.append(np.pad(np.tile(o, (k, k, 1)), ((0, m - h * k), (0, m - h * k), (0, 0)), mode="wrap"))
+        W.append(up(tile_noise(1024, 1.2, 2, 120, 41 + 7 * i), n) * 1.5 + w_ + (Ds[-1].mean(-1) - 1) * .7); print(s_, flush=True)
+    W = np.stack(W); W = np.exp((W - W.max(0)) * 2.6); W /= W.sum(0); big = up(tile_noise(256, 1.4, 1, 24, 5), n)[..., None]
+    d = sum(D * w[..., None] for D, w in zip(Ds, W)); del Ds; d *= 1 + .10 * big; d *= .40 / d.mean((0, 1)); Image.fromarray((srgb(np.where(d > .7, .7 + (d - .7) * .3, d)) * 255 + .5).astype("u1")).save(os.path.join(OUT, "T_BasaltCrag_D.jpg"), quality=91, subsampling=0); del d
+    s = sum(N * w[..., None] for N, w in zip(Ns, W)); del Ns; z = 1 / np.sqrt(1 + (s ** 2).sum(-1)); Image.fromarray((np.clip(np.stack([s[..., 0] * z, s[..., 1] * z, z], -1) * .5 + .5, 0, 1) * 255 + .5).astype("u1")).save(os.path.join(OUT, "T_BasaltCrag_N.jpg"), quality=91, subsampling=0); del s, z
+    w = W[:, ::2, ::2]; o = sum(O * v[..., None] for O, v in zip(Os, w)); ro = np.clip(.84 + (o[..., 1] - o[..., 1].mean()) * .8, .55, 1); Image.fromarray((np.stack([np.clip(o[..., 0], .4, 1), ro, ro * 0], -1) * 255 + .5).astype("u1")).save(os.path.join(OUT, "T_BasaltCrag_ORM.jpg"), quality=90, subsampling=0); print("Crag", flush=True)
+
+
 STONES = {"StoneA": "namaqualand_boulder_03", "StoneB": "namaqualand_boulder_04", "StoneC": "boulder_01", "StoneD": "rock_moss_set_01", "StoneE": "rock_moss_set_02", "StoneF": "namaqualand_boulder_02", "StoneG": "namaqualand_boulder_05"}
 
 
@@ -268,5 +285,5 @@ if __name__ == "__main__":
         stones()
         sys.exit()
     for n in sys.argv[1:] or rock.ORDER + ["soft"]:
-        softs() if n == "soft" else build(n)
+        softs() if n == "soft" else crag() if n == "Crag" else build(n)
     small()

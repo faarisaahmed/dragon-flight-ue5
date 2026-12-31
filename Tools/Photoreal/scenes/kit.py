@@ -78,20 +78,21 @@ def hazed(t, m, b):
 TV.hazed = hazed
 
 
+MAPS = ["Cover_", "Lines_", "Coast_", "Masks"]                                       # the maps of the whole land
 HERO = ["T_ST_", "T_Low", "T_Rock", "T_Grass", "T_Mud", "T_Heath", "Cover_", "Lines_", "Coast_", "Strata", "pl_grass", "T_LowHag"]          # what fills the picture: 2K; the rest at 1K
 
 
-def small(g):
-    """a 1K picture: the set's own, else a copy in the cache"""
+def small(g, n=1024):
+    """a picture of at most n pixels: the set's own 1K, else a copy in the cache"""
     q = g.replace("_2K.", "_1K.")
-    if q != g and os.path.isfile(q):
+    if n == 1024 and q != g and os.path.isfile(q):
         return q
-    d = os.path.join(CACHE, "tex1k"); os.makedirs(d, exist_ok=True); q = os.path.join(d, os.path.basename(g).rsplit(".", 1)[0] + ".png")
+    d = os.path.join(CACHE, "tex1k" if n == 1024 else f"tex{n}"); os.makedirs(d, exist_ok=True); q = os.path.join(d, os.path.basename(g).rsplit(".", 1)[0] + ".png")
     if not (os.path.exists(q) and os.path.getmtime(q) > os.path.getmtime(g)):
         im = bpy.data.images.load(g, check_existing=False); im.alpha_mode = "CHANNEL_PACKED"; im.colorspace_settings.name = "Non-Color"; w, h = im.size
-        if max(w, h) <= 1024:
+        if max(w, h) <= n:
             bpy.data.images.remove(im); return g
-        im.scale(max(1, w * 1024 // max(w, h)), max(1, h * 1024 // max(w, h))); im.filepath_raw = q; im.file_format = "PNG"; im.save(); bpy.data.images.remove(im)
+        im.scale(max(1, w * n // max(w, h)), max(1, h * n // max(w, h))); im.filepath_raw = q; im.file_format = "PNG"; im.save(); bpy.data.images.remove(im)
     return q
 
 
@@ -106,7 +107,7 @@ def lean():
             continue
         if im.packed_file:
             im.unpack(method="REMOVE")
-        n += 1; im.filepath = g if any(q in g for q in HERO) or g.endswith(".hdr") else small(g); im.buffers_free()
+        n += 1; im.filepath = g if g.endswith(".hdr") else small(g, 4096 if any(q in g for q in MAPS) else int(os.environ.get("HERO", 2048)) if any(q in g for q in HERO) else int(os.environ.get("SMALL", 1024))); im.buffers_free()
     for m in bpy.data.materials:
         if not m.get("lit"):                                                         # the haze is an emission: without this every triangle of the picture is a lamp in Cycles' light tree (14 GB)
             m.cycles.emission_sampling = "NONE"
@@ -256,7 +257,7 @@ def water(L, cam, amp=.05, wave=5., seed=1, wind=60., wide=60., small=.35):
             q.inputs["Strength"].default_value = small
         if q.type == "BSDF_PRINCIPLED":
             q.inputs["Roughness"].default_value = .045
-    R = np.concatenate([[.3], np.geomspace(1., 700., 900), np.geomspace(900., 110000., 40)]); A = np.linspace(rad(cam[3] - wide), rad(cam[3] + wide), 900); r, a = np.meshgrid(R, A, indexing="ij"); x, z = cam[0] + r * np.sin(a), cam[1] - r * np.cos(a); h = np.zeros(x.shape)
+    R = np.concatenate([[.3], np.geomspace(1., 700., 640), np.geomspace(900., 110000., 40)]); A = np.linspace(rad(cam[3] - wide), rad(cam[3] + wide), 700); r, a = np.meshgrid(R, A, indexing="ij"); x, z = cam[0] + r * np.sin(a), cam[1] - r * np.cos(a); h = np.zeros(x.shape)
     for i in range(80):                                                                        # a short sea off one wind, crests sharper than troughs
         wl = wave * rng.uniform(.03, 1.) ** 1.7 + .22; d = rad(wind + rng.normal(0, 32)); k = 2 * math.pi / wl; ph = k * (x * math.sin(d) - z * math.cos(d)) + rng.uniform(0, 6.28); w = amp * .33 * (wl / wave) ** .72
         fade = np.clip((wl / 2.6 - r * .006) / (wl / 2.6), 0, 1); s_ = np.sin(ph); h += w * fade * (s_ + .22 * np.cos(2 * ph))
@@ -319,7 +320,7 @@ def base_(name):
         return BASE[name]
     kind = name.split("~")[1] if "~" in name else "full"; lite = kind != "full"; f = path_of(name.split("~")[0]); g = os.path.join(CACHE, kind, os.path.basename(f)[:-4] + ".blend"); fresh = os.path.exists(g) and os.path.getmtime(g) > os.path.getmtime(f)
     if lite and not fresh:
-        print("no far LOD of", name, flush=True); BASE[name] = base_(name.split("~")[0]); return BASE[name]
+        print("no far LOD of", name, flush=True); BASE[name] = base_(name.split("~")[0] + ("~lite" if kind == "far" else "")); return BASE[name]
     if fresh:
         with bpy.data.libraries.load(g) as (src, dst):
             dst.objects = src.objects
@@ -426,7 +427,7 @@ def reseat(L, p):
         p["z0"] = float(g.min() - lo[2] - .05); print("set on the ground:", p["mesh"], round(p["x"]), round(p["z"]), "hung", round(hang, 2), "deep", round(deep, 2), flush=True)
 
 
-def village(L, x, z, r, span=160., skip=(), wide=1.15, paths=True, n=2048, view=None, full=60.):
+def village(L, x, z, r, span=160., skip=(), wide=1.15, paths=True, n=2048, view=None, full=60., lod="~lite"):
     """view: (x, z, heading, half angle) of the camera: only what it sees is loaded, beyond `full` metres as far LOD"""
     """houses, walls, racks and boats round a place, and the wear between them on the ground"""
     P = [p for p in plots(x, z, r) if p["mesh"] not in skip]; L.wear, L.floor = Raster(x, z, span, n), Raster(x, z, span, n); W = json.load(open(os.path.join(PR, "Village", "kit_stone_turf_wear.json")))
@@ -434,7 +435,7 @@ def village(L, x, z, r, span=160., skip=(), wide=1.15, paths=True, n=2048, view=
         P = [p for p in P if seen(view, view[2], view[3], p["x"], p["z"], p.get("r", 9.) + 3)]
     for p in P:
         reseat(L, p)
-        put(p["mesh"] + ("" if not view else "~lite" if math.hypot(p["x"] - view[0], p["z"] - view[1]) > full else "~mid"), T(p["x"], p["z"], p["z0"], p["turn"], p.get("s", 1)), "house"); a = rad(p["turn"]); lo, hi = box(next((k for k in (p["mesh"], p["mesh"] + "~mid", p["mesh"] + "~lite") if k in BASE), p["mesh"]))
+        put(p["mesh"] + ("" if not view else lod if math.hypot(p["x"] - view[0], p["z"] - view[1]) > full else "~mid"), T(p["x"], p["z"], p["z0"], p["turn"], p.get("s", 1)), "house"); a = rad(p["turn"]); lo, hi = box(next((k for k in (p["mesh"], p["mesh"] + "~mid", p["mesh"] + "~lite", p["mesh"] + "~far") if k in BASE), p["mesh"]))
         if p["kind"] not in ("square", "garth", "netrack", "faering", "jetty", "deedpost"):
             L.floor.box(p["x"], p["z"], a, lo + .7, hi - .7)
         w = lambda q: (p["x"] + q[0] * math.cos(a) - q[1] * math.sin(a), p["z"] - (q[0] * math.sin(a) + q[1] * math.cos(a)))  # noqa: E731
@@ -886,7 +887,8 @@ def fov(lens):
 
 def begin(res, samples):
     S.reset(); sc = S.cycles(res, samples); sc.cycles.device = os.environ.get("DEV", "CPU"); bpy.context.preferences.addons["cycles"].preferences.metalrt = os.environ.get("MRT", "OFF")            # on the CPU: the GPU keeps 5-10 GB of path states and copies on top
-    sc.cycles.debug_use_compact_bvh = True; sc.cycles.transparent_max_bounces = 48; sc.cycles.max_bounces = 6; sc.render.use_persistent_data = False; sc.cycles.volume_step_rate = 2.; sc.cycles.volume_max_steps = 128; sc.cycles.sample_clamp_indirect = 6.; sc.render.threads_mode = "FIXED"; sc.render.threads = 4 if sc.cycles.device == "GPU" else 8; sc.render.use_simplify = True; sc.cycles.texture_limit_render = os.environ.get("TEX", "2048"); return sc
+    sc.cycles.debug_use_compact_bvh = True; sc.cycles.transparent_max_bounces = 48; sc.cycles.max_bounces = 6; sc.render.use_persistent_data = False; sc.cycles.volume_step_rate = 2.; sc.cycles.volume_max_steps = 128; sc.cycles.sample_clamp_indirect = 6.; sc.render.threads_mode = "FIXED"; sc.render.threads = 4 if sc.cycles.device == "GPU" else 8; sc.render.use_simplify = True; sc.cycles.texture_limit_render = os.environ.get("TEX", "OFF")                       # pictures are made smaller by lean(); the sky keeps its 4K
+    return sc
 
 
 def tests():

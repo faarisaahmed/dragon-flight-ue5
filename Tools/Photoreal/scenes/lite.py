@@ -18,6 +18,9 @@ if FULL:
 MID = "--mid" in a                                                # for 8 to 40 m: 45 % of the solid parts, 55 % of the blades
 if MID:
     a.remove("--mid"); share = .45; OUT = os.path.join(PR, "_cache", "scenes", "mid"); os.makedirs(OUT, exist_ok=True)
+FAR = "--far" in a                                                # for 100 m and more, from the air
+if FAR:
+    a.remove("--far"); share = .045; OUT = os.path.join(PR, "_cache", "scenes", "far"); os.makedirs(OUT, exist_ok=True)
 if "--share" in a:
     i = a.index("--share"); share = float(a[i + 1]); del a[i:i + 2]
 
@@ -67,7 +70,7 @@ for name in a:
             bpy.context.view_layer.objects.active = q; bpy.ops.mesh.customdata_custom_splitnormals_clear()
         if m.name.startswith("pl_"):
             if n > 4000:
-                thin(q, *((.55, 1.35) if MID else (.34, 1.7)))
+                thin(q, *((.55, 1.35) if MID else (.09, 3.2) if FAR else (.34, 1.7)))
         elif n > 1500:
             bpy.context.view_layer.objects.active = q; d = q.modifiers.new("d", "DECIMATE"); d.ratio = max(share, 1200 / n); bpy.ops.object.select_all(action="DESELECT"); q.select_set(True); bpy.ops.object.modifier_apply(modifier="d")
         now += len(q.data.polygons); keep.append(q)
