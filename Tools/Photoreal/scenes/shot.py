@@ -3,6 +3,7 @@ The .blend (_cache/scenes/shot_<name>.blend) is deleted afterwards unless --keep
 import argparse
 import os
 import re
+import shutil
 import sys
 
 import bpy
@@ -35,6 +36,9 @@ for me in bpy.data.meshes:
         me.attributes.remove(me.attributes[n])
 bpy.data.orphans_purge(do_recursive=True); sc.render.use_persistent_data = False; sc.cycles.debug_use_compact_bvh = True
 print("pictures", len([1 for q in bpy.data.images if q.users]), round(sum(q.size[0] * q.size[1] for q in bpy.data.images if q.users) / 1e6), "Mpx", flush=True)
-sc.cycles.device = os.environ.get("DEV", "CPU"); S.render(out)
+p_ = bpy.context.preferences.addons["cycles"].preferences; p_.compute_device_type = "METAL"; p_.get_devices()
+for d in p_.devices:
+    d.use = d.type == "METAL"
+sc.cycles.device = os.environ.get("DEV", "GPU" if shutil.disk_usage(S.ROOT).free > 27 * 2**30 else "CPU"); S.render(out)              # DEV=CPU is slower by five times and needs less memory
 if not a.keep:
     os.remove(f)

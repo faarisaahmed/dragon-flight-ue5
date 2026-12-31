@@ -360,8 +360,9 @@ def gusset(m, half=0.043, h=0.0095):
     pts, edge, _ = edge_lines(names, T, U, I); m.update(x=P[:, :3], bind=P[:, 3:6], W=P[:, 6:6 + nw], F=T, uv=U, pid=I, panels=np.array(names), edges={f"{p}/{e}": (pts[i].tolist(), "open" if e.startswith("cut") else "seam") for (p, e), i in edge.items()}); return m
 
 
-def pinafore(s, main, wz, half=0.225, drop=0.50, r=0.07, off=0.008):
-    """The apron: cut out of the very surface of the skirt, 8 mm over it, with the skirt's own weights: it cannot part from it in any pose."""
+def pinafore(s, main, wz, half=0.225, drop=0.60, r=0.07, off=0.008):
+    """The apron: cut out of the very surface of the skirt, 8 mm over it, with the skirt's own weights: it cannot part from it in any pose.
+    It reaches a hand below the knee, so that it hangs over the knees when she sits."""
     m = s.g[main]; B = s.B; F, y, W = m["F"], m["T"][s.i0], m["W"]; pn = np.array([str(p).startswith("sleeve") for p in m["panels"]])[m["pid"]]; F = F[~pn & (y[F][..., 2].max(1) < wz + 0.03)]; v = np.unique(F); A = fitw.adj(m["F"], len(y)); c = np.array([0.0, np.median(y[v, 1])]); z = y[v, 2]; th = np.arctan2(y[v, 0] - c[0], -(y[v, 1] - c[1])); rr = np.hypot(y[v, 0] - c[0], y[v, 1] - c[1])
     zs = np.arange(z.min(), wz + 0.03, 0.02); ts = np.linspace(-2.2, 2.2, 89); R = np.zeros((len(zs), len(ts))); tr = cKDTree(np.column_stack([z / 0.02, th / 0.05])); d, j = tr.query(np.stack(np.meshgrid(zs / 0.02, ts / 0.05, indexing="ij"), -1).reshape(-1, 2), k=5); R = rr[j].max(1).reshape(R.shape); from scipy import ndimage as ND; from scipy.interpolate import RegularGridInterpolator as RG
     R = ND.gaussian_filter(R, (1.2, 2.0)); X, Y = R * np.sin(ts), -R * np.cos(ts); S = np.concatenate([np.zeros((len(zs), 1)), np.cumsum(np.hypot(np.diff(X, axis=1), np.diff(Y, axis=1)), 1)], 1); S -= S[:, [44]]; cen = R[:, 44]; L = np.r_[0, np.cumsum(np.hypot(np.diff(zs), np.diff(cen)))]; L = L - np.interp(wz, zs, L)             # metres round the body and down the front
@@ -399,11 +400,14 @@ def stockings(s, top=0.55, n=36):
     q = s.sheet("breeks", m, 0.0150); q["bind"] = q["x"]; q["T"] = {s.i0: lbs(B.skinmats(s.idle), q["W"], q["x"])}
 
 
-def hang(s, n, wz, fem):
-    """Skirt or coat tails (fold.py)."""
+def hang(s, n, wz, fem, short=False):
+    """Skirt (skirt.py) or coat tails (fold.py)."""
     q = s.g[n]; B = s.B; y = q["T"][s.i0]; arms = [B.bi[b] for b in B.bones if b.startswith(("upperarm", "lowerarm", "hand"))]; free = q["W"][:, arms].sum(1) < 0.2; ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1)); f = ss((wz - 0.015 - y[:, 2]) / 0.09) * free
-    if fem:                                                                      # a little more width at the hem: a working skirt has room for a long step
+    if short:                                                                    # the round skirt of before (see dress)
         low = free & (y[:, 2] < wz - 0.3); c = np.array([0, np.median(y[low, 1])]); y[:, :2] += (y[:, :2] - c) * (0.22 * ss((wz - y[:, 2]) / (wz - y[low, 2].min())) * free)[:, None]
+    elif fem:                                                                    # her skirt has a cut and weights of its own
+        import skirt as SK
+        q["T"][s.i0] = y = SK.cut(B, y, free, wz); q["W"] = SK.weights(B, y, q["W"], f); q["bind"] = unlbs(B.skinmats(s.idle), q["W"], y); return
     q["W"], q["bind"] = FO.iron(B, B.skinmats(s.idle), y, q["F"], FO.over_the_knee(B, y, q["W"], f), np.clip(f * 3, 0, 1), FO.KEYS_F if fem else FO.KEYS, rounds=6)
 
 
@@ -421,7 +425,10 @@ def drawn(s, n, under, fem):
     q["W"], q["bind"] = FO.fit(B, S, y, q["F"], V, free, bones, FO.KEYS_F if fem else FO.KEYS, FO.legs(B, ("upperarm_l", "upperarm_r", "lowerarm_l", "lowerarm_r"), [(m["bind"], m["F"], m["W"])]), r=0.06, hit=40, fall=0.4, tear=2.0, it=220, reach=0.12, rad=0.025, gap=0.009, name=n, exact=True, prior=1.0)
 
 
-def dress(cid):
+def dress(cid, shawl=None, short=False):
+    """short: only the shawl is wanted, draped and fitted over the plain round kirtle; that drape was looked at and approved, and must not change with the skirt."""
+    if cid == "islander_gaelwoman" and shawl is None and not short:
+        shawl = dress(cid, short=True)
     s = Wear(cid); g = BD.load_drape(cid); B, L = s.B, s.B.L; J = np.load(os.path.join(C.CACHE, cid + "_m.npz")); arms = [B.bi[b] for b in B.bones if b.startswith(("upperarm", "lowerarm", "hand"))]; t0 = time.time(); nk = B.H("neck_01"); fem = "kirtle" in g
     by, bw = ring(B, J, "belt"); wz = float(np.median(by[:, 2])); kn = B.H("calf_l")[2]
     for n in ("mask", "kerchief", "kertail"):
@@ -431,10 +438,10 @@ def dress(cid):
         BD.round_hem(g["jerkin"])
     main = next(n for n in MAIN if n in g); S0 = B.skinmats(s.start); m = g[main]
     unpleat(m, wz, sew=fem)
-    hem = L["ankle_z"] + 0.075 if fem else kn + 0.07                               # a kirtle to the ankle bone (shorter, it cannot reach over the knees and down the shins when she sits); the men's coats a hand above the knee
+    hem = L["ankle_z"] + (0.17 if short else 0.075) if fem else kn + 0.07                               # a kirtle to the ankle bone (shorter, it cannot reach over the knees and down the shins when she sits); the men's coats a hand above the knee
     pan = np.zeros(len(m["x"]), int); pan[m["F"].ravel()] = np.repeat(m["pid"], 3); sk = np.array([not str(p).startswith("sleeve") for p in m["panels"]]); BD.trim(m, np.where(sk[pan], m["bind"][:, 2] - hem, 1.0), pan, 0.0040)
     q = s.sheet(main, m, 0.0165 if fem else 0.0155); s.armholes(main); x, W = q["x"], q["W"]; arm = W[:, arms].sum(1); belt = (np.abs(x[:, 2] - wz) < 0.014) & (arm < 0.2); neck = (np.hypot(x[:, 0], x[:, 1] - nk[1]) < 0.12) & (x[:, 2] > nk[2] - 0.05)
-    s.sim(main, (x[:, 2] > wz - 0.014) | (arm > 0.2), first=belt | neck, only_idle=True); s.unfold(main, wz + 0.03); hang(s, main, wz, fem); lay = [main]; free = (q["T"][s.i0][:, 2] < wz - 0.03) & (arm < 0.2); hem = np.percentile(q["T"][s.i0][free][:, 2], 3)
+    s.sim(main, (x[:, 2] > wz - 0.014) | (arm > 0.2), first=belt | neck, only_idle=True); s.unfold(main, wz + 0.03); hang(s, main, wz, fem, short); lay = [main]; free = (q["T"][s.i0][:, 2] < wz - 0.03) & (arm < 0.2); hem = np.percentile(q["T"][s.i0][free][:, 2], 3)
     for n in ("jerkin", "mail"):
         if n in g:
             q = s.sheet(n, g[n], 0.0165); s.carry(n); s.lie(n, lay, reach=0.07, smooth=16); lay.append(n)
@@ -454,12 +461,16 @@ def dress(cid):
         low = q["T"][s.i0][:, 2]; H = q["W"].copy(); s.lie("aventail", lay, reach=0.02, smooth=6); a = np.clip((low - np.quantile(low, 0.05)) / 0.07, 0, 1)[:, None]; q["W"] = top4(q["W"] * (1 - a) * 0.6 + H * (0.4 + 0.6 * a)); q["bind"] = unlbs(B.skinmats(s.idle), q["W"], q["T"][s.i0])
     if "breeks" in g:
         BD.slim_breeks(s.D, g, np.percentile(g[main]["bind"][:, 2], 0.5)); m = g["breeks"]; m["x"] = lbs(S0, m["W"], m["bind"]); q = s.sheet("breeks", m, 0.0170); q["bind"] = unlbs(S0, q["W"], q["x"]); q["T"] = {s.i0: lbs(B.skinmats(s.idle), q["W"], q["bind"])}; s.slim("breeks", hem, 0.85)
-    if "cloak" in g:
+    if shawl:
+        s.g["cloak"] = shawl
+    elif "cloak" in g:
         px, pw = ring(B, J, "brooch" if fem else "cloak_toggle"); pin = lbs(S0, pw, px).mean(0); s.pin = lbs(B.skinmats(s.idle), pw, px).mean(0); m = g["cloak"]
         if fem:                                                                  # no long cloak: a shawl to the elbow, its corners rounded, pinned on the breast
             u = m["uvv"]; top = u[:, 1].max(); f = 0.47 - (top - u[:, 1]) - 0.13 * np.clip((np.abs(u[:, 0]) - 0.18) / 0.35, 0, 1) ** 2; BD.trim(m, f, np.zeros(len(u), int), 0.0040)
         c = s.sheet("cloak", m, 0.0165 if fem else 0.020); x = c["x"]; m = s.g[main]; d, i = cKDTree(m["x"]).query(x, k=8); w = 1 / (d + 0.01); w /= w.sum(1, keepdims=True); c["W"] = top4(np.einsum("nk,nkb->nb", w, m["W"][i])); hold = (np.linalg.norm(x - pin, axis=1) < 0.055) | (x[:, 2] > nk[2] + 0.005) & (x[:, 1] > nk[1])
         s.sim("cloak", hold, under=(main,), arms=30, bend=5e-5, density=0.7, only_idle=True); s.unfold("cloak", -9.0, rounds=0, more=16, keep=np.linalg.norm(x - pin, axis=1) < 0.17); drawn(s, "cloak", main, fem)
+    if short:
+        return s.g["cloak"]
     if fem:
         stockings(s)
         import scarf as SC

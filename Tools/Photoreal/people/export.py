@@ -18,6 +18,7 @@ import common as C  # noqa: E402
 
 LODS = [int(q) for q in a[a.index("--lods") + 1].split(",")] if "--lods" in a else [0, 1, 2]
 KEYS = ("sit", "cower", "kneel_tend")
+STAGE = os.environ.get("PR_PEOPLE_STAGE")                             # folder with newly painted outfit maps: they go in place in the same moment as the meshes
 S = {n: i for i, n in enumerate(C.SLOTS)}
 
 
@@ -217,7 +218,7 @@ def build(cid, lod, rig, bones, mats):
 
 def image(cid, f, size, jpg):
     """A copy for the glb, at the LOD's size."""
-    src = os.path.join(C.TEX, f)
+    src = os.path.join(STAGE or C.TEX, f)
     d = os.path.join(C.CACHE, "emb"); os.makedirs(d, exist_ok=True)
     p = os.path.join(d, f"{f[:-4]}_{size[0]}.{'jpg' if jpg else 'png'}")
     if not os.path.exists(p) or os.path.getmtime(p) < os.path.getmtime(src):
@@ -272,7 +273,7 @@ def run(cid):
         del rig[k]
     rig.data.name = "Armature"
     bones = [b.name for b in rig.data.bones]; HEAD = bones.index("head")
-    order = None; rep = {}
+    order = None; rep = {}; done = []
     for lod in LODS:
         k = (1, 4, 8)[lod]
         have = json.load(open(os.path.join(C.CACHE, cid + "_slots.json"))) if lod else None
@@ -287,7 +288,7 @@ def run(cid):
         rep[lod] = r
         bpy.ops.object.select_all(action="DESELECT")
         rig.hide_set(False); rig.select_set(True); o.select_set(True); bpy.context.view_layer.objects.active = rig
-        base = os.path.join(C.OUT, f"{cid}_LOD{lod}")
+        base = os.path.join(C.OUT, f".new_{cid}_LOD{lod}"); done.append(base)          # put in place at the end, all at once
         was = {i: i.filepath_raw for i in bpy.data.images if os.sep + "emb" + os.sep in i.filepath_raw}   # the FBX names the shipped maps
         for i, f in was.items():
             i.filepath_raw = os.path.join(C.TEX, os.path.basename(f).rsplit("_", 1)[0] + ".png"); assert os.path.exists(i.filepath_raw), i.filepath_raw
@@ -303,6 +304,12 @@ def run(cid):
         bpy.data.objects.remove(o)
         for m in list(bpy.data.materials):
             bpy.data.materials.remove(m)
+    if STAGE:
+        for k in ("BaseColor", "Normal", "ORM"):
+            os.replace(os.path.join(STAGE, f"{cid}_outfit_{k}.png"), os.path.join(C.TEX, f"{cid}_outfit_{k}.png"))
+    for base in done:
+        for e in (".fbx", ".glb"):
+            os.replace(base + e, base.replace(".new_", "") + e)
     json.dump(rep, open(os.path.join(C.CACHE, cid + "_tris.json"), "w"))
 
 

@@ -174,6 +174,13 @@ class Raster:
         c = s.span / s.n; i0, i1 = (int(np.clip((q - s.x0) / c, 0, s.n)) for q in (x - r, x + r)); j0, j1 = (int(np.clip((q - s.z0) / c, 0, s.n)) for q in (z - r, z + r))
         X, Z = np.meshgrid(s.x0 + (np.arange(i0, i1) + .5) * c, s.z0 + (np.arange(j0, j1) + .5) * c); return (slice(j0, j1), slice(i0, i1)), X, Z
 
+    def stamp(s, x, z, a, lo, c, m):
+        """a small picture (cells of c metres from lo, in the piece's own axes) set down at x, z and turned by a"""
+        q, X, Z = s.grid(x, z, float(np.hypot(*(np.abs(lo) + np.array(m.shape) * c))))
+        if X.size:
+            dx, dz = X - x, Z - z; i, j = np.floor((dx * math.cos(a) - dz * math.sin(a) - lo[0]) / c).astype(int), np.floor((-dx * math.sin(a) - dz * math.cos(a) - lo[1]) / c).astype(int); ok = (i >= 0) & (j >= 0) & (i < m.shape[0]) & (j < m.shape[1])
+            s.a[q] = np.maximum(s.a[q], np.where(ok, m[np.clip(i, 0, m.shape[0] - 1), np.clip(j, 0, m.shape[1] - 1)], 0))
+
     def stroke(s, a, b, r, fade, k=1.):
         a, b = np.array(a, float), np.array(b, float); m = (a + b) / 2; q, X, Z = s.grid(*m, np.linalg.norm(b - a) / 2 + r + fade + .5)
         if X.size:
@@ -202,7 +209,7 @@ def noise(x, z, wl, seed=0):
 
 class Ground(TV.Land):
     """terrain/view.py's land, plus what people wear into it: earth where the paths and the doors of the settlement are (kit_stone_turf_wear.json), nothing growing inside the houses"""
-    wear = floor = calm = wall = None
+    wear = floor = calm = wall = None; mild = 0.                                              # mild: metres over which the turf rounds off the small relief (steep little banks stay bare of plants otherwise)
 
     def worn(s, x, z):
         if s.wear is None:
@@ -213,6 +220,8 @@ class Ground(TV.Land):
     def relief(s, x, z, dist):
         """hummocks lie down over a metre or two beside a path (no step at its edge); the path itself is trodden a little into the ground"""
         r, b = super().relief(x, z, dist)
+        if s.mild:
+            r = r * .28 + sum(super(Ground, s).relief(np.asarray(x) + a * s.mild, np.asarray(z) + c * s.mild, dist)[0] for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1), (.5, .5), (-.5, .5), (.5, -.5), (-.5, -.5))) * .09
         if s.wear is not None:
             w = s.worn(x, z); f = np.clip(s.floor.at(x, z), 0, 1); q = np.clip(s.wear.at(x, z), 0, 1); q = q * q * (3 - 2 * q); soft = q if s.calm is None else np.clip(s.calm.at(x, z), 0, 1); soft = soft * soft * (3 - 2 * soft)
             r = r * (1 - .92 * np.maximum(soft, f)) - .055 * q - .028 * q * noise(x, z, 1.1, 5) - .016 * w * noise(x, z, .35, 6)
@@ -453,6 +462,19 @@ def box(name):
     return BOX[name]
 
 
+FOOT = {}
+
+
+def foot(name, grow, c=.2):
+    """the ground a building really stands on, seen from above: cells of 20 cm under anything between knee height and the roof; a yard behind a low wall stays open. grow: metres added round it"""
+    if (name, grow) not in FOOT:
+        lo, hi = box(name); lo, hi = lo[:2] - 3., hi[:2] + 3.; n = np.ceil((hi - lo) / c).astype(int); m = np.zeros(n, "f4")
+        for me, mw in base(name):
+            q = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", q); q = q.reshape(-1, 3) @ np.array(mw.to_3x3()).T + np.array(mw.translation); q = q[q[:, 2] > .75]; i = ((q[:, :2] - lo) / c).astype(int); i = i[((i >= 0) & (i < n)).all(1)]; m[i[:, 0], i[:, 1]] = 1
+        m = (boxblur(m, 1) > .30).astype("f4"); k = int(grow / c); FOOT[name, grow] = lo, c, (boxblur(m, k) > .02).astype("f4") if k else m
+    return FOOT[name, grow]
+
+
 def seen(cam, head, half, x, z, r=12., behind=16.):
     """in the picture, or near enough to throw its shadow into it"""
     dx, dz = x - cam[0], z - cam[1]; d = math.hypot(dx, dz)
@@ -490,8 +512,8 @@ def village(L, x, z, r, span=160., skip=(), wide=1.15, paths=True, n=2048, view=
     for p in P:
         reseat(L, p)
         away = math.hypot(p["x"] - view[0], p["z"] - view[1]) if view else 0; put(p["mesh"] + ("" if not view else "~mid" if away <= full else lod if away < 170 else "~far"), T(p["x"], p["z"], p["z0"], p["turn"], p.get("s", 1)), "house"); a = rad(p["turn"]); lo, hi = box(next((k for k in (p["mesh"], p["mesh"] + "~mid", p["mesh"] + "~lite", p["mesh"] + "~far", p["mesh"]) if k in BASE), p["mesh"]))
-        if p["kind"] not in ("square", "garth", "netrack", "faering", "jetty", "deedpost"):
-            L.floor.box(p["x"], p["z"], a, lo + .7, hi - .7); L.wall.box(p["x"], p["z"], a, lo - .25, hi + .25)
+        if p["kind"] not in ("square", "netrack", "faering", "jetty", "deedpost") and p["kind"] != "garth" and not PREP:
+            key = next(k for k in (p["mesh"], p["mesh"] + "~mid", p["mesh"] + "~lite", p["mesh"] + "~far") if k in BASE); L.floor.stamp(p["x"], p["z"], a, *foot(key, .0)); L.wall.stamp(p["x"], p["z"], a, *foot(key, .9))
         w = lambda q: (p["x"] + q[0] * math.cos(a) - q[1] * math.sin(a), p["z"] - (q[0] * math.sin(a) + q[1] * math.cos(a)))  # noqa: E731
         for g in W.get(p["mesh"], []):
             for s in g["strokes"]:
@@ -606,13 +628,15 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
         P = (np.array(list(far1)) + .5) * (1. if size == 1 else 2.7); Q = list(far1.values()); P = P + rng.uniform(-.08, .08, P.shape) * (1 if size == 1 else 5)
         for (x, z), q in zip(P, Q):
             k0 = q[0] if size == 1 else {"crowberry": "heather_green"}.get(q[0], q[0]); ab = [a for a in "abcdef" if os.path.exists(os.path.join(PR, "Plants", f"PL_{k0}_{size}m_{a}.glb"))]; nm = f"{k0}_{size}m_{ab[rng.integers(len(ab))]}"; me = SC.lib("PL_" + nm); s = rng.uniform(1.12, 1.24) if size == 1 else rng.uniform(.95, 1.1); yaw = rng.integers(4) * math.pi / 2 + rng.normal(0, .1); a, b_ = math.cos(yaw) * s, math.sin(yaw) * s
-            if size == 1 and (q[0] == "bog" or math.hypot(x - x0, z - z0) < 7.):
+            if size == 1 and (q[0] == "bog" or math.hypot(x - x0, z - z0) < 4.5):
                 me = me.copy(); c_ = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", c_); c_ = c_.reshape(-1, 3); u, v = c_[:, 0] - .5, c_[:, 1] - .5; e = np.maximum(np.abs(u), np.abs(v)); wx, wy = x + a * u - b_ * v, -z + b_ * u + a * v; g = np.linspace(-.95, .95, 24); GX, GZ = np.meshgrid(x + g, z + g); H = L.height(GX, GZ)
                 i_, j_ = np.clip((wx - x + .95) / 1.9 * 23, 0, 22.99), np.clip((-wy - z + .95) / 1.9 * 23, 0, 22.99); i0, j0 = i_.astype(int), j_.astype(int); fu, fv = i_ - i0, j_ - j0; h = (H[j0, i0] * (1 - fu) + H[j0, i0 + 1] * fu) * (1 - fv) + (H[j0 + 1, i0] * (1 - fu) + H[j0 + 1, i0 + 1] * fu) * fv
                 t_ = np.clip((.5 * e + .5 * np.hypot(u, v) - .17 - .10 * noise(wx, wy, .35, 13)) / .24, 0, 1); t_ = t_ * t_ * (3 - 2 * t_); lift_ = c_[:, 2] * s * rng.uniform(.8, 1.05)
                 c_[:, 0], c_[:, 1], c_[:, 2] = wx - x, wy + z, h - float(H.mean()) + (lift_ * (1 - .97 * t_) - .012 - .07 * t_ if q[0] == "bog" else lift_ - .012 - .11 * np.clip((e - .34) / .16, 0, 1) ** 1.5); me.vertices.foreach_set("co", c_.astype("f4").ravel()); me.update(); M = Matrix.Translation((x, -z, float(H.mean())))
             else:
                 u, v = (q_.ravel() for q_ in np.meshgrid((-.48 * size, 0, .48 * size), (-.48 * size, 0, .48 * size))); h9 = L.height(x + u, z - v); fx_, fy, f0 = np.linalg.lstsq(np.stack([u, v, np.ones(9)], 1), h9, rcond=None)[0]; miss = float(np.abs(fx_ * u + fy * v + f0 - h9).max())
+                if miss > (.10 if size == 1 else .30):                                       # a stiff tile would stand out over the edge of a bank: the ground's own turf shows there
+                    continue
                 M = Matrix.Translation((x, -z, float(f0) - min(miss, .3) * .8 - (.05 if size > 1 else .03))) @ Vector((0, 0, 1)).rotation_difference(Vector((-fx_, -fy, 1)).normalized()).to_matrix().to_4x4() @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(s, 4) @ Matrix.Translation((-.5, -.5, 0) if size == 1 else (0, 0, 0))
             o = bpy.data.objects.new("PL_" + nm, me); bpy.context.scene.collection.objects.link(o); o.matrix_world = M; o.pass_index = int(size == 1); colour(o, nm, size); got["tile"] += 1
 
@@ -621,7 +645,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
         out = [None] * len(x)
         for k0 in range(0, len(x), 200000):
             q = slice(k0, k0 + 200000); G = ask(x[q], z[q]); v = {k: np.asarray(G[k].v, "f4") * np.ones(len(x[q]), "f4") for k in ("beach", "cover", "lip", "slope", "hag", "stony", "bog", "heath", "flower", "home", "graze", "dry")}; m = len(x[q]); r = rng.random((5, m)); f = noise(x[q], z[q], 3.2, 3) * .55 + noise(x[q], z[q], 9., 4) * .45; p2 = noise(x[q], z[q], 1.3, 8) * .6 + r[4] * .4
-            no = (v["beach"] > .35) | (v["cover"] > .25) | (v["lip"] > .35) | (v["slope"] > .95) | ((v["hag"] > .4) & (r[0] < .8)) | (v["stony"] * .85 > r[1])
+            no = (v["beach"] > .35) | (v["cover"] > .25) | (v["lip"] > .35) | (v["slope"] > .95) | ((v["hag"] > .4) & (r[0] < .25)) | (v["stony"] * .85 > r[1])
             for i in range(m):
                 if no[i]:
                     continue
@@ -662,7 +686,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
                 nm = "turf_flower_1m_a" if q[0] == "turf_short" and noise(X[i], Z[i], 4., 21) > .62 and rng.random() < .55 else f"{q[0]}_1m_{q[1][rng.integers(len(q[1]))]}"
             T_ = tufts(nm, k, thin); rows.append((i, nm, T_[rng.integers(len(T_))], low4))
         if rows:
-            j = np.array([q[0] for q in rows]); cb = np.array([q[1].startswith(COMBED) for q in rows]); m = len(j); yaw = np.where(cb, rng.normal(0, .25, m), rng.uniform(0, 6.28, m)); s = rng.uniform(1.12, 1.4, m); hi = np.where(wl[j] > .4, rng.uniform(.8, 1.25, m), (1 - .55 * soft[j]) * (.72 + .6 * noise(X[j], Z[j], 1.9, 31))) * np.array([q[3] for q in rows])
+            j = np.array([q[0] for q in rows]); cb = np.array([q[1].startswith(COMBED) for q in rows]); m = len(j); yaw = np.where(cb, rng.normal(0, .25, m), rng.uniform(0, 6.28, m)); s = rng.uniform(1.12, 1.4, m); hi = np.where(wl[j] > .4, rng.uniform(.8, 1.25, m), (1 - .38 * soft[j]) * (.72 + .6 * noise(X[j], Z[j], 1.9, 31))) * np.array([q[3] for q in rows])
             sown(X[j], Z[j], w, [q[1:3] for q in rows], yaw, s, s * hi, 4 if w > .6 else 1, -.012 if w < .6 else -.03); got["tuft"] += m
         if far1 and w < .6:
             laid(far1, 1)
@@ -973,7 +997,7 @@ def guano(cam, r=420.):
         if not b or m.get("guano") or not b.inputs["Base Color"].links:
             continue
         m["guano"] = 1; t = TV.NT(m); g = t.new("ShaderNodeNewGeometry"); pos = g.outputs["Position"]; mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1., 1., .07); t.link(pos, mp.inputs[0]); s = t.new("ShaderNodeSeparateXYZ"); t.link(pos, s.inputs[0]); up = t.new("ShaderNodeSeparateXYZ"); t.link(g.outputs["Normal"], up.inputs[0])
-        run = t.ramp(noise_node(t, mp.outputs[0], .55, 4), .50, .64); patch = t.ramp(noise_node(t, pos, 26., 3), .43, .56); flat = t.math("MULTIPLY", t.ramp(up.outputs[2], .45, .8), t.ramp(noise_node(t, pos, .5, 4), .42, .60)); f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MAXIMUM", run, flat), patch), t.math("MULTIPLY", t.ramp(s.outputs[2], 7., 14.), .80))
+        run = t.ramp(noise_node(t, mp.outputs[0], .55, 4), .50, .64); patch = t.ramp(noise_node(t, pos, 26., 3), .47, .60); flat = t.math("MULTIPLY", t.ramp(up.outputs[2], .45, .8), t.ramp(noise_node(t, pos, .5, 4), .42, .60)); f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MAXIMUM", run, flat), patch), t.math("MULTIPLY", t.ramp(s.outputs[2], 7., 14.), .80))
         c = b.inputs["Base Color"]; t.link(t.mix(f, c.links[0].from_socket, (.52, .50, .45, 1.)), c); n += 1
     print("white on", n, "rock materials", flush=True)
 
@@ -1152,4 +1176,4 @@ def shoot(out):
     for im in bpy.data.images:                                                                 # the masks made here go into the file
         if im.source == "GENERATED" and im.users and not im.packed_file:
             im.update(); im.pack()
-    f = os.path.join(CACHE, "shot_" + os.path.basename(out)[:-4] + ".blend"); bpy.context.scene.render.filepath = out; bpy.ops.wm.save_as_mainfile(filepath=f, compress=True, relative_remap=False, check_existing=False); print("picture ready to take:", f, round(os.path.getsize(f) / 1e6), "MB", flush=True)          # shot.py takes it in a fresh Blender: the importers leave 5 GB behind
+    f = os.path.join(CACHE, "shot_" + os.path.basename(out)[:-4] + ".blend"); bpy.context.scene.render.filepath = out; bpy.context.preferences.filepaths.save_version = 0; bpy.ops.wm.save_as_mainfile(filepath=f, compress=True, relative_remap=False, check_existing=False); print("picture ready to take:", f, round(os.path.getsize(f) / 1e6), "MB", flush=True)          # shot.py takes it in a fresh Blender: the importers leave 5 GB behind

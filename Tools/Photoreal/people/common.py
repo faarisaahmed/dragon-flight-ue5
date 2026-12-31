@@ -2,9 +2,10 @@
 import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
-OUT = os.path.join(ROOT, "Data", "Photoreal", "People")
+SHIPPED = os.path.join(ROOT, "Data", "Photoreal", "People")
+OUT = os.environ.get("PR_PEOPLE_OUT", SHIPPED)                            # another folder for trials, so that nobody meets half-made files
 TEX = os.path.join(OUT, "textures")
-PARTS = os.path.join(OUT, "parts")
+PARTS = os.path.join(SHIPPED, "parts")
 CACHE = os.path.join(ROOT, "Data", "Photoreal", "_cache", "people")
 REVIEW = os.path.join(ROOT, "Data", "Photoreal", "_review", "people")
 PY = os.path.join(ROOT, "Data", "Photoreal", "_cache", "outfits", "venv", "bin", "python")

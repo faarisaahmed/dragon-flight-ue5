@@ -37,7 +37,7 @@ ORDER = ("breeks", "coat", "tunic", "kirtle", "jerkin", "mail", "apron", "bandol
 CLOTH = ORDER                                                                   # made anew; everything else of the old outfit is gear
 GAP = dict(jerkin=0.007, mail=0.003, apron=0.003, sash=0.004, bandolier=0.004, cape=0.006, hood=0.004, aventail=0.003, cloak=0.004)
 COVER = {"coat": ("jerkin", "mail", "cape"), "tunic": (), "kirtle": ("apron",), "jerkin": ("cape", "sash"), "mail": ("sash",), "sash": ("cape",), "bandolier": ("cape",), "cape": ("hood",)}
-MARGIN = dict(jerkin=0.050, mail=0.050, apron=0.030, cape=0.040, sash=0.030, hood=0.030, aventail=0.035, cloak=0.060)
+MARGIN = dict(jerkin=0.050, mail=0.050, apron=0.045, cape=0.040, sash=0.030, hood=0.030, aventail=0.035, cloak=0.060)
 BC = np.array([[4, 0, 0], [0, 4, 0], [0, 0, 4], [2, 2, 0], [0, 2, 2], [2, 0, 2], [1.4, 1.3, 1.3]]) / 4.0
 KEYS = ()                                                                       # no pose shapes any more: the bones carry the cloth
 H1, H2 = 1.75, 3.4                                                              # coarser triangles of LOD 1 and 2
