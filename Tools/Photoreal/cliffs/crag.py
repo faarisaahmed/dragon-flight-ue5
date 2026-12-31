@@ -71,7 +71,7 @@ class Crag:
         # columns only on parts of their flow, dying out sideways and upwards
         cm = col * ss(-.30, .10, n3(p * T([1 / 38., 1 / 38., 1 / 50.]) / k, 2, 310)) * ss(1., .80, t + .10 * n3(p / 9., 2, 311))
         # the seams between flows, hollowed out unevenly; the foot of a flow stands forward
-        gap = top - p[:, 2]; w = (s.tuff[f] + .5) * (1 + .7 * n3(p * T([.05, .05, .0]) / k, 2, 312)).clamp(min=.1); un = ss(-.25, .35, n3(p * T([.035, .035, 0]) / k + 3, 2, 313)); e = s.seam * un * (2.3 * ss(1., .15, gap / (1.6 * w)) + 1.1 * ss(.95, .2, (p[:, 2] - bot) / (.8 * w))) * (.5 + .5 * k)
+        gap = top - p[:, 2]; w = (s.tuff[f] + .5) * (1 + .7 * n3(p * T([.05, .05, .0]) / k, 2, 312)).clamp(min=.1); un = ss(-.25, .35, n3(p * T([.035, .035, 0]) / k + 3, 2, 313)); e = s.seam * un * (1.5 * ss(1., .15, gap / (1.6 * w)) + .5 * ss(.95, .2, (p[:, 2] - bot) / (.8 * w))) * (.5 + .5 * k)
         # clefts: joint lines that run up the face, not plumb, some of them deep
         q = s.warp(p, 40. * k) * T([1 / 21., 1 / 21., 1 / 150.]) / k; c = s.N.fbm(q, 2, 320).abs() * 2; c2 = s.N.fbm(q * T([2.9, 2.9, 2.6]) + 9, 1, 321).abs() * 2
         e = e + s.cleft * k * (3.4 * ss(.16, .0, c) * ss(-.2, .4, n3(p / 60. / k, 2, 322)) + .9 * ss(.12, .0, c2) * ss(-.25, .3, n3(p / 30. / k, 2, 323)))

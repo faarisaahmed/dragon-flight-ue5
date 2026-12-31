@@ -785,6 +785,47 @@ def noses(H, places, keep, W):
     return [p for p in out if tr is None or tr.query((p["x"], p["z"]))[0] > 24 * p["scale"]]                       # a place of the game stays as it is
 
 
+def after():
+    """on the finished files (python3 placements.py after; the last step of a full run): plots by the plug whose ground came out too steep get a level place, tall cones that still show get buttresses all the way down, and no buttress stands over a place"""
+    import buried
+    import tents
+    import world
+    H, H4 = (C.read_r16(os.path.join(C.OUT, f"Heightmap_{n}.r16")).copy() for n in (8129, 4033)); keep = np.load(os.path.join(C.CACHE, "keep.npy")); W = world_json(); n0 = 0
+    for v in W.get("village", []):
+        if v.get("stilt") or not any(np.hypot(v["x"] - q["x"], v["z"] - q["z"]) < 260 for q in HERO):
+            continue
+        a = np.arange(12) * np.pi / 6; r = v.get("r", 4.)
+        if np.ptp(at(H, v["x"] + r * np.cos(a), v["z"] + r * np.sin(a))) / (2 * r) < .30:
+            continue
+        n0 += 1; mid = float(at(H, np.array([v["x"]]), np.array([v["z"]]))[0])
+        for M in (H, H4):
+            c = S / (M.shape[0] - 1); j, i = (v["z"] + S / 2) / c, (v["x"] + S / 2) / c; q = int(26 / c) + 2; a0, b0 = int(j) - q, int(i) - q; yy, xx = np.mgrid[a0:a0 + 2 * q + 1, b0:b0 + 2 * q + 1]; d = np.hypot(yy - j, xx - i) * c
+            t = 1 - sm(r + 5., r + 20., d); h = M[a0:a0 + 2 * q + 1, b0:b0 + 2 * q + 1]; h[:] = h + (mid + (h - mid) * .45 - h) * t
+    f = os.path.join(C.OUT, "cliff_placements.json"); doc = json.load(open(f)); A = doc["placements"]; k0 = len(A); S_ = buried.spots()
+    J, I = np.nonzero(keep > 0); tr = cKDTree(np.c_[I * CELL - S / 2, J * CELL - S / 2]); wet = cKDTree(np.array([q[:2] for r in W["rivers"] for q in r["pts"]] + [(q["x"], q["z"]) for q in W["falls"]], float)); rng = np.random.default_rng(43); have = [k for k in NOSE if os.path.exists(os.path.join(KIT, k + ".glb"))]
+    for step in range(2):
+        T, _ = tents.find(H, A, keep); new = []
+        for t in T:
+            if t["tall"] < 24 or t["open"] < 22 or any(np.hypot(t["x"] - v["x"], t["z"] - v["z"]) < 170 for v in HERO):
+                continue
+            u = np.array(t["dir"], float); u = u / max(np.hypot(*u), 1e-6); x, z = t["x"], t["z"]; top = t["h"]; low = t["h"] - t["tall"]
+            for _ in range(5):                                                  # from the highest place down the way it falls, each one's top over the land it stands in
+                k = have[rng.integers(len(have))]; sc = float(np.clip((top - low + 8) / NOSE[k], .45, 1.5)) * rng.uniform(.9, 1.)
+                if wet.query((x, z))[0] > 14 and tr.query((x, z))[0] > 20 * sc and all(np.hypot(x - q["x"], z - q["z"]) > 20 for q in new):
+                    new.append(dict(piece=k, x=round(float(x), 2), z=round(float(z), 2), base=round(top + 2. - NOSE[k] * sc, 2), yaw=round(float(np.degrees(np.arctan2(-u[0], u[1]))) + float(rng.uniform(-25, 25)), 1), scale=round(sc, 3), sink=0.0, set="nose"))
+                x, z = x + u[0] * 30, z + u[1] * 30; top = float(at(H, np.array([x]), np.array([z]))[0])
+                if top < low + 14 or top < 5:
+                    break
+        A = A + new; B = [q for q in A if q["set"] == "nose"]; off = {id(B[n]) for _, n, _ in buried.over(B, H, S_)}; A = [q for q in A if id(q) not in off]; print(f"  after, round {step}: {len(T)} cones and tents, {len(new)} more buttresses, {len(off)} over a place taken away", flush=True)
+    doc["placements"] = A; doc["counts"] = {}
+    for p in A:
+        doc["counts"][p["piece"]] = doc["counts"].get(p["piece"], 0) + 1
+    json.dump(doc, open(f + ".tmp", "w"), separators=(",", ":")); os.replace(f + ".tmp", f)
+    if n0:
+        world.save(H, keep, H4)
+    print(f"  after: {n0} plots levelled, {k0} -> {len(A)} pieces")
+
+
 def drowned(p):
     """a piece that stands inside a whole rock"""
     for q in HERO:
@@ -893,6 +934,8 @@ def main():
     else:
         world.save(N8, keep, N4); world.waypoints(); world.spots(out)
     stones(N8, out, o)
+    if not names:
+        after()
 
 
 def stones(H, out, o):
@@ -927,4 +970,4 @@ def stones(H, out, o):
 
 
 if __name__ == "__main__":
-    main()
+    after() if sys.argv[1:] == ["after"] else main()

@@ -23,7 +23,7 @@ R = dict(
     # noise lookups: metres per tile of T_RockNoise
     broad=310.0, mid=57.0, small=9.0, streak=(41.0, 900.0), curtain=(150.0, 5200.0), patch=95.0, patches=13.0,
     # rock where the slope (rise over run) passes this
-    slope=(1.14, 1.32), slope_noise=.26, massive=.24, top=-.42,
+    slope=(1.14, 1.32), slope_noise=.40, massive=.12, top=-.18,
     big=4.3, big_from=(45.0, 260.0), big_share=.72,
     relief_m=(1.3, .55, .75), bump_near=1.0, far=(700.0, 3500.0),
 )

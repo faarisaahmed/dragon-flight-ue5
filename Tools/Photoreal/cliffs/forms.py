@@ -138,18 +138,16 @@ def klakkr_top(gr, st=.5):
             r = np.hypot(np.abs(u) / (wd * .8), np.abs(v) / (wd * 1.3)); np.maximum(D, np.where(r < 2.6, ph + up - .8 * u - np.maximum(r - .1, 0) * wd * rng.uniform(1.5, 2.6), -99), out=D)
     T = np.maximum(np.maximum(T, A), B)
     # the pile: a few thick flows on the rock, thinner ones where its foot goes down to the sea; all of them dip the same way
-    dx, dy = DIP; z0 = lambda q: q                                                                                        # noqa: E731,F841
     fl = [(-1., "massive", .95, .3, 0.), (7., "blocky", 1., .2, .4), (13., "massive", 1.04, .2, .3), (24., "blocky", .96, .45, .9), (30., "massive", 1.05, .15, .3), (44., "slabs", .98, .4, .6), (52., "massive", 1.03, .2, 1.4), (74., "massive", 1., .15, 1.), (81., "blocky", .95, .5, 2.2),
           (118., "columns", 1.05, .1, .8), (127., "blocky", .96, .5, 2.6), (166., "massive", 1.02, .15, 1.2), (174., "slabs", .94, .55, 2.4), (212., "massive", 1.05, .1, .8), (220., "blocky", .95, .45, 1.8), (330., "massive", 1.02, .2, 0.)]
     C_ = M.contacts(fl, 41, lo, hi, DIP, 1.8); near = 1 - sm(4, 18, ndi.maximum_filter(T, size=int(11 / st)) - T); U = T
-    for k in range(1, len(C_)):                                                              # one ledge after the other, from the foot up: a bench of soft ground at the red bands, the next flow set back a little
-        pass
     pick = [i for i, q in enumerate(fl) if q[4] >= .8 and q[0] > 40]; U = beds(T, C_[pick], rng, x, y, (.62 + .10 * sm(-10, 40, x)) * (1 - near) * sm(8, 45, T - L), .52); T = np.minimum(U, T + 9)
     # down to the sea on the bay's side: the same beds as broken steps, 2 to 10 m, on the slope of the land, dying out to both ends
     foot = L + 1.0 + 3.2 * n1 + 1.0 * n2; low = [i for i, q in enumerate(fl) if q[0] < 90]; S_ = beds(foot, C_[low], rng, x, y, 1.1, .74); win = sm(-2212, -2168, wz) * (1 - sm(-1995, -1952, wz)) * (1 - sm(-30, 6, x)); S_ = np.where(L > .2, S_, L - 4) - 7 * (1 - win) - 5 * sm(1.0, 1.9, -(n3 + .4 * n1)); T = np.maximum(T, S_)
-    u = T - L; T = np.where((u < 5) & (x > -40), T - (5 - u) * 1.2, T)                                   # where it meets the turf the rock dives under it: no roots creeping out over the slope
+    u = T - L; T = np.where((u < 5) & (x > -40), T - (5 - u) * 1.2, T); T = np.where((x <= -40) & (u < 2.5) & (L > 1.5), np.minimum(T, L - 4), T)                                   # where it meets the turf the rock dives under it: no roots creeping out over the slope
     for sx, sz, h_, a in ((212., -2054.3, 228.35, 7.5), (215., -2144., 150.7, 6.)):                    # the lookout's shelf, the drying rack's ledge: a broken lip, not a drum
-        r = np.hypot(wx - sx, wz - sz); q = np.arctan2(wz - sz, wx - sx); r = r * (1 + .22 * np.sin(2 * q + sx) + .13 * np.sin(5 * q + 1) + .08 * n2); T = np.where(r < a, h_, np.where(r < a + 30, np.clip(T, h_ - (r - a) * 1.25 - 1.5 * n2 * sm(0, 5, r - a), h_ + (r - a) * 2.2), T))
+        r = np.hypot(wx - sx, wz - sz); q = np.arctan2(wz - sz, wx - sx); r = r * (1 + .22 * np.sin(2 * q + sx) + .13 * np.sin(5 * q + 1) + .08 * n2); T = np.where(r < a, h_, np.where(r < a + 30, np.clip(T, h_ - .85 * np.minimum(r - a, 13) - 2.6 * np.maximum(r - a - 13, 0) - 1.5 * n2 * sm(0, 5, r - a), h_ + (r - a) * 2.2), T))
+    T = T - 40 * (1 - sm(-2188, -2178, wz))                                                             # nothing stands on past the end of the ridge
     return T, lo, x, y, fl
 
 

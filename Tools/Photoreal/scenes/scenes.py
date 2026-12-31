@@ -36,26 +36,32 @@ def near(P, x, z):
 
 def lane(a):
     """Ketilshofn, the lane between the turf houses above the harbour; it has just stopped raining"""
-    cx, cz, head, eye = 13157., 17701.6, 283., 1.62
-    K.sky("overcast", turn=-20, strength=1.0, exposure=.7, haze=9000., H=400., eye=8.6, look="AgX - Medium High Contrast")
-    L = K.Ground(HM, 13157 - 1000, 17500, 2200); P = K.village(L, 13135, 17700, 75, span=150., view=(cx, cz, head, 42), full=22., wide=.85)
-    N, S_ = near(P, 13145, 17687.4), near(P, 13128.7, 17711.2)
-    S = K.stand
-    S(L, "dress_peatstack_a", 13137.2, 17702.3, 5.); S(L, "dress_barrels_a", *at(N, 5.6, 4.6), N["turn"] + 20); S(L, "dress_creels_a", *at(N, 5.7, -1.2), N["turn"] + 200); S(L, "dress_firewood_a", *at(N, 5.4, -4.6), N["turn"] + 90)
-    S(L, "dress_quern_a", *at(N, 6.6, 3.1), 40.); S(L, "dress_ropes_a", 13133.6, 17701.6, 15.); S(L, "dress_steppingstones_a", *at(N, 7.6, .9), N["turn"] + 10); S(L, "dress_tools_a", 13142.6, 17703.1, 186.)
+    cx, cz, head, eye = 13152.4, 17712.6, 317., 1.62
+    K.sky("overcast", turn=-20, strength=1.0, exposure=.75, haze=9000., H=400., eye=8.6, look="AgX - Medium High Contrast")
+    L = K.Ground(HM, 13157 - 1000, 17500, 2200); P = K.village(L, 13135, 17700, 75, span=150., view=(cx, cz, head, 42), full=22.)
+    N = near(P, 13145, 17687.4); S = K.stand
+    S(L, "dress_peatstack_a", 13137.6, 17699.6, 5.); S(L, "dress_barrels_a", *at(N, 5.6, 4.6), N["turn"] + 20); S(L, "dress_creels_a", *at(N, 5.7, -1.9), N["turn"] + 200); S(L, "dress_firewood_a", *at(N, 5.4, -4.6), N["turn"] + 90)
+    S(L, "dress_ropes_a", 13140.6, 17704.4, 15.); stones(L, [at(N, 5.6 + .62 * k, .5 + .16 * (-1) ** k - .10 * k) for k in range(7)]); S(L, "dress_tools_a", 13142.4, 17706.6, 150.)
     K.people(L, [
-        dict(who="woman", clip="walk_f", f=14, at=(13147.6, 17698.6), to=(13156, 17700.2), gaze=(13150.6, 17700.4, .5)),
-        dict(who="gaelwoman", clip="idle_f", f=60, at=(13138.4, 17696.1), to=(13136.7, 17697.0), gaze=(13136.7, 17697.0, 1.55)),
-        dict(who="oldman", clip="idle_old", f=120, at=(13136.8, 17697.2), to=(13138.4, 17696.1), gaze=(13138.4, 17696.1, 1.5)),
-        dict(who="oldman", clip="walk_old", f=30, at=(13127.5, 17696.6), to=(13140, 17698.5), s=.97),
-        dict(who="gaelwoman", clip="kneel_tend", f=10, at=at(N, 6.9, 2.4), to=at(N, 6.6, 3.1), gaze=(*at(N, 6.6, 3.1), .3), s=1.01)])
-    K.hound(L, (13150.4, 17700.3), (13157, 17701.2), "trot")
+        dict(who="woman", clip="walk_f", f=14, at=(13147.2, 17703.8), to=(13150.4, 17710.4), gaze=(13150.6, 17711.4, 1.3)),
+        dict(who="gaelwoman", clip="idle_f", f=60, at=(13138.9, 17695.4), to=(13137.4, 17694.6), gaze=(13137.4, 17694.6, 1.55)),
+        dict(who="oldman", clip="idle_old", f=120, at=(13137.4, 17694.6), to=(13138.9, 17695.4), gaze=(13138.9, 17695.4, 1.5)),
+        dict(who="oldman", clip="walk_amble", f=30, at=(13130.6, 17691.4), to=(13125., 17687.6), s=.97),
+        dict(who="oldman", clip="kneel_tend", f=10, at=at(N, 6.7, -4.2), to=at(N, 5.4, -4.6), gaze=(*at(N, 5.4, -4.6), .5), s=1.01)])
+    K.hound(L, (13149.3, 17705.9), (13151.6, 17711.5), "trot")
     for p, k in [(p, .5) for p in P if p["kind"] in ("turfhouse", "blackhouse")][:5]:
         K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(-.8, -.6), h=5.5, run=24, dens=k * 1.7, seed=p["x"] % 7)
     mat = K.land_material(L, wet=.5); h = L.z(cx, cz) + eye; L.mesh((cx, cz, h, head), h, K.fov(28), mat); K.TV.sea(L.H4)
     if not a.bare:
-        K.grass(L, (cx, cz, h), head, near=26., reach=95., bend=3., long=0.)
+        K.grass(L, (cx, cz, h), head, near=28., reach=120., cut=13., long=.26)
     K.camera(cx, cz, h, head, -3., 28, 8., 9.); K.shoot(a.out)
+
+
+def stones(L, at_, seed=3):
+    """a row of stepping stones, each at the height of its own bit of ground"""
+    rng = np.random.default_rng(seed)
+    for k, (x, z) in enumerate(at_):
+        K.stand(L, "dress_steppingstone_" + "abcde"[k * 3 % 5], x, z, rng.uniform(0, 360), rng.uniform(.9, 1.2), sink=.02, tilt=.6)
 
 
 def camp(a):
@@ -91,7 +97,7 @@ def camp(a):
                 K.fire((s["x"], s["y"], L.z(s["x"], s["y"]) + 1.27), .17, .5, .7, s["x"] % 5, lamp=170.)
     mat = K.land_material(L, wet=.25); h = L.z(cx, cz) + eye; L.mesh((cx, cz, h, head), h, K.fov(lens), mat); K.TV.sea(L.H4)
     if not a.bare:
-        K.grass(L, (cx, cz, h), head, near=17., reach=60., bend=2.5, long=.6, cut=9.)
+        K.grass(L, (cx, cz, h), head, near=22., reach=80., long=.6, cut=9.)
     K.camera(cx, cz, h, head, -3.5, lens, 4., 20.); K.shoot(a.out)
 
 
@@ -128,34 +134,34 @@ def rocks(L, cam, mat, far=1500.):
 
 def harbour(a):
     """Vardvik from a boat in the harbour, half an hour after sunrise: jetty, square, drawn-up boats, people at work, sheep on the slope"""
-    os.environ.setdefault("HERO", "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, eye, lens = [(35., -2291., 39., 1.45, 29), (4., -2296., 52., 1.35, 35)][a.cam]
-    K.sky("low", heading=188., sun=8., el=23., strength=.95, exposure=.4, haze=4200., H=260., eye=1.5, glow=.35, lamp=(1., .80, .58), angle=1.1)
-    L = K.Ground(HM, cx - 1100, cz - 1500, 2200); P = K.village(L, 70, -2350, 620, span=420., n=2800, view=(cx, cz, head, 36), full=1.)
+    os.environ.setdefault("HERO", "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, eye, lens = [(66., -2262., 347., 1.5, 28), (35., -2291., 39., 1.45, 29)][a.cam]
+    K.sky("low", heading=118., sun=6.5, el=12., strength=.95, exposure=.55, haze=2600., H=110., eye=1.5, glow=.30, lamp=(1., .74, .48), angle=1.1, sat=.75)
+    L = K.Ground(HM, cx - 1100, cz - 1500, 2200); P = K.village(L, 40, -2370, 620, span=420., n=2800, view=(cx, cz, head, 38), full=1.)
     J = near(P, 70, -2317); deck = J["z0"] + 1.10; print("deck above the water", round(deck, 2), flush=True); S = K.stand
     boat = lambda n, x, z, t, d, roll=0.: K.put(n, K.T(x, z, -d, t, 1.), "boat")  # noqa: E731
-    boat("faering_afloat_a", 43.6, -2305.5, 205., .29); boat("faering_afloat_a", 41., -2318.5, 130., .27); boat("sexaering_a~lite", *at(J, 17.5, 3.6), J["turn"] + 3, .36); boat("knarr_a~lite", 22., -2331. + 8, 28., 1.05)
+    boat("faering_afloat_a", 46., -2288.5, 200., .29); boat("faering_afloat_a", 34., -2312.5, 130., .27); boat("sexaering_a~lite", *at(J, 17.5, 3.6), J["turn"] + 3, .36); boat("knarr_a~lite", 22., -2331. + 8, 28., 1.05)
     for n, u, v, t in (("dress_barrels_a", 3., 1.0, 10), ("dress_creels_a", 14.5, -1.0, 80), ("dress_ropes_a", 20.5, 1.1, 190)):
         K.put(n, K.T(*at(J, u, v), deck, J["turn"] + t, 1.), "thing")
-    S(L, "dress_netheap_a~lite", 59.5, -2333.5, 30.); S(L, "dress_codrack_a~lite", 75.5, -2338.5, 100.); S(L, "dress_tools_a", 72., -2322.5, 40.); S(L, "dress_creels_a", 48.5, -2338., 200.)
-    K.people(L, [
-        dict(who="oldman", clip="work_coil", f=150, at=at(J, 21.2, .1), turn=J["turn"] + 60, h=deck),
-        dict(who="woman", clip="walk_f", f=40, at=at(J, 10.5, .2), turn=J["turn"] + 180, h=deck),
-        dict(who="gaelwoman", clip="kneel_tend", f=16, at=(60.2, -2331.6), to=(59.5, -2333.5), gaze=(59.5, -2333.5, .3)),
-        dict(who="oldman", clip="drag", f=30, at=(43.2, -2329.6), to=(38, -2321)),
-        dict(who="gaelwoman", clip="idle_f", f=20, at=(67.8, -2324.6), to=(66.2, -2325.4), gaze=(66.2, -2325.4, 1.55)),
-        dict(who="woman", clip="idle_b", f=90, at=(66.2, -2325.4), to=(67.8, -2324.6), gaze=(67.8, -2324.6, 1.5), s=.97),
-        dict(who="oldman", clip="idle_old", f=210, at=(54.4, -2329.8), to=(50., -2322.), gaze=(40., -2301., .4))])
+    S(L, "dress_netheap_a~lite", 59.5, -2333.5, 30.); S(L, "dress_codrack_a~lite", 75.5, -2338.5, 100.); S(L, "dress_tools_a", 72., -2322.5, 40.); S(L, "dress_creels_a", 57.2, -2331.6, 200.)
+    K.people(L, [                                                                             # three knots of people, each round one thing: the boat coming in, the nets, the fish rack
+        dict(who="oldman", clip="call_wave", f=45, at=at(J, 21.0, .5), to=(46., -2288.5), h=deck),
+        dict(who="woman", clip="idle_f", f=120, at=at(J, 19.6, -.3), to=(46., -2288.5), h=deck),
+        dict(who="gaelwoman", clip="fidget_f_scratch", f=60, at=at(J, 8.5, .3), to=at(J, 20., .3), h=deck),
+        dict(who="oldman", clip="kneel_tend", f=16, at=(60.4, -2331.4), to=(59.5, -2333.5), gaze=(59.5, -2333.5, .3)),
+        dict(who="woman", clip="idle_b", f=90, at=(58.0, -2331.0), to=(59.7, -2332.6), gaze=(60.4, -2331.8, .9), s=.97),
+        dict(who="gaelwoman", clip="idle_f", f=20, at=(73.6, -2335.6), to=(74.8, -2336.6), gaze=(74.8, -2336.6, 1.55)),
+        dict(who="oldman", clip="idle_old", f=210, at=(74.9, -2336.7), to=(73.6, -2335.6), gaze=(73.6, -2335.6, 1.5))])
     flock(L, 4, (93, -2358), 26, 13, SHEEP); flock(L, 9, (58, -2388), 30, 12, SHEEP)
     air([("Kittiwake", "glide", 45., -2305., 7.5, 300, 3, 14), ("Kittiwake", "up", 57., -2318., 10., 250, 6, -8), ("Kittiwake", "bank", 36., -2315., 5.2, 120, 0, 30), ("Kittiwake", "down", 64., -2340., 14., 20, 4, 5), ("Kittiwake", "glide", 28., -2330., 12., 80, 0, -18)])
     if not K.PREP:
-        K.put("kittiwake_standing", K.T(*at(J, 23.0, -1.9), deck + .55, 250., 1.), "bird")
+        q = K.top(*at(J, 23.0, -1.9)); print("gull on the post", [round(float(v), 2) for v in q], "deck", round(deck, 2)); K.put("kittiwake_standing", K.T(*q, 250., 1.), "bird")
     for p in [p for p in P if p["kind"] in ("turfhouse", "blackhouse")][:12]:
         K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(-.9, .25), h=9., run=34, dens=.7, seed=p["x"] % 7)
-    mat = K.land_material(L, wet=.2); h = eye
+    mat = K.land_material(L, wet=.2, tide=True); h = eye
     if not K.PREP:
-        L.mesh((cx, cz, h, head), h, K.fov(lens), mat); rocks(L, (cx, cz, h, head), mat); K.water(L, (cx, cz, h, head), amp=.03, wave=4., wind=70., small=.7)
+        L.mesh((cx, cz, h, head), h, K.fov(lens), mat); rocks(L, (cx, cz, h, head), mat); K.water(L, (cx, cz, h, head), amp=.022, wave=3.2, wind=70., small=.6); K.strand(L, (cx, cz), head, half=44., reach=150., n=90000)
     if not a.bare:
-        K.grass(L, (cx + 25., cz - 35., 4.), head, near=6., reach=75., bend=0., cut=0., wide=100., long=.2)
+        K.grass(L, (cx - 12., cz - 62., 4.), head, near=30., reach=150., cut=0., wide=85., long=.3)
     K.camera(cx, cz, h, head, 2.2, lens, 8., 45.); K.shoot(a.out)
 
 
@@ -185,17 +191,33 @@ def flight(a):
     K.camera(cx, cz, h, head, pit, lens); K.shoot(a.out)
 
 
-def ledges(cam, n=2600, seed=3, wide=.85, tall=.6, far=230.):
-    """places on the cliffs where a bird can stand, found by looking from the camera: (point, distance, turfy?)"""
+def ledges(cam, n=2600, seed=3, wide=.85, tall=.6, far=230., close=75.):
+    """places on the cliffs where a bird can stand, found by looking from the camera: (point, distance, name). Near by, each shelf that was found is walked along, so that it fills up"""
     from mathutils import Vector
-    sc = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get(); c = sc.camera; M = c.matrix_world; rng = np.random.default_rng(seed); out = []; up = Vector((0, 0, 1))
+    sc = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get(); c = sc.camera; M = c.matrix_world; rng = np.random.default_rng(seed); out = []; up = Vector((0, 0, 1)); grid = {}; no = ("water", "PL_", "bird", "animal", "sea", "smoke"); ok_ = lambda o: not o.name.startswith(no)  # noqa: E731
+
+    def add(r, gap):
+        k = tuple(int(math.floor(v / .8)) for v in r)
+        if any((r - g).length < gap for i in (-1, 0, 1) for j in (-1, 0, 1) for l_ in (-1, 0, 1) for g in grid.get((k[0] + i, k[1] + j, k[2] + l_), ())):
+            return False
+        grid.setdefault(k, []).append(r); return True
+
+    def shelf(p, name):
+        ok, r, q, i, o, m = sc.ray_cast(dg, p, -up, distance=3.)
+        return (r, o.name) if ok and q.z > .80 and ok_(o) else None
     for _ in range(n):
         d = (M.to_3x3() @ Vector((rng.uniform(-wide, wide), rng.uniform(-tall, tall), -1.))).normalized(); ok, p, q, i, o, m = sc.ray_cast(dg, M.translation, d, distance=far)
-        if not ok or o.name.startswith(("water", "PL_")) or p.z < 6.:
+        if not ok or not ok_(o) or p.z < 6.:
             continue
-        p2 = p + d * .35 + up * 1.5; ok, r, q, i, o, m = sc.ray_cast(dg, p2, -up, distance=3.)                                 # the shelf behind the edge that was hit
-        if ok and q.z > .82 and all((r - g[0]).length > .55 for g in out):
-            out.append((r, (r - M.translation).length, o.name))
+        g = shelf(p + d * .35 + up * 1.5, o.name)                                             # the shelf behind the edge that was hit
+        if not g or not add(g[0], .55):
+            continue
+        out.append((g[0], (g[0] - M.translation).length, g[1])); near_ = out[-1][1] < close
+        side = Vector((-d.y, d.x, 0)).normalized()
+        for k in range(14 if near_ else 5):
+            t = rng.uniform(-3.2, 3.2); q_ = shelf(g[0] + side * t + d * rng.normal(0, .3) + up * .9, "")
+            if q_ and abs(q_[0].z - g[0].z) < .7 and add(q_[0], rng.uniform(.42, .7)):
+                out.append((q_[0], (q_[0] - M.translation).length, q_[1]))
     return out
 
 
@@ -212,12 +234,18 @@ def birds(a):
         k = kinds[rng.integers(len(kinds))]; v = rng.uniform(55, 420); R.append((*k, *rel(c, rng.uniform(-.7, .7) * v, v, rng.uniform(-.35, .28) * v), rng.uniform(0, 360), rng.uniform(-4, 6), rng.uniform(-30, 30)))
     air(R)
     if not a.prep:
-        L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1500.); K.water(L, c, amp=.22, wave=16., wind=120., small=.8); K.camera(cx, cz, h, head, pit, lens); bpy.context.view_layer.update(); n = {}
+        L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1500.); K.guano(c); K.water(L, c, amp=.22, wave=16., wind=120., small=.8); K.camera(cx, cz, h, head, pit, lens); bpy.context.view_layer.update(); n = {}
         if not a.bare:
-            for p, d, nm in ledges(c, 6000, far=480.):
-                turf = L.at(L.gx, p.x, -p.y) ** 2 + L.at(L.gz, p.x, -p.y) ** 2 < .7; r = rng.random()
-                k = ("puffin_standing" if r < .7 else "gannet_standing") if turf and d < 240 else "gannet_sitting" if r < .3 else "gannet_standing" if r < .5 else "kittiwake_on_nest" if r < .7 else "guillemot_row" if r < .85 else "kittiwake_standing"
-                K.put(k, Matrix.Translation(p - Vector((0, 0, .01))) @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Scale(rng.uniform(.93, 1.05), 4), "bird"); n[k] = n.get(k, 0) + 1
+            for p, d, nm in ledges(c, 9000, far=480.):
+                turf = L.at(L.gx, p.x, -p.y) ** 2 + L.at(L.gz, p.x, -p.y) ** 2 < .7 and not nm.startswith(("b", "cliff", "column", "flow")); r = rng.random(); t = float(K.noise(p.x, p.y, 34., 2)) + .5 * float(K.noise(p.z, p.x, 13., 5)) - .25              # each kind keeps to its own shelves
+                if turf:
+                    if d > 120 or rng.random() < .45:
+                        continue
+                    k = "puffin_standing"
+                else:
+                    k = ("gannet_sitting" if r < .55 else "gannet_standing") if t < .47 else ("kittiwake_on_nest" if r < .75 else "kittiwake_standing") if t < .60 else ("guillemot_row" if r < .8 else "guillemot_row")
+                away = math.atan2(p.y + cz, p.x - cx); yaw = away + math.pi + rng.normal(0, .9)                                         # most look out to sea, that is to the camera
+                K.put(k, Matrix.Translation(p - Vector((0, 0, .01))) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(rng.uniform(.93, 1.05), 4), "bird"); n[k] = n.get(k, 0) + 1
             print("on the shelves", n, flush=True); K.grass(L, (cx + 40 * math.sin(math.radians(head)), cz - 40 * math.cos(math.radians(head)), h), head, near=0., reach=90., bend=0., cut=0., wide=180., long=.8)
     K.camera(cx, cz, h, head, pit, lens); K.shoot(a.out)
 
@@ -231,9 +259,9 @@ def moor(a):
     for k, (u, v, r, n) in enumerate(((3., 17., 8., 5), (12., 30., 16., 8), (-20., 60., 30., 11), (25., 85., 40., 12))):
         q = rel(c, u, v, 0); S += flock(L, 40 + k, q[:2], r, n, SHEEP, slope=.5)
     if not a.prep:
-        L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1600.); K.TV.sea(L.H4)
+        L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1600.); K.banks(L, c); K.TV.sea(L.H4)
     if not a.bare:
-        K.grass(L, c, head, near=30., reach=105., bend=8., cut=8., tall=.12)
+        K.grass(L, c, head, near=30., reach=150., cut=11., tall=.12)
     K.camera(cx, cz, h, head, -4., lens, 8., 20.); K.shoot(a.out)
 
 

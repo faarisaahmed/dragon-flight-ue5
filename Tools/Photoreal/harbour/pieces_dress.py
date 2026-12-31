@@ -487,6 +487,15 @@ def steppingstones(rng):
     return g
 
 
+def steppingstone(rng):
+    """One flat stone of a stepping path, two thirds in the ground: set each at its own height, so that the row follows the land. The mud round it belongs to the land."""
+    g = Geo(); w = rng.uniform(.42, .60); R.slab(g, (0, 0), w, w * rng.uniform(.68, .92), .20, rng, z=.045, yaw=rng.random() * 3, tilt=.03)
+    for a in rng.random(7) * 6.283:                                              # crumbs and turf against the edges
+        X.loose(g, (np.cos(a) * w * .56, np.sin(a) * w * .5), rng.uniform(.025, .07), rng, z=.0, sink=.6)
+    grass(g, [(np.cos(a) * w * .52, np.sin(a) * w * .46, -.005) for a in rng.random(9) * 6.283], rng, 14, .05, L=.09)
+    return g
+
+
 def dungheap(rng):
     """Byre dung and old bedding thrown in a heap, forkful on forkful, straw hanging out of it, the ground round it soaked."""
     g = Geo()
@@ -585,4 +594,4 @@ def midden(rng):
 
 
 REG = {"dress_" + k: (v, "dress") for k, v in dict(codrack_a=codrack, herringrack_a=herringrack, peatstack_a=peatstack, firewood_a=firewood, barrels_a=barrels, creels_a=creels, ropes_a=ropes, netheap_a=netheap, whalebone_a=whalebone,
-       quern_a=quern, cooking_a=cooking, tools_a=tools, hayrack_a=hayrack, woolline_a=woolline, hurdle_a=hurdle, pengate_a=pengate, walkway_a=walkway, steppingstones_a=steppingstones, dungheap_a=dungheap, mud_a=mud, midden_a=midden).items()}
+       quern_a=quern, cooking_a=cooking, tools_a=tools, hayrack_a=hayrack, woolline_a=woolline, hurdle_a=hurdle, pengate_a=pengate, walkway_a=walkway, steppingstones_a=steppingstones, steppingstone_a=steppingstone, steppingstone_b=steppingstone, steppingstone_c=steppingstone, steppingstone_d=steppingstone, steppingstone_e=steppingstone, dungheap_a=dungheap, mud_a=mud, midden_a=midden).items()}

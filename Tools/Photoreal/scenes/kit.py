@@ -9,6 +9,7 @@ import json
 import math
 import os
 import sys
+import time
 
 import bpy
 import numpy as np
@@ -18,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 TOOLS = os.path.dirname(HERE)
 ROOT = os.path.dirname(os.path.dirname(TOOLS))
 PR = os.path.join(ROOT, "Data", "Photoreal")
-WORLD = os.path.join(PR, "World")
+WORLD = os.environ.get("WORLD_DIR") or os.path.join(PR, "World")
 CACHE = os.path.join(PR, "_cache", "scenes")
 sys.path.insert(0, TOOLS)
 import studio as S  # noqa: E402
@@ -48,6 +49,7 @@ rad = math.radians
 
 
 # --------------------------------------------------------------------------------------------------------------------------------- haze and light
+T0 = time.time()
 AIR = dict(col=(.5, .55, .62), d=30000., H=600., eye=2., sun=(0, 0, 1), glow=(.0, .0, .0), g=6.)
 
 
@@ -200,7 +202,7 @@ def noise(x, z, wl, seed=0):
 
 class Ground(TV.Land):
     """terrain/view.py's land, plus what people wear into it: earth where the paths and the doors of the settlement are (kit_stone_turf_wear.json), nothing growing inside the houses"""
-    wear = floor = None
+    wear = floor = calm = wall = None
 
     def worn(s, x, z):
         if s.wear is None:
@@ -209,10 +211,11 @@ class Ground(TV.Land):
         return np.clip((w * 1.5 - .25 - n) / .28 + .5, 0, 1) * (w > .01)
 
     def relief(s, x, z, dist):
+        """hummocks lie down over a metre or two beside a path (no step at its edge); the path itself is trodden a little into the ground"""
         r, b = super().relief(x, z, dist)
         if s.wear is not None:
-            w = s.worn(x, z); f = np.clip(s.floor.at(x, z), 0, 1); soft = np.clip(s.wear.at(x, z) * 2, 0, 1)
-            r = r * (1 - .92 * np.maximum(w, f)) * (1 - .5 * soft) - .05 * w - .035 * w * noise(x, z, 1.1, 5) - .02 * w * noise(x, z, .35, 6)
+            w = s.worn(x, z); f = np.clip(s.floor.at(x, z), 0, 1); q = np.clip(s.wear.at(x, z), 0, 1); q = q * q * (3 - 2 * q); soft = q if s.calm is None else np.clip(s.calm.at(x, z), 0, 1); soft = soft * soft * (3 - 2 * soft)
+            r = r * (1 - .92 * np.maximum(soft, f)) - .055 * q - .028 * q * noise(x, z, 1.1, 5) - .016 * w * noise(x, z, .35, 6)
         return r, b
 
     def z(s, x, z):
@@ -220,16 +223,41 @@ class Ground(TV.Land):
 
 
 def tex_node(t, path, tile, data=False):
-    pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; return t.img(path, t.scaled(pos, tile), data)
+    pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; r = t.img(path, t.scaled(pos, tile), data); r.node.image.alpha_mode = "CHANNEL_PACKED"; return r                # (the houses' sets keep a wear mask in alpha: without this the colour is black where it is 0)
 
 
-def land_material(L=None, wet=0.):
+def noise_node(t, pos, wl, det=5):
+    n = t.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 1 / wl; n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = .6; t.link(pos, n.inputs["Vector"]); return n.outputs[0]
+
+
+def boxblur(a, k):
+    """a mean over (2k+1)^2 cells, twice"""
+    for _ in range(2):
+        for ax in (0, 1):
+            p = np.pad(a, [(k + 1, k) if i == ax else (0, 0) for i in (0, 1)], mode="edge").cumsum(ax, dtype="f8"); n = a.shape[ax]; a = ((np.take(p, range(2 * k + 1, 2 * k + 1 + n), ax) - np.take(p, range(0, n), ax)) / (2 * k + 1)).astype("f4")
+    return a
+
+
+def hollows(L, worn, wet):
+    """how deep each point of the trodden ground lies below the ground round it: 0 dry, above .77 under water (the lowest 3 to 7 % of it)"""
+    c = worn.span / worn.n; m = worn.a > .06; j, i = np.nonzero(m); h = np.zeros(m.shape, "f4"); x, z = worn.x0 + (i + .5) * c, worn.z0 + (j + .5) * c
+    h[m] = np.concatenate([L.height(x[k:k + 300000], z[k:k + 300000]) for k in range(0, len(x), 300000)]) if len(x) else 0; k = max(2, int(.45 / c)); w = boxblur(m.astype("f4"), k); lo = np.where(m, boxblur(h, k) / np.maximum(w, 1e-3) - h, -1) - .02 * (1 - np.clip(worn.a, 0, 1))
+    out = Raster(worn.x0 + worn.span / 2, worn.z0 + worn.span / 2, worn.span, worn.n)
+    if len(x):
+        v = lo[m & (worn.a > .8)]; a, b = np.percentile(v, 62), np.percentile(v, 100 - (2 + 9 * wet)); out.a = np.where(m, np.clip((lo - a) / max(b - a, 1e-4) * .77, 0, 1), 0).astype("f4")
+    return out
+
+
+def land_material(L=None, wet=0., tide=False):
     """terrain/view.py's landscape material; over it the worn earth (materials ST_Trodden and ST_Earth of the houses' own yards), and rain: darker, smoother ground with water standing in the hollows of the path"""
     m = TV.land_material("land"); nt = m.node_tree; t = TV.NT(m); b = nt.nodes["Principled BSDF"]
     inn = {k: b.inputs[k].links[0].from_socket for k in ("Base Color", "Roughness", "Normal")}
     col, ro, no = inn["Base Color"], inn["Roughness"], inn["Normal"]
     if wet:
         col = t.vec("SCALE", col, scale=1 - .22 * wet); ro = t.math("MULTIPLY", ro, 1 - .35 * wet)
+    if tide:                                                                                  # what the last tide left wet: dark and smooth to a metre above the water, green weed just over it
+        q = t.new("ShaderNodeNewGeometry").outputs["Position"]; s = t.new("ShaderNodeSeparateXYZ"); t.link(q, s.inputs[0]); zz = t.math("ADD", s.outputs[2], t.math("MULTIPLY", t.math("SUBTRACT", noise_node(t, q, 2.2), .5), .9)); d_ = t.math("SUBTRACT", 1., t.ramp(zz, .75, 1.15)); g_ = t.math("MULTIPLY", t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(zz, .25, .7)), t.ramp(noise_node(t, q, .7), .45, .62)), .65)
+        col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("MULTIPLY", d_, .55))); col = t.mix(g_, col, (.030, .034, .010, 1.)); ro = t.math("SUBTRACT", ro, t.math("MULTIPLY", d_, .42))
     if L is not None and L.wear is not None:
         pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; r = L.wear; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-r.x0 / r.span, 1 + r.z0 / r.span, 0); mp.inputs["Scale"].default_value = (1 / r.span,) * 3; t.link(pos, mp.inputs[0])
         w_ = Raster(r.x0 + r.span / 2, r.z0 + r.span / 2, r.span, r.n); c = r.span / r.n; g = (np.arange(r.n) + .5) * c; w_.a = np.concatenate([L.worn(*np.meshgrid(r.x0 + g, r.z0 + g[k:k + 256])) for k in range(0, r.n, 256)])
@@ -237,26 +265,52 @@ def land_material(L=None, wet=0.):
         s = t.new("ShaderNodeSeparateColor"); t.link(x.outputs[0], s.inputs[0]); w = s.outputs[0]
         M = os.path.join(PR, "Materials"); a = lambda q, k, tile, d=False: tex_node(t, os.path.join(M, q, f"T_{q}_{k}"), tile, d)  # noqa: E731
         n1 = t.new("ShaderNodeTexNoise"); n1.inputs["Scale"].default_value = .55; n1.inputs["Detail"].default_value = 5; t.link(pos, n1.inputs["Vector"]); n2 = t.new("ShaderNodeTexNoise"); n2.inputs["Scale"].default_value = 2.3; n2.inputs["Detail"].default_value = 6; t.link(pos, n2.inputs["Vector"])
-        k = t.ramp(n1.outputs[0], .42, .60); e = t.mix(k, a("ST_Trodden", "BaseColor_2K.png", 2.3), a("ST_Earth", "BaseColor_2K.png", 1.9)); e = t.vec("MULTIPLY", e, tuple((1 - .45 * wet) * q for q in (1.1, .98, .80)))
+        k = t.ramp(n1.outputs[0], .38, .66); e = t.mix(k, a("ST_Trodden", "BaseColor_2K.png", 2.3), t.vec("MULTIPLY", a("ST_Earth", "BaseColor_2K.png", 1.9), (.80, .85, .93))); e = t.vec("MULTIPLY", e, tuple((1 - .30 * wet) * q for q in (1.0, .87, .70))); e = t.vec("SCALE", e, scale=t.math("ADD", .72, t.math("MULTIPLY", n2.outputs[0], .56)))
         nn = t.mix(k, a("ST_Trodden", "Normal_2K.jpg", 2.3, True), a("ST_Earth", "Normal_2K.jpg", 1.9, True))
         v = t.vec("SCALE", t.vec("SUBTRACT", nn, (.5, .5, 1.)), scale=1.6); en = t.vec("NORMALIZE", t.vec("ADD", t.new("ShaderNodeNewGeometry").outputs["Normal"], v))                    # the maps lie flat on the plan
-        pud = t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", n2.outputs[0], .5), t.math("MULTIPLY", n1.outputs[0], .7)), .745 - .05 * wet, .765 - .05 * wet), t.ramp(w, .7, 1.)) if wet else 0.
+        if wet:                                                                              # water stands where the trodden ground is lowest, damp round it
+            hol = hollows(L, w_, wet); y = t.new("ShaderNodeTexImage"); y.image = hol.image("hollows"); y.extension = "EXTEND"; t.link(mp.outputs[0], y.inputs[0]); q = t.new("ShaderNodeSeparateColor"); t.link(y.outputs[0], q.inputs[0]); damp, pud = t.ramp(q.outputs[0], .05, .62), t.ramp(t.math("ADD", q.outputs[0], t.math("MULTIPLY", t.math("SUBTRACT", n2.outputs[0], .5), .12)), .74, .80)
         col = t.mix(w, col, e); ro = t.mix(w, ro, .92 - .42 * wet, "FLOAT"); bl = t.new("ShaderNodeMix", data_type="VECTOR"); t.link(w, bl.inputs[0]); t.link(no, bl.inputs[4]); t.link(en, bl.inputs[5]); no = bl.outputs[1]
         if wet:
-            col = t.mix(pud, col, (.018, .015, .011, 1.)); ro = t.mix(pud, ro, .04, "FLOAT"); b2 = t.new("ShaderNodeMix", data_type="VECTOR"); t.link(pud, b2.inputs[0]); t.link(no, b2.inputs[4]); b2.inputs[5].default_value = (0, 0, 1); no = b2.outputs[1]
-            sp = t.mix(w, .05, .5, "FLOAT"); t.link(sp, b.inputs["Specular IOR Level"])
+            col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("MULTIPLY", damp, .42))); ro = t.math("SUBTRACT", ro, t.math("MULTIPLY", damp, .22)); col = t.mix(pud, col, (.050, .040, .028, 1.)); ro = t.mix(pud, ro, .05, "FLOAT"); b2 = t.new("ShaderNodeMix", data_type="VECTOR"); t.link(pud, b2.inputs[0]); t.link(no, b2.inputs[4]); b2.inputs[5].default_value = (0, 0, 1); no = b2.outputs[1]
+            sp = t.mix(w, .05, t.mix(damp, .22, .5, "FLOAT"), "FLOAT"); t.link(sp, b.inputs["Specular IOR Level"])
     t.link(col, b.inputs["Base Color"]); t.link(ro, b.inputs["Roughness"]); t.link(t.vec("NORMALIZE", no), b.inputs["Normal"])
     return m
 
 
-def water(L, cam, amp=.05, wave=5., seed=1, wind=60., wide=60., small=.35):
-    """terrain/view.py's sea with real waves in the mesh near a low camera. amp: height of the swell in metres (r.m.s.), wave: its longest wavelength, small: strength of the ripples in the shader"""
-    TV.sea(L.H4); o = bpy.context.object; m = o.data.materials[0]; bpy.data.objects.remove(o); rng = np.random.default_rng(seed)
-    for q in m.node_tree.nodes:
-        if q.type == "BUMP":
-            q.inputs["Strength"].default_value = small
-        if q.type == "BSDF_PRINCIPLED":
-            q.inputs["Roughness"].default_value = .045
+def sea_material(L, cam, small=.5, deep=(.011, .020, .021), foam=1.):
+    """the game's water for a still: ripples of 5 cm to 3 m that stand in gusts (so the sky breaks into streaks, not into blobs), rougher with distance where a pixel holds many of them;
+    in the shallows the bottom shows through; along the shore a thin lace of foam that the last waves left"""
+    m = bpy.data.materials.new("sea"); m.use_nodes = True; t = TV.NT(m); b = m.node_tree.nodes["Principled BSDF"]; pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; dist = t.new("ShaderNodeCameraData").outputs["View Distance"]; b.inputs["IOR"].default_value = 1.33
+
+    def nz(wl, det=2, sx=.45, rot=.6, rough=.55):
+        n = t.new("ShaderNodeTexNoise"); n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = rough; n.inputs["Scale"].default_value = 1.; mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / wl, sx / wl, 1 / wl); mp.inputs["Rotation"].default_value = (0, 0, rot); t.link(pos, mp.inputs[0]); t.link(mp.outputs[0], n.inputs["Vector"]); return n.outputs[0]
+    gust = t.math("ADD", .30, t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", nz(46., 3, .35, .5), .65), t.math("MULTIPLY", nz(9., 3, .3, .55), .35)), .40, .60), .95)); h = None
+    for wl, amp, rot in ((2.6, .055, .4), (.9, .034, .9), (.34, .020, .2), (.12, .0080, 1.1)):               # amplitude of each in metres; it dies where a pixel is wider than the wave
+        v = t.math("MULTIPLY", t.math("MULTIPLY", nz(wl, 2, .55, rot), amp), t.math("SUBTRACT", 1., t.ramp(dist, wl * 90, wl * 420))); h = v if h is None else t.math("ADD", h, v)
+    bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1.; bp.inputs["Distance"].default_value = 1.; t.link(t.math("MULTIPLY", t.math("MULTIPLY", h, gust), small * 2.), bp.inputs["Height"])
+    n, c = 1024, 1.; r = min(L.e * .49, 900.); c = 2 * r / n; cx, cz = L.x0 + L.e / 2, L.z0 + L.e / 2; cx, cz = np.clip(cam[0], cx - L.e / 2 + r, cx + L.e / 2 - r), np.clip(cam[1], cz - L.e / 2 + r, cz + L.e / 2 - r)
+    g = (np.arange(n) + .5) * c - r; X, Z = np.meshgrid(cx + g, cz + g); H = L.base(X, Z); sl = np.maximum(np.hypot(L.at(L.gx, X, Z), L.at(L.gz, X, Z)), .05); off = np.clip(-H / sl, -8, 60)                                          # metres from the water's edge
+    R = Raster(cx, cz, 2 * r, n); R.a = np.clip(off / 60 + .14, 0, 1).astype("f4"); im = R.image("shore"); D = Raster(cx, cz, 2 * r, n); D.a = np.clip(-H / 6., 0, 1); im2 = D.image("depth")
+
+    def field(im, k):
+        mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-(cx - r) / (2 * r), 1 + (cz - r) / (2 * r), 0); mp.inputs["Scale"].default_value = (1 / (2 * r),) * 3; t.link(pos, mp.inputs[0]); x = t.new("ShaderNodeTexImage"); x.image = im; x.extension = "EXTEND"; x.interpolation = "Cubic"; t.link(mp.outputs[0], x.inputs[0]); s = t.new("ShaderNodeSeparateColor"); t.link(x.outputs[0], s.inputs[0]); return t.math("MULTIPLY", s.outputs[0], k)
+    o = t.math("SUBTRACT", field(im, 60.), 8.4); d = field(im2, 6.)
+    wob = t.math("ADD", o, t.math("MULTIPLY", t.math("SUBTRACT", nz(7., 4, 1., 0.), .5), 5.)); band = t.math("ADD", t.math("SUBTRACT", 1., t.ramp(wob, .3, 1.5)), t.math("MULTIPLY", t.math("MULTIPLY", t.ramp(wob, 1.2, 2.4), t.math("SUBTRACT", 1., t.ramp(wob, 2.4, 6.5))), .55))
+    vo = t.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; wv = t.vec("ADD", pos, t.vec("SCALE", t.vec("SUBTRACT", _col(t, pos, 1.7), (.5, .5, .5)), scale=.5)); vo.inputs["Scale"].default_value = 3.2; t.link(wv, vo.inputs["Vector"]); v2 = t.new("ShaderNodeTexVoronoi"); v2.feature = "DISTANCE_TO_EDGE"; v2.inputs["Scale"].default_value = 11.; t.link(wv, v2.inputs["Vector"])
+    lace = t.math("MAXIMUM", t.math("SUBTRACT", 1., t.ramp(vo.outputs[0], .01, .09)), t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(v2.outputs[0], .02, .16)), .75)); br = t.ramp(nz(1.6, 5, 1., .3, .65), .40, .66)
+    f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MINIMUM", band, 1.), t.math("MULTIPLY", lace, br)), .85 * foam)
+    shal = t.math("EXPONENT", t.math("MULTIPLY", d, -1.1)); bed = t.mix(nz(.5, 5, 1., 0., .7), (.020, .021, .014, 1.), (.075, .068, .045, 1.)); col = t.mix(t.math("MULTIPLY", shal, .85), (*deep, 1.), bed); t.link(t.mix(f, col, (.60, .63, .63, 1.)), b.inputs["Base Color"])
+    t.link(t.math("ADD", t.math("ADD", .035, t.math("MULTIPLY", t.math("MULTIPLY", t.ramp(dist, 15., 420.), .17), gust)), t.math("MULTIPLY", f, .6)), b.inputs["Roughness"]); t.link(bp.outputs[0], b.inputs["Normal"]); hazed(t, m, b); return m
+
+
+def _col(t, pos, wl):
+    n = t.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 1 / wl; n.inputs["Detail"].default_value = 3; t.link(pos, n.inputs["Vector"]); return n.outputs["Color"]
+
+
+def water(L, cam, amp=.05, wave=5., seed=1, wind=60., wide=60., small=.35, foam=1.):
+    """the sea with real waves in the mesh near a low camera. amp: height of the swell in metres (r.m.s.), wave: its longest wavelength, small: strength of the ripples in the shader"""
+    m = sea_material(L, cam, small, foam=foam); rng = np.random.default_rng(seed)
     R = np.concatenate([[.3], np.geomspace(1., 700., 640), np.geomspace(900., 110000., 40)]); A = np.linspace(rad(cam[3] - wide), rad(cam[3] + wide), 700); r, a = np.meshgrid(R, A, indexing="ij"); x, z = cam[0] + r * np.sin(a), cam[1] - r * np.cos(a); h = np.zeros(x.shape)
     for i in range(80):                                                                        # a short sea off one wind, crests sharper than troughs
         wl = wave * rng.uniform(.03, 1.) ** 1.7 + .22; d = rad(wind + rng.normal(0, 32)); k = 2 * math.pi / wl; ph = k * (x * math.sin(d) - z * math.cos(d)) + rng.uniform(0, 6.28); w = amp * .33 * (wl / wave) ** .72
@@ -299,7 +353,7 @@ def path_of(name):
 
 def mem(what):
     import subprocess
-    print("memory", what, subprocess.run(["footprint", "-p", str(os.getpid())], capture_output=True, text=True).stdout.split("Footprint:")[-1][:12].strip(), flush=True)
+    print("memory", round(time.time() - T0), "s", what, subprocess.run(["footprint", "-p", str(os.getpid())], capture_output=True, text=True).stdout.split("Footprint:")[-1][:12].strip(), flush=True)
 
 
 def slim(me):
@@ -430,28 +484,33 @@ def reseat(L, p):
 def village(L, x, z, r, span=160., skip=(), wide=1.15, paths=True, n=2048, view=None, full=60., lod="~lite"):
     """view: (x, z, heading, half angle) of the camera: only what it sees is loaded, beyond `full` metres as far LOD"""
     """houses, walls, racks and boats round a place, and the wear between them on the ground"""
-    P = [p for p in plots(x, z, r) if p["mesh"] not in skip]; L.wear, L.floor = Raster(x, z, span, n), Raster(x, z, span, n); W = json.load(open(os.path.join(PR, "Village", "kit_stone_turf_wear.json")))
+    P = [p for p in plots(x, z, r) if p["mesh"] not in skip]; L.wear, L.floor, L.calm, L.wall = (Raster(x, z, span, n) for _ in range(4)); W = json.load(open(os.path.join(PR, "Village", "kit_stone_turf_wear.json")))
     if view:
         P = [p for p in P if seen(view, view[2], view[3], p["x"], p["z"], p.get("r", 9.) + 3)]
     for p in P:
         reseat(L, p)
         put(p["mesh"] + ("" if not view else lod if math.hypot(p["x"] - view[0], p["z"] - view[1]) > full else "~mid"), T(p["x"], p["z"], p["z0"], p["turn"], p.get("s", 1)), "house"); a = rad(p["turn"]); lo, hi = box(next((k for k in (p["mesh"], p["mesh"] + "~mid", p["mesh"] + "~lite", p["mesh"] + "~far") if k in BASE), p["mesh"]))
         if p["kind"] not in ("square", "garth", "netrack", "faering", "jetty", "deedpost"):
-            L.floor.box(p["x"], p["z"], a, lo + .7, hi - .7)
+            L.floor.box(p["x"], p["z"], a, lo + .7, hi - .7); L.wall.box(p["x"], p["z"], a, lo - .25, hi + .25)
         w = lambda q: (p["x"] + q[0] * math.cos(a) - q[1] * math.sin(a), p["z"] - (q[0] * math.sin(a) + q[1] * math.cos(a)))  # noqa: E731
         for g in W.get(p["mesh"], []):
             for s in g["strokes"]:
-                L.wear.stroke(w(s["a"]), w(s["b"]), s["r"] + .15, g["fade_m"])
+                L.wear.stroke(w(s["a"]), w(s["b"]), s["r"] + .15, g["fade_m"]); L.calm.stroke(w(s["a"]), w(s["b"]), s["r"] + .3, g["fade_m"] + 1.6)
         if p["kind"] == "square":
             L.wear.stroke(w((-3, 0)), w((3, 0)), 5.0, 4.0)
-    if paths:
-        for s in json.load(open(os.path.join(WORLD, "Settlements.json")))["settlements"]:
-            N = s["paths"]["nodes"]
-            for i, j in s["paths"]["links"]:
+    if paths:                                                                                  # scenes/paths.py: ways of least effort, each with its own width; drawn through a wobble, so that no edge is a line
+        R = Raster(x, z, span, n); q = R.span / n
+        for s in json.load(open(os.path.join(WORLD, "Paths.json")))["settlements"].values():
+            N = s["nodes"]
+            for i, j in s["links"]:
                 a, b = N[i], N[j]
-                if min(math.hypot(a[0] - x, a[1] - z), math.hypot(b[0] - x, b[1] - z)) < span:
-                    L.wear.stroke(a[:2], b[:2], wide * .55, wide * .9)
-    print(len(P), "plots", flush=True); return P
+                if min(max(abs(a[0] - x), abs(a[1] - z)), max(abs(b[0] - x), abs(b[1] - z))) < span / 2 + 8:
+                    w = (a[4] + b[4]) / 2 * wide; R.stroke(a[:2], b[:2], w * .28, w * .42 + .22); L.calm.stroke(a[:2], b[:2], w * .4, 1.9)
+        g = (np.arange(n) + .5) * q; L.path = Raster(x, z, span, n)
+        for k in range(0, n, 256):
+            X, Z = np.meshgrid(R.x0 + g, R.z0 + g[k:k + 256]); dx = (noise(X, Z, 3.1, 11) - .5) * .8 + (noise(X, Z, .8, 12) - .5) * .3; dz = (noise(X, Z, 3.1, 13) - .5) * .8 + (noise(X, Z, .8, 14) - .5) * .3
+            v = R.at(X + dx, Z + dz); L.path.a[k:k + 256] = v; L.wear.a[k:k + 256] = np.maximum(L.wear.a[k:k + 256], v)
+    print(len(P), "plots", flush=True); mem("village"); return P
 
 
 # --------------------------------------------------------------------------------------------------------------------------------- plants
@@ -463,9 +522,6 @@ def islands(me):
         if (q == lab).all():
             return lab
         lab = q
-
-
-ISL = {}
 
 
 def nothing(*a, **k):
@@ -480,9 +536,48 @@ def thinned(me, keep=.36, wide=1.6):
     bmesh.ops.delete(bm, geom=[bm.verts[i] for i in np.nonzero(gone)[0]], context="VERTS"); bm.to_mesh(me); bm.free(); return me
 
 
-def grass(L, cam, head, near=14., reach=60., bend=9., wide=62., wear=True, keep=None, tall=.22, seed=7, long=0., cut=17.):
-    """terrain/view.py's meadow (the same cover, sizes and tint: 1 m tiles, then 4 m patches, then single clumps), cut away blade by blade where people walk and where houses stand. near counts true distance.
-    long: share of uncut grass where the cover map says cropped turf (against walls, between houses)"""
+CUT = {}
+
+
+def tufts(name, k, thin=False):
+    """an exported tile cut into k x k squares by the feet of its blades, each about its own middle: laid one by one they follow every hollow, and a lawn can thin out instead of ending at a tile's edge"""
+    key = (name, k, thin)
+    if key in CUT:
+        return CUT[key]
+    import bmesh
+    f = os.path.join(CACHE, "tufts", f"{name}_{k}{'t' if thin else ''}.blend"); g = os.path.join(PR, "Plants", f"PL_{name}.glb")
+    if os.path.exists(f) and os.path.getmtime(f) > os.path.getmtime(g):                       # cut before
+        with bpy.data.libraries.load(f) as (a, b):
+            b.meshes = a.meshes
+        for me in b.meshes:                                                                    # one material for all who share it
+            me.use_fake_user = True
+            for i, m in enumerate(me.materials):
+                k_ = m.name.split(".")[0]; own = next((q for q in bpy.data.materials if q.name.split(".")[0] == k_ and q.get("pl") and q != m and q.library is None and q.get("one")), None)
+                if own:
+                    me.materials[i] = own
+                else:
+                    m["one"] = 1
+        CUT[key] = list(b.meshes); return CUT[key]
+    src = SC.lib("PL_" + name); me0 = thinned(src) if thin else src.copy(); big = "_4m_" in name; e0, e1 = (-2., 2.) if big else (0., 1.); lab = islands(me0); n = len(me0.vertices); co = np.empty(n * 3, "f4"); me0.vertices.foreach_get("co", co); co = co.reshape(-1, 3)
+    low = np.full(n, 1e9); np.minimum.at(low, lab, co[:, 2]); foot = co[:, 2] <= low[lab] + 1e-4; fx_ = np.zeros((n, 2)); fx_[lab[foot]] = co[foot, :2]; ij = np.clip(((fx_[lab] - e0) / (e1 - e0) * k).astype(int), 0, k - 1); cell = ij[:, 1] * k + ij[:, 0]; out = []
+    for c in range(k * k):
+        gone = np.nonzero(cell != c)[0]
+        if len(gone) == n:
+            continue
+        me = me0.copy(); bm = bmesh.new(); bm.from_mesh(me); bm.verts.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[bm.verts[i] for i in gone], context="VERTS"); w = (e1 - e0) / k; bmesh.ops.translate(bm, verts=bm.verts, vec=(-(e0 + (c % k + .5) * w), -(e0 + (c // k + .5) * w), 0)); bm.to_mesh(me); bm.free(); me.use_fake_user = True; out.append(me)
+    for q in bpy.data.images:                                                                  # the pictures stay outside the file
+        g = os.path.normpath(bpy.path.abspath(q.filepath or ""))
+        if q.packed_file and os.path.isfile(g):
+            q.unpack(method="REMOVE"); q.filepath = g
+    bpy.data.meshes.remove(me0); os.makedirs(os.path.dirname(f), exist_ok=True); bpy.data.libraries.write(f, set(out), path_remap="ABSOLUTE", compress=True); CUT[key] = out; return out
+
+
+COMBED = ("turf", "fescue", "sedge")
+
+
+def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, tall=.22, seed=7, long=0., cut=11., rank=1., **_):
+    """the exported plants on the ground, by the game's cover maps, sizes and tint: tufts of 25 cm to `cut` metres, of 50 cm to `near`, of 1 m beyond, each on its own bit of ground. They thin out and lie lower where people walk,
+    and stand long along the walls. long: share of uncut grass where the cover map says cropped turf"""
     c = fx.Arrays(); rng = np.random.default_rng(seed); x0, z0 = cam[0], cam[1]; hd = rad(head); up = max(cam[2] - L.z(x0, z0), 0); cw = math.cos(rad(wide))
 
     def ask(x, z, what="tint"):
@@ -490,84 +585,106 @@ def grass(L, cam, head, near=14., reach=60., bend=9., wide=62., wear=True, keep=
         G = lowland.low(c, fx.X(c, x), fx.X(c, -z), fx.X(c, b), fx.X(c, sl), fx.X(c, np.zeros(x.shape, "f4")), surface=what); G["slope"] = fx.X(c, sl); return G
     n, span = 900, 2 * reach + 12; g = (np.arange(n) + .5) / n * span - span / 2; X, Z = np.meshgrid(x0 + g, z0 + g[::-1])
     A = np.concatenate([ask(X[k:k + 100].ravel(), Z[k:k + 100].ravel())["base"].v for k in range(0, n, 100)]).reshape(n, n, 3)
-    im = bpy.data.images.new("ground_tint", n, n, float_buffer=True); im.colorspace_settings.name = "Non-Color"; px = np.ones((n, n, 4), "f4"); px[..., :3] = A; im.pixels.foreach_set(px.ravel())
-    got = dict(bent=0, tilted=0, patch=0, clump=0, bare=0); hs = 2 * max(bend, cut) + 4; hn = int(hs * 40); g = np.linspace(-hs / 2, hs / 2, hn); HX, HZ = np.meshgrid(x0 + g, z0 + g); HH = np.concatenate([L.height(HX[k:k + 200], HZ[k:k + 200]) for k in range(0, hn, 200)])
-
-    def h_at(x, z):
-        u, v = np.clip((x - x0 + hs / 2) / hs * (hn - 1), 0, hn - 1.001), np.clip((z - z0 + hs / 2) / hs * (hn - 1), 0, hn - 1.001); i, j = u.astype(int), v.astype(int); u, v = u - i, v - j
-        return (HH[j, i] * (1 - u) + HH[j, i + 1] * u) * (1 - v) + (HH[j + 1, i] * (1 - u) + HH[j + 1, i + 1] * u) * v
-
-    def bare(x, z):
-        return np.maximum(L.worn(x, z) if wear else 0, np.clip(L.floor.at(x, z), 0, 1)) if L.wear is not None else np.zeros(np.shape(x), "f4")
-
-    def lay(name, x, z, yaw, s, r, size, edge=0.):
-        o = SC.put("PL_" + name, x, -z, 0, yaw, s); o["meadow"] = 1; k = TV.K.get(TV.kind_of("PL_" + name) + str(size if size > 1 else 1)); o.color = (*(1 / max(q, 1e-3) for q in k), 1) if k else (0, 0, 0, 1)
-        if size == 1 and (math.hypot(r, up) < bend or (edge > .12 and math.hypot(r, up) < cut)):
-            far_ = math.hypot(r, up) > 5.; key = name + ("~thin" if far_ else "")
-            if key not in ISL:
-                me = thinned(o.data) if far_ else o.data; me.use_fake_user = True; ISL[key] = islands(me), me
-            root, me = ISL[key]; me = me.copy(); me.use_fake_user = False; o.data = me; q = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", q); q = q.reshape(-1, 3); a, b_ = math.cos(yaw) * s, math.sin(yaw) * s
-            wx, wy = x + a * q[:, 0] - b_ * q[:, 1], -z + b_ * q[:, 0] + a * q[:, 1]
-            if edge > 0:
-                w = bare(wx[root], -wy[root]); gone = w > .25 + .5 * np.modf(root * .6180339)[0]; q[gone] = (.5, -.5, -3)
-            q[:, 2] = q[:, 2] + (h_at(wx, -wy) - .012) / s; me.vertices.foreach_set("co", q.ravel()); me.update(); got["bent"] += 1
-        else:                                                                                  # a plane laid through the ground under the whole tile, sunk by what it cannot follow
-            e = {1: .5, 4: 1.9}.get(size, .2); u, v = (q.ravel() for q in np.meshgrid((-e, 0, e), (-e, 0, e))); mx, my = x, -z
-            if size == 1:
-                mx, my = x + s * .5 * (math.cos(yaw) - math.sin(yaw)), -z + s * .5 * (math.sin(yaw) + math.cos(yaw))
-            h9 = L.height(mx + u, -(my + v)); fx_, fy, f0 = np.linalg.lstsq(np.stack([u, v, np.ones(9)], 1), h9, rcond=None)[0]; miss = float(np.abs(fx_ * u + fy * v + f0 - h9).max()); nrm = Vector((-fx_, -fy, 1)).normalized()
-            hz = f0 + fx_ * (x - mx) + fy * (-z - my) - min(miss, .25) * (.25 if size < 2 else .5) - (.012 if size < 2 or name.startswith("turf") else .03)
-            o.matrix_world = Matrix.Translation((x, -z, float(hz))) @ Vector((0, 0, 1)).rotation_difference(nrm).to_matrix().to_4x4() @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(s, 4); got["tilted" if size < 2 else "patch"] += 1
-
-    def choose(G, i, big):
-        v = lambda k: float(G[k].v[i])  # noqa: E731
-        if v("beach") > .35 or v("cover") > .25 or v("lip") > .35 or v("slope") > .95 or (v("hag") > .4 and rng.random() < .8) or v("stony") * .85 > rng.random():
-            return None
-        if v("bog") > rng.random():
-            return ("sedge_wet" if rng.random() < .35 else "bog"), "abc"
-        if v("heath") > rng.random():
-            return ("heather_flower" if v("flower") > .25 + .5 * rng.random() else "heather_green" if big or rng.random() < .8 else "crowberry"), "ab"
-        if (v("home") > .5 or v("graze") > rng.random()) and long * 1.0 <= float(noise(X[i], Z[i], 3.2, 3)) * .55 + float(noise(X[i], Z[i], 9., 4)) * .45:
-            return "turf_short", "ab"
-        return ("fescue_long" if v("dry") > .5 + .3 * rng.random() or big else "fescue_mid"), "ab"
+    im = bpy.data.images.new("ground_tint", n, n, float_buffer=True); im.colorspace_settings.name = "Non-Color"; px = np.ones((n, n, 4), "f4"); px[..., :3] = A; im.pixels.foreach_set(px.ravel()); got = dict(tuft=0, tile=0, clump=0, rank=0)
+    field = lambda R, x, z: np.clip(R.at(x, z), 0, 1) if R is not None and L.wear is not None else np.zeros(np.shape(x), "f4")  # noqa: E731
+    bare = lambda x, z: np.maximum(L.worn(x, z) if wear and L.wear is not None else 0, field(L.floor, x, z))  # noqa: E731
+    walls = lambda x, z: field(L.wall, x, z) * (field(L.floor, x, z) < .5)  # noqa: E731
     inn = lambda x, z, m: ((x - x0) * math.sin(hd) - (z - z0) * math.cos(hd)) > cw * np.hypot(x - x0, z - z0) - m  # noqa: E731
-    nr = min(reach, math.sqrt(max(near ** 2 - up * up, 0))); g = np.arange(-math.ceil(nr), math.ceil(nr) + 1.0); X, Z = (q.ravel() for q in np.meshgrid(math.floor(x0) + g, math.floor(z0) + g)); r = np.hypot(X + .5 - x0, Z + .5 - z0)
-    o = (r < nr + rng.uniform(-1.5, 1.5, len(r))) & inn(X + .5, Z + .5, 1.2); X, Z, r = X[o], Z[o], r[o]
-    if len(X):
-        G = ask(X + .5, Z + .5); u = np.array([.1, .5, .9]); B = np.stack([bare(X + a, Z + b) for a in u for b in u]); mean, most = B.mean(0), B.max(0)
-        for i in range(len(X)):
-            close = math.hypot(r[i], up) < cut
-            if mean[i] > (.97 if close else .55) or (keep and not keep(X[i] + .5, Z[i] + .5)):
-                got["bare"] += 1; continue
-            k = choose(G, i, False)
-            if not k:
+
+    def colour(o, name, size):
+        k = TV.K.get((TV.kind_of("PL_" + name) or "none") + str(size)); o.color = (*(1 / max(q, 1e-3) for q in k), 1) if k else (0, 0, 0, 1); o["meadow"] = 1
+
+    def sown(x, z, w, meshes, yaw, s, sz, size, lift=-.012):
+        """meshes: (name, mesh) for each point"""
+        e = w * .42; h0 = L.height(x, z); hx = L.height(x + e, z) - L.height(x - e, z); hy = L.height(x, z - e) - L.height(x, z + e); miss = np.abs(hx) * 0
+        for i in range(len(x)):
+            nm, me = meshes[i]; o = bpy.data.objects.new("PL_" + nm, me); bpy.context.scene.collection.objects.link(o); nrm = Vector((-hx[i] / (2 * e), -hy[i] / (2 * e), 1)).normalized()
+            o.matrix_world = Matrix.Translation((x[i], -z[i], float(h0[i]) + lift - miss[i])) @ Vector((0, 0, 1)).rotation_difference(nrm).to_matrix().to_4x4() @ Matrix.Rotation(yaw[i], 4, "Z") @ Matrix.Diagonal((s[i], s[i], sz[i], 1)); o.pass_index = 1; colour(o, nm, size)
+
+    def laid(far1, size):
+        """moss, bog and heather are one skin: whole tiles, every point on the ground under it, the rim drawn under the neighbours. size 4: patches for the distance, tilted and sunk"""
+        P = (np.array(list(far1)) + .5) * (1. if size == 1 else 2.7); Q = list(far1.values()); P = P + rng.uniform(-.08, .08, P.shape) * (1 if size == 1 else 5)
+        for (x, z), q in zip(P, Q):
+            k0 = q[0] if size == 1 else {"crowberry": "heather_green"}.get(q[0], q[0]); ab = [a for a in "abcdef" if os.path.exists(os.path.join(PR, "Plants", f"PL_{k0}_{size}m_{a}.glb"))]; nm = f"{k0}_{size}m_{ab[rng.integers(len(ab))]}"; me = SC.lib("PL_" + nm); s = rng.uniform(1.12, 1.24) if size == 1 else rng.uniform(.95, 1.1); yaw = rng.integers(4) * math.pi / 2 + rng.normal(0, .1); a, b_ = math.cos(yaw) * s, math.sin(yaw) * s
+            if size == 1 and (q[0] == "bog" or math.hypot(x - x0, z - z0) < 7.):
+                me = me.copy(); c_ = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", c_); c_ = c_.reshape(-1, 3); u, v = c_[:, 0] - .5, c_[:, 1] - .5; e = np.maximum(np.abs(u), np.abs(v)); wx, wy = x + a * u - b_ * v, -z + b_ * u + a * v; g = np.linspace(-.95, .95, 24); GX, GZ = np.meshgrid(x + g, z + g); H = L.height(GX, GZ)
+                i_, j_ = np.clip((wx - x + .95) / 1.9 * 23, 0, 22.99), np.clip((-wy - z + .95) / 1.9 * 23, 0, 22.99); i0, j0 = i_.astype(int), j_.astype(int); fu, fv = i_ - i0, j_ - j0; h = (H[j0, i0] * (1 - fu) + H[j0, i0 + 1] * fu) * (1 - fv) + (H[j0 + 1, i0] * (1 - fu) + H[j0 + 1, i0 + 1] * fu) * fv
+                c_[:, 0], c_[:, 1], c_[:, 2] = wx - x, wy + z, h - float(H.mean()) + c_[:, 2] * s * rng.uniform(.8, 1.05) - .012 - .11 * np.clip((e - .34) / .16, 0, 1) ** 1.5; me.vertices.foreach_set("co", c_.astype("f4").ravel()); me.update(); M = Matrix.Translation((x, -z, float(H.mean())))
+            else:
+                u, v = (q_.ravel() for q_ in np.meshgrid((-.48 * size, 0, .48 * size), (-.48 * size, 0, .48 * size))); h9 = L.height(x + u, z - v); fx_, fy, f0 = np.linalg.lstsq(np.stack([u, v, np.ones(9)], 1), h9, rcond=None)[0]; miss = float(np.abs(fx_ * u + fy * v + f0 - h9).max())
+                M = Matrix.Translation((x, -z, float(f0) - min(miss, .3) * .6 - (.05 if size > 1 else .03))) @ Vector((0, 0, 1)).rotation_difference(Vector((-fx_, -fy, 1)).normalized()).to_matrix().to_4x4() @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(s, 4) @ Matrix.Translation((-.5, -.5, 0) if size == 1 else (0, 0, 0))
+            o = bpy.data.objects.new("PL_" + nm, me); bpy.context.scene.collection.objects.link(o); o.matrix_world = M; o.pass_index = int(size == 1); colour(o, nm, size); got["tile"] += 1
+
+    def kinds(x, z, big):
+        """what grows at each point: the cover map's shares, drawn from slow noise where a kind makes patches"""
+        out = [None] * len(x)
+        for k0 in range(0, len(x), 200000):
+            q = slice(k0, k0 + 200000); G = ask(x[q], z[q]); v = {k: np.asarray(G[k].v, "f4") * np.ones(len(x[q]), "f4") for k in ("beach", "cover", "lip", "slope", "hag", "stony", "bog", "heath", "flower", "home", "graze", "dry")}; m = len(x[q]); r = rng.random((5, m)); f = noise(x[q], z[q], 3.2, 3) * .55 + noise(x[q], z[q], 9., 4) * .45; p2 = noise(x[q], z[q], 1.3, 8) * .6 + r[4] * .4
+            no = (v["beach"] > .35) | (v["cover"] > .25) | (v["lip"] > .35) | (v["slope"] > .95) | ((v["hag"] > .4) & (r[0] < .8)) | (v["stony"] * .85 > r[1])
+            for i in range(m):
+                if no[i]:
+                    continue
+                if v["bog"][i] > p2[i]:
+                    out[k0 + i] = ("sedge_wet" if r[2, i] < .35 else "bog"), "abc"
+                elif v["heath"][i] > p2[i]:
+                    out[k0 + i] = ("heather_flower" if v["flower"][i] > .25 + .5 * r[2, i] else "heather_green" if big or r[2, i] < .8 else "crowberry"), "ab"
+                elif (v["home"][i] > .5 or v["graze"][i] > p2[i]) and long <= f[i]:
+                    out[k0 + i] = "turf_short", "ab"
+                else:
+                    out[k0 + i] = ("fescue_long" if v["dry"][i] > .5 + .3 * r[3, i] or (big and v["home"][i] < .5) else "fescue_mid"), "ab"
+        return out
+    mem("ground tint"); nr = min(reach, math.sqrt(max(near ** 2 - up * up, 0))); nc = min(nr, math.sqrt(max(cut ** 2 - up * up, 0)))
+    for w, k, r0, r1, thin in ((.25, 4, 0., nc, False), (.5, 2, nc, nr, True), (1., 4, nr, reach, True)):
+        if r1 <= r0:
+            continue
+        m = int(r1 / w) + 2; g = (np.arange(-m, m + 1) + .5) * w; X, Z = (q.ravel() for q in np.meshgrid(x0 + g, z0 + g)); X = X + rng.uniform(-.3, .3, len(X)) * w; Z = Z + rng.uniform(-.3, .3, len(Z)) * w; r = np.hypot(X - x0, Z - z0) + rng.uniform(-.5, .5, len(X)) * w
+        o = (r > r0) & (r < (r1 if r1 < reach else reach * rng.uniform(.8, 1., len(r)))) & inn(X, Z, 1.2); X, Z = X[o], Z[o]; b = bare(X, Z)
+        if w > .6:
+            b = np.maximum.reduce([b] + [bare(X + a, Z + d) * .8 for a, d in ((-.4, -.4), (.4, -.4), (.4, .4), (-.4, .4))])
+        o = b < rng.uniform(.12, .75, len(b)); X, Z, b = X[o], Z[o], b[o]
+        if keep:
+            o = np.array([bool(keep(a, d)) for a, d in zip(X, Z)], bool); X, Z, b = X[o], Z[o], b[o]
+        if not len(X):
+            continue
+        K_ = kinds(X, Z, w > .6); soft = field(L.calm, X, Z) if L.wear is not None else 0 * X; wl = walls(X, Z); rows = []; far1 = {}
+        for i, q in enumerate(K_):
+            if not q:
                 continue
-            nm = "turf_flower_1m_a" if k[0] == "turf_short" and rng.random() < .2 else f"{k[0]}_1m_{k[1][rng.integers(len(k[1]))]}"
-            yaw = rng.normal(0, .12) if k[0].startswith(("turf", "fescue", "sedge")) else rng.integers(4) * math.pi / 2; s = rng.uniform(1.0, 1.14); a, b_ = math.cos(yaw) * s, math.sin(yaw) * s                     # tiles span 0..1 from their corner: turn them about their middle
-            lay(nm, X[i] + .5 - (a * .5 - b_ * .5), Z[i] + .5 + (b_ * .5 + a * .5), yaw, s, r[i], 1, most[i])
-    if reach > nr:
-        st = 2.5; m = int(reach / st) + 1; g = np.arange(-m, m + 1) * st; X, Z = (q.ravel() for q in np.meshgrid(x0 + g, z0 + g)); X = X + rng.uniform(-.9, .9, len(X)); Z = Z + rng.uniform(-.9, .9, len(Z)); r = np.hypot(X - x0, Z - z0)
-        o = (r > nr - .5) & (r < reach * rng.uniform(.75, 1., len(r))) & inn(X, Z, 3.); X, Z, r = X[o], Z[o], r[o]
-        if len(X):
-            G = ask(X, Z); u = np.array([-1.4, 0, 1.4]); B = np.stack([bare(X + a, Z + b) for a in u for b in u]); mean = np.maximum(B.mean(0), B.max(0) - .35)
-            for i in range(len(X)):
-                k = choose(G, i, True)
-                if k and mean[i] < .30 and not (keep and not keep(X[i], Z[i])):
-                    lay(f"{k[0]}_4m_{'abc'[rng.integers(3)]}", X[i], Z[i], rng.normal(0, .3) if k[0].startswith(("turf", "fesc", "sedge")) else rng.uniform(0, 6.28), rng.uniform(.8, 1.1), r[i], 4)
-    N = int(reach ** 2 * .5); X, Z = x0 + rng.uniform(-reach, reach, N), z0 + rng.uniform(-reach, reach, N); r = np.hypot(X - x0, Z - z0); o = (r < reach) & (r > 1.6) & inn(X, Z, 0); X, Z, r = X[o], Z[o], r[o]; G = ask(X, Z); B = bare(X, Z); W = L.wear.at(X, Z) if L.wear is not None else 0 * X
+            if wl[i] > .4 and rng.random() < .75 * rank:
+                q = ("fescue_mid" if rng.random() < .5 else "fescue_long"), "ab"
+            if not q[0].startswith(COMBED):                                                    # moss and heather come in cushions: whole tiles, one to a metre; patches further off
+                far1.setdefault((math.floor(X[i] / (1. if w < .6 else 2.7)), math.floor(Z[i] / (1. if w < .6 else 2.7))), q); continue
+            low4 = 1.
+            if w > .6:
+                k4 = {"fescue_mid": "fescue_long"}.get(q[0], q[0]); ab = [a for a in "abc" if os.path.exists(os.path.join(PR, "Plants", f"PL_{k4}_4m_{a}.glb"))]; nm = f"{k4}_4m_{ab[rng.integers(len(ab))]}"; low4 = .62 if k4 != q[0] else 1.
+            else:
+                nm = "turf_flower_1m_a" if q[0] == "turf_short" and noise(X[i], Z[i], 4., 21) > .62 and rng.random() < .55 else f"{q[0]}_1m_{q[1][rng.integers(len(q[1]))]}"
+            T_ = tufts(nm, k, thin); rows.append((i, nm, T_[rng.integers(len(T_))], low4))
+        if rows:
+            j = np.array([q[0] for q in rows]); cb = np.array([q[1].startswith(COMBED) for q in rows]); m = len(j); yaw = np.where(cb, rng.normal(0, .25, m), rng.uniform(0, 6.28, m)); s = rng.uniform(1.12, 1.4, m); hi = np.where(wl[j] > .4, rng.uniform(.8, 1.25, m), (1 - .55 * soft[j]) * (.72 + .6 * noise(X[j], Z[j], 1.9, 31))) * np.array([q[3] for q in rows])
+            sown(X[j], Z[j], w, [q[1:3] for q in rows], yaw, s, s * hi, 4 if w > .6 else 1, -.012 if w < .6 else -.03); got["tuft"] += m
+        if far1 and w < .6:
+            laid(far1, 1)
+        elif far1:
+            laid(far1, 4)
+    mem("tufts"); N = int(reach ** 2 * .5); X, Z = x0 + rng.uniform(-reach, reach, N), z0 + rng.uniform(-reach, reach, N); r = np.hypot(X - x0, Z - z0); o = (r < reach) & (r > 1.6) & inn(X, Z, 0); X, Z, r = X[o], Z[o], r[o]; G = ask(X, Z); B = bare(X, Z); W = field(L.calm, X, Z); rows = []
     for i in range(len(X)):
         v = lambda k: float(G[k].v[i])  # noqa: E731
-        rim = .05 < W[i] < .6 and B[i] < .3                                                                                    # beside a path the grass is not cropped as low
-        if v("beach") > .3 or v("cover") > .25 or v("lip") > .5 or (v("home") > .4 and not rim) or v("slope") > .9 or B[i] > .3 or (keep and not keep(X[i], Z[i])):
+        if v("beach") > .3 or v("cover") > .25 or v("lip") > .5 or v("home") > .4 or v("slope") > .9 or B[i] > .1 or W[i] > .5 or (keep and not keep(X[i], Z[i])):
             continue
         if v("fringe") > .35 and rng.random() < .5:
-            lay("rush_clump_" + "abc"[rng.integers(3)], X[i], Z[i], rng.uniform(0, 6.28), rng.uniform(.5, .95), 99, .5)
-        elif rng.random() < (.6 if rim else tall * (1 - v("graze"))):
-            lay(("tussock_dry_" if v("dry") > .5 and not rim else "fescue_clump_") + "abc"[rng.integers(3)], X[i], Z[i], rng.uniform(0, 6.28), rng.uniform(.35, .7) if rim else rng.uniform(.6, 1.05), 99, .5)
-        else:
-            continue
-        got["clump"] += 1
-    TV.tinted(im, x0 - span / 2, -z0 - span / 2, span); print("plants:", got, flush=True)
+            rows.append((i, "rush_clump_" + "abc"[rng.integers(3)], rng.uniform(.5, .95)))
+        elif rng.random() < tall * (1 - v("graze")):
+            rows.append((i, ("tussock_dry_" if v("dry") > .5 else "fescue_clump_") + "abc"[rng.integers(3)], rng.uniform(.6, 1.05)))
+    if L.wear is not None and rank:                                                            # the nettle strip: coarse grass, dock and angelica where nobody's foot or sheep's mouth comes, close along the walls
+        N = int((2 * min(reach, 60)) ** 2 * 3.); e = min(reach, 60); xx, zz = x0 + rng.uniform(-e, e, N), z0 + rng.uniform(-e, e, N); o = (walls(xx, zz) > .4) & inn(xx, zz, 0) & (bare(xx, zz) < .2); xx, zz = xx[o], zz[o]; m0 = len(X); X, Z = np.concatenate([X, xx]), np.concatenate([Z, zz]); f = noise(xx, zz, 2.6, 41)
+        for i in range(len(xx)):
+            if rng.random() < .9 * rank:
+                rows.append((m0 + i, "angelica_leaves_a" if f[i] > .72 and rng.random() < .22 else ("tussock_dry_" if rng.random() < .22 else "fescue_clump_") + "abc"[rng.integers(3)], rng.uniform(.35, .85)))
+        got["rank"] = len(xx)
+    if rows:
+        j = np.array([q[0] for q in rows]); s = np.array([q[2] for q in rows]); sown(X[j], Z[j], .4, [(q[1], SC.lib("PL_" + q[1])) for q in rows], rng.uniform(0, 6.28, len(j)), s, s, 1); got["clump"] = len(rows)
+    TV.tinted(im, x0 - span / 2, -z0 - span / 2, span); bpy.data.orphans_purge(do_recursive=True); print("plants:", got, flush=True)
 
 
 # --------------------------------------------------------------------------------------------------------------------------------- people
@@ -776,12 +893,111 @@ def stand(L, name, x, z, turn, s=1., sink=.01, tilt=1.):
     e = .4; n = Vector((-tilt * (L.z(x + e, z) - L.z(x - e, z)) / (2 * e), tilt * (L.z(x, z + e) - L.z(x, z - e)) / (2 * e), 1)).normalized(); return put(name, T(x, z, L.z(x, z) - sink, turn, s, n))
 
 
+def strand(L, cam, head, reach=140., half=50., n=60000, seed=2, big=1.):
+    """loose stones, weed and the wrack line on a shore: the exported sea boulders from a fist to a table, thick at the water's edge, dark where the tide has been (the game: a foliage type on the beach layer)"""
+    rng = np.random.default_rng(seed); r = np.sqrt(rng.random(n)) * reach; a = rad(head) + rng.uniform(-1, 1, n) * rad(half); x, z = cam[0] + r * np.sin(a), cam[1] - r * np.cos(a); h = L.height(x, z); sl = np.hypot(L.at(L.gx, x, z), L.at(L.gz, x, z)); got = dict(stone=0, weed=0, wrack=0)
+    if L.floor is not None:
+        o = L.floor.at(x, z) < .1; x, z, h, sl, r = x[o], z[o], h[o], sl[o], r[o]
+    names = ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c"]; dim = [float(np.max(box(q)[1] - box(q)[0])) if not PREP else 1. for q in names]; wetm = {}
+
+    def damp(me):
+        """the same stone wet"""
+        if me not in wetm:
+            m2 = me.copy()
+            for i, m in enumerate(me.materials):
+                k = MATS.get("wet_" + m.name)
+                if not k:
+                    k = m.copy(); MATS["wet_" + m.name] = k; t = TV.NT(k); b = next(q for q in k.node_tree.nodes if q.type == "BSDF_PRINCIPLED"); c = b.inputs["Base Color"]
+                    if c.links:
+                        t.link(t.vec("MULTIPLY", c.links[0].from_socket, (.40, .40, .36)), c)
+                    for l_ in list(b.inputs["Roughness"].links):
+                        k.node_tree.links.remove(l_)
+                    b.inputs["Roughness"].default_value = .30
+                m2.materials[i] = k
+            wetm[me] = m2
+        return wetm[me]
+    den = np.interp(h, [-1.3, -.5, .1, .9, 2.0, 3.2], [.25, .7, 1., .75, .35, 0.]) * (sl < .9) * (noise(x, z, 4.5, 3) * .8 + .35); px = r / 900.; k = rng.random(len(x))
+    for i in np.nonzero(k < den)[0]:
+        d = float(np.clip(rng.lognormal(-1.55, .62), .07, 1.7)) * big * (1.25 if h[i] < .6 else 1.)
+        if d < px[i] * 2.2 or (r[i] > 60 and d < .22):
+            continue
+        j = rng.integers(3); s = d / dim[j]; M = Matrix.Translation((x[i], -z[i], float(h[i]) - .16 * d)) @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(rng.normal(0, .25), 4, "X") @ Matrix.Diagonal((s, s, s * rng.uniform(.6, .95), 1)); new = put(names[j], M, "strand"); got["stone"] += 1
+        if h[i] < .95 + .5 * (noise(x[i], z[i], 3., 6) - .5):
+            for o in new:
+                o.data = damp(o.data)
+            if h[i] > -.6 and d > .3 and rng.random() < .5 and r[i] < 70:
+                SC.put("PL_bladderwrack_" + "abc"[rng.integers(3)], x[i], -z[i], float(h[i]) + .28 * d, rng.uniform(0, 6.28), rng.uniform(.6, 1.1)).color = (0, 0, 0, 1); got["weed"] += 1
+    for i in np.nonzero((np.abs(h - 1.35 - .35 * (noise(x, z, 14., 7) - .5)) < .07) & (r < 90))[0]:
+        if rng.random() < .55:
+            t_ = math.atan2(-float(L.at(L.gz, x[i], z[i])), float(L.at(L.gx, x[i], z[i]))) + math.pi / 2; e = .3; nrm = Vector((-float(L.at(L.gx, x[i], z[i])), float(L.at(L.gz, x[i], z[i])), 1)).normalized()
+            o = SC.put("PL_wrack_line_1m_" + "ab"[rng.integers(2)], x[i], -z[i], float(h[i]) - .015, t_ + rng.normal(0, .2), rng.uniform(.5, 1.), nrm); o.color = (0, 0, 0, 1); got["wrack"] += 1
+    print("strand:", got, flush=True)
+
+
+def stream_material():
+    """running water a hand deep: fine ripples, broken white only where the bed is steep or a stone stands in it, the brown bed showing through"""
+    m = bpy.data.materials.new("stream"); m.use_nodes = True; t = TV.NT(m); b = m.node_tree.nodes["Principled BSDF"]; b.inputs["IOR"].default_value = 1.33; pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; a = t.new("ShaderNodeVertexColor"); s = t.new("ShaderNodeSeparateColor"); t.link(a.outputs[0], s.inputs[0]); dist = t.new("ShaderNodeCameraData").outputs["View Distance"]
+    vo = t.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; vo.inputs["Scale"].default_value = 5.; t.link(t.vec("ADD", pos, t.vec("SCALE", t.vec("SUBTRACT", _col(t, pos, .6), (.5, .5, .5)), scale=.35)), vo.inputs["Vector"]); lace = t.math("SUBTRACT", 1., t.ramp(vo.outputs[0], .02, .22))
+    f = t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", s.outputs[0], .55), noise_node(t, pos, .9, 7)), .74, 1.0), t.math("ADD", .35, t.math("MULTIPLY", lace, .65))); near = t.ramp(dist, 25., 160.)
+    bed = t.mix(t.ramp(noise_node(t, pos, .35), .42, .62), (.012, .011, .007, 1.), (.050, .040, .024, 1.)); t.link(t.mix(t.math("MULTIPLY", f, .85), bed, (.58, .62, .62, 1.)), b.inputs["Base Color"]); t.link(t.math("ADD", t.math("ADD", .04, t.math("MULTIPLY", near, .16)), t.math("MULTIPLY", f, .5)), b.inputs["Roughness"])
+    h = t.math("ADD", t.math("ADD", t.math("MULTIPLY", noise_node(t, pos, .8, 3), .055), t.math("MULTIPLY", noise_node(t, pos, .22, 3), .022)), t.math("ADD", t.math("MULTIPLY", noise_node(t, pos, .07, 2), .005), t.math("MULTIPLY", f, .03)))
+    bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1.; bp.inputs["Distance"].default_value = 1.; t.link(h, bp.inputs["Height"]); t.link(bp.outputs[0], b.inputs["Normal"]); hazed(t, m, b); return m
+
+
+TV.stream_material = stream_material
+
+
+def banks(L, cam, reach=90., seed=4, k=1.):
+    """stones along the edges of the exported streams and in their beds: gravel to boulders, as the water leaves them"""
+    rng = np.random.default_rng(seed); names = ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c", "boulder_angular_a"]; dim = [float(np.max(box(q)[1] - box(q)[0])) for q in names]; E, inside = [], []
+    for o in [o for o in bpy.context.scene.objects if o.type == "MESH" and any(q.material and q.material.name.startswith("stream") for q in o.material_slots)]:
+        me = o.data; v = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", v); v = v.reshape(-1, 3) @ np.array(o.matrix_world.to_3x3()).T + np.array(o.matrix_world.translation); e = np.empty(len(me.edges) * 2, "i4"); me.edges.foreach_get("vertices", e); e = e.reshape(-1, 2); l_ = np.empty(len(me.loops), "i4"); me.loops.foreach_get("edge_index", l_); n = np.bincount(l_, minlength=len(e))
+        _, one = np.unique(np.round(v / .02).astype("i8"), axis=0, return_inverse=True); one = one.ravel(); key = np.sort(one[e], 1); _, inv = np.unique(key, axis=0, return_inverse=True); n = np.bincount(inv.ravel(), n)[inv.ravel()]                      # welded: a seam of the picture is not a bank
+        near = np.hypot(v[e[:, 0], 0] - cam[0], v[e[:, 0], 1] + cam[1]) < reach; E.append(v[e[near & (n == 1)]]); w = v[e[near & (n == 2)]]; inside.append(w[rng.random(len(w)) < .25])
+    E = np.concatenate(E) if E else np.zeros((0, 2, 3)); I = np.concatenate(inside) if inside else np.zeros((0, 2, 3)); got = 0
+    for S_, per, sides in ((E, 9. * k, 1), (I, .8 * k, 0)):
+        for a, b in S_:
+            l_ = float(np.linalg.norm(b - a)); d0 = math.hypot((a[0] + b[0]) / 2 - cam[0], (a[1] + b[1]) / 2 + cam[1])
+            for _ in range(rng.poisson(l_ * per * min(1., 22. / max(d0, 22.)))):
+                p = a + (b - a) * rng.random(); d = float(np.clip(rng.lognormal(-1.9, .75), .05, 1.1)); d = max(d, d0 / 420.); off = rng.normal(0, .34, 2) if sides else rng.normal(0, .3, 2); x, y = p[0] + off[0], p[1] + off[1]; g = L.z(x, -y); j = rng.integers(4); s = d / dim[j]
+                put(names[j], Matrix.Translation((x, y, max(g, float(p[2]) - .25 * d) - .18 * d)) @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(rng.normal(0, .3), 4, "X") @ Matrix.Diagonal((s, s, s * rng.uniform(.6, .95), 1)), "bank"); got += 1
+    print("stones along the water:", got, "bank edges", len(E), flush=True)
+
+
+def guano(cam, r=420.):
+    """the white of a sea-bird cliff on every rock piece round the camera: runs down the face below the shelves, in patches where the colony sits (decals in the game)"""
+    n = 0
+    for m in {q.material for o in bpy.context.scene.objects if o.type == "MESH" and o.name.startswith("b") and not o.name.startswith("bird") for q in o.material_slots if q.material and not q.material.name.startswith("sod")}:
+        b = next((q for q in m.node_tree.nodes if q.type == "BSDF_PRINCIPLED"), None)
+        if not b or m.get("guano") or not b.inputs["Base Color"].links:
+            continue
+        m["guano"] = 1; t = TV.NT(m); g = t.new("ShaderNodeNewGeometry"); pos = g.outputs["Position"]; mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1., 1., .07); t.link(pos, mp.inputs[0]); s = t.new("ShaderNodeSeparateXYZ"); t.link(pos, s.inputs[0]); up = t.new("ShaderNodeSeparateXYZ"); t.link(g.outputs["Normal"], up.inputs[0])
+        run = t.ramp(noise_node(t, mp.outputs[0], .55, 4), .54, .72); patch = t.ramp(noise_node(t, pos, 26., 3), .47, .60); flat = t.math("MULTIPLY", t.ramp(up.outputs[2], .45, .8), t.ramp(noise_node(t, pos, .5, 4), .42, .60)); f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MAXIMUM", run, flat), patch), t.math("MULTIPLY", t.ramp(s.outputs[2], 7., 14.), .72))
+        c = b.inputs["Base Color"]; t.link(t.mix(f, c.links[0].from_socket, (.52, .50, .45, 1.)), c); n += 1
+    print("white on", n, "rock materials", flush=True)
+
+
+def top(x, z, r=.7, h=60.):
+    """the highest thing within r of a place: where a gull would sit -> x, z, height"""
+    bpy.context.view_layer.update(); dg = bpy.context.evaluated_depsgraph_get(); best = None
+    for a in np.linspace(-r, r, 29):
+        for b in np.linspace(-r, r, 29):
+            ok, p, *_ = bpy.context.scene.ray_cast(dg, Vector((x + a, -(z + b), h)), Vector((0, 0, -1)))
+            if ok and (best is None or p.z > best[2] + .02):
+                best = (p.x, -p.y, p.z)
+    q = [(x + a, z + b) for a in np.linspace(-r, r, 29) for b in np.linspace(-r, r, 29) for ok, p, *_ in [bpy.context.scene.ray_cast(dg, Vector((x + a, -(z + b), h)), Vector((0, 0, -1)))] if ok and p.z > best[2] - .04]
+    return (*np.mean(q, 0), best[2])
+
+
 def coat():
     """wool and feathers: the cards' normals point off the body (the importer's TwoSidedSign rule)"""
     quietly(HS.unflip); tag_all()
 
 
 BIRDPOSE = dict(up=[(0, 38), (0, -10), (10, 9), (0, 10)], down=[(0, -34), (0, 9), (0, -9), (0, -9)], glide=[(0, 6), (0, 0), (16, 0), (0, 0)], hang=[(4, 14), (-6, -6), (14, -8), (4, -4)], bank=[(6, 16), (-10, 2), (18, 6), (4, 4)], half=[(0, 18), (0, -8), (12, -4), (0, -6)])       # as birds/posed.py: sweep and lift of humerus, forearm, hand, primaries
+
+
+TUCK = dict(Puffin=(4, 10, .62), Gannet=(0, 6, .7), Kittiwake=(0, 6, .7))
 
 
 def flying(kind, pose, lod=0):
@@ -797,7 +1013,10 @@ def flying(kind, pose, lod=0):
                 if nm + "_" + sd in arm.pose.bones:
                     p = arm.pose.bones[nm + "_" + sd]; bpy.context.view_layer.update(); Q = (r.mw @ p.matrix).to_quaternion() @ (r.mw @ arm.data.bones[p.name].matrix_local).to_quaternion().inverted()
                     D = Quaternion((0, 0, 1), rad(sw) * g) @ Quaternion((1, 0, 0), rad(li) * g); r.rot(p.name, Q @ D @ Q.inverted())
-    o = skinned(os.path.join(PR, "Animals", f"SK_{kind}_LOD{lod}.fbx"), f, Matrix(), wire=False, key=keyed("bird", kind, pose, lod, BIRDPOSE[pose]))
+        for sd, g in (("l", 1), ("r", -1)):                                                    # feet folded together under the tail, not spread as for landing
+            if kind in TUCK and "thigh_" + sd in arm.pose.bones:
+                pit, yaw, k = TUCK[kind]; bpy.context.view_layer.update(); r.pitch("thigh_" + sd, pit); r.yaw("thigh_" + sd, yaw * g); r.yaw("foot_" + sd, yaw * g); arm.pose.bones["foot_" + sd].scale = (k,) * 3
+    o = skinned(os.path.join(PR, "Animals", f"SK_{kind}_LOD{lod}.fbx"), f, Matrix(), wire=False, key=keyed("bird", kind, pose, lod, BIRDPOSE[pose], TUCK.get(kind)))
     if PREP:
         return key
     for m in {q for k in o for q in k.data.materials if q}:
