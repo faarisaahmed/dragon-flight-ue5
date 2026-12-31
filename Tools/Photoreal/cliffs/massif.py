@@ -246,7 +246,12 @@ def turf(K, b, P, rng, g=.45, thick=2.0, steep=1.15, cover=.55, ground=None, lea
     F = np.minimum(env, lim); F = np.maximum(G(F, 1.1), np.minimum(H + .02, F)); rough = H - floor
     s = np.hypot(*np.gradient(G(F, 1.2), g)); w = cover + .38 * fb(14., 3, 2) + .22 * fb(3., 2, 3)
     on = (F > H - .05) & (rough < rough_) & (s < steep) & (w > .28) & (H > -50); on = ndi.binary_opening(on, iterations=1); lb, k = ndi.label(on); ar = np.bincount(lb.ravel()) * g * g; on &= ar[lb] > 5.; on = ndi.binary_dilation(on) & (H > -50)
-    e = ndi.distance_transform_edt(on) * g; F = F + (.10 + .14 * np.clip(fb(1.6, 2, 4) + .4, 0, 1.4)) * np.clip(e / .8, 0, 1) - .30 * np.clip(1 - e / .7, 0, 1); F = np.where(on, F, H - .35)
+    e = ndi.distance_transform_edt(on) * g; F = F + (.10 + .14 * np.clip(fb(1.6, 2, 4) + .4, 0, 1.4)) * np.clip(e / .8, 0, 1) - .30 * np.clip(1 - e / .7, 0, 1); cap = np.where(on, 1e3, H)
+    for _ in range(int(5.0 / g)):                                               # towards its edge the soil runs out onto the rock: no sheet that stands in the air
+        for ax in (0, 1):
+            for d in (1, -1):
+                cap = np.minimum(cap, np.roll(cap, d, ax) + 1.0 * g)
+    F = np.maximum(np.minimum(F, cap), H + .04); near_ = ndi.maximum_filter(np.where(on, F, -99.), 3); F = np.where(on, F, np.maximum(H - .35, near_ - .40))      # and past the edge only a short skirt, not a tooth down the face
     if ground is not None:
         on &= F > ground(x, y) - .3
     q = on[:-1, :-1] | on[1:, :-1] | on[:-1, 1:] | on[1:, 1:]; q &= (H[:-1, :-1] > -50) & (H[1:, :-1] > -50) & (H[:-1, 1:] > -50) & (H[1:, 1:] > -50); hh = np.stack([F[:-1, :-1], F[1:, :-1], F[:-1, 1:], F[1:, 1:]]); q &= np.ptp(hh, axis=0) < 1.7
@@ -255,6 +260,9 @@ def turf(K, b, P, rng, g=.45, thick=2.0, steep=1.15, cover=.55, ground=None, lea
         return []
     id_ = lambda a, c: a * n[1] + c  # noqa: E731
     Q = np.concatenate([np.stack([id_(i, j), id_(i + 1, j), id_(i + 1, j + 1)], 1), np.stack([id_(i, j), id_(i + 1, j + 1), id_(i, j + 1)], 1)]); u, inv = np.unique(Q, return_inverse=True); V_ = np.stack([x.ravel()[u], y.ravel()[u], F.ravel()[u]], 1).astype("f4"); Fc = inv.reshape(-1, 3).astype("i4")
+    E = np.sort(np.concatenate([Fc[:, [0, 1]], Fc[:, [1, 2]], Fc[:, [2, 0]]]), axis=1); E, ct = np.unique(E, axis=0, return_counts=True); E = E[ct == 1]                # the outline without the steps of the grid
+    for _ in range(5):
+        S_, n_ = np.zeros_like(V_), np.zeros(len(V_), "f4"); np.add.at(S_, E[:, 0], V_[E[:, 1]]); np.add.at(S_, E[:, 1], V_[E[:, 0]]); np.add.at(n_, E.ravel(), 1); m_ = n_ > 0; V_[m_] += .55 * (S_[m_] / n_[m_, None] - V_[m_])
     p, f = T(V_), T(Fc, torch.int32).contiguous(); nn = fast.vnormals(p, f); nn = nn + T([0., 0., 1.3]); nn = nn / nn.norm(dim=1, keepdim=True)                       # leaning up: grass blades do, and the land's own material, which lies on this slot, reads its slope from here
     c = T([.082, .092, .030]) * (1 + .5 * K.N.fbm(p * .5, 4, 130) * 2)[:, None]; c = c + (T([.16, .13, .05]) - c) * (ss(.0, .6, K.N.fbm(p * .12, 3, 131) * 2) * .45)[:, None]
     b.parts.append(dict(P=p, N=nn, UV=p[:, :2].clone(), F=f, tint=c, wet=torch.zeros(len(p), device=DEV), mat=torch.full((len(f),), make.NAMES.index("Turf"), device=DEV)))

@@ -83,6 +83,7 @@ doc = dict(
         "The review pictures draw kitlite.py's light copies of the pieces (up to 170 000 triangles, 1K textures), not the exported .glb; only rock_30m and rock_3m load the exported files near the camera (FULL=90).",
         "Slots behind the crests: seal.py lifts the hidden ground until they are full, on both maps, and fills holes between walls that face each other. What is left (checks.slots_seen_from_above, `trenches`) is a fringe one or two metres wide that a 5.5 m map cannot follow; there is more of it on the 4033 map. `slots` counts every notch at a ragged wall foot too and is no count of faults.",
         "Close to (3 m): the old wall pieces (cliff_wall_*, cliff_low_*, gullies, columnar_wall_*) still have crumpled faces and hard borders between their material slots. Only klakkr, the sea stacks and flow_long are new.",
+        "Streams: below some pools, and where a stream reaches the beach, the water lies under the gravel for a stretch and the bed looks dry. Only one fall was looked at up close after the last change of waters.py.",
         "Bare summits: checks.summits_15m_over_their_60m_ring_uncovered lists what still stands over 15 m above its ring without a stack on it. The largest are on far isles.",
         "Low land: stream and fall meshes sit on the 8129 map only. On ground over 45 degrees the displaced turf is stretched. Where a stream runs through a kit piece it is not cut into it.",
         "Nothing of this has been opened in Unreal."],

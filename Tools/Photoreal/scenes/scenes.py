@@ -123,7 +123,7 @@ def rocks(L, cam, mat, far=1500.):
 def harbour(a):
     """Vardvik from a boat in the harbour, half an hour after sunrise: jetty, square, drawn-up boats, people at work, sheep on the slope"""
     cx, cz, head, eye, lens = [(35., -2291., 39., 1.45, 29), (4., -2296., 52., 1.35, 35)][a.cam]
-    K.sky("low", heading=157., sun=9., el=16., strength=.95, exposure=.6, haze=4200., H=260., eye=1.5, glow=.35, lamp=(1., .80, .58), angle=1.1)
+    K.sky("low", heading=188., sun=8., el=23., strength=.95, exposure=.4, haze=4200., H=260., eye=1.5, glow=.35, lamp=(1., .80, .58), angle=1.1)
     L = K.Ground(HM, cx - 1100, cz - 1500, 2200); P = K.village(L, 70, -2350, 620, span=420., n=2800, view=(cx, cz, head, 36), full=1.)
     J = near(P, 70, -2317); deck = J["z0"] + 1.10; print("deck above the water", round(deck, 2), flush=True); S = K.stand
     boat = lambda n, x, z, t, d, roll=0.: K.put(n, K.T(x, z, -d, t, 1.), "boat")  # noqa: E731
@@ -160,8 +160,8 @@ def rel(cam, u, v, w):
 
 def flight(a):
     """Vardvik as the rider sees it at about 100 m: the bay, the farms with their smoke, the jarl's garth"""
-    cx, cz, head, h, lens, pit = [(20., -1405., 24., 108., 24, -9.), (60., -2060., 338., 95., 24, -11.)][a.cam]
-    K.sky("sun", heading=172., sun=3.4, el=31., strength=1., exposure=.05, haze=15000., H=500., eye=h, glow=.12)
+    cx, cz, head, h, lens, pit = [(-45., -1335., 27., 126., 24, -8.), (60., -2060., 338., 95., 24, -11.)][a.cam]
+    K.sky("sun", heading=172., sun=3.4, el=36., strength=1., exposure=.6, haze=15000., H=500., eye=h, glow=.12)
     L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); P = K.village(L, 60, -1950, 1050, span=2100., n=4096, view=(cx, cz, head, 41), full=1.)
     boat = lambda n, x, z, t, d: K.put(n, K.T(x, z, -d, t, 1.), "boat")  # noqa: E731
     boat("knarr_a~lite", 82., -1560., 150., 1.05); boat("knarr_b~lite", 60., -2240., 60., 1.0)
@@ -175,7 +175,7 @@ def flight(a):
         K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(.95, -.3), h=11., run=46, dens=.55, seed=p["x"] % 7) if hash(p["x"]) % 3 else None
     mat = K.land_material(L)
     if not a.prep:
-        L.mesh((cx, cz, h, head), h, K.fov(lens), mat); rocks(L, (cx, cz, h, head), mat, 2300.); K.water(L, (cx, cz, h, head), amp=.10, wave=11., wind=165., small=.5); K.TV.cloud_shadows(.35)
+        L.mesh((cx, cz, h, head), h, K.fov(lens), mat); rocks(L, (cx, cz, h, head), mat, 2300.); K.water(L, (cx, cz, h, head), amp=.10, wave=11., wind=165., small=.5); K.TV.cloud_shadows(.22)
     K.camera(cx, cz, h, head, pit, lens); K.shoot(a.out)
 
 
@@ -196,11 +196,11 @@ def ledges(cam, n=2600, seed=3, wide=.85, tall=.6, far=230.):
 def birds(a):
     """the west cliffs of Fuglabjarg in afternoon sun: gannets round the camera, birds on every shelf, puffins on the turf"""
     from mathutils import Matrix
-    cx, cz, head, h, lens, pit = [(-6035., -16010., 38., 150., 28, -3.), (-5990., -15850., 25., 112., 28, -2.), (-6060., -16160., 60., 120., 28, 0.)][a.cam]
-    K.sky("sun", heading=238., sun=4.0, el=33., strength=1., exposure=.0, haze=11000., H=420., eye=h, glow=.15)
+    cx, cz, head, h, lens, pit = [(-6062., -15995., 320., 122., 28, -4.), (-6180., -16080., 122., 110., 28, -3.), (-6330., -16280., 330., 135., 28, -5.)][a.cam]
+    K.sky("sun", heading=238., sun=4.0, el=33., strength=1., exposure=.5, haze=11000., H=420., eye=h, glow=.15)
     L = K.Ground(HM, cx - 1300, cz - 1500, 2600); mat = K.land_material(L); c = (cx, cz, h, head)
-    R = [(*k, *rel(c, *q), *w) for k, q, w in ((("Gannet", "glide"), (-1.6, 8.5, .5), (62, 1, 14)), (("Gannet", "bank"), (6.5, 17., 3.2), (330, 0, 34)), (("Gannet", "up"), (-9., 24., -3.5), (95, 4, -5)), (("Gannet", "glide"), (3., 38., -8.), (25, -3, -16)), (("Gannet", "down"), (-15., 46., 6.), (200, 2, 8)),
-         (("Puffin", "up"), (2.6, 9.5, -2.3), (80, 2, 5)), (("Puffin", "down"), (4.4, 13., -3.4), (75, 0, -8)), (("Kittiwake", "glide"), (-5., 27., 4.), (300, 0, 20)), (("Kittiwake", "up"), (10., 33., -6.), (20, 5, -10)))]
+    R = [(*k, *rel(c, *q), *w) for k, q, w in ((("Gannet", "glide"), (-2.3, 8.0, .7), (62, 1, 14)), (("Gannet", "bank"), (6.5, 17., 3.2), (330, 0, 34)), (("Gannet", "up"), (-9., 24., -3.5), (95, 4, -5)), (("Gannet", "glide"), (3., 38., -8.), (25, -3, -16)), (("Gannet", "down"), (-15., 46., 6.), (200, 2, 8)),
+         (("Puffin", "up"), (-1.1, 4.0, -.75), (352, 2, 6)), (("Puffin", "down"), (-.25, 5.6, -1.35), (345, 0, -8)), (("Puffin", "glide"), (.7, 7.6, -.9), (350, 0, 14)), (("Puffin", "bank"), (-2.6, 9.5, -2.3), (20, 0, 20)), (("Kittiwake", "glide"), (-5., 27., 4.), (300, 0, 20)), (("Kittiwake", "up"), (10., 33., -6.), (20, 5, -10)))]
     rng = np.random.default_rng(5); kinds = [q[:2] for q in R]
     for _ in range(90):
         k = kinds[rng.integers(len(kinds))]; v = rng.uniform(55, 420); R.append((*k, *rel(c, rng.uniform(-.7, .7) * v, v, rng.uniform(-.35, .28) * v), rng.uniform(0, 360), rng.uniform(-4, 6), rng.uniform(-30, 30)))
@@ -208,9 +208,9 @@ def birds(a):
     if not a.prep:
         L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1500.); K.water(L, c, amp=.22, wave=16., wind=120., small=.8); K.camera(cx, cz, h, head, pit, lens); bpy.context.view_layer.update(); n = {}
         if not a.bare:
-            for p, d, nm in ledges(c):
+            for p, d, nm in ledges(c, 6000, far=480.):
                 turf = L.at(L.gx, p.x, -p.y) ** 2 + L.at(L.gz, p.x, -p.y) ** 2 < .7; r = rng.random()
-                k = ("puffin_standing" if r < .7 else "gannet_standing") if turf and d < 120 else "gannet_sitting" if r < .3 else "gannet_standing" if r < .5 else "kittiwake_on_nest" if r < .7 else "guillemot_row" if r < .85 else "kittiwake_standing"
+                k = ("puffin_standing" if r < .7 else "gannet_standing") if turf and d < 240 else "gannet_sitting" if r < .3 else "gannet_standing" if r < .5 else "kittiwake_on_nest" if r < .7 else "guillemot_row" if r < .85 else "kittiwake_standing"
                 K.put(k, Matrix.Translation(p - Vector((0, 0, .01))) @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Scale(rng.uniform(.93, 1.05), 4), "bird"); n[k] = n.get(k, 0) + 1
             print("on the shelves", n, flush=True); K.grass(L, (cx + 40 * math.sin(math.radians(head)), cz - 40 * math.cos(math.radians(head)), h), head, near=0., reach=90., bend=0., cut=0., wide=180., long=.8)
     K.camera(cx, cz, h, head, pit, lens); K.shoot(a.out)
@@ -218,17 +218,17 @@ def birds(a):
 
 def moor(a):
     """sheep on the moor by a stream, the fells behind, overcast"""
-    x, z, head, side, lens = [(-138., -4855., 175., 9., 28), (-14979., 9157., 319., -8., 28), (-8651., 17533., 62., 8., 28)][a.cam]
+    x, z, head, side, lens = [(-1660., -5190., 138., 4., 26), (-14979., 9157., 319., -8., 28), (-1902., 13272., 206., 8., 28), (12995., 17152., 62., -8., 28)][a.cam]
     d = math.radians(head); cx, cz = x - 24 * math.sin(d) + side * math.cos(d), z + 24 * math.cos(d) + side * math.sin(d)
-    L = K.Ground(HM, cx - 1100, cz - 1100, 2200); h = L.z(cx, cz) + 1.6; c = (cx, cz, h, head); K.sky("overcast", heading=head + 70, strength=1., exposure=.55, haze=8500., H=500., eye=h)
-    mat = K.land_material(L, wet=.25); S = []
-    for k, (u, v, r, n) in enumerate(((-6., 17., 10., 6), (12., 30., 16., 8), (-20., 60., 30., 11), (25., 85., 40., 12))):
+    L = K.Ground(HM, cx - 1100, cz - 1100, 2200); h = L.z(cx, cz) + 1.9; c = (cx, cz, h, head); K.sky("overcast", heading=head + 70, strength=1., exposure=.85, haze=8500., H=500., eye=h)
+    mat = K.land_material(L); S = []
+    for k, (u, v, r, n) in enumerate(((3., 17., 8., 5), (12., 30., 16., 8), (-20., 60., 30., 11), (25., 85., 40., 12))):
         q = rel(c, u, v, 0); S += flock(L, 40 + k, q[:2], r, n, SHEEP, slope=.5)
     if not a.prep:
         L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1600.); K.TV.sea(L.H4)
     if not a.bare:
-        K.grass(L, c, head, near=14., reach=95., bend=5., cut=5.)
-    K.camera(cx, cz, h, head, -1.5, lens, 8., 20.); K.shoot(a.out)
+        K.grass(L, c, head, near=30., reach=105., bend=8., cut=8., tall=.12)
+    K.camera(cx, cz, h, head, -4., lens, 8., 20.); K.shoot(a.out)
 
 
 def main():

@@ -11,6 +11,7 @@ import struct
 import sys
 
 import numpy as np
+from scipy import ndimage
 from PIL import Image
 
 import common as C
@@ -159,6 +160,10 @@ def main():
         u, v = (x + C.S / 2) / C.CELL, (z + C.S / 2) / C.CELL; i, j = u.astype(int), v.astype(int); u, v = u - i, v - j
         i, j = np.clip(i, 0, C.N - 2), np.clip(j, 0, C.N - 2)
         return (H[j, i] * (1 - u) + H[j, i + 1] * u) * (1 - v) + (H[j + 1, i] * (1 - u) + H[j + 1, i + 1] * u) * v
+    SL = np.hypot(*np.gradient(ndimage.convolve1d(ndimage.convolve1d(H, [.2, .6, .2], axis=0), [.2, .6, .2], axis=1), C.CELL)).astype(np.float32)
+
+    def steep_at(x, z):
+        return ndimage.map_coordinates(SL, [(np.asarray(z) + C.S / 2) / C.CELL, (np.asarray(x) + C.S / 2) / C.CELL], order=1, mode="nearest")
     B = {}; km = joins = 0; FL = [f for f in J["falls"] if f.get("path") and len(f["path"]) > 3]; FT = np.array([(f["x"], f["z"]) for f in FL])
     bag = lambda x, z, m: B.setdefault((int((x + C.S / 2) // (C.S / CELLS)), int((z + C.S / 2) // (C.S / CELLS))), dict(M_Stream=Bag(), M_Fall=Bag()))[m]  # noqa: E731
     for k, r in enumerate(J["rivers"]):
@@ -179,22 +184,27 @@ def main():
         for n_ in near_falls(FT, x, z):
             f = FL[n_]; d0, d1 = np.hypot(x - f["x"], z - f["z"]), np.hypot(x - f["x1"], z - f["z1"]); i0 = int(np.argmin(d0)); i1 = i0 + int(np.argmin(d1[i0:]))
             if d0[i0] < 16 and d1[i1] < 18 and i1 - i0 < 90:
-                i1 = max(i1, i0 + 1); steep[i0 + 1:i1] = True; mine.append((i0, i1, f["path"]))
+                i0, i1 = max(i0 - 4, 0), min(max(i1, i0 + 1) + 4, len(x) - 1); steep[i0 + 1:i1] = True; mine.append((i0, i1, f["path"]))     # 8 m each way to swing from the bed to the lip and back
         u = np.array([-1, -.45, 0, .45, 1.]); w = half + .62
         P = np.stack([x[:, None] + nx[:, None] * u * w[:, None], np.broadcast_to(y[:, None], (len(x), 5)), z[:, None] + nz[:, None] * u * w[:, None]], -1)
-        gc = at(P[..., 0].ravel(), P[..., 2].ravel()).reshape(len(x), 5); P[..., 1] = np.clip(P[..., 1], gc - .62 * deep[:, None], gc - .42 * deep[:, None])       # never under its bed, never over its banks
+        gc = at(P[..., 0].ravel(), P[..., 2].ravel()).reshape(len(x), 5); cut = np.clip((1.15 - steep_at(P[..., 0].ravel(), P[..., 2].ravel()).reshape(len(x), 5).max(1, keepdims=True)) / .3, 0, 1); lift = .30 * (1 - cut); P[..., 1] = np.clip(P[..., 1], gc - .62 * deep[:, None] * cut + lift, gc - .42 * deep[:, None] * cut + lift)       # never under its bed, never over its banks; on ground over 45 degrees no bed is cut (view.Land.relief), so it runs on the rock
         UV = np.stack([u[None] * w[:, None] + k * 3.1, np.broadcast_to(s[:, None], (len(x), 5))], -1); K = np.stack([np.broadcast_to(np.clip(white, 0, 1)[:, None], (len(x), 5)), np.zeros((len(x), 5)), np.zeros((len(x), 5))], -1)
         mine.sort(key=lambda q: q[0]); link = []                                                      # from the stream to the lip, from one leap to the next, from the pool back to the stream
+        tied = False
         for n_, (i0, i1, q) in enumerate(mine):
-            link.append(((x[i0], z[i0], y[i0]), (q[0][0], q[0][1], q[0][2]), half[i0]))
-            t = mine[n_ + 1] if n_ + 1 < len(mine) and mine[n_ + 1][0] <= i1 + 2 else None; e = (t[2][0][0], t[2][0][1], t[2][0][2]) if t else (lambda k: (x[k], z[k], y[k]))(min(i1, len(x) - 1)); link.append(((q[-1][0], q[-1][1], q[-1][2] + .1), e, half[min(i1, len(x) - 1)] * 1.2))
+            if not tied:
+                link.append(((x[i0], z[i0], y[i0]), (q[0][0], q[0][1], q[0][2]), half[i0]))
+            t = mine[n_ + 1] if n_ + 1 < len(mine) and mine[n_ + 1][0] <= i1 + 7 else None; tied = t is not None; m_ = min(i1, len(x) - 1)
+            if tied:                                                                                  # straight on from the pool to the next lip: no stream between them
+                steep[i1 - 1:t[0] + 2] = True
+            e = (t[2][0][0], t[2][0][1], t[2][0][2]) if tied else (x[m_], z[m_], y[m_]); link.append(((q[-1][0], q[-1][1], q[-1][2] + .1), e, half[m_] * 1.2))
         for p0, p1, hw in link:
             L_ = float(np.hypot(p1[0] - p0[0], p1[1] - p0[1]))
             if L_ < 1.2 or L_ > 60:
                 continue
             n_ = max(3, int(L_ / 1.5)); t = np.linspace(-.6 / L_, 1 + .6 / L_, n_); cx, cz, cy = (p0[v] + (p1[v] - p0[v]) * t for v in range(3)); d_ = np.array([p1[0] - p0[0], p1[1] - p0[1]]) / L_; v = np.array([-1, -.45, 0, .45, 1.]) * (hw + .5)
-            g_ = at(cx, cz); cy = np.minimum(cy + .1, np.maximum(g_ - .10, cy - 1.5)) if p0[2] - p1[2] < L_ else cy                                      # in the ground where that is lower
-            gr = np.clip((p0[2] - p1[2]) / L_, 0, 2); bag(p0[0], p0[1], "M_Stream").strip(np.stack([cx[:, None] - d_[1] * v, np.broadcast_to(cy[:, None], (n_, 5)), cz[:, None] + d_[0] * v], -1), np.stack([np.broadcast_to(v, (n_, 5)) + k * 3.1, np.broadcast_to((t * L_)[:, None], (n_, 5))], -1), np.stack([np.full((n_, 5), np.clip(.25 + .5 * gr, 0, .8)), np.zeros((n_, 5)), np.zeros((n_, 5))], -1)); joins += 1
+            g_ = at(cx, cz); cy = np.maximum(g_ + .08 + .22 * np.clip((steep_at(cx, cz) - .85) / .3, 0, 1), cy - 1.5)                                      # on the ground: no bed is cut beside the river's own line
+            gr = np.clip((p0[2] - p1[2]) / L_, 0, 2); bag(p0[0], p0[1], "M_Stream").strip(np.stack([cx[:, None] - d_[1] * v, np.broadcast_to(cy[:, None], (n_, 5)), cz[:, None] + d_[0] * v], -1), np.stack([np.broadcast_to(v, (n_, 5)) + k * 3.1, np.broadcast_to((t * L_)[:, None], (n_, 5))], -1), np.stack([np.full((n_, 5), np.clip(.25 + .65 * gr, 0, .9)), np.zeros((n_, 5)), np.zeros((n_, 5))], -1)); joins += 1
         a = 0
         cell = ((x + C.S / 2) // (C.S / CELLS)).astype(int) * 100 + ((z + C.S / 2) // (C.S / CELLS)).astype(int)
         for b in range(1, len(x) + 1):

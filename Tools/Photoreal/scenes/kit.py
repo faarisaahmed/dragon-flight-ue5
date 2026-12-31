@@ -406,6 +406,26 @@ def seen(cam, head, half, x, z, r=12., behind=16.):
     a = (math.degrees(math.atan2(dx, -dz)) - head + 180) % 360 - 180; return abs(a) < half + math.degrees(math.asin(min(r / d, 1)))
 
 
+MAN = {}
+
+
+def reseat(L, p):
+    """World.json's plots carry the height of the ground before the land was repaired: a house that would hang in the air or lie deep in the slope is set on the ground of today, its lowest course at the lowest ground under it"""
+    if not MAN:
+        for f in ("harbour", "stone_turf"):
+            MAN.update(json.load(open(os.path.join(PR, "Village", f"MANIFEST_{f}.json")))["files"])
+    q = MAN.get(p["mesh"] + ".glb")
+    if not q or p["kind"] in ("jetty", "netrack") or p["mesh"].startswith("austrvarda"):
+        return
+    lo, hi = q.get("bounds_min"), q.get("bounds_max")
+    if not lo:
+        return
+    a, s = rad(p["turn"]), p.get("s", 1.); u = np.linspace(0, 1, 7); U, V = (k.ravel() for k in np.meshgrid(u, u)); X, Y = (lo[0] + .5 + U * (hi[0] - lo[0] - 1.)) * s, (lo[1] + .5 + V * (hi[1] - lo[1] - 1.)) * s
+    g = np.array([L.z(p["x"] + x * math.cos(a) - y * math.sin(a), p["z"] - x * math.sin(a) - y * math.cos(a)) for x, y in zip(X, Y)]); hang, deep = p["z0"] + lo[2] - g.min(), g.max() - p["z0"]
+    if hang > .15 or deep > 1.6:
+        p["z0"] = float(g.min() - lo[2] - .05); print("set on the ground:", p["mesh"], round(p["x"]), round(p["z"]), "hung", round(hang, 2), "deep", round(deep, 2), flush=True)
+
+
 def village(L, x, z, r, span=160., skip=(), wide=1.15, paths=True, n=2048, view=None, full=60.):
     """view: (x, z, heading, half angle) of the camera: only what it sees is loaded, beyond `full` metres as far LOD"""
     """houses, walls, racks and boats round a place, and the wear between them on the ground"""
@@ -413,6 +433,7 @@ def village(L, x, z, r, span=160., skip=(), wide=1.15, paths=True, n=2048, view=
     if view:
         P = [p for p in P if seen(view, view[2], view[3], p["x"], p["z"], p.get("r", 9.) + 3)]
     for p in P:
+        reseat(L, p)
         put(p["mesh"] + ("" if not view else "~lite" if math.hypot(p["x"] - view[0], p["z"] - view[1]) > full else "~mid"), T(p["x"], p["z"], p["z0"], p["turn"], p.get("s", 1)), "house"); a = rad(p["turn"]); lo, hi = box(next((k for k in (p["mesh"], p["mesh"] + "~mid", p["mesh"] + "~lite") if k in BASE), p["mesh"]))
         if p["kind"] not in ("square", "garth", "netrack", "faering", "jetty", "deedpost"):
             L.floor.box(p["x"], p["z"], a, lo + .7, hi - .7)
@@ -492,9 +513,9 @@ def grass(L, cam, head, near=14., reach=60., bend=9., wide=62., wear=True, keep=
         else:                                                                                  # a plane laid through the ground under the whole tile, sunk by what it cannot follow
             e = {1: .5, 4: 1.9}.get(size, .2); u, v = (q.ravel() for q in np.meshgrid((-e, 0, e), (-e, 0, e))); mx, my = x, -z
             if size == 1:
-                mx, my = x + s * (.5 * math.cos(yaw) + .5 * math.sin(yaw)), -z + s * (.5 * math.sin(yaw) - .5 * math.cos(yaw))
+                mx, my = x + s * .5 * (math.cos(yaw) - math.sin(yaw)), -z + s * .5 * (math.sin(yaw) + math.cos(yaw))
             h9 = L.height(mx + u, -(my + v)); fx_, fy, f0 = np.linalg.lstsq(np.stack([u, v, np.ones(9)], 1), h9, rcond=None)[0]; miss = float(np.abs(fx_ * u + fy * v + f0 - h9).max()); nrm = Vector((-fx_, -fy, 1)).normalized()
-            hz = f0 + fx_ * (x - mx) + fy * (-z - my) - min(miss, .25) * .8 - (.012 if size < 2 or name.startswith("turf") else .03)
+            hz = f0 + fx_ * (x - mx) + fy * (-z - my) - min(miss, .25) * (.25 if size < 2 else .5) - (.012 if size < 2 or name.startswith("turf") else .03)
             o.matrix_world = Matrix.Translation((x, -z, float(hz))) @ Vector((0, 0, 1)).rotation_difference(nrm).to_matrix().to_4x4() @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(s, 4); got["tilted" if size < 2 else "patch"] += 1
 
     def choose(G, i, big):
