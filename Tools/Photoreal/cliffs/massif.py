@@ -230,6 +230,7 @@ def dress(K, b, P, F, look, ground=None):
     way = lambda n: np.where(np.abs(n[:, 2]) > .76, NAZ + (n[:, 2] < 0), np.floor((np.arctan2(n[:, 1], n[:, 0]) / (2 * np.pi) + 1) * NAZ + .5).astype(int) % NAZ)  # noqa: E731
     lab = way(sn); az = lab / NAZ * 2 * np.pi; ln = np.where((lab >= NAZ)[:, None], np.stack([az * 0, az * 0, np.where(lab == NAZ, 1., -1.)], 1), np.stack([np.cos(az), np.sin(az), az * 0], 1)); lab = np.where((n * ln).sum(1) < .52, way(n), lab)      # the larger plane's sheet, unless this face would stretch it more than 2 : 1
     ta, tb = skin.adjacency(T(F, torch.int32), len(P)); lab = skin.settle(lab.astype("i8"), ta, tb, ar, .15, rounds=2, smooth_it=2)
+    lab = np.asarray(lab.cpu() if hasattr(lab, "cpu") else lab); az = lab / NAZ * 2 * np.pi; ln = np.where((lab >= NAZ)[:, None], np.stack([az * 0, az * 0, np.where(lab == NAZ, 1., -1.)], 1), np.stack([np.cos(az), np.sin(az), az * 0], 1)); lab = np.where(np.abs((n * ln).sum(1)) < .51, way(n), lab)      # settling may have handed a face to a neighbour's sheet that stretches it
     c = T(P[F].mean(1)); f = torch.cat([K.flow(q)[0] for q in c.split(2_000_000)]).clamp(max=K.nf - 1); m = K.set[f].cpu().numpy()
     s, Fn_, lb, N = creased(P, F, lab * 16 + m); p = T(P)[s]; l = T(lb // 16, torch.long)
     a = l.float() / NAZ * 2 * np.pi; side = torch.stack([-p[:, 0] * torch.sin(a) + p[:, 1] * torch.cos(a) + 5.3 * a, p[:, 2] + 2.7 * a], 1); uv = torch.where((l >= NAZ)[:, None], p[:, :2], side)

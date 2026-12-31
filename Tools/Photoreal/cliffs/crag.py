@@ -101,5 +101,5 @@ class Crag:
         d = s.S0(p); d = d + .030 * s.N.fbm(p * 1.9, 3, 90) * 2 * ss(.6, .1, d.abs())
         for x, y, z, a, b, t in s.shelves:
             c, w = np.cos(t), np.sin(t); u, v = (p[:, 0] - x) * c + (p[:, 1] - y) * w, -(p[:, 0] - x) * w + (p[:, 1] - y) * c; e = ((u / a) ** 2 + (v / b) ** 2).sqrt() + .34 * s.N.fbm(p * T([.22, .22, .0]), 3, 98) * 2
-            pl = p[:, 2] - z; fill = torch.maximum(torch.maximum(pl, (e - 1.) * min(a, b) - .7 * (-pl).clamp(min=0)), z - 3.5 - p[:, 2]); d = torch.minimum(d, fill); d = torch.where((e < .97) & (pl > 0) & (pl < 9), torch.minimum(pl, (1 - e) * min(a, b)).clamp(min=.01).maximum(d), d)
+            pl = p[:, 2] - z; fill = torch.maximum(torch.maximum(pl, (e - 1.) * min(a, b) - .5 * (-pl).clamp(min=0)), z - 1.6 - p[:, 2]); d = torch.minimum(d, fill); d = torch.where((e < .97) & (pl > 0) & (pl < 9), torch.minimum(pl, (1 - e) * min(a, b)).clamp(min=.01).maximum(d), d)
         return torch.maximum(d, s.zmin - p[:, 2])

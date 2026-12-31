@@ -90,6 +90,8 @@ for j, i, m in zip(_J[_on], _I[_on], _M[_on]):
     _bad.append([round(x), round(z), round(float(new[j, i] - m), 1)])
 R["summits_15m_over_their_60m_ring_uncovered"] = dict(n=len(_bad), of=int(len(_J)), worst=sorted(_bad, key=lambda q: -q[2])[:25])
 R["slots_seen_from_above"] = slots.main()
+import tents  # noqa: E402
+_t = tents.main(); R["bare_convex_land_over_40_degrees"] = {k: (dict(n=v["n"], largest=v["largest"][:8]) if "largest" in v else v) for k, v in _t.items()}      # cones and tents without rock, whatever stands beside them
 print(json.dumps(R, indent=1))
 V = {}
 D = C.OUT

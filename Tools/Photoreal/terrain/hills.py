@@ -38,7 +38,7 @@ def one(h0, hd, sea, ds, off, X, Z):
     n0 = np.hypot(*np.gradient(G(np.where(sea, 0, h0), 2.5), CELL))
     free = np.clip(1 - G((hd > 0).astype(np.float32), 2.2) * 2.2, 0, 1) * sm(8, 40, ds)
     w = sm(.11, .27, n0) * (1 - sm(1.5, 2.1, n0)) * free                                   # where this module may work
-    h = h0 + free * np.clip(n0, 0, .9) * (11.0 * noise(X + 40 * noise(X, Z, 130, 303, 1), Z, 210, 301, 2) + 5.0 * noise(X, Z + 18 * noise(X, Z, 60, 304, 1), 70, 302, 3)) * (1 - sm(1.5, 2.1, n0))
+    h = h0 + free * np.clip(n0, 0, .9) * (7.0 * noise(X + 40 * noise(X, Z, 130, 303, 1), Z, 210, 301, 2) + 5.0 * noise(X, Z + 18 * noise(X, Z, 60, 304, 1), 70, 302, 3)) * (1 - sm(1.5, 2.1, n0))
     h = np.where(sea, h0, np.maximum(h, np.minimum(h0, .5))).astype(np.float32); start = h.copy()
     K = (.0042 * (.35 + .9 * w) * np.clip(1 + .5 * noise(X, Z, 900, 305, 1), .4, 1.7) * (free > .02)).astype(np.float32); tab = hardness()
     for t in range(6):
@@ -51,10 +51,10 @@ def one(h0, hd, sea, ds, off, X, Z):
     e, a = bands(); m = np.hypot(*np.gradient(G(np.where(sea, 0, h), 2.0), CELL)); z = h + off + 3.0 * noise(X, Z, 240, 306, 2) + np.where(cut > 2.2, 1.5, 0)
     k = np.clip(np.searchsorted(e, z.ravel(), side="right") - 1, 0, len(e) - 2).reshape(z.shape); lo, T, st = e[k].astype(np.float32), (e[k + 1] - e[k]).astype(np.float32), a[k].astype(np.float32)
     f = np.clip((z - lo) / T, 0, 1); q = noise(X + 733.1 * k, Z - 391.7 * k, 260, 307, 3)
-    rise = np.clip(T * st * np.clip(.30 + .55 * q, 0, .85), 0, 14.)                             # how much of the flow is one rock step
+    q2 = noise(X - 311.9 * k, Z + 517.3 * k, 85, 310, 2); rise = np.clip(T * st * np.clip(.08 + .55 * q + .55 * q2, 0, .80), 0, 11.)                             # how much of the flow is one rock step
     run = np.clip(1.15 * CELL * m / T, .04, .5)                                                 # over how little of the way it climbs
     b0 = np.clip(.5 - run / 2 + .18 * noise(X, Z, 45, 308, 2), .02, .9 - run)
-    s_ = np.clip((f - b0) / run, 0, 1); add = rise * (s_ - f)
+    s_ = np.clip((f - b0) / run, 0, 1); add = rise * (s_ - f)                                        # each step runs 50 to 200 m and dies out, no line goes round a hill
     h = h + add * sm(.16, .32, m) * (1 - sm(.95, 1.3, n0)) * free * (1 - .55 * sm(1.5, 5., cut))
     # slumps
     r = np.random.default_rng(int(abs(X[0, 0]) + abs(Z[0, 0])) % 99991); J, I = np.nonzero((n0 > .30) & (n0 < .75) & (free > .9) & (w > .6))

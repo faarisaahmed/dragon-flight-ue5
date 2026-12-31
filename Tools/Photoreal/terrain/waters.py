@@ -29,7 +29,7 @@ def smooth(a, s):
 def width(n, k):
     """pools and narrows along a stream"""
     s = np.arange(n) * 2.0
-    return np.clip(1 + .34 * np.sin(s / 17.3 + k * 1.7) + .26 * np.sin(s / 41.0 + k * .9) + .22 * np.sin(s / 7.1 + k * 2.3), .42, 1.9)
+    return np.clip(1 + .34 * np.sin(s / 17.3 + k * 1.7) + .26 * np.sin(s / 41.0 + k * .9) + .22 * np.sin(s / 7.1 + k * 2.3) + .30 * np.sin(s / 11.9 + k * 3.1) * np.sin(s / 67. + k), .30, 2.2)
 
 
 def river_line(r, k, feet=None):
@@ -41,7 +41,7 @@ def river_line(r, k, feet=None):
     q = np.arange(0, d[-1], 2.)
     x, z, w = (np.interp(q, d, p[:, i]) for i in (0, 1, 3)); x, z = smooth(x, 3), smooth(z, 3)
     half = w / 2 * width(len(x), k)
-    half *= np.clip(np.arange(len(x)) / 25, .35, 1)                                        # it begins as a trickle
+    t = np.clip(np.arange(len(x)) / 40, 0, 1); half *= .12 + .88 * t * t * (3 - 2 * t)                      # it seeps out of wet ground and is a trickle for 80 m
     if feet is not None and len(feet):
         near = feet[(feet[:, 0] > x.min() - 30) & (feet[:, 0] < x.max() + 30) & (feet[:, 1] > z.min() - 30) & (feet[:, 1] < z.max() + 30)]
         for fx, fz, fw, drop in near:
@@ -179,13 +179,14 @@ def main():
         # riffles: short steps, white where the water runs over them
         P_ = 5 + 3 * np.sin(k); saw = (s / P_ + .3 * np.sin(s / 13.)) % 1.; amp = np.minimum(.30, grad * P_ * .5) * np.clip((grad - .03) / .08, 0, 1)
         y = y + amp * (saw - .5) * .8
-        white = np.clip((grad - .08) / .40, 0, 1) * (.10 + .65 * np.clip((np.abs(saw - .92) < .12) + (saw < .16), 0, 1)) + .40 * np.clip((grad - .5) / .6, 0, 1)      # dark water that breaks white at its steps; white all over only where it falls
+        white = np.clip((grad - .16) / .45, 0, 1) * (.10 + .65 * np.clip((np.abs(saw - .92) < .12) + (saw < .16), 0, 1)) + .40 * np.clip((grad - .5) / .6, 0, 1)      # dark water that breaks white at its steps; white all over only where it falls
+        white = smooth(white, 1.3) if len(white) > 12 else white                                       # and no hard edge where it starts and stops
         steep = np.zeros(len(x), bool); mine = []                                                    # what falls is drawn by the falls, everything else by the stream: no stretch is left out
         for n_ in near_falls(FT, x, z):
             f = FL[n_]; d0, d1 = np.hypot(x - f["x"], z - f["z"]), np.hypot(x - f["x1"], z - f["z1"]); i0 = int(np.argmin(d0)); i1 = i0 + int(np.argmin(d1[i0:]))
             if d0[i0] < 16 and d1[i1] < 18 and i1 - i0 < 90:
                 i0, i1 = max(i0 - 4, 0), min(max(i1, i0 + 1) + 4, len(x) - 1); steep[i0 + 1:i1] = True; mine.append((i0, i1, f["path"]))     # 8 m each way to swing from the bed to the lip and back
-        u = np.array([-1, -.45, 0, .45, 1.]); w = half + .62
+        u = np.array([-1, -.45, 0, .45, 1.]); w = half + np.minimum(.62, .25 + .45 * half)
         P = np.stack([x[:, None] + nx[:, None] * u * w[:, None], np.broadcast_to(y[:, None], (len(x), 5)), z[:, None] + nz[:, None] * u * w[:, None]], -1)
         gc = at(P[..., 0].ravel(), P[..., 2].ravel()).reshape(len(x), 5); cut = np.clip((1.15 - steep_at(P[..., 0].ravel(), P[..., 2].ravel()).reshape(len(x), 5).max(1, keepdims=True)) / .3, 0, 1); lift = .30 * (1 - cut); P[..., 1] = np.clip(P[..., 1], gc - .62 * deep[:, None] * cut + lift, gc - .42 * deep[:, None] * cut + lift)       # never under its bed, never over its banks; on ground over 45 degrees no bed is cut (view.Land.relief), so it runs on the rock
         UV = np.stack([u[None] * w[:, None] + k * 3.1, np.broadcast_to(s[:, None], (len(x), 5))], -1); K = np.stack([np.broadcast_to(np.clip(white, 0, 1)[:, None], (len(x), 5)), np.zeros((len(x), 5)), np.zeros((len(x), 5))], -1)

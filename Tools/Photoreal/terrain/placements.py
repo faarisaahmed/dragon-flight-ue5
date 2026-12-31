@@ -764,25 +764,52 @@ def spires(H):
     return out
 
 
-def apron(H):
-    """what has come down from a whole rock: fans against its foot, and blocks from the size of a sheep to the size of a house, thick near the wall and few far down, 60 to 100 m out"""
-    rng = np.random.default_rng(77); out = []; gz, gx = np.gradient(ndimage.gaussian_filter(H, 1.5), CELL)
+NOSE = {"buttress_a": 62., "buttress_b": 54., "buttress_c": 78.}
+
+
+def noses(H, places, keep, W):
+    """a buttress of rock over every smooth cone or tent of bare land that is steeper than soil can lie (tents.py) and has no piece on it: the broken end of a ridge, its back in the hill, its highest place a little over the cone's"""
+    import tents
+    have = [k for k in NOSE if os.path.exists(os.path.join(KIT, k + ".glb"))]; out = []; rng = np.random.default_rng(41)
+    if not have:
+        return out
+    T, _ = tents.find(H, places, keep); J = W["rivers"]; wet = np.array([q[:2] for r in J for q in r["pts"]] + [(f["x"], f["z"]) for f in W["falls"]], float); from_ = cKDTree(wet)
+    for t in T:
+        if t["tall"] < 26 or t["open"] < 34 or any(np.hypot(t["x"] - q["x"], t["z"] - q["z"]) < 26 for q in out) or any(np.hypot(t["x"] - v["x"], t["z"] - v["z"]) < 170 for v in HERO) or from_.query((t["x"], t["z"]))[0] < 22:
+            continue
+        k = have[rng.integers(len(have))]; sc = float(np.clip((t["tall"] + 8) / NOSE[k], .45, 1.5)); u = np.array(t["dir"], float); n = np.hypot(*u)
+        if n < .05:
+            u, n = np.array([np.cos(len(out)), np.sin(len(out))]), 1.
+        u /= n; out.append(dict(piece=k, x=t["x"], z=t["z"], base=round(t["h"] + 1.5 - NOSE[k] * sc, 2), yaw=round(float(np.degrees(np.arctan2(-u[0], u[1]))), 1), scale=round(sc, 3), sink=0.0, set="nose"))
+    spots_ = np.nonzero(keep > 0); tr = cKDTree(np.c_[spots_[1] * CELL - S / 2, spots_[0] * CELL - S / 2]) if len(spots_[0]) else None
+    return [p for p in out if tr is None or tr.query((p["x"], p["z"]))[0] > 24 * p["scale"]]                       # a place of the game stays as it is
+
+
+def drowned(p):
+    """a piece that stands inside a whole rock"""
     for q in HERO:
-        t = hero(q)["top"]; h0 = at(H, *(v.ravel() for v in (np.arange(401)[None] - 200. + q["x"] + np.zeros((401, 1)), np.arange(401)[:, None] - 200. + q["z"] + np.zeros((1, 401))))).reshape(401, 401); rock = t > h0 + 2.; d, (jj, ii) = ndimage.distance_transform_edt(~rock, return_indices=True); j, i = np.mgrid[:401, :401]
-        lee = np.clip((t[jj, ii] - h0[jj, ii]) / 30, 0, 1); hi = ndimage.maximum_filter(np.where(rock, t, -99), 41); fall = np.clip((hi - h0) / 60, 0, 1.4)
-        x, z = i - 200. + q["x"], j - 200. + q["z"]; dn = h0[jj, ii] - h0 > -1.                             # they roll down, not up
-        w = np.where((d > 1) & (d < 100) & dn & (h0 > 1), np.exp(-d / 32.) * fall * np.clip(noise(x.astype(np.float32), z.astype(np.float32), 34, 78, 3) + .45, 0, 2) ** 1.6, 0).ravel()
-        for n, sizes, kinds in ((120, (3.6, 9.5), ("boulder_angular_c", "boulder_angular_d", "boulder_split_c")), (720, (1.5, 3.6), ("boulder_angular_b", "boulder_angular_c", "boulder_angular_d", "boulder_split_a", "boulder_split_b")), (1500, (.6, 1.5), ("boulder_angular_a", "boulder_angular_c", "boulder_angular_d", "boulder_split_b", "boulder_split_c"))):
-            for v in rng.choice(w.size, n, p=w / w.sum(), replace=False):
-                k = kinds[rng.integers(len(kinds))]; a, c = extent(k); sc = float(rng.uniform(*sizes) ** 1.0 / (c - a).max()); bx, bz = float(x.ravel()[v]), float(z.ravel()[v])
-                out.append(dict(piece=k, x=round(bx + rng.uniform(-.5, .5), 2), z=round(bz + rng.uniform(-.5, .5), 2), base=round(float(h0.ravel()[v]) - .22 * (c - a)[2] * sc - a[2] * sc, 2), yaw=int(rng.integers(360)), scale=round(sc, 3), sink=0.0, set="apron"))
-        e = np.nonzero(((d > 2) & (d < 5) & dn & (lee > .4) & (h0 > 4)).ravel())[0]; made = []
-        for v in rng.permutation(e):
-            bx, bz = float(x.ravel()[v]), float(z.ravel()[v])
-            if len(made) < 11 and all(np.hypot(bx - a, bz - b) > 27 for a, b in made):
-                a, b = (ndimage.map_coordinates(g, [[(bz + S / 2) / CELL], [(bx + S / 2) / CELL]], order=1)[0] for g in (gx, gz)); made.append((bx, bz)); bx, bz = float(ii.ravel()[v]) - 200. + q["x"], float(jj.ravel()[v]) - 200. + q["z"]; u = (i.ravel()[v] - ii.ravel()[v], j.ravel()[v] - jj.ravel()[v])
-                out.append(dict(piece="talus_fan_" + "abc"[rng.integers(3)], x=round(bx, 2), z=round(bz, 2), base=round(float(h0.ravel()[v]) - .4, 2), yaw=round(float(np.degrees(np.arctan2(-u[0], u[1]))), 1), scale=round(float(rng.uniform(.9, 1.5)), 3), sink=.3, set="talus", fall=float(-(a * u[0] + b * u[1]) / np.hypot(*u))))
-    return [{k: v for k, v in q.items() if k != "fall"} for q in out if q.get("fall", 1) > .38]                     # on flatter ground a fan shows its cut rim
+        j, i = int(round(p["z"] - q["z"])) + 200, int(round(p["x"] - q["x"])) + 200
+        if p["set"] != "hero" and 0 <= j < 401 and 0 <= i < 401 and hero(q)["top"][max(0, j - 6):j + 7, max(0, i - 6):i + 7].max() > p["base"] + 4:
+            return True
+    return False
+
+
+def apron(H):
+    """what has come down from a whole rock: one continuous belt of blocks round its foot, 20 to 60 m wide and uneven, sorted as a scree is: grit and small blocks under the wall, the largest rolled furthest down.
+    Every block goes a third into the ground. No fans: laid against a rock that stands free they read as heaps"""
+    rng = np.random.default_rng(77); out = []
+    for q in HERO:
+        R = 200; k = 2 * R + 1; j, i = np.mgrid[:k, :k]; x, z = i - float(R) + q["x"], j - float(R) + q["z"]
+        t = hero(q)["top"]; h0 = at(H, x.ravel(), z.ravel()).reshape(k, k); rock = t > h0 + 1.; d, (jj, ii) = ndimage.distance_transform_edt(~rock, return_indices=True)
+        n1, n2 = (noise(x.astype(np.float32), z.astype(np.float32), 34 * m, 78 + m, 3) for m in (1, 3)); far = np.clip(38 + 24 * n2 + 10 * n1, 20, 60); u = d / far           # 0 at the wall, 1 at the end of the belt
+        ok = (d > 1) & (u < 1.12) & (h0[jj, ii] - h0 > -1.) & (h0 > 1); patch = np.clip(.75 + .9 * n1, .18, 1.6)
+        for n, sizes, mid, wide, kinds in ((130, (3.2, 7.5), .80, .20, ("boulder_angular_c", "boulder_angular_d", "boulder_split_c")), (850, (1.4, 3.2), .55, .28, ("boulder_angular_b", "boulder_angular_c", "boulder_angular_d", "boulder_split_a", "boulder_split_b")),
+                                           (2300, (.5, 1.4), .25, .32, ("boulder_angular_a", "boulder_angular_c", "boulder_angular_d", "boulder_split_b", "boulder_split_c"))):
+            w = np.where(ok, np.exp(-((u - mid) / wide) ** 2) * patch, 0).ravel()
+            for v in rng.choice(w.size, min(n, int((w > 0).sum())), p=w / w.sum(), replace=False):
+                p = kinds[rng.integers(len(kinds))]; a, c = extent(p); sc = float((sizes[0] + (sizes[1] - sizes[0]) * rng.random() ** 2) / (c - a).max()); bx, bz = float(x.ravel()[v] + rng.uniform(-.5, .5)), float(z.ravel()[v] + rng.uniform(-.5, .5))
+                out.append(dict(piece=p, x=round(bx, 2), z=round(bz, 2), base=round(float(h0.ravel()[v]) - .33 * (c - a)[2] * sc - a[2] * sc, 2), yaw=int(rng.integers(360)), scale=round(sc, 3), sink=0.0, set="apron"))
+    return out
 
 
 def roof(k, _c={}):
@@ -832,7 +859,7 @@ def main():
         tall = float(q.get("top", 60)); k = min(STACKS, key=lambda v: abs(np.log(STACKS[v] / tall)))
         out.append(dict(piece=k, x=q["x"], z=q["z"], base=0.0, yaw=0.0, scale=round(tall / measure(k)["top"], 3), sink=0.0, set="named_stack"))
     out += [q for q in spires(H) if not names or any(np.hypot(q["x"] - v["x"], q["z"] - v["z"]) < 900 for v in out)]
-    out = [q for q in out if q["piece"].startswith(("boulder", "talus", "shore")) or q["set"] == "sea_wall" or not any(np.hypot(q["x"] - v["x"], q["z"] - v["z"]) < 135 for v in HERO)] + apron(H) + [dict(v) for v in HERO if not names or any(np.hypot(v["x"] - u["x"], v["z"] - u["z"]) < 900 for u in out)]
+    out = [q for q in out if q["piece"].startswith(("boulder", "talus", "shore")) or q["set"] == "sea_wall" or not any(np.hypot(q["x"] - v["x"], q["z"] - v["z"]) < 135 for v in HERO)]; out = [q for q in out if not drowned(q)]; out += noses(H, out, keep, W) + apron(H) + [dict(v) for v in HERO if not names or any(np.hypot(v["x"] - u["x"], v["z"] - u["z"]) < 900 for u in out)]
     import buried
     A = [q for q in out if not q["piece"].startswith("boulder")]; low, off = {}, set()
     for _, n, t in buried.over(A, H, buried.spots()):                            # a protected place comes out on top of its stack, and no wall stands over one
