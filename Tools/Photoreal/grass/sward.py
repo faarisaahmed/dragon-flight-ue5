@@ -153,7 +153,7 @@ def mat():
     b.add(np.mod(q + .013, 1), rng.gamma(9, .0014, len(q)), rng.uniform(.0016, .003, len(q)), rng.uniform(0, .9, len(q)), rng.uniform(0, 1.2, len(q)), pick(rng, len(q), (.8, GREEN), (.2, OLIVE)), 2, .02, rng.random(len(q)) * 6.283, .35); b.heads = (0, 0); g = b.geo(3)
     for i in range(3):
         k = 900; r = rng.random((60, 2))[rng.integers(0, 60, k)] + rng.normal(0, .035, (k, 2)); r = np.mod(r, 1); g.stamp(A.moss_sprig(27, i, .012, n=9), A.euler(rng.random(k) * 6.283, np.abs(rng.normal(0, .4, k)), rng.uniform(.7, 1.3, k)), np.column_stack([r, 0 * r[:, 0]]), phase=rng.random(k), tint=rng.normal(.5, .1, k))
-    d = os.path.join(P.CACHE, "grass"); os.makedirs(d, exist_ok=True); f = os.path.join(P.OUT, "PL_sward_mat.glb"); save(g, "PL_sward_mat"); print("mat", g.tris, f)
+    d = os.path.join(P.CACHE, "grass"); os.makedirs(d, exist_ok=True); f = os.path.join(d, "PL_sward_mat.glb"); save(g, "PL_sward_mat"); os.replace(os.path.join(P.OUT, "PL_sward_mat.glb"), f); print("mat", g.tris, f)
 
 
 def names():

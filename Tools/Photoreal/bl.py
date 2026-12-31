@@ -13,6 +13,9 @@ PR_TIMEOUT (seconds, default 2700) kills a hung job.
 
 Light mode, while the owner uses the Mac for something else: it is on while the file Data/Photoreal/_cache/light exists. Then one job
 of any kind runs at a time, in the background, and guard.py stops a job over 10 GB. Only the coordinator switches it.
+
+Another Mac: while the file Data/Photoreal/_cache/remote.json exists, every job is sent to the Mac named there (remote.py): the
+files, paths and arguments are the same, it waits in that Mac's queue, and what it wrote is here when it ends.
 """
 import fcntl
 import os
@@ -27,6 +30,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 LOCKS = os.path.join(ROOT, "Data", "Photoreal", "_cache", "slots")
 LIGHT = os.path.join(ROOT, "Data", "Photoreal", "_cache", "light")
+REMOTE = os.path.join(ROOT, "Data", "Photoreal", "_cache", "remote.json")
 SLOTS = {"gpu": 2, "cpu": 3}
 MIN_FREE = 22   # percent, from memory_pressure
 MIN_DISK = 30   # GB on the data volume: swap grows into it, so new jobs wait below this
@@ -83,6 +87,9 @@ def main():
     if not a:
         print(__doc__)
         return 2
+    if os.path.exists(REMOTE):
+        import remote
+        return remote.run(a)
     env, kind, people = dict(os.environ), "gpu", False
     while a and a[0] in ("--cpu", "--people"):
         kind, people = ("cpu", people) if a[0] == "--cpu" else (kind, True)

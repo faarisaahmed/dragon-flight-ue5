@@ -54,7 +54,7 @@ def plan():
         j0, i0 = (int(v) for v in C.ij(x0, z0)); j1, i1 = (int(v) for v in C.ij(x1, z1)); area[j0:j1, i0:i1] = True; hill[j0:j1, i0:i1] = np.maximum(hill[j0:j1, i0:i1], h_)
     off = world.houses(6.)
     for p in W["village"]:                                                       # (also the houses plots.py has added or moved)
-        j, i = (int(round(v)) for v in C.ij(p["x"], p["z"])); q = 2; off[max(0, j - q):j + q + 1, max(0, i - q):i + q + 1] = True
+        j, i = (int(round(v)) for v in C.ij(p["x"], p["z"])); q = 1; off[max(0, j - q):j + q + 1, max(0, i - q):i + q + 1] = True
     for st_ in json.load(open(W_("Settlements.json")))["settlements"]:
         for nd in st_["paths"]["nodes"]:
             j, i = (int(round(v)) for v in C.ij(nd[0], nd[1])); off[max(0, j - 1):j + 2, max(0, i - 1):i + 2] = True
@@ -62,16 +62,16 @@ def plan():
     for x, z, _ in buried.spots():
         j, i = (int(round(v)) for v in C.ij(x, z)); off[max(0, j - 1):j + 2, max(0, i - 1):i + 2] = True
     near = ndi.distance_transform_edt(~off).astype("f4") * CELL
-    bare = (s > 1.08) & ~cov & (H > -5) & area & (near > 4); bare = ndi.binary_closing(bare, iterations=1) & ~cov & area; lb, n = ndi.label(bare); ar = np.bincount(lb.ravel()); bare &= ar[lb] >= 4
+    bare = (s > 1.08) & ~cov & (H > -5) & area & (near > 1); bare = ndi.binary_closing(bare, iterations=1) & ~cov & area; lb, n = ndi.label(bare); ar = np.bincount(lb.ravel()); bare &= ar[lb] >= 4
     # one cell on into its neighbours: the turf round it, and the pieces beside it
-    R = np.clip(G(ndi.binary_dilation(bare, iterations=1).astype("f4"), .8) * 1.35, 0, 1) * sm(3, 9, near) * sm(3.5, 8, H)                 # not on the beach
+    R = np.clip(G(ndi.binary_dilation(bare, iterations=1).astype("f4"), .8) * 1.35, 0, 1) * sm(1, 6, near) * sm(3.5, 8, H)                 # not on the beach
     # scarps: where the hills are green, 15 to 42 degrees steep, open ground
     d = ndi.distance_transform_edt(~cov).astype("f4") * CELL; import evolve  # noqa: F401
     scarp = sm(.22, .36, s) * (1 - sm(.95, 1.2, s)) * sm(9, 16, near) * sm(8, 20, d) * hill * (H > 4)
     q = segments(W); far = np.full(H.shape, 99., "f4"); fallen = np.zeros(H.shape, bool); j, i = C.ij(q[:, 0], q[:, 1]); far_ = np.ones(H.shape, bool); m = q[:, 3] < .5; far_[np.clip(j[m].round().astype(int), 0, N - 1), np.clip(i[m].round().astype(int), 0, N - 1)] = False; far = np.minimum(ndi.distance_transform_edt(far_).astype("f4") * CELL, 99)
     ff = np.ones(H.shape, bool); ff[np.clip(j[~m].round().astype(int), 0, N - 1), np.clip(i[~m].round().astype(int), 0, N - 1)] = False; ff = ndi.distance_transform_edt(ff).astype("f4") * CELL
     R *= np.maximum(sm(3, 9, far), 1 - sm(14, 24, ff)); scarp *= sm(8, 16, np.minimum(far, ff))
-    del far_, ff, d
+    far_d = np.minimum(far, ff); del far_, ff, d
     T = {}; k = int(np.ceil(S / TILE)); c = ((np.arange(N) * CELL) // TILE).astype(int); tot = np.zeros((k + 1, k + 1)); sec = np.sqrt(1 + np.minimum(s, 4) ** 2) * CELL ** 2; J, I = np.nonzero((R > .35) & area); np.add.at(tot, (c[J], c[I]), sec[J, I]); t2 = np.zeros_like(tot); J, I = np.nonzero(scarp > .3); np.add.at(t2, (c[J], c[I]), CELL ** 2)
     for a, b in np.argwhere(tot > 260):
         x, z = (b + .5) * TILE - S / 2, (a + .5) * TILE - S / 2; q = AREAS["bay"]
@@ -88,12 +88,12 @@ def plan():
     on = np.zeros((k + 1, k + 1), bool)
     for n in T:
         on[int(n.split("_")[2]), int(n.split("_")[1])] = True
-    R *= sm(2, 16, ndi.distance_transform_edt(on[c][:, c]).astype("f4") * CELL)
+    edge = sm(2, 16, ndi.distance_transform_edt(on[c][:, c]).astype("f4") * CELL); R *= edge; free = edge * sm(4, 11, near) * sm(6, 14, H) * np.maximum(sm(4, 10, far_d), 0)                 # where a rib of rock may come out of the turf by itself
     if have and "--fresh" not in sys.argv and old is not None:
-        d = np.abs(R - old) > .12; d &= np.maximum(R, old) > .3; redo = [n for n in T if n not in have or d[c == int(n.split("_")[2])][:, c == int(n.split("_")[1])].sum() > 5]; print(len(T), "tiles stay,", len(redo), "of them to be built again")
+        d = np.abs(R - old) > .12; d &= np.maximum(R, old) > .3; d |= (free < .5) & (np.load(PLAN)["free"] / 255. > .5 if "free" in np.load(PLAN).files else near < 9); redo = [n for n in T if n not in have or d[c == int(n.split("_")[2])][:, c == int(n.split("_")[1])].sum() > 5]; print(len(T), "tiles stay,", len(redo), "of them to be built again")
         for n in have - set(T):
             os.remove(os.path.join(KIT, n + ".glb"))
-    np.savez_compressed(PLAN, R=(R * 255).astype("u1"), scarp=(np.clip(scarp, 0, 1) * 255).astype("u1"), tiles=json.dumps(T), redo=json.dumps(redo))
+    np.savez_compressed(PLAN, R=(R * 255).astype("u1"), free=(np.clip(free, 0, 1) * 255).astype("u1"), tiles=json.dumps(T), redo=json.dumps(redo))
     print(len(T), "tiles; bare rock", round(sum(v[2] for v in T.values()) / 1e4), "ha; hill land with scarps", round(sum(v[3] for v in T.values()) / 1e4), "ha"); return T
 
 
@@ -109,7 +109,7 @@ class World:
     def __init__(s):
         import flows
         import tents
-        s.H = undo(C.read_r16(W_("Heightmap_8129.r16")), "8129"); z = np.load(PLAN); s.R, s.scarp = z["R"].astype("f4") / 255, z["scarp"].astype("f4") / 255; s.tiles, s.redo = json.loads(str(z["tiles"])), json.loads(str(z["redo"]))
+        s.H = undo(C.read_r16(W_("Heightmap_8129.r16")), "8129"); z = np.load(PLAN); s.R, s.free = z["R"].astype("f4") / 255, z["free"].astype("f4") / 255; s.tiles, s.redo = json.loads(str(z["tiles"])), json.loads(str(z["redo"]))
         A = [p for p in json.load(open(W_("cliff_placements.json")))["placements"] if p["set"] != "crust"]; s.top = tents.cover(s.H, A, 0, True); s.sea = (ndi.distance_transform_edt(s.H > 0) * CELL).astype("f4"); s.seg = segments(json.load(open(W_("World.json")))); s.flows = flows
 
     def cut(s, a, x, z, order=1):
@@ -134,7 +134,7 @@ def shape(w, x, y):
     """height of the skin over the plan (x, y Blender axes), the land it stands on, its flows and their contacts"""
     from splat import noise
     X, Z = x.astype("f4"), (-y).astype("f4"); f = lambda wl, k, o=2: noise(X, Z, wl, 5100 + k, o)  # noqa: E731
-    base = w.cut(w.H, X, Z, 3); lin = w.cut(w.H, X, Z); R = w.cut(w.R, X, Z); sc = w.cut(w.scarp, X, Z); off = w.flows.offset(X, Z, w.cut(np.minimum(w.sea, 1200), X, Z)); gx, gy = np.gradient(G(base, 6), x[1, 0] - x[0, 0]); sl = np.hypot(gx, gy)
+    base = w.cut(w.H, X, Z, 3); lin = w.cut(w.H, X, Z); R = w.cut(w.R, X, Z); fr = w.cut(w.free, X, Z); off = w.flows.offset(X, Z, w.cut(np.minimum(w.sea, 1200), X, Z)); gx, gy = np.gradient(G(base, 6), x[1, 0] - x[0, 0]); sl = np.hypot(gx, gy)
     fl = pile(float((base + off).min()) - 26, float((base + off).max()) + 30); E = np.stack([q[1] - off + 2.2 * noise(X, Z + 71. * (q[0] // 8), 46, 5200 + q[0] % 97, 2) + .9 * noise(X, Z, 9, 5300 + q[0] % 97, 2) for q in fl])
     for k in range(1, len(E)):
         E[k] = np.maximum(E[k], E[k - 1] + 1.2)
@@ -144,7 +144,7 @@ def shape(w, x, y):
     # gullies down it and noses between them
     T = T + sm(.7, 1.3, sl) * (2.2 * f(34, 1, 2) + .8 * f(12, 2, 2) - 2.6 * np.clip(1 - np.abs(f(58, 3, 2)) / .16, 0, 1) * sm(-.2, .3, f(120, 4, 1)))
     # its edge against the turf: tongues of grass run up into it, ribs of rock come out below
-    e = R + .30 * f(26, 5, 2) + .20 * f(8, 6, 2) + .10 * f(2.6, 7, 2) + .10 * (q1 > .1) * (u > b); r = sm(.34, .62, e); nn = np.minimum(np.sqrt(1 + G(sl, 4) ** 2), 4.); T = np.maximum(T, base - .5 * nn) + r * 1.3 * nn - 6.2 * (1 - r)
+    v = .28 * f(26, 5, 2) + .20 * f(8, 6, 2) + .10 * f(2.6, 7, 2) + .10 * (q1 > .1) * (u > b); v = np.where(v > 0, v * np.maximum(fr, sm(.1, .5, R)), v * (1 - .75 * sm(.8, 1., R))); e = R + v; r = sm(.34, .62, e); nn = np.minimum(np.sqrt(1 + G(sl, 4) ** 2), 4.); T = np.maximum(T, base - .5 * nn) + r * 1.3 * nn - 6.2 * (1 - r)
     # the bed of a fall or a stream
     q = w.seg; o = (q[:, 0] > X.min() - 12) & (q[:, 0] < X.max() + 12) & (q[:, 1] > Z.min() - 12) & (q[:, 1] < Z.max() + 12)
     if o.any():
@@ -262,8 +262,11 @@ def place(only=None):
     for n in got:
         x, z = w.tiles[n][:2]; j0, i0 = (int(np.ceil(v)) for v in C.ij(x - TILE / 2, z - TILE / 2)); j1, i1 = (int(np.ceil(v)) for v in C.ij(x + TILE / 2, z + TILE / 2)); have[j0:j1, i0:i1] = True
     import world
-    keep = {}; low = inner(w) * have; new = np.round((w.H - low) * 32) / 32; i = np.nonzero((low > .02).ravel())[0]; keep.update(i8129=i, old8129=w.H.ravel()[i], new8129=new.ravel()[i]); H4 = undo(C.read_r16(W_("Heightmap_4033.r16")), "4033"); n = H4.shape[0]; g = np.arange(n) * (N - 1) / (n - 1)
-    l4 = ndi.map_coordinates(ndi.minimum_filter(low, 3), np.meshgrid(g, g, indexing="ij"), order=1); n4 = np.round((H4 - l4) * 32) / 32; i = np.nonzero((l4 > .02).ravel())[0]; keep.update(i4033=i, old4033=H4.ravel()[i], new4033=n4.ravel()[i])
+    keep = {}; low = inner(w) * have; sp = np.zeros(w.H.shape, "f4"); free = ~world.houses(12.) & (w.top < w.H - .5) & (w.H > 4)
+    for _ in range(3):                                                            # a lone corner of a terrace that stands over three of its neighbours is a green spike: down to their level
+        h = w.H - low - sp; q = np.stack([np.roll(h, d, a) for d in (1, -1) for a in (0, 1)]); m = ((h - q > 5).sum(0) >= 3) & free; sp += np.where(m, h - q.mean(0), 0); print("  spikes taken down", int(m.sum()))
+    low = low + sp; new = np.round((w.H - low) * 32) / 32; i = np.nonzero((low > .02).ravel())[0]; keep.update(i8129=i, old8129=w.H.ravel()[i], new8129=new.ravel()[i]); H4 = undo(C.read_r16(W_("Heightmap_4033.r16")), "4033"); n = H4.shape[0]; g = np.arange(n) * (N - 1) / (n - 1)
+    gg = np.meshgrid(g, g, indexing="ij"); l4 = np.maximum(ndi.map_coordinates(ndi.minimum_filter(low - sp, 3), gg, order=1), ndi.map_coordinates(sp, gg, order=1)); n4 = np.round((H4 - l4) * 32) / 32; i = np.nonzero((l4 > .02).ravel())[0]; keep.update(i4033=i, old4033=H4.ravel()[i], new4033=n4.ravel()[i])
     np.savez_compressed(UNDO, **keep); C.write_r16(W_("Heightmap_8129.r16"), new); C.write_r16(W_("Heightmap_4033.r16"), n4); world.png16(W_("Heightmap_8129.png"), new); world.png16(W_("Heightmap_4033.png"), n4)
     import placements; J["placements"] = placements.seat(new, n4, A); J["counts"] = {}
     for p in A:

@@ -36,9 +36,20 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   **Whoever draws the final scenes again:** wait for the file `Data/Photoreal/_cache/ground_ready` (now and then with one long wait,
   not with many short ones; after nine hours go on and say so), read the "ground" notes in `Data/Photoreal/Plants/MANIFEST_plants.json`
   and `Data/Photoreal/Materials/MANIFEST_paths.json`, and use the new grass and paths in all eight pictures. Do not undo them.
-- **The disk is nearly full (18 to 30 GB free).** Under 20 GB the guard stops the biggest job over 10 GB. Keep jobs under 10 GB, one
-  heavy job at a time, and delete your own test renders and temporary .blend files as soon as you have looked at them. Never delete
-  anything you did not make.
+- **Heavy jobs run on another Mac (from 31 December, afternoon; the owner's wish).** Go on calling `bl.py` exactly as before: it
+  sends changed files over, runs the job there (Apple GPU, 24 GB of memory) and brings back what the job wrote; paths, arguments and
+  exit codes are the same. So:
+  - Nothing heavy may run on this Mac: everything over about 20 s or 2 GB goes through `bl.py` (`--cmd` for plain Python). Never call
+    Blender directly. Small looks at pictures and text edits stay here.
+  - The line between the Macs is slow (about 4 MB a second). Keep work files small, write big ones (`.npy`, `.blend`) only when a later
+    step needs them, and do several steps in one job rather than in many. Files over 150 MB in `_cache` or the scratch folder stay
+    there; the next job finds them there. `remote.py get PATH` brings one here.
+  - A job sees only the project folder and the shared scratch folder. Write nowhere else.
+  - If a job was cut off or says that a file is missing on 31 December, folders may still be on their way over: look at
+    `python3 Tools/Photoreal/remote.py status`, then run it again. `[remote] the other Mac does not answer` means wait; it goes on by itself.
+  - Keep jobs under 10 GB of memory; over 19 GB the guard stops them.
+- **This Mac's disk is nearly full (about 25 GB free).** Delete your own test renders and temporary files as soon as you have looked at
+  them (that also removes them on the other Mac). Never delete anything you did not make.
 - **A scan missing from `_cache/polyhaven/tex` or `_cache/ambientcg`?** On 31 December the ones no script needed were cleared to save space (materials/build.py and cliffs/lib.py still name some). Get one again with `Tools/Photoreal/fetch.py`; the licence lines are still in `_cache/CREDITS.txt`. Old review PNGs are JPGs now.
 
 ## The bar
@@ -66,7 +77,7 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   No git commands that change anything. Do not run or build Unreal. No file goes in the home folder or /tmp except your scratchpad.
 
 ## Tools
-- `bl.py`: the queue. EVERY Blender run and every heavy job goes through it (the Mac is shared with other work and with other
+- `bl.py`: the queue. EVERY Blender run and every heavy job goes through it (it runs them on the other Mac, see above, in one queue for all
   workers). `bl.py script.py -- args` for renders and GPU bakes, `bl.py --cpu ...` for modelling/export/checks,
   `bl.py --people ...` for MakeHuman/MPFB, `bl.py --cmd python3 x.py` for heavy numpy. Never call Blender directly.
   Never stop a process you did not start.

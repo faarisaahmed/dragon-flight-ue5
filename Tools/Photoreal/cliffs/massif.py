@@ -273,6 +273,7 @@ def turf(K, b, P, rng, g=.45, thick=2.0, steep=1.15, cover=.55, ground=None, lea
     if ground is not None:
         on &= F > ground(x, y) - .3
     q = on[:-1, :-1] | on[1:, :-1] | on[:-1, 1:] | on[1:, 1:]; q &= (H[:-1, :-1] > -50) & (H[1:, :-1] > -50) & (H[:-1, 1:] > -50) & (H[1:, 1:] > -50); hh = np.stack([F[:-1, :-1], F[1:, :-1], F[:-1, 1:], F[1:, 1:]]); q &= np.ptp(hh, axis=0) < 1.7
+    gap = np.where(on, 0, F - H); q &= np.maximum.reduce([gap[:-1, :-1], gap[1:, :-1], gap[:-1, 1:], gap[1:, 1:]]) < .45                                   # the rim ends on the rock: a skirt over a drop shows its black underside from below
     i, j = np.nonzero(q)
     if not len(i):
         return []
@@ -281,6 +282,8 @@ def turf(K, b, P, rng, g=.45, thick=2.0, steep=1.15, cover=.55, ground=None, lea
     E = np.sort(np.concatenate([Fc[:, [0, 1]], Fc[:, [1, 2]], Fc[:, [2, 0]]]), axis=1); E, ct = np.unique(E, axis=0, return_counts=True); E = E[ct == 1]                # the outline without the steps of the grid
     for _ in range(5):
         S_, n_ = np.zeros_like(V_), np.zeros(len(V_), "f4"); np.add.at(S_, E[:, 0], V_[E[:, 1]]); np.add.at(S_, E[:, 1], V_[E[:, 0]]); np.add.at(n_, E.ravel(), 1); m_ = n_ > 0; V_[m_] += .55 * (S_[m_] / n_[m_, None] - V_[m_])
+    if len(E):
+        v = V_[m_]; h_ = ndi.map_coordinates(np.where(H > -50, H, v[:, 2].min()), [(v[:, 0] - lo[0]) / g, (v[:, 1] - lo[1]) / g], order=1, mode="nearest"); V_[m_, 2] = np.maximum(np.minimum(v[:, 2], h_ + .12), v[:, 2] - .8)      # and is pressed onto it
     p, f = T(V_), T(Fc, torch.int32).contiguous(); nn = fast.vnormals(p, f); nn = nn + T([0., 0., 1.3]); nn = nn / nn.norm(dim=1, keepdim=True)                       # leaning up: grass blades do, and the land's own material, which lies on this slot, reads its slope from here
     c = T([.082, .092, .030]) * (1 + .5 * K.N.fbm(p * .5, 4, 130) * 2)[:, None]; c = c + (T([.16, .13, .05]) - c) * (ss(.0, .6, K.N.fbm(p * .12, 3, 131) * 2) * .45)[:, None]
     b.parts.append(dict(P=p, N=nn, UV=p[:, :2].clone(), F=f, tint=c, wet=torch.zeros(len(p), device=DEV), mat=torch.full((len(f),), make.NAMES.index("Turf"), device=DEV)))

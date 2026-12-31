@@ -58,7 +58,7 @@ def material(NT, tint=None):
 
 def lib(name, NT, tint=None):
     if name not in LIB:
-        was = set(bpy.data.objects); mats, pics = set(bpy.data.materials), set(bpy.data.images); bpy.ops.import_scene.gltf(filepath=os.path.join(PL, f"PL_sward_{name}.glb")); got = [q for q in bpy.data.objects if q not in was]; o = next(q for q in got if q.type == "MESH"); me = o.data; me.use_fake_user = True; me.name = "PL_sward_" + name
+        was = set(bpy.data.objects); mats, pics = set(bpy.data.materials), set(bpy.data.images); bpy.ops.import_scene.gltf(filepath=os.path.join(PL if name != "mat" else os.path.join(os.path.dirname(PL), "_cache", "grass"), f"PL_sward_{name}.glb")); got = [q for q in bpy.data.objects if q not in was]; o = next(q for q in got if q.type == "MESH"); me = o.data; me.use_fake_user = True; me.name = "PL_sward_" + name
         for i in range(len(me.materials)):
             me.materials[i] = material(NT, tint)
         for q in got:
@@ -92,7 +92,7 @@ def choose(x, z, G, rng, long=0., wall=None, rank=1.):
     r = rng.random((5, n)); p2 = noise(x, z, 1.3, 8) * .6 + r[4] * .4; f = noise(x, z, 3.2, 3) * .55 + noise(x, z, 9., 4) * .45; q = noise(x, z, 1.4, 51) * .55 + noise(x, z, 4.6, 52) * .45; g = noise(x, z, 2.3, 53) * .6 + noise(x, z, .7, 54) * .4
     no = (v("beach") > .35) | (v("cover") > .25) | (v("lip") > .5) | (v("slope") > .98) | ((v("hag") > .4) & (r[0] < .8)) | (v("stony") * .85 > r[1]) | (v("bog") > p2) | (v("heath") > p2)
     grazed = ((v("home") > .5) | (v("graze") > p2)) & (long <= f); dry = v("dry"); K = list(KINDS)
-    k = np.where(grazed, np.where(q < .50, K.index("lawn"), K.index("pasture")), np.where(q < .36, K.index("pasture"), K.index("meadow"))); k = np.where((dry + (g - .5) * 1.3 > .80) & ~(v("home") > .5), K.index("old"), k); k = np.where((g > .74) & grazed & (r[2] < .5), K.index("old"), k)
+    k = np.where(grazed, np.where(q < .50, K.index("lawn"), K.index("pasture")), np.where(q < .52, K.index("pasture"), K.index("meadow"))); k = np.where((dry + (g - .5) * 1.3 > .80) & ~(v("home") > .5), K.index("old"), k); k = np.where((g > .74) & grazed & (r[2] < .5), K.index("old"), k)
     hi = .72 + .62 * noise(x, z, .95, 31)
     if wall is not None:
         w = wall > .35 + .4 * r[3]; k = np.where(w & (r[2] < .85 * rank), np.where(g > .62, K.index("old"), K.index("rough")), k); hi = np.where(w, .7 + .5 * r[0], hi)

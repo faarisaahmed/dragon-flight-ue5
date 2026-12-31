@@ -272,7 +272,7 @@ def land_material(L=None, wet=0., tide=False):
         q = t.new("ShaderNodeNewGeometry").outputs["Position"]; s = t.new("ShaderNodeSeparateXYZ"); t.link(q, s.inputs[0]); zz = t.math("ADD", s.outputs[2], t.math("MULTIPLY", t.math("SUBTRACT", noise_node(t, q, 2.2), .5), .9)); d_ = t.math("SUBTRACT", 1., t.ramp(zz, .75, 1.15)); g_ = t.math("MULTIPLY", t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(zz, .25, .7)), t.ramp(noise_node(t, q, .7), .45, .62)), .65)
         col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("MULTIPLY", d_, .55))); col = t.mix(g_, col, (.030, .034, .010, 1.)); ro = t.math("SUBTRACT", ro, t.math("MULTIPLY", d_, .42))
     if L is not None and L.wear is not None:
-        pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; r = L.wear; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-r.x0 / r.span, 1 + r.z0 / r.span, 0); mp.inputs["Scale"].default_value = (1 / r.span,) * 3; t.link(pos, mp.inputs[0])
+        pos = t.vec("ADD", t.new("ShaderNodeNewGeometry").outputs["Position"], t.vec("SCALE", col, scale=1e-9)); r = L.wear; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-r.x0 / r.span, 1 + r.z0 / r.span, 0); mp.inputs["Scale"].default_value = (1 / r.span,) * 3; t.link(pos, mp.inputs[0])
         w_ = Raster(r.x0 + r.span / 2, r.z0 + r.span / 2, r.span, r.n); c = r.span / r.n; g = (np.arange(r.n) + .5) * c; w_.a = np.concatenate([L.worn(*np.meshgrid(r.x0 + g, r.z0 + g[k:k + 256])) for k in range(0, r.n, 256)])
         x = t.new("ShaderNodeTexImage"); x.image = w_.image("worn"); x.extension = "EXTEND"; t.link(mp.outputs[0], x.inputs[0])
         s = t.new("ShaderNodeSeparateColor"); t.link(x.outputs[0], s.inputs[0]); w = s.outputs[0]

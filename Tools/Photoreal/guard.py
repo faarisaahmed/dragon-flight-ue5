@@ -18,7 +18,7 @@ import subprocess
 import sys
 import time
 
-MAX_GB, LIGHT_GB, LOW_GB, LOW_JOB_GB = 24, 10, 20, 10
+MAX_GB, LIGHT_GB, LOW_GB, LOW_JOB_GB = (24 if os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") > 30 * 2**30 else 19), 10, 20, 10
 LIGHT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "Data", "Photoreal", "_cache", "light")
 SCRATCH = os.environ.get("PR_SCRATCH", "")
 DRY = "--dry" in sys.argv
