@@ -262,7 +262,8 @@ def turf(K, b, P, rng, g=.45, thick=2.0, steep=1.15, cover=.55, ground=None, lea
     floor = G(ndi.grey_opening(H, 5), 1.0); lim = floor + np.clip(thick * (.55 + .7 * fb(9., 3, 1)), 0, None)
     F = np.minimum(env, lim); F = np.maximum(G(F, 1.1), np.minimum(H + .02, F)); rough = H - floor
     s = np.hypot(*np.gradient(G(F, 1.2), g)); w = cover + .38 * fb(14., 3, 2) + .22 * fb(3., 2, 3)
-    on = (F > H - .05) & (rough < rough_) & (s < steep) & (w > .28) & (H > -50); on = ndi.binary_opening(on, iterations=1); lb, k = ndi.label(on); ar = np.bincount(lb.ravel()) * g * g; on &= ar[lb] > 5.; on = ndi.binary_dilation(on) & (H > -50)
+    on = (F > H - .05) & (rough < rough_) & (s < steep) & (w > .28) & (H > -50) & (H > (P[:, 2].min() + 3.5 if ground is None else -50));                  # none on the flat foot of a piece: it would be a sheet in the air where the land falls away
+    on = ndi.binary_opening(on, iterations=1); lb, k = ndi.label(on); ar = np.bincount(lb.ravel()) * g * g; on &= ar[lb] > 5.; on = ndi.binary_dilation(on) & (H > -50)
     e = ndi.distance_transform_edt(on) * g; F = F + (.10 + .14 * np.clip(fb(1.6, 2, 4) + .4, 0, 1.4)) * np.clip(e / .8, 0, 1) - .30 * np.clip(1 - e / .7, 0, 1); cap = np.where(on, 1e3, H)
     for _ in range(int(5.0 / g)):                                               # towards its edge the soil runs out onto the rock: no sheet that stands in the air
         for ax in (0, 1):

@@ -785,6 +785,27 @@ def noses(H, places, keep, W):
     return [p for p in out if tr is None or tr.query((p["x"], p["z"]))[0] > 24 * p["scale"]]                       # a place of the game stays as it is
 
 
+def hanging(H, A, share=.10):
+    """the buttresses in A whose lower edge stands out over the ground and over every other piece on more than a share of its length -> set of their places in A"""
+    import buried
+    N_ = H.shape[0]; one = np.full(H.shape, -99., np.float32); two = one.copy(); who = np.full(H.shape, -1, np.int32); rim = {}
+    for n, p in enumerate(A):
+        if p["piece"].startswith(("boulder", "talus")):
+            continue
+        big = p["set"] == "hero"; g = hero(p)["top"] if big else buried.grid(p["piece"]); k = g.shape[0] // 2; sc = p["scale"]; r = int((k if big else min(k, 70)) * sc * 1.1 / CELL) + 1; j, i = (p["z"] + S / 2) / CELL, (p["x"] + S / 2) / CELL
+        s0, s1 = slice(max(0, int(j) - r), min(N_, int(j) + r + 2)), slice(max(0, int(i) - r), min(N_, int(i) + r + 2)); yy, xx = np.mgrid[s0, s1]; dz, dx = (yy - j) * CELL, (xx - i) * CELL; y = np.radians(p["yaw"])
+        u, v = (dx * np.cos(y) + dz * np.sin(y)) / sc * (-1 if p.get("mirror") else 1), (-dx * np.sin(y) + dz * np.cos(y)) / sc; jj, ii = np.round(v).astype(int) + k, np.round(u).astype(int) + k; ok = (jj >= 0) & (ii >= 0) & (jj < g.shape[0]) & (ii < g.shape[1])
+        t = np.where(ok, g[np.clip(jj, 0, g.shape[0] - 1), np.clip(ii, 0, g.shape[1] - 1)], -99.); on = t > -50; t = np.where(on, t * sc + p["base"] - p["sink"], -99.).astype(np.float32); a, b, w = one[s0, s1], two[s0, s1], who[s0, s1]; up = t > a; b[:] = np.where(up, a, np.maximum(b, t)); w[up] = n; a[up] = t[up]
+        if p["set"] == "nose":
+            rim[n] = (s0, s1, on & ~ndimage.binary_erosion(on))
+    bad = set()
+    for n, (s0, s1, e) in rim.items():
+        low = A[n]["base"] - A[n]["sink"] - 5. * A[n]["scale"]; under = np.maximum(H[s0, s1], np.where(who[s0, s1] == n, two[s0, s1], one[s0, s1]))
+        if e.any() and (under[e] < low).mean() > share:
+            bad.add(n)
+    return bad
+
+
 def after():
     """on the finished files (python3 placements.py after; the last step of a full run): plots by the plug whose ground came out too steep get a level place, tall cones that still show get buttresses all the way down, and no buttress stands over a place"""
     import buried
@@ -817,6 +838,11 @@ def after():
                 if top < low + 14 or top < 5:
                     break
         A = A + new; B = [q for q in A if q["set"] == "nose"]; off = {id(B[n]) for _, n, _ in buried.over(B, H, S_)}; A = [q for q in A if id(q) not in off]; print(f"  after, round {step}: {len(T)} cones and tents, {len(new)} more buttresses, {len(off)} over a place taken away", flush=True)
+    for step in range(12):                                                    # what is left hanging goes; what stood on it may hang then
+        bad = hanging(H, A)
+        if not bad:
+            break
+        A = [q for n, q in enumerate(A) if n not in bad]; print(f"  after: {len(bad)} buttresses over a drop taken away", flush=True)
     doc["placements"] = A; doc["counts"] = {}
     for p in A:
         doc["counts"][p["piece"]] = doc["counts"].get(p["piece"], 0) + 1

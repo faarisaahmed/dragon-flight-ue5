@@ -109,6 +109,7 @@ def settle(m, W, B, most=3.5, far=90.):
 
 def main():
     dry = "--dry" in sys.argv; f = os.path.join(WORLD, "World.json"); J = json.load(open(f)); W = [p for p in J["village"] if p.get("by") != "scenes/plots.py"]; m = Map(os.path.join(WORLD, "Heightmap_8129.r16")); m4 = Map(os.path.join(WORLD, "Heightmap_4033.r16"))
+    start = m.H.copy()
     if os.path.exists(KEEP):                                                                  # undo the last run where the map still is as it left it
         q = np.load(KEEP)
         for k, a in (("8129", m), ("4033", m4)):
@@ -147,7 +148,32 @@ def main():
     J["village"] = W; keep = {}
     for k, a, o in (("8129", m, old), ("4033", m4, old4)):
         a.H = (np.round(a.H * 32.) / 32.).astype("f4"); i = np.nonzero((a.H != o).ravel())[0]; keep.update({"i" + k: i, "old" + k: o.ravel()[i], "new" + k: a.H.ravel()[i]}); C.write_r16(a.path, a.H); png16(a.path[:-3] + "png", a.H)
-    np.savez_compressed(KEEP, **keep); json.dump(J, open(f, "w"), separators=(",", ":")); sys.exit(1 if len(bad) > 8 else 0)
+    np.savez_compressed(KEEP, **keep); json.dump(J, open(f, "w"), separators=(",", ":")); stones(m, start, W, B); sys.exit(1 if len(bad) > 8 else 0)
+
+
+def stones(m, start, W, B):
+    """the loose stones and boulders follow the ground that was changed under them; those that would lie inside a house are taken out"""
+    was = Map.__new__(Map); was.path, was.H, was.n, was.c = m.path, start, m.n, m.c; H = [b for p, b in zip(W, B) if b is not None and p["kind"] not in FREE]
+    for name in ("field", "stone", "cliff"):
+        f = os.path.join(WORLD, name + "_placements.json"); J = json.load(open(f)); R = J["placements"] if name == "cliff" else J["rows"]; k = [i for i, r in enumerate(R) if name != "cliff" or r["piece"].startswith("boulder")]
+        if name == "cliff":
+            x, z, s = (np.array([R[i][q] for i in k], float) for q in ("x", "z", "scale"))
+        else:
+            x, z, s = (np.array([R[i][q] for i in k], float) for q in (0, 1, 4))
+        d = np.asarray(m.at(x, z)) - np.asarray(was.at(x, z)); out = set(); moved = 0
+        for b in H:
+            for a in np.nonzero(np.hypot(x - b[0], z - b[1]) < max(abs(v) for v in b[3:7]) * .75)[0]:
+                out.add(k[a])
+        for a, i in enumerate(k):
+            if abs(d[a]) > .02:
+                moved += 1
+                if name == "cliff":
+                    R[i]["base"] = round(R[i]["base"] + float(d[a]), 3)
+                else:
+                    R[i][2] = round(R[i][2] + float(d[a]), 2)
+        print(name, "stones: moved with the ground", moved, "| inside a house, taken out", len(out))
+        if moved or out:
+            R = [r for i, r in enumerate(R) if i not in out]; J["placements" if name == "cliff" else "rows"] = R; json.dump(J, open(f, "w"), separators=(",", ":"))
 
 
 def png16(path, H):

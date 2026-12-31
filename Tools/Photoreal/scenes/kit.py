@@ -285,8 +285,8 @@ def sea_material(L, cam, small=.5, deep=(.011, .020, .021), foam=1.):
 
     def nz(wl, det=2, sx=.45, rot=.6, rough=.55):
         n = t.new("ShaderNodeTexNoise"); n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = rough; n.inputs["Scale"].default_value = 1.; mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / wl, sx / wl, 1 / wl); mp.inputs["Rotation"].default_value = (0, 0, rot); t.link(pos, mp.inputs[0]); t.link(mp.outputs[0], n.inputs["Vector"]); return n.outputs[0]
-    gust = t.math("ADD", .30, t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", nz(46., 3, .35, .5), .65), t.math("MULTIPLY", nz(9., 3, .3, .55), .35)), .40, .60), .95)); h = None
-    for wl, amp, rot in ((2.6, .055, .4), (.9, .034, .9), (.34, .020, .2), (.12, .0080, 1.1)):               # amplitude of each in metres; it dies where a pixel is wider than the wave
+    gust = t.math("ADD", .48, t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", nz(46., 3, .35, .5), .65), t.math("MULTIPLY", nz(9., 3, .3, .55), .35)), .40, .60), .95)); h = None
+    for wl, amp, rot in ((2.6, .055, .4), (.9, .034, .9), (.34, .030, .2), (.12, .0130, 1.1)):               # amplitude of each in metres; it dies where a pixel is wider than the wave
         v = t.math("MULTIPLY", t.math("MULTIPLY", nz(wl, 2, .55, rot), amp), t.math("SUBTRACT", 1., t.ramp(dist, wl * 90, wl * 420))); h = v if h is None else t.math("ADD", h, v)
     bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1.; bp.inputs["Distance"].default_value = 1.; t.link(t.math("MULTIPLY", t.math("MULTIPLY", h, gust), small * 2.), bp.inputs["Height"])
     n, c = 1024, 1.; r = min(L.e * .49, 900.); c = 2 * r / n; cx, cz = L.x0 + L.e / 2, L.z0 + L.e / 2; cx, cz = np.clip(cam[0], cx - L.e / 2 + r, cx + L.e / 2 - r), np.clip(cam[1], cz - L.e / 2 + r, cz + L.e / 2 - r)
@@ -489,7 +489,7 @@ def village(L, x, z, r, span=160., skip=(), wide=1.15, paths=True, n=2048, view=
         P = [p for p in P if seen(view, view[2], view[3], p["x"], p["z"], p.get("r", 9.) + 3)]
     for p in P:
         reseat(L, p)
-        put(p["mesh"] + ("" if not view else lod if math.hypot(p["x"] - view[0], p["z"] - view[1]) > full else "~mid"), T(p["x"], p["z"], p["z0"], p["turn"], p.get("s", 1)), "house"); a = rad(p["turn"]); lo, hi = box(next((k for k in (p["mesh"], p["mesh"] + "~mid", p["mesh"] + "~lite", p["mesh"] + "~far") if k in BASE), p["mesh"]))
+        away = math.hypot(p["x"] - view[0], p["z"] - view[1]) if view else 0; put(p["mesh"] + ("" if not view else "~mid" if away <= full else lod if away < 170 else "~far"), T(p["x"], p["z"], p["z0"], p["turn"], p.get("s", 1)), "house"); a = rad(p["turn"]); lo, hi = box(next((k for k in (p["mesh"], p["mesh"] + "~mid", p["mesh"] + "~lite", p["mesh"] + "~far", p["mesh"]) if k in BASE), p["mesh"]))
         if p["kind"] not in ("square", "garth", "netrack", "faering", "jetty", "deedpost"):
             L.floor.box(p["x"], p["z"], a, lo + .7, hi - .7); L.wall.box(p["x"], p["z"], a, lo - .25, hi + .25)
         w = lambda q: (p["x"] + q[0] * math.cos(a) - q[1] * math.sin(a), p["z"] - (q[0] * math.sin(a) + q[1] * math.cos(a)))  # noqa: E731
@@ -592,7 +592,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
     inn = lambda x, z, m: ((x - x0) * math.sin(hd) - (z - z0) * math.cos(hd)) > cw * np.hypot(x - x0, z - z0) - m  # noqa: E731
 
     def colour(o, name, size):
-        k = TV.K.get((TV.kind_of("PL_" + name) or "none") + str(size)); o.color = (*(1 / max(q, 1e-3) for q in k), 1) if k else (0, 0, 0, 1); o["meadow"] = 1
+        k = TV.K.get((TV.kind_of("PL_" + name) or "none") + str(size)); g_ = (1.10, 1., .74) if name.startswith(("fescue", "tussock")) else (1., 1., 1.); o.color = (*(w_ / max(q, 1e-3) for q, w_ in zip(k, g_)), 1) if k else (0, 0, 0, 1); o["meadow"] = 1              # the long grass keeps its straw: its leaf shines blue under a grey sky
 
     def sown(x, z, w, meshes, yaw, s, sz, size, lift=-.012):
         """meshes: (name, mesh) for each point"""
@@ -609,10 +609,11 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
             if size == 1 and (q[0] == "bog" or math.hypot(x - x0, z - z0) < 7.):
                 me = me.copy(); c_ = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", c_); c_ = c_.reshape(-1, 3); u, v = c_[:, 0] - .5, c_[:, 1] - .5; e = np.maximum(np.abs(u), np.abs(v)); wx, wy = x + a * u - b_ * v, -z + b_ * u + a * v; g = np.linspace(-.95, .95, 24); GX, GZ = np.meshgrid(x + g, z + g); H = L.height(GX, GZ)
                 i_, j_ = np.clip((wx - x + .95) / 1.9 * 23, 0, 22.99), np.clip((-wy - z + .95) / 1.9 * 23, 0, 22.99); i0, j0 = i_.astype(int), j_.astype(int); fu, fv = i_ - i0, j_ - j0; h = (H[j0, i0] * (1 - fu) + H[j0, i0 + 1] * fu) * (1 - fv) + (H[j0 + 1, i0] * (1 - fu) + H[j0 + 1, i0 + 1] * fu) * fv
-                c_[:, 0], c_[:, 1], c_[:, 2] = wx - x, wy + z, h - float(H.mean()) + c_[:, 2] * s * rng.uniform(.8, 1.05) - .012 - .11 * np.clip((e - .34) / .16, 0, 1) ** 1.5; me.vertices.foreach_set("co", c_.astype("f4").ravel()); me.update(); M = Matrix.Translation((x, -z, float(H.mean())))
+                t_ = np.clip((.5 * e + .5 * np.hypot(u, v) - .17 - .10 * noise(wx, wy, .35, 13)) / .24, 0, 1); t_ = t_ * t_ * (3 - 2 * t_); lift_ = c_[:, 2] * s * rng.uniform(.8, 1.05)
+                c_[:, 0], c_[:, 1], c_[:, 2] = wx - x, wy + z, h - float(H.mean()) + (lift_ * (1 - .97 * t_) - .012 - .07 * t_ if q[0] == "bog" else lift_ - .012 - .11 * np.clip((e - .34) / .16, 0, 1) ** 1.5); me.vertices.foreach_set("co", c_.astype("f4").ravel()); me.update(); M = Matrix.Translation((x, -z, float(H.mean())))
             else:
                 u, v = (q_.ravel() for q_ in np.meshgrid((-.48 * size, 0, .48 * size), (-.48 * size, 0, .48 * size))); h9 = L.height(x + u, z - v); fx_, fy, f0 = np.linalg.lstsq(np.stack([u, v, np.ones(9)], 1), h9, rcond=None)[0]; miss = float(np.abs(fx_ * u + fy * v + f0 - h9).max())
-                M = Matrix.Translation((x, -z, float(f0) - min(miss, .3) * .6 - (.05 if size > 1 else .03))) @ Vector((0, 0, 1)).rotation_difference(Vector((-fx_, -fy, 1)).normalized()).to_matrix().to_4x4() @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(s, 4) @ Matrix.Translation((-.5, -.5, 0) if size == 1 else (0, 0, 0))
+                M = Matrix.Translation((x, -z, float(f0) - min(miss, .3) * .8 - (.05 if size > 1 else .03))) @ Vector((0, 0, 1)).rotation_difference(Vector((-fx_, -fy, 1)).normalized()).to_matrix().to_4x4() @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(s, 4) @ Matrix.Translation((-.5, -.5, 0) if size == 1 else (0, 0, 0))
             o = bpy.data.objects.new("PL_" + nm, me); bpy.context.scene.collection.objects.link(o); o.matrix_world = M; o.pass_index = int(size == 1); colour(o, nm, size); got["tile"] += 1
 
     def kinds(x, z, big):
@@ -972,7 +973,7 @@ def guano(cam, r=420.):
         if not b or m.get("guano") or not b.inputs["Base Color"].links:
             continue
         m["guano"] = 1; t = TV.NT(m); g = t.new("ShaderNodeNewGeometry"); pos = g.outputs["Position"]; mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1., 1., .07); t.link(pos, mp.inputs[0]); s = t.new("ShaderNodeSeparateXYZ"); t.link(pos, s.inputs[0]); up = t.new("ShaderNodeSeparateXYZ"); t.link(g.outputs["Normal"], up.inputs[0])
-        run = t.ramp(noise_node(t, mp.outputs[0], .55, 4), .54, .72); patch = t.ramp(noise_node(t, pos, 26., 3), .47, .60); flat = t.math("MULTIPLY", t.ramp(up.outputs[2], .45, .8), t.ramp(noise_node(t, pos, .5, 4), .42, .60)); f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MAXIMUM", run, flat), patch), t.math("MULTIPLY", t.ramp(s.outputs[2], 7., 14.), .72))
+        run = t.ramp(noise_node(t, mp.outputs[0], .55, 4), .50, .64); patch = t.ramp(noise_node(t, pos, 26., 3), .43, .56); flat = t.math("MULTIPLY", t.ramp(up.outputs[2], .45, .8), t.ramp(noise_node(t, pos, .5, 4), .42, .60)); f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MAXIMUM", run, flat), patch), t.math("MULTIPLY", t.ramp(s.outputs[2], 7., 14.), .80))
         c = b.inputs["Base Color"]; t.link(t.mix(f, c.links[0].from_socket, (.52, .50, .45, 1.)), c); n += 1
     print("white on", n, "rock materials", flush=True)
 
@@ -1119,7 +1120,36 @@ def tests():
     print("biggest:", ", ".join(f"{m.name} {len(m.polygons) / 1e6:.2f}" for m in sorted((m for m in bpy.data.meshes if m.users), key=lambda m: -len(m.polygons))[:26]), flush=True)
 
 
+def shed(wide=1920, per=2.2, least=30000):
+    """no mesh keeps more triangles than the picture can show (per = triangles for each pixel its box covers from its nearest user), and what lies out of sight behind the camera goes: the memory of the picture halves. The game does this with Nanite"""
+    from mathutils import Vector
+    T0_ = time.time(); sc = bpy.context.scene; bpy.context.view_layer.update(); cam = sc.camera; C = cam.matrix_world.translation; look = -(cam.matrix_world.to_3x3() @ Vector((0, 0, 1))); f = wide / (2 * math.tan(cam.data.angle_x / 2)); half = cam.data.angle_x / 2; use = {}; gone = []; t0 = t1 = 0
+    for o in list(sc.objects):
+        if o.type != "MESH" or o.name.startswith(("water", "Water", "fan", "near", "far", "smoke")) or o.data.shape_keys or o.modifiers or o.parent:
+            continue
+        B = [o.matrix_world @ Vector(b) for b in o.bound_box]; m = sum(B, Vector()) / 8; r = max((b - m).length for b in B); v = m - C; d = v.length
+        if d - r > 60. and v.angle(look) - math.asin(min(1., r / d)) > half + .45 and d > 12 * r:
+            gone.append(o); continue
+        d = max(d - r, .5); q = use.setdefault(o.data.name, [0., []]); q[0] = max(q[0], f / d * o.matrix_world.to_scale().x); q[1].append(o)
+    n_gone = len(gone); bpy.data.batch_remove(gone); side = bpy.data.scenes.new("side")                     # a scene of its own, or every piece would wait for the whole world
+    for n, (px, obs) in use.items():
+        me = bpy.data.meshes[n]; k = len(me.polygons); t0 += k
+        if k > least and not n.startswith("PL_"):
+            co = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", co); e = np.sort(np.ptp(co.reshape(-1, 3), 0)); want = max(least, per * float(e[1] * e[2]) * px * px)
+            if want < .8 * k:
+                o = bpy.data.objects.new("slim", me); side.collection.objects.link(o); md = o.modifiers.new("d", "DECIMATE"); md.ratio = want / k; md.use_collapse_triangulate = True; vl = side.view_layers[0]; vl.update(); dg = vl.depsgraph; new = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg); bpy.data.objects.remove(o)
+                for o in obs:
+                    o.data = new
+                bpy.data.meshes.remove(me); new.name = n; k = len(new.polygons)
+        t1 += k
+    bpy.data.scenes.remove(side); print(f"shed: {t0 / 1e6:.1f} -> {t1 / 1e6:.1f} M triangles, {n_gone} things out of sight, {time.time() - T0_:.0f} s", flush=True)
+
+
 def shoot(out):
     if PREP:
         print("figures ready"); return
-    haze_all(); lean(); tests(); fx._IMG.clear(); WJ.clear(); CLIPS and CLIPS.clear(); bpy.data.orphans_purge(do_recursive=True); gc.collect(); mem("before the picture"); S.render(out)
+    haze_all(); lean(); shed(); tests(); fx._IMG.clear(); WJ.clear(); CLIPS and CLIPS.clear(); bpy.data.orphans_purge(do_recursive=True); gc.collect(); mem("before the picture")
+    for im in bpy.data.images:                                                                 # the masks made here go into the file
+        if im.source == "GENERATED" and im.users and not im.packed_file:
+            im.update(); im.pack()
+    f = os.path.join(CACHE, "shot_" + os.path.basename(out)[:-4] + ".blend"); bpy.context.scene.render.filepath = out; bpy.ops.wm.save_as_mainfile(filepath=f, compress=True, relative_remap=False, check_existing=False); print("picture ready to take:", f, round(os.path.getsize(f) / 1e6), "MB", flush=True)          # shot.py takes it in a fresh Blender: the importers leave 5 GB behind

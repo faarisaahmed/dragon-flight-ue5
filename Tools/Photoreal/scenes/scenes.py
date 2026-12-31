@@ -2,7 +2,8 @@
 
   python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/scenes/lite.py -- <names>        far LODs of the houses (also --mid, --far, --full); once, and after a house changed
   python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/scenes/scenes.py -- <scene> x --prep     poses the people and animals on today's ground and stores them
-  python3 Tools/Photoreal/bl.py Tools/Photoreal/scenes/scenes.py -- <scene> <out.png> [--res 960x540] [--samples 48] [--cam k] [--bare]
+  python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/scenes/scenes.py -- <scene> <out.png> [--res 960x540] [--samples 48] [--cam k] [--bare]     puts it together
+  python3 Tools/Photoreal/bl.py Tools/Photoreal/scenes/shot.py -- <name of out.png>            takes the picture
 
 lane: Ketilshofn between the turf houses   camp: the hunters' camp on Lundr at dusk (cam 2 the fire, cam 0 the nets)   harbour, flight: Vardvik   birds: Fuglabjarg   moor: sheep by a stream on Vardey
 --bare: without the plants, for quick looks at the placing. It renders on the CPU (DEV=GPU for the graphics card, which needs 5-10 GB more).
@@ -133,19 +134,19 @@ def rocks(L, cam, mat, far=1500.):
 
 
 def harbour(a):
-    """Vardvik from a boat in the harbour, half an hour after sunrise: jetty, square, drawn-up boats, people at work, sheep on the slope"""
-    os.environ.setdefault("HERO", "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, eye, lens = [(66., -2262., 347., 1.5, 28), (35., -2291., 39., 1.45, 29)][a.cam]
-    K.sky("low", heading=118., sun=6.5, el=12., strength=.95, exposure=.55, haze=2600., H=110., eye=1.5, glow=.30, lamp=(1., .74, .48), angle=1.1, sat=.75)
+    """Vardvik from a boat in the harbour in the last sun, which reaches it only over the open sea in the south-west: jetty, square, drawn-up boats, people at work, sheep on the slope"""
+    os.environ.setdefault("HERO", "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, eye, lens = [(57., -2284., 341., 2.5, 29), (35., -2291., 39., 1.45, 29)][a.cam]
+    K.sky("low", heading=224., sun=7., el=12., strength=.85, exposure=.80, haze=3200., H=110., eye=1.5, glow=.30, lamp=(1., .68, .40), angle=1.1, sat=.75)
     L = K.Ground(HM, cx - 1100, cz - 1500, 2200); P = K.village(L, 40, -2370, 620, span=420., n=2800, view=(cx, cz, head, 38), full=1.)
     J = near(P, 70, -2317); deck = J["z0"] + 1.10; print("deck above the water", round(deck, 2), flush=True); S = K.stand
     boat = lambda n, x, z, t, d, roll=0.: K.put(n, K.T(x, z, -d, t, 1.), "boat")  # noqa: E731
-    boat("faering_afloat_a", 46., -2288.5, 200., .29); boat("faering_afloat_a", 34., -2312.5, 130., .27); boat("sexaering_a~lite", *at(J, 17.5, 3.6), J["turn"] + 3, .36); boat("knarr_a~lite", 22., -2331. + 8, 28., 1.05)
+    boat("faering_afloat_a", 44., -2307., 215., .29); boat("faering_afloat_a", 32., -2330., 130., .27); boat("sexaering_a~lite", *at(J, 17.5, 3.6), J["turn"] + 3, .36); boat("knarr_a~lite", 22., -2331. + 8, 28., 1.05)
     for n, u, v, t in (("dress_barrels_a", 3., 1.0, 10), ("dress_creels_a", 14.5, -1.0, 80), ("dress_ropes_a", 20.5, 1.1, 190)):
         K.put(n, K.T(*at(J, u, v), deck, J["turn"] + t, 1.), "thing")
     S(L, "dress_netheap_a~lite", 59.5, -2333.5, 30.); S(L, "dress_codrack_a~lite", 75.5, -2338.5, 100.); S(L, "dress_tools_a", 72., -2322.5, 40.); S(L, "dress_creels_a", 57.2, -2331.6, 200.)
     K.people(L, [                                                                             # three knots of people, each round one thing: the boat coming in, the nets, the fish rack
-        dict(who="oldman", clip="call_wave", f=45, at=at(J, 21.0, .5), to=(46., -2288.5), h=deck),
-        dict(who="woman", clip="idle_f", f=120, at=at(J, 19.6, -.3), to=(46., -2288.5), h=deck),
+        dict(who="oldman", clip="call_wave", f=45, at=at(J, 21.0, .5), to=(44., -2307.), h=deck),
+        dict(who="woman", clip="idle_f", f=120, at=at(J, 19.6, -.3), to=(44., -2307.), h=deck),
         dict(who="gaelwoman", clip="fidget_f_scratch", f=60, at=at(J, 8.5, .3), to=at(J, 20., .3), h=deck),
         dict(who="oldman", clip="kneel_tend", f=16, at=(60.4, -2331.4), to=(59.5, -2333.5), gaze=(59.5, -2333.5, .3)),
         dict(who="woman", clip="idle_b", f=90, at=(58.0, -2331.0), to=(59.7, -2332.6), gaze=(60.4, -2331.8, .9), s=.97),
@@ -161,8 +162,8 @@ def harbour(a):
     if not K.PREP:
         L.mesh((cx, cz, h, head), h, K.fov(lens), mat); rocks(L, (cx, cz, h, head), mat); K.water(L, (cx, cz, h, head), amp=.022, wave=3.2, wind=70., small=.6); K.strand(L, (cx, cz), head, half=44., reach=150., n=90000)
     if not a.bare:
-        K.grass(L, (cx - 12., cz - 62., 4.), head, near=30., reach=150., cut=0., wide=85., long=.3)
-    K.camera(cx, cz, h, head, 2.2, lens, 8., 45.); K.shoot(a.out)
+        K.grass(L, (cx - 14., cz - 50., 4.), head, near=0., reach=150., cut=0., wide=85., long=.3)
+    K.camera(cx, cz, h, head, 1., lens, 8., 45.); K.shoot(a.out)
 
 
 def rel(cam, u, v, w):
@@ -224,7 +225,7 @@ def ledges(cam, n=2600, seed=3, wide=.85, tall=.6, far=230., close=75.):
 def birds(a):
     """the west cliffs of Fuglabjarg in afternoon sun: gannets round the camera, birds on every shelf, puffins on the turf"""
     from mathutils import Matrix
-    cx, cz, head, h, lens, pit = [(-6062., -15995., 320., 122., 28, -4.), (-6180., -16080., 122., 110., 28, -3.), (-6330., -16280., 330., 135., 28, -5.)][a.cam]
+    cx, cz, head, h, lens, pit = [(-6150., -16172., 326., 92., 28, -5.), (-6180., -16080., 122., 110., 28, -3.), (-6330., -16280., 330., 135., 28, -5.)][a.cam]
     K.sky("sun", heading=238., sun=4.0, el=33., strength=1., exposure=.5, haze=11000., H=420., eye=h, glow=.15)
     L = K.Ground(HM, cx - 1300, cz - 1500, 2600); mat = K.land_material(L); c = (cx, cz, h, head)
     R = [(*k, *rel(c, *q), *w) for k, q, w in ((("Gannet", "glide"), (-2.3, 8.0, .7), (62, 1, 14)), (("Gannet", "bank"), (6.5, 17., 3.2), (330, 0, 34)), (("Gannet", "up"), (-9., 24., -3.5), (95, 4, -5)), (("Gannet", "glide"), (3., 38., -8.), (25, -3, -16)), (("Gannet", "down"), (-15., 46., 6.), (200, 2, 8)),
@@ -236,11 +237,13 @@ def birds(a):
     if not a.prep:
         L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1500.); K.guano(c); K.water(L, c, amp=.22, wave=16., wind=120., small=.8); K.camera(cx, cz, h, head, pit, lens); bpy.context.view_layer.update(); n = {}
         if not a.bare:
-            for p, d, nm in ledges(c, 9000, far=480.):
+            for p, d, nm in ledges(c, 14000, far=420., close=190.):
                 turf = L.at(L.gx, p.x, -p.y) ** 2 + L.at(L.gz, p.x, -p.y) ** 2 < .7 and not nm.startswith(("b", "cliff", "column", "flow")); r = rng.random(); t = float(K.noise(p.x, p.y, 34., 2)) + .5 * float(K.noise(p.z, p.x, 13., 5)) - .25              # each kind keeps to its own shelves
                 if turf:
-                    if d > 120 or rng.random() < .45:
+                    if d > 150 or rng.random() < .3:
                         continue
+                    k = "puffin_standing"
+                elif d < 150 and float(K.noise(p.x, p.y, 11., 9)) > .56:                      # puffins keep to the turf at the rim, in companies
                     k = "puffin_standing"
                 else:
                     k = ("gannet_sitting" if r < .55 else "gannet_standing") if t < .47 else ("kittiwake_on_nest" if r < .75 else "kittiwake_standing") if t < .60 else ("guillemot_row" if r < .8 else "guillemot_row")
@@ -252,7 +255,7 @@ def birds(a):
 
 def moor(a):
     """sheep on the moor by a stream, the fells behind, overcast"""
-    x, z, head, side, lens = [(-1660., -5190., 138., 4., 26), (-14979., 9157., 319., -8., 28), (-1902., 13272., 206., 8., 28), (12995., 17152., 62., -8., 28)][a.cam]
+    x, z, head, side, lens = [(-1668.6, -5183.5, 162., 4., 26), (-14979., 9157., 319., -8., 28), (-1902., 13272., 206., 8., 28), (12995., 17152., 62., -8., 28)][a.cam]
     d = math.radians(head); cx, cz = x - 24 * math.sin(d) + side * math.cos(d), z + 24 * math.cos(d) + side * math.sin(d)
     L = K.Ground(HM, cx - 1100, cz - 1100, 2200); h = L.z(cx, cz) + 1.9; c = (cx, cz, h, head); K.sky("overcast", heading=head + 70, strength=1., exposure=.85, haze=8500., H=500., eye=h)
     mat = K.land_material(L); S = []

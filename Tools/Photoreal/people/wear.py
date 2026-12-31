@@ -431,7 +431,7 @@ def dress(cid):
         BD.round_hem(g["jerkin"])
     main = next(n for n in MAIN if n in g); S0 = B.skinmats(s.start); m = g[main]
     unpleat(m, wz, sew=fem)
-    hem = L["ankle_z"] + 0.17 if fem else kn + 0.07                                # a working woman's kirtle ends at the calf; the men's coats a hand above the knee
+    hem = L["ankle_z"] + 0.075 if fem else kn + 0.07                               # a kirtle to the ankle bone (shorter, it cannot reach over the knees and down the shins when she sits); the men's coats a hand above the knee
     pan = np.zeros(len(m["x"]), int); pan[m["F"].ravel()] = np.repeat(m["pid"], 3); sk = np.array([not str(p).startswith("sleeve") for p in m["panels"]]); BD.trim(m, np.where(sk[pan], m["bind"][:, 2] - hem, 1.0), pan, 0.0040)
     q = s.sheet(main, m, 0.0165 if fem else 0.0155); s.armholes(main); x, W = q["x"], q["W"]; arm = W[:, arms].sum(1); belt = (np.abs(x[:, 2] - wz) < 0.014) & (arm < 0.2); neck = (np.hypot(x[:, 0], x[:, 1] - nk[1]) < 0.12) & (x[:, 2] > nk[2] - 0.05)
     s.sim(main, (x[:, 2] > wz - 0.014) | (arm > 0.2), first=belt | neck, only_idle=True); s.unfold(main, wz + 0.03); hang(s, main, wz, fem); lay = [main]; free = (q["T"][s.i0][:, 2] < wz - 0.03) & (arm < 0.2); hem = np.percentile(q["T"][s.i0][free][:, 2], 3)
