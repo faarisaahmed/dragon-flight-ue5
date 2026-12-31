@@ -188,7 +188,7 @@ def flight(a):
     """Vardvik as the rider sees it at about 100 m: the bay, the farms with their smoke, the jarl's garth"""
     os.environ.setdefault("HERO", "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, h, lens, pit = [(-45., -1335., 27., 126., 24, -8.), (300., -1440., 38., 190., 30, -19.)][a.cam]
     K.sky("sun", heading=172., sun=3.4, el=36., strength=1., exposure=.6 if a.cam == 0 else .3, haze=15000., H=500., eye=h, glow=.12)
-    L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); P = K.village(L, 60, -1950, 1050, span=2100., n=4096, view=(cx, cz, head, 41), full=1., lod="~far" if a.cam == 0 else "~lite", wide=.8)
+    L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); P = K.village(L, 60, -1950, 1050, span=2100., n=4096, view=(cx, cz, head, 41), full=1., lod="~far", wide=.8)
     boat = lambda n, x, z, t, d: K.put(n, K.T(x, z, -d, t, 1.), "boat")  # noqa: E731
     boat("knarr_a~lite", 82., -1560., 150., .5); boat("knarr_a~far", 60., -2240., 60., .5)
     for x, z, t in ((40., -1660., 80.), (96., -1705., 200.), (150., -1700., 120.), (30., -2210., 20.)):

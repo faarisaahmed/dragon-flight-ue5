@@ -21,14 +21,12 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   apron of fallen blocks and turf creeping up the ledges. No rock anywhere may read as masonry. The land review judges this by name;
   whoever works on the land or the final scenes after that review fixes it, keeping the plug's place and rough height.
 
-- **Land repair, second pass (31 December, from 01:00).** Fresh eyes failed the new plug: from 300 m and closer it is stacked square
-  blocks, a "step pyramid" or "ruined temple", and smooth cones of bare land still stand at the sea-bird cliffs and beside the plug.
-  One worker is changing rock, cliffs, height maps and placements again. The file `Data/Photoreal/_cache/land_ready` was taken away on
-  purpose; that worker makes it again when maps, placements, meshes and manifest agree. Whoever finishes the final scenes: do
-  everything that is not land first (people, clothes, animals, boats, light, village lane, hunters' camp), then wait for the file
-  (now and then with one long wait, not with many short ones), read the land manifest again, load the land afresh and render scenes
-  1, 2, 4 and 5 anew. The pictures of 30 and 31 December before the file show the old land. If it is not there after five hours, go on
-  with what there is and say so. Reviewers of the scenes: judge the land in those pictures as the old land.
+- **Cleanup round (31 December, from 09:30).** The six scenes in `_review/scenes/` are the state everyone starts from; the new plug
+  no longer reads as a castle, so keep its form. This round only repairs what still gives the pictures away; do not start anything
+  again from the beginning and do not restyle. Two workers at a time: one on the land, one on the people; then the scenes are drawn
+  again. After any change to the height maps run `scenes/plots.py`, then `scenes/paths.py --apply` (houses must neither hang nor
+  drown), and after `placements.py` also `fallpath.py` and `waters.py`. Swap finished files in at the end, in one go. In the shared
+  scratch folder use a sub-folder of your own, never generic file names.
 - **The disk is nearly full (18 to 30 GB free).** Under 20 GB the guard stops the biggest job over 10 GB. Keep jobs under 10 GB, one
   heavy job at a time, and delete your own test renders and temporary .blend files as soon as you have looked at them. Never delete
   anything you did not make.

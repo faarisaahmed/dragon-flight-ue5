@@ -798,6 +798,11 @@ def fkey(L, lod, r):
     x, z = r["at"]; return keyed("p", lod, r, [L.z(x + a, z + b) for a, b in ((0, 0), (.4, 0), (0, .4), (-.4, 0), (0, -.4))])          # posed anew when the ground under it changes
 
 
+def files_of(who):
+    """a figure posed from an older export of the person is posed anew"""
+    d = os.path.join(PR, "People"); return [os.path.join(d, f) for f in (f"{who}_LOD0.fbx", f"islander_{who}_LOD0.fbx", f"tiund_{who}_LOD0.fbx") if os.path.exists(os.path.join(d, f))]
+
+
 def keep(key, objs):
     """figures are posed in a run of their own (scenes.py --prep) and stored: the importers leave gigabytes behind"""
     os.makedirs(FOLK, exist_ok=True); bpy.data.libraries.write(os.path.join(FOLK, key + ".blend"), set(objs), path_remap="ABSOLUTE", compress=True)
@@ -823,11 +828,11 @@ def people(L, rows, lod=0):
     if not PREP:
         out = []; seen = set()
         for r in rows:
-            q = kept(fkey(L, lod, r)); assert q, "run --prep first"; out += q; k = (r["who"], r["clip"], r["f"]); assert k not in seen, "the same figure in the same pose twice"; seen.add(k)
+            q = kept(fkey(L, lod, r), files_of(r["who"])); assert q, "run --prep first"; out += q; k = (r["who"], r["clip"], r["f"]); assert k not in seen, "the same figure in the same pose twice"; seen.add(k)
         return out
     from body import Body
     rows = [dict(r, key=fkey(L, lod, r)) for r in rows]
-    if all(kept(r["key"], [HERE + "/kit.py"] if 0 else []) for r in rows) and not os.environ.get("FRESH"):
+    if all(kept(r["key"], files_of(r["who"])) for r in rows) and not os.environ.get("FRESH"):
         print("people: made before", flush=True); return []
     rows = [dict(r, who=(r["who"] if "_" in r["who"] else ("islander_" if r["who"] in ("woman", "oldman", "gaelwoman") else "tiund_") + r["who"])) for r in rows]; seen = set(); out = []
     for key in sorted({(r["who"], r.get("lod", lod)) for r in rows}):
@@ -1157,9 +1162,9 @@ def shed(wide=1920, per=2.2, least=30000):
         d = max(d - r, .5); q = use.setdefault(o.data.name, [0., []]); q[0] = max(q[0], f / d * o.matrix_world.to_scale().x); q[1].append(o)
     n_gone = len(gone); bpy.data.batch_remove(gone); side = bpy.data.scenes.new("side")                     # a scene of its own, or every piece would wait for the whole world
     for n, (px, obs) in use.items():
-        me = bpy.data.meshes[n]; k = len(me.polygons); t0 += k
-        if k > least and not n.startswith("PL_"):
-            co = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", co); e = np.sort(np.ptp(co.reshape(-1, 3), 0)); want = max(least, per * float(e[1] * e[2]) * px * px)
+        me = bpy.data.meshes[n]; k = len(me.polygons); t0 += k; least_ = 150000 if obs[0].name.startswith(("house", "boat", "bird", "animal")) else least                                  # thatch and turf are skins of loose leaves: they tear when they are cut too far down
+        if k > least_ and not n.startswith("PL_"):
+            co = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", co); e = np.sort(np.ptp(co.reshape(-1, 3), 0)); want = max(least_, per * float(e[1] * e[2]) * px * px)
             if want < .8 * k:
                 o = bpy.data.objects.new("slim", me); side.collection.objects.link(o); md = o.modifiers.new("d", "DECIMATE"); md.ratio = want / k; md.use_collapse_triangulate = True; vl = side.view_layers[0]; vl.update(); dg = vl.depsgraph; new = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg); bpy.data.objects.remove(o)
                 for o in obs:
