@@ -129,7 +129,26 @@ def flock(L, seed, middle, r, n, kinds, slope=.75, keep=None, s=(.94, 1.06)):
     print("sheep", len(got), flush=True); return got
 
 
+def unlike(what, start, a, b, low=None):
+    """no two alike: every thing of a kind gets its own colour between a and b (the game: a random number per instance into the material). what: how its name begins, start: how its materials begin; low: (height, colour) - below that height dirtier"""
+    n = 0
+    for m in {q.material for o in bpy.context.scene.objects if o.type == "MESH" and o.name.startswith(what) for q in o.material_slots if q.material}:
+        if not any(k in m.name for k in start) or m.get("unlike"):
+            continue
+        for p in [q for q in m.node_tree.nodes if q.type == "BSDF_PRINCIPLED" and q.inputs["Base Color"].links]:
+            t = K.TV.NT(m); i = t.new("ShaderNodeObjectInfo").outputs["Random"]; k = t.mix(i, (*a, 1.), (*b, 1.)); k = t.vec("SCALE", k, scale=t.math("ADD", .84, t.math("MULTIPLY", t.math("FRACT", t.math("MULTIPLY", i, 7.31)), .32)))
+            if low:
+                z = t.new("ShaderNodeSeparateXYZ"); g = t.new("ShaderNodeTexCoord"); t.link(g.outputs["Generated"], z.inputs[0]); q = K.noise_node(t, t.new("ShaderNodeNewGeometry").outputs["Position"], .16, 4); k = t.mix(t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(t.math("ADD", z.outputs[low[0]], t.math("MULTIPLY", t.math("SUBTRACT", q, .5), .7)), .22, .62)), .8), k, t.vec("MULTIPLY", k, low[1]))
+            t.link(t.vec("MULTIPLY", p.inputs["Base Color"].links[0].from_socket, k), p.inputs["Base Color"]); m["unlike"] = 1; n += 1
+    print("unlike:", what, n, "materials", flush=True)
+
+
 SHEEP = ["sheep_ewe_graze", "sheep_ewe_stand", "sheep_lamb_graze", "sheep_ewe_lie", "sheep_ram_graze", "sheep_lamb_stand", "sheep_ewe_graze", "sheep_lamb_lie", "sheep_ram_stand"]
+
+
+def woolly():
+    """wool as it is on the moor: off-white to peat-stained, darker at the belly and legs, no two the same"""
+    unlike("sheep_", ("_wool", "_skin"), (.66, .60, .50), (.92, .88, .79), low=(2, (.66, .57, .45)))
 
 
 def air(rows):
@@ -165,7 +184,7 @@ def harbour(a):
         dict(who="woman", clip="idle_b", f=90, at=(58.0, -2331.0), to=(59.7, -2332.6), gaze=(60.4, -2331.8, .9), s=.97),
         dict(who="gaelwoman", clip="idle_f", f=20, at=(73.6, -2335.6), to=(74.8, -2336.6), gaze=(74.8, -2336.6, 1.55)),
         dict(who="oldman", clip="idle_old", f=210, at=(74.9, -2336.7), to=(73.6, -2335.6), gaze=(73.6, -2335.6, 1.5))])
-    flock(L, 4, (93, -2358), 26, 13, SHEEP); flock(L, 9, (58, -2388), 30, 12, SHEEP)
+    flock(L, 4, (93, -2358), 26, 13, SHEEP); flock(L, 9, (58, -2388), 30, 12, SHEEP); woolly()
     air([("Kittiwake", "glide", 45., -2305., 7.5, 300, 3, 14), ("Kittiwake", "up", 57., -2318., 10., 250, 6, -8), ("Kittiwake", "bank", 36., -2315., 5.2, 120, 0, 30), ("Kittiwake", "down", 64., -2340., 14., 20, 4, 5), ("Kittiwake", "glide", 28., -2330., 12., 80, 0, -18)])
     if not K.PREP:
         q = K.top(*at(J, 23.0, -1.9)); print("gull on the post", [round(float(v), 2) for v in q], "deck", round(deck, 2)); K.put("kittiwake_standing", K.T(*q, 250., 1.), "bird")
@@ -186,9 +205,9 @@ def rel(cam, u, v, w):
 
 def flight(a):
     """Vardvik as the rider sees it at about 100 m: the bay, the farms with their smoke, the jarl's garth"""
-    os.environ.setdefault("HERO", "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, h, lens, pit = [(-45., -1335., 27., 126., 24, -8.), (300., -1440., 38., 190., 30, -19.)][a.cam]
-    K.sky("sun", heading=172., sun=3.4, el=36., strength=1., exposure=.6 if a.cam == 0 else .3, haze=15000., H=500., eye=h, glow=.12)
-    L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); P = K.village(L, 60, -1950, 1050, span=2100., n=4096, view=(cx, cz, head, 41), full=1., lod="~far", wide=.8)
+    os.environ.setdefault("HERO", "2048" if a.cam else "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, h, lens, pit = [(-45., -1335., 27., 126., 24, -8.), (600., -1800., 235., 158., 30, -13.), (330., -1490., 36., 158., 30, -14.)][a.cam]
+    K.sky("sun", heading=(172., 305., 300.)[a.cam], sun=3.4 if a.cam == 0 else 4.2, el=36. if a.cam == 0 else 24., strength=1. if a.cam == 0 else .8, exposure=.6 if a.cam == 0 else .45, haze=15000. if a.cam == 0 else 9000., H=500., eye=h, glow=.12)
+    L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); P = K.village(L, 60, -1950, 1050, span=2100., n=4096, view=(cx, cz, head, 41), full=330. if a.cam else 1., lod="~far", wide=.8)
     boat = lambda n, x, z, t, d: K.put(n, K.T(x, z, -d, t, 1.), "boat")  # noqa: E731
     boat("knarr_a~lite", 82., -1560., 150., .5); boat("knarr_a~far", 60., -2240., 60., .5)
     for x, z, t in ((40., -1660., 80.), (96., -1705., 200.), (150., -1700., 120.), (30., -2210., 20.)):
@@ -196,14 +215,15 @@ def flight(a):
     for k, (x, z) in enumerate(((255, -1850), (300, -1770), (330, -1960), (150, -1530), (250, -1600))):
         flock(L, 20 + k, (x + 18, z + 20), 34, 9, SHEEP)
     c = (cx, cz, h, head); R = [(*k, *rel(c, *q), *w) for k, q, w in ((("Gannet", "glide"), (-7., 19., -5.5), (40, -2, 12)), (("Gannet", "up"), (9.5, 34., -7.), (60, 3, -6)), (("Kittiwake", "bank"), (3., 27., -10.), (300, 0, 28)), (("Kittiwake", "glide"), (-16., 44., -9.), (330, 2, -10)))]
-    air(R)
+    air(R); woolly()
+    unlike("house", ("pl_", "Sod"), (.58, .74, .46), (1.02, .92, .80)); unlike("house", ("Gneiss", "Basalt", "Straw", "Earth", "Peat"), (.62, .64, .62), (.98, .93, .86))
     for p in [p for p in P if p["kind"] in ("turfhouse", "blackhouse")]:
         K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(.95, -.3), h=11., run=46, dens=.40, seed=p["x"] % 7) if hash(p["x"]) % 3 else None
     mat = K.land_material(L)
     if not a.prep:
-        L.mesh((cx, cz, h, head), h, K.fov(lens), mat); rocks(L, (cx, cz, h, head), mat, 2300.); K.water(L, (cx, cz, h, head), amp=.10, wave=11., wind=165., small=.5); K.TV.cloud_shadows(.22)
-        if a.cam == 1 and not a.bare:
-            d = math.radians(head); K.grass(L, (cx + 70 * math.sin(d), cz - 70 * math.cos(d), h), head, near=0., reach=330., cut=0., wide=50.)
+        L.mesh((cx, cz, h, head), h, K.fov(lens), mat); rocks(L, (cx, cz, h, head), mat, 2300.); K.water(L, (cx, cz, h, head), amp=.085, wave=9., wind=165., small=.5, lanes=.85); K.TV.cloud_shadows(.22)
+        if a.cam and not a.bare:
+            d = math.radians(head); K.grass(L, (cx + 70 * math.sin(d), cz - 70 * math.cos(d), h), head, near=0., reach=420., cut=0., wide=50.)
     K.camera(cx, cz, h, head, pit, lens); K.shoot(a.out)
 
 
@@ -278,6 +298,7 @@ def moor(a):
         L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1600.); K.banks(L, c); K.TV.sea(L.H4); bpy.context.view_layer.update()
     for k, (u, v, r, n) in enumerate(((-5.5, 12.5, 3.5, 3), (3., 17., 8., 5), (12., 30., 16., 8), (-20., 60., 30., 11), (25., 85., 40., 12))):
         q = rel(c, u, v, 0); S += flock(L, 40 + k, q[:2], r, n, SHEEP, slope=.5, keep=dry(L))
+    woolly()
     if not a.bare:
         K.grass(L, c, head, near=30., reach=150., cut=11., tall=.12)
     K.camera(cx, cz, h, head, -4., lens, 8., 20.); K.shoot(a.out)

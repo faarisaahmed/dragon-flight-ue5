@@ -22,7 +22,7 @@ class Fake:
 
 out = os.path.join(HERE, "..", "..", "..", "Data", "Photoreal", "_cache", "grass"); os.makedirs(out, exist_ok=True); bad = 0
 for name, old, wet, tide in (("as before", 1, .5, False), ("dry", 0, 0., False), ("wet", 0, .5, False), ("wet, tide", 0, .5, True)):
-    os.environ.pop("OLDGRASS", None); os.environ.update(dict(OLDGRASS="1") if old else {}); K.begin((160, 90), 16); K.MATS.clear(); K.BASE.clear(); K.sky(haze=14000., H=500., eye=2., light="overcast", exposure=.8)
+    os.environ.pop("OLDGRASS", None); os.environ.pop("NEWGRASS", None); os.environ["OLDGRASS" if old else "NEWGRASS"] = "1"; K.begin((160, 90), 16); K.MATS.clear(); K.BASE.clear(); K.sky(haze=14000., H=500., eye=2., light="overcast", exposure=.8)
     m = K.land_material(Fake(), wet=wet, tide=tide); bpy.ops.mesh.primitive_plane_add(size=180., location=(0, 0, 6)); bpy.context.object.data.materials.append(m); c = bpy.data.cameras.new("c"); o = bpy.data.objects.new("c", c); bpy.context.scene.collection.objects.link(o); o.location = (0, -60, 20); o.rotation_euler = (1.0, 0, 0); bpy.context.scene.camera = o; K.haze_all()
     f = os.path.join(out, "stack_test.png"); K.S.render(f); im = bpy.data.images.load(f, check_existing=False); a = np.array(im.pixels[:]).reshape(90, 160, -1)[..., :3]; os.remove(f); v = a[:60].mean((0, 1)); bad += v.max() < .02; print("STACK", name, v.round(4), "BLACK" if v.max() < .02 else "ok", flush=True)
 assert not bad, "the land material is too big for Cycles"

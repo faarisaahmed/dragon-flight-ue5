@@ -1,0 +1,294 @@
+{
+ "PT_Trample": {
+  "tile_m": 2.0,
+  "height_m": 0.0398,
+  "height_zero": 0.4971,
+  "mean_linear_albedo": 0.052,
+  "mean_linear_rgb": [
+   0.0682,
+   0.0598,
+   0.028
+  ],
+  "albedo_p05_p95": [
+   0.0256,
+   0.1048
+  ],
+  "mean_roughness_dry": 0.855,
+  "files": [
+   "T_PT_Trample_BaseColor_1K.jpg",
+   "T_PT_Trample_BaseColor_2K.jpg",
+   "T_PT_Trample_Height_1K.png",
+   "T_PT_Trample_Normal_1K.jpg",
+   "T_PT_Trample_Normal_2K.jpg",
+   "T_PT_Trample_ORM_1K.jpg",
+   "T_PT_Trample_ORM_2K.jpg"
+  ],
+  "normal": "OpenGL (+Y)",
+  "tileable": true,
+  "note": "Turf trodden flat: bruised and dead blades, moss, earth showing through.",
+  "sources": [
+   {
+    "id": "sparse_grass",
+    "author": "Amal Kumar",
+    "page": "https://polyhaven.com/a/sparse_grass",
+    "licence": "CC0"
+   }
+  ]
+ },
+ "PT_Prints": {
+  "tile_m": 1.6,
+  "height_m": 0.0537,
+  "height_zero": 0.7451,
+  "mean_linear_albedo": 0.0203,
+  "mean_linear_rgb": [
+   0.0307,
+   0.0231,
+   0.0161
+  ],
+  "albedo_p05_p95": [
+   0.0152,
+   0.0234
+  ],
+  "mean_roughness_dry": 0.611,
+  "files": [
+   "T_PT_Prints_BaseColor_2K.png",
+   "T_PT_Prints_Height_1K.png",
+   "T_PT_Prints_Normal_2K.png",
+   "T_PT_Prints_ORM_1K.jpg",
+   "T_PT_Prints_ORM_2K.jpg"
+  ],
+  "normal": "OpenGL (+Y)",
+  "tileable": false,
+  "note": "Decal atlas of single prints, 4 x 4 cells, toes up the picture; row by row from the top left.",
+  "sources": [],
+  "cell_m": 0.4,
+  "cells": [
+   {
+    "kind": "shoe",
+    "age": 0.0
+   },
+   {
+    "kind": "shoe",
+    "age": 0.15
+   },
+   {
+    "kind": "shoe",
+    "age": 0.55
+   },
+   {
+    "kind": "shoe",
+    "age": 1.0
+   },
+   {
+    "kind": "bare",
+    "age": 0.0
+   },
+   {
+    "kind": "bare",
+    "age": 0.5
+   },
+   {
+    "kind": "cow",
+    "age": 0.05
+   },
+   {
+    "kind": "cow",
+    "age": 0.6
+   },
+   {
+    "kind": "horse",
+    "age": 0.1
+   },
+   {
+    "kind": "horse",
+    "age": 0.7
+   },
+   {
+    "kind": "sheep",
+    "age": 0.0
+   },
+   {
+    "kind": "sheep",
+    "age": 0.25
+   },
+   {
+    "kind": "sheep",
+    "age": 0.7
+   },
+   {
+    "kind": "dog",
+    "age": 0.0
+   },
+   {
+    "kind": "dog",
+    "age": 0.4
+   },
+   {
+    "kind": "cow",
+    "age": 1.0
+   }
+  ]
+ },
+ "PT_Rut": {
+  "tile_m": [
+   4.0,
+   1.0
+  ],
+  "height_m": 0.1774,
+  "height_zero": 0.6101,
+  "mean_linear_albedo": 0.0233,
+  "mean_linear_rgb": [
+   0.0343,
+   0.0257,
+   0.0181
+  ],
+  "albedo_p05_p95": [
+   0.0146,
+   0.0318
+  ],
+  "mean_roughness_dry": 0.624,
+  "files": [
+   "T_PT_Rut_BaseColor_2K.png",
+   "T_PT_Rut_Height_1K.png",
+   "T_PT_Rut_Normal_2K.png",
+   "T_PT_Rut_ORM_1K.jpg",
+   "T_PT_Rut_ORM_2K.jpg"
+  ],
+  "normal": "OpenGL (+Y)",
+  "tileable": false,
+  "note": "One wheel's rut, runs along the picture and repeats there. Drag-road of the cage cart only, twice, 1.9 m apart.",
+  "sources": []
+ },
+ "PT_Mud": {
+  "tile_m": 2.6,
+  "height_m": 0.0869,
+  "height_zero": 0.5912,
+  "mean_linear_albedo": 0.0331,
+  "mean_linear_rgb": [
+   0.0428,
+   0.0328,
+   0.0236
+  ],
+  "albedo_p05_p95": [
+   0.0125,
+   0.0607
+  ],
+  "mean_roughness_dry": 0.772,
+  "files": [
+   "T_PT_Mud_BaseColor_1K.jpg",
+   "T_PT_Mud_BaseColor_2K.jpg",
+   "T_PT_Mud_Height_1K.png",
+   "T_PT_Mud_Normal_1K.jpg",
+   "T_PT_Mud_Normal_2K.jpg",
+   "T_PT_Mud_ORM_1K.jpg",
+   "T_PT_Mud_ORM_2K.jpg"
+  ],
+  "normal": "OpenGL (+Y)",
+  "tileable": true,
+  "note": "Poached black-brown mud full of prints, old ones blurred and fresh ones sharp.",
+  "sources": [
+   {
+    "id": "brown_mud_03",
+    "author": "Rob Tuytel",
+    "page": "https://polyhaven.com/a/brown_mud_03",
+    "licence": "CC0"
+   },
+   {
+    "id": "brown_mud_02",
+    "author": "Rob Tuytel",
+    "page": "https://polyhaven.com/a/brown_mud_02",
+    "licence": "CC0"
+   }
+  ]
+ },
+ "PT_Earth": {
+  "tile_m": 2.6,
+  "height_m": 0.0585,
+  "height_zero": 0.4375,
+  "mean_linear_albedo": 0.0482,
+  "mean_linear_rgb": [
+   0.0618,
+   0.0479,
+   0.0348
+  ],
+  "albedo_p05_p95": [
+   0.0178,
+   0.0915
+  ],
+  "mean_roughness_dry": 0.789,
+  "files": [
+   "T_PT_Earth_BaseColor_1K.jpg",
+   "T_PT_Earth_BaseColor_2K.jpg",
+   "T_PT_Earth_Height_1K.png",
+   "T_PT_Earth_Normal_1K.jpg",
+   "T_PT_Earth_Normal_2K.jpg",
+   "T_PT_Earth_ORM_1K.jpg",
+   "T_PT_Earth_ORM_2K.jpg"
+  ],
+  "normal": "OpenGL (+Y)",
+  "tileable": true,
+  "note": "Trodden earth, half dry: polished where people step, stones and grit pressed in, old prints almost gone.",
+  "sources": [
+   {
+    "id": "brown_mud_02",
+    "author": "Rob Tuytel",
+    "page": "https://polyhaven.com/a/brown_mud_02",
+    "licence": "CC0"
+   },
+   {
+    "id": "brown_mud_03",
+    "author": "Rob Tuytel",
+    "page": "https://polyhaven.com/a/brown_mud_03",
+    "licence": "CC0"
+   },
+   {
+    "id": "brown_mud_rocks_01",
+    "author": "Rob Tuytel",
+    "page": "https://polyhaven.com/a/brown_mud_rocks_01",
+    "licence": "CC0"
+   }
+  ]
+ },
+ "PT_Wash": {
+  "tile_m": 2.6,
+  "height_m": 0.0781,
+  "height_zero": 0.3299,
+  "mean_linear_albedo": 0.0556,
+  "mean_linear_rgb": [
+   0.0647,
+   0.0557,
+   0.0464
+  ],
+  "albedo_p05_p95": [
+   0.0143,
+   0.1194
+  ],
+  "mean_roughness_dry": 0.849,
+  "files": [
+   "T_PT_Wash_BaseColor_1K.jpg",
+   "T_PT_Wash_BaseColor_2K.jpg",
+   "T_PT_Wash_Height_1K.png",
+   "T_PT_Wash_Normal_1K.jpg",
+   "T_PT_Wash_Normal_2K.jpg",
+   "T_PT_Wash_ORM_1K.jpg",
+   "T_PT_Wash_ORM_2K.jpg"
+  ],
+  "normal": "OpenGL (+Y)",
+  "tileable": true,
+  "note": "A slope the rain has washed: basalt grit and stones standing out, the fine earth gone.",
+  "sources": [
+   {
+    "id": "brown_mud_rocks_01",
+    "author": "Rob Tuytel",
+    "page": "https://polyhaven.com/a/brown_mud_rocks_01",
+    "licence": "CC0"
+   },
+   {
+    "id": "brown_mud_02",
+    "author": "Rob Tuytel",
+    "page": "https://polyhaven.com/a/brown_mud_02",
+    "licence": "CC0"
+   }
+  ]
+ }
+}

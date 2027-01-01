@@ -48,6 +48,22 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   - If a job was cut off or says that a file is missing on 31 December, folders may still be on their way over: look at
     `python3 Tools/Photoreal/remote.py status`, then run it again. `[remote] the other Mac does not answer` means wait; it goes on by itself.
   - Keep jobs under 10 GB of memory; over 19 GB the guard stops them.
+- **If the other Mac cannot be reached:** nothing is broken and nobody has to do anything about it. Time without it does not count
+  towards any waiting limit (also not the nine hours for `ground_ready`). Wait with one long background wait, not with many looks, and
+  do not finish with "not rendered" because of it.
+- **Where things stand (31 December, 20:15; the workers on paths and scenes were paused, not finished).**
+  - Land: the last rebuild (`terrain/chain.sh`) has not run yet. The coordinator runs it and makes the file
+    `Data/Photoreal/_cache/land_final` when it is through. **The final scenes wait for both files, `ground_ready` and `land_final`**;
+    until then only code and small test grounds, nothing that is fitted to the finished height maps, water or paths.
+  - Grass: near and middle distance done. Ground with paths turns black with the new far surface; `grass/stack_test.py` tests the fix.
+    When all its lines say ok, take the NEWGRASS condition out of `land_material` in `scenes/kit.py`.
+  - Paths: everything in `Tools/Photoreal/paths/` is written (each file says at its top what it does), the maps `PT_*`, the pieces
+    `dress_path_*` and the masks of two places (ketilshofn, lundr) are made, and `lay.py` ran through with a stand-in for Blender. Looked at only with
+    `quick.py` so far. Next: `bl.py Tools/Photoreal/paths/path_test.py` (first real render), then before/after pairs (`pairs.py`), the
+    masks of all places after `chain.sh`, `manifest.py`. Do not start again from the beginning.
+  - Final scenes: changes to the sea, the bird streaks, the sheep, the house colours and the camera of 2b are written in
+    `scenes/scenes.py`, `scenes/kit.py` and `scenes/sheets.py` but have never been rendered. Go on from them, test them first at low
+    resolution. The eight pictures from before are in `_review/scenes/before_cleanup/`.
 - **This Mac's disk is nearly full (about 25 GB free).** Delete your own test renders and temporary files as soon as you have looked at
   them (that also removes them on the other Mac). Never delete anything you did not make.
 - **A scan missing from `_cache/polyhaven/tex` or `_cache/ambientcg`?** On 31 December the ones no script needed were cleared to save space (materials/build.py and cliffs/lib.py still name some). Get one again with `Tools/Photoreal/fetch.py`; the licence lines are still in `_cache/CREDITS.txt`. Old review PNGs are JPGs now.

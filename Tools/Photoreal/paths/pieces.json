@@ -1,0 +1,2022 @@
+{
+ "dress_path_lip_a.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 0,
+  "tris": 5794,
+  "bounds_min": [
+   -0.199,
+   -0.534,
+   -0.113
+  ],
+  "bounds_max": [
+   0.176,
+   0.568,
+   0.048
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_a_lod1.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 1,
+  "tris": 2297,
+  "bounds_min": [
+   -0.255,
+   -0.526,
+   -0.1
+  ],
+  "bounds_max": [
+   0.17,
+   0.526,
+   0.055
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_a_lod2.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 2,
+  "tris": 875,
+  "bounds_min": [
+   -0.197,
+   -0.525,
+   -0.079
+  ],
+  "bounds_max": [
+   0.111,
+   0.525,
+   0.044
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_a_lod3.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 3,
+  "tris": 310,
+  "bounds_min": [
+   -0.196,
+   -0.525,
+   -0.078
+  ],
+  "bounds_max": [
+   0.14,
+   0.525,
+   0.045
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_b.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 0,
+  "tris": 5794,
+  "bounds_min": [
+   -0.18,
+   -0.525,
+   -0.111
+  ],
+  "bounds_max": [
+   0.207,
+   0.548,
+   0.049
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_b_lod1.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 1,
+  "tris": 2297,
+  "bounds_min": [
+   -0.181,
+   -0.525,
+   -0.108
+  ],
+  "bounds_max": [
+   0.179,
+   0.525,
+   0.055
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_b_lod2.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 2,
+  "tris": 875,
+  "bounds_min": [
+   -0.178,
+   -0.525,
+   -0.131
+  ],
+  "bounds_max": [
+   0.158,
+   0.525,
+   0.043
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_b_lod3.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 3,
+  "tris": 310,
+  "bounds_min": [
+   -0.176,
+   -0.537,
+   -0.076
+  ],
+  "bounds_max": [
+   0.159,
+   0.525,
+   0.037
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_c.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 0,
+  "tris": 5794,
+  "bounds_min": [
+   -0.192,
+   -0.555,
+   -0.119
+  ],
+  "bounds_max": [
+   0.147,
+   0.525,
+   0.06
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_c_lod1.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 1,
+  "tris": 2297,
+  "bounds_min": [
+   -0.228,
+   -0.529,
+   -0.106
+  ],
+  "bounds_max": [
+   0.139,
+   0.525,
+   0.043
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_c_lod2.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 2,
+  "tris": 875,
+  "bounds_min": [
+   -0.199,
+   -0.525,
+   -0.066
+  ],
+  "bounds_max": [
+   0.142,
+   0.525,
+   0.044
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_c_lod3.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 3,
+  "tris": 310,
+  "bounds_min": [
+   -0.192,
+   -0.525,
+   -0.061
+  ],
+  "bounds_max": [
+   0.154,
+   0.525,
+   0.036
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_d.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 0,
+  "tris": 5794,
+  "bounds_min": [
+   -0.252,
+   -0.552,
+   -0.138
+  ],
+  "bounds_max": [
+   0.167,
+   0.542,
+   0.053
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_d_lod1.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 1,
+  "tris": 2297,
+  "bounds_min": [
+   -0.184,
+   -0.569,
+   -0.113
+  ],
+  "bounds_max": [
+   0.177,
+   0.525,
+   0.046
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_d_lod2.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 2,
+  "tris": 875,
+  "bounds_min": [
+   -0.215,
+   -0.54,
+   -0.079
+  ],
+  "bounds_max": [
+   0.117,
+   0.525,
+   0.049
+  ],
+  "slots": [
+   "PR_HB_Rope",
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_lip_d_lod3.glb": {
+  "what": "a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth",
+  "lod": 3,
+  "tris": 310,
+  "bounds_min": [
+   -0.183,
+   -0.525,
+   -0.066
+  ],
+  "bounds_max": [
+   0.125,
+   0.525,
+   0.043
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "PR_PT_Trample",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_a.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 0,
+  "tris": 4356,
+  "bounds_min": [
+   -0.2,
+   -0.241,
+   -0.029
+  ],
+  "bounds_max": [
+   0.292,
+   0.221,
+   0.082
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_a_lod1.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 1,
+  "tris": 1311,
+  "bounds_min": [
+   -0.149,
+   -0.239,
+   -0.023
+  ],
+  "bounds_max": [
+   0.262,
+   0.126,
+   0.071
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_a_lod2.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 2,
+  "tris": 498,
+  "bounds_min": [
+   -0.145,
+   -0.239,
+   -0.021
+  ],
+  "bounds_max": [
+   0.26,
+   0.126,
+   0.061
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_a_lod3.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 3,
+  "tris": 370,
+  "bounds_min": [
+   -0.149,
+   -0.239,
+   -0.021
+  ],
+  "bounds_max": [
+   0.26,
+   0.126,
+   0.07
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_b.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 0,
+  "tris": 4356,
+  "bounds_min": [
+   -0.192,
+   -0.163,
+   -0.029
+  ],
+  "bounds_max": [
+   0.208,
+   0.293,
+   0.068
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_b_lod1.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 1,
+  "tris": 1311,
+  "bounds_min": [
+   -0.185,
+   -0.128,
+   -0.03
+  ],
+  "bounds_max": [
+   0.247,
+   0.284,
+   0.06
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_b_lod2.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 2,
+  "tris": 498,
+  "bounds_min": [
+   -0.186,
+   -0.152,
+   -0.015
+  ],
+  "bounds_max": [
+   0.212,
+   0.127,
+   0.051
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_b_lod3.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 3,
+  "tris": 370,
+  "bounds_min": [
+   -0.184,
+   -0.152,
+   -0.044
+  ],
+  "bounds_max": [
+   0.212,
+   0.125,
+   0.056
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_c.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 0,
+  "tris": 4356,
+  "bounds_min": [
+   -0.498,
+   -0.283,
+   -0.029
+  ],
+  "bounds_max": [
+   0.243,
+   0.275,
+   0.073
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_c_lod1.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 1,
+  "tris": 1311,
+  "bounds_min": [
+   -0.255,
+   -0.283,
+   -0.02
+  ],
+  "bounds_max": [
+   0.217,
+   0.184,
+   0.07
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_c_lod2.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 2,
+  "tris": 498,
+  "bounds_min": [
+   -0.204,
+   -0.128,
+   -0.051
+  ],
+  "bounds_max": [
+   0.159,
+   0.228,
+   0.06
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_sod_c_lod3.glb": {
+  "what": "broken-off clods of turf that somebody's foot has pushed into the path: earth below, trodden grass above",
+  "lod": 3,
+  "tris": 370,
+  "bounds_min": [
+   -0.195,
+   -0.123,
+   -0.014
+  ],
+  "bounds_max": [
+   0.128,
+   0.228,
+   0.069
+  ],
+  "slots": [
+   "PR_HB_TurfCrumb",
+   "pl_grass"
+  ]
+ },
+ "dress_path_straw_a.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 0,
+  "tris": 1800,
+  "bounds_min": [
+   -0.514,
+   -0.418,
+   -0.009
+  ],
+  "bounds_max": [
+   0.815,
+   0.417,
+   0.018
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_a_lod1.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 1,
+  "tris": 756,
+  "bounds_min": [
+   -0.455,
+   -0.418,
+   -0.009
+  ],
+  "bounds_max": [
+   0.815,
+   0.414,
+   0.016
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_a_lod2.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 2,
+  "tris": 144,
+  "bounds_min": [
+   -0.342,
+   -0.229,
+   -0.01
+  ],
+  "bounds_max": [
+   0.444,
+   0.414,
+   0.014
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_a_lod3.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 3,
+  "tris": 84,
+  "bounds_min": [
+   -0.343,
+   -0.225,
+   -0.012
+  ],
+  "bounds_max": [
+   0.355,
+   0.415,
+   0.016
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_b.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 0,
+  "tris": 1800,
+  "bounds_min": [
+   -0.709,
+   -0.37,
+   -0.01
+  ],
+  "bounds_max": [
+   0.777,
+   0.553,
+   0.028
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_b_lod1.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 1,
+  "tris": 756,
+  "bounds_min": [
+   -0.596,
+   -0.303,
+   -0.009
+  ],
+  "bounds_max": [
+   0.478,
+   0.391,
+   0.015
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_b_lod2.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 2,
+  "tris": 144,
+  "bounds_min": [
+   -0.597,
+   -0.304,
+   -0.009
+  ],
+  "bounds_max": [
+   0.479,
+   0.373,
+   0.013
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_b_lod3.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 3,
+  "tris": 84,
+  "bounds_min": [
+   -0.597,
+   -0.307,
+   -0.011
+  ],
+  "bounds_max": [
+   0.48,
+   0.374,
+   0.016
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_c.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 0,
+  "tris": 1800,
+  "bounds_min": [
+   -0.514,
+   -0.495,
+   -0.013
+  ],
+  "bounds_max": [
+   0.512,
+   0.376,
+   0.018
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_c_lod1.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 1,
+  "tris": 756,
+  "bounds_min": [
+   -0.458,
+   -0.496,
+   -0.01
+  ],
+  "bounds_max": [
+   0.342,
+   0.258,
+   0.017
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_c_lod2.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 2,
+  "tris": 144,
+  "bounds_min": [
+   -0.33,
+   -0.497,
+   -0.009
+  ],
+  "bounds_max": [
+   0.291,
+   0.237,
+   0.014
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_straw_c_lod3.glb": {
+  "what": "wisps of hay and straw dropped on the way from the rack to the byre, half trodden in",
+  "lod": 3,
+  "tris": 84,
+  "bounds_min": [
+   -0.33,
+   -0.499,
+   -0.012
+  ],
+  "bounds_max": [
+   0.28,
+   0.238,
+   0.016
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_stone_a.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 0,
+  "tris": 7430,
+  "bounds_min": [
+   -0.083,
+   -0.252,
+   -0.029
+  ],
+  "bounds_max": [
+   0.149,
+   0.251,
+   0.009
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_a_lod1.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 1,
+  "tris": 1780,
+  "bounds_min": [
+   -0.082,
+   -0.251,
+   -0.029
+  ],
+  "bounds_max": [
+   0.149,
+   0.039,
+   0.009
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_a_lod2.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 2,
+  "tris": 410,
+  "bounds_min": [
+   -0.059,
+   -0.249,
+   -0.029
+  ],
+  "bounds_max": [
+   0.149,
+   0.037,
+   0.009
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_a_lod3.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 3,
+  "tris": 360,
+  "bounds_min": [
+   -0.059,
+   -0.249,
+   -0.029
+  ],
+  "bounds_max": [
+   0.149,
+   0.037,
+   0.009
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_b.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 0,
+  "tris": 7430,
+  "bounds_min": [
+   -0.187,
+   -0.232,
+   -0.049
+  ],
+  "bounds_max": [
+   0.106,
+   0.152,
+   0.016
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_b_lod1.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 1,
+  "tris": 1780,
+  "bounds_min": [
+   -0.187,
+   -0.155,
+   -0.049
+  ],
+  "bounds_max": [
+   0.106,
+   0.151,
+   0.016
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_b_lod2.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 2,
+  "tris": 410,
+  "bounds_min": [
+   -0.185,
+   -0.15,
+   -0.048
+  ],
+  "bounds_max": [
+   0.1,
+   0.15,
+   0.016
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_b_lod3.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 3,
+  "tris": 360,
+  "bounds_min": [
+   -0.185,
+   -0.147,
+   -0.048
+  ],
+  "bounds_max": [
+   0.1,
+   0.15,
+   0.016
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_c.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 0,
+  "tris": 7430,
+  "bounds_min": [
+   -0.212,
+   -0.221,
+   -0.034
+  ],
+  "bounds_max": [
+   0.065,
+   0.201,
+   0.014
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_c_lod1.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 1,
+  "tris": 1780,
+  "bounds_min": [
+   -0.211,
+   -0.133,
+   -0.035
+  ],
+  "bounds_max": [
+   0.05,
+   0.2,
+   0.014
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_c_lod2.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 2,
+  "tris": 410,
+  "bounds_min": [
+   -0.211,
+   -0.044,
+   -0.035
+  ],
+  "bounds_max": [
+   0.046,
+   0.2,
+   0.014
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_stone_c_lod3.glb": {
+  "what": "a few stones of different size, trodden in to their shoulders",
+  "lod": 3,
+  "tris": 360,
+  "bounds_min": [
+   -0.211,
+   -0.044,
+   -0.035
+  ],
+  "bounds_max": [
+   0.046,
+   0.2,
+   0.014
+  ],
+  "slots": [
+   "PR_HB_GreyStone"
+  ]
+ },
+ "dress_path_brushwood_a.glb": {
+  "what": "birch and juniper twigs laid across black mud and trodden in: 1.5 m along the way, 1.1 m wide",
+  "lod": 0,
+  "tris": 8224,
+  "bounds_min": [
+   -0.775,
+   -0.668,
+   -0.03
+  ],
+  "bounds_max": [
+   0.836,
+   0.69,
+   0.04
+  ],
+  "slots": [
+   "PR_HB_LogEndC",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_brushwood_a_lod1.glb": {
+  "what": "birch and juniper twigs laid across black mud and trodden in: 1.5 m along the way, 1.1 m wide",
+  "lod": 1,
+  "tris": 5006,
+  "bounds_min": [
+   -0.775,
+   -0.622,
+   -0.03
+  ],
+  "bounds_max": [
+   0.706,
+   0.683,
+   0.04
+  ],
+  "slots": [
+   "PR_HB_LogEndC",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_brushwood_a_lod2.glb": {
+  "what": "birch and juniper twigs laid across black mud and trodden in: 1.5 m along the way, 1.1 m wide",
+  "lod": 2,
+  "tris": 1272,
+  "bounds_min": [
+   -0.802,
+   -0.622,
+   -0.031
+  ],
+  "bounds_max": [
+   0.669,
+   0.674,
+   0.04
+  ],
+  "slots": [
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_brushwood_a_lod3.glb": {
+  "what": "birch and juniper twigs laid across black mud and trodden in: 1.5 m along the way, 1.1 m wide",
+  "lod": 3,
+  "tris": 336,
+  "bounds_min": [
+   -0.746,
+   -0.622,
+   -0.031
+  ],
+  "bounds_max": [
+   0.572,
+   0.674,
+   0.035
+  ],
+  "slots": [
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_brushwood_b.glb": {
+  "what": "birch and juniper twigs laid across black mud and trodden in: 1.5 m along the way, 1.1 m wide",
+  "lod": 0,
+  "tris": 8288,
+  "bounds_min": [
+   -0.846,
+   -0.729,
+   -0.032
+  ],
+  "bounds_max": [
+   0.778,
+   0.678,
+   0.041
+  ],
+  "slots": [
+   "PR_HB_LogEndC",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_brushwood_b_lod1.glb": {
+  "what": "birch and juniper twigs laid across black mud and trodden in: 1.5 m along the way, 1.1 m wide",
+  "lod": 1,
+  "tris": 4958,
+  "bounds_min": [
+   -0.846,
+   -0.729,
+   -0.031
+  ],
+  "bounds_max": [
+   0.778,
+   0.675,
+   0.041
+  ],
+  "slots": [
+   "PR_HB_LogEndC",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_brushwood_b_lod2.glb": {
+  "what": "birch and juniper twigs laid across black mud and trodden in: 1.5 m along the way, 1.1 m wide",
+  "lod": 2,
+  "tris": 1272,
+  "bounds_min": [
+   -0.812,
+   -0.682,
+   -0.032
+  ],
+  "bounds_max": [
+   0.755,
+   0.675,
+   0.037
+  ],
+  "slots": [
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_brushwood_b_lod3.glb": {
+  "what": "birch and juniper twigs laid across black mud and trodden in: 1.5 m along the way, 1.1 m wide",
+  "lod": 3,
+  "tris": 336,
+  "bounds_min": [
+   -0.748,
+   -0.682,
+   -0.031
+  ],
+  "bounds_max": [
+   0.648,
+   0.59,
+   0.036
+  ],
+  "slots": [
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_peat_a.glb": {
+  "what": "crumbs and a broken corner of dry peat under the track of the carrier",
+  "lod": 0,
+  "tris": 3936,
+  "bounds_min": [
+   -0.396,
+   -0.179,
+   -0.004
+  ],
+  "bounds_max": [
+   0.333,
+   0.288,
+   0.028
+  ],
+  "slots": [
+   "PR_ST_Peat"
+  ]
+ },
+ "dress_path_peat_a_lod1.glb": {
+  "what": "crumbs and a broken corner of dry peat under the track of the carrier",
+  "lod": 1,
+  "tris": 1416,
+  "bounds_min": [
+   -0.395,
+   -0.176,
+   -0.004
+  ],
+  "bounds_max": [
+   0.334,
+   0.288,
+   0.028
+  ],
+  "slots": [
+   "PR_ST_Peat"
+  ]
+ },
+ "dress_path_peat_a_lod2.glb": {
+  "what": "crumbs and a broken corner of dry peat under the track of the carrier",
+  "lod": 2,
+  "tris": 696,
+  "bounds_min": [
+   -0.12,
+   -0.089,
+   -0.004
+  ],
+  "bounds_max": [
+   0.33,
+   0.111,
+   0.028
+  ],
+  "slots": [
+   "PR_ST_Peat"
+  ]
+ },
+ "dress_path_peat_a_lod3.glb": {
+  "what": "crumbs and a broken corner of dry peat under the track of the carrier",
+  "lod": 3,
+  "tris": 408,
+  "bounds_min": [
+   -0.12,
+   -0.088,
+   -0.004
+  ],
+  "bounds_max": [
+   0.326,
+   0.111,
+   0.028
+  ],
+  "slots": [
+   "PR_ST_Peat"
+  ]
+ },
+ "dress_path_peat_b.glb": {
+  "what": "crumbs and a broken corner of dry peat under the track of the carrier",
+  "lod": 0,
+  "tris": 3936,
+  "bounds_min": [
+   -0.203,
+   -0.173,
+   -0.004
+  ],
+  "bounds_max": [
+   0.308,
+   0.141,
+   0.026
+  ],
+  "slots": [
+   "PR_ST_Peat"
+  ]
+ },
+ "dress_path_peat_b_lod1.glb": {
+  "what": "crumbs and a broken corner of dry peat under the track of the carrier",
+  "lod": 1,
+  "tris": 1416,
+  "bounds_min": [
+   -0.201,
+   -0.115,
+   -0.004
+  ],
+  "bounds_max": [
+   0.167,
+   0.125,
+   0.025
+  ],
+  "slots": [
+   "PR_ST_Peat"
+  ]
+ },
+ "dress_path_peat_b_lod2.glb": {
+  "what": "crumbs and a broken corner of dry peat under the track of the carrier",
+  "lod": 2,
+  "tris": 696,
+  "bounds_min": [
+   -0.201,
+   -0.115,
+   -0.004
+  ],
+  "bounds_max": [
+   0.169,
+   0.119,
+   0.025
+  ],
+  "slots": [
+   "PR_ST_Peat"
+  ]
+ },
+ "dress_path_peat_b_lod3.glb": {
+  "what": "crumbs and a broken corner of dry peat under the track of the carrier",
+  "lod": 3,
+  "tris": 408,
+  "bounds_min": [
+   -0.201,
+   -0.115,
+   -0.004
+  ],
+  "bounds_max": [
+   0.163,
+   0.119,
+   0.028
+  ],
+  "slots": [
+   "PR_ST_Peat"
+  ]
+ },
+ "dress_path_droppings_a.glb": {
+  "what": "sheep: a scatter of black, shining beans",
+  "lod": 0,
+  "tris": 4032,
+  "bounds_min": [
+   -0.235,
+   -0.118,
+   0.002
+  ],
+  "bounds_max": [
+   0.291,
+   0.15,
+   0.011
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_droppings_a_lod1.glb": {
+  "what": "sheep: a scatter of black, shining beans",
+  "lod": 1,
+  "tris": 1632,
+  "bounds_min": [
+   -0.235,
+   -0.118,
+   0.002
+  ],
+  "bounds_max": [
+   0.234,
+   0.127,
+   0.011
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_droppings_a_lod2.glb": {
+  "what": "sheep: a scatter of black, shining beans",
+  "lod": 2,
+  "tris": 672,
+  "bounds_min": [
+   -0.086,
+   -0.107,
+   0.003
+  ],
+  "bounds_max": [
+   0.237,
+   0.105,
+   0.017
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_droppings_a_lod3.glb": {
+  "what": "sheep: a scatter of black, shining beans",
+  "lod": 3,
+  "tris": 672,
+  "bounds_min": [
+   -0.086,
+   -0.107,
+   0.003
+  ],
+  "bounds_max": [
+   0.237,
+   0.105,
+   0.017
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_droppings_b.glb": {
+  "what": "sheep: a scatter of black, shining beans",
+  "lod": 0,
+  "tris": 4032,
+  "bounds_min": [
+   -0.238,
+   -0.125,
+   0.002
+  ],
+  "bounds_max": [
+   0.159,
+   0.099,
+   0.011
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_droppings_b_lod1.glb": {
+  "what": "sheep: a scatter of black, shining beans",
+  "lod": 1,
+  "tris": 1632,
+  "bounds_min": [
+   -0.206,
+   -0.125,
+   0.002
+  ],
+  "bounds_max": [
+   0.096,
+   0.099,
+   0.01
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_droppings_b_lod2.glb": {
+  "what": "sheep: a scatter of black, shining beans",
+  "lod": 2,
+  "tris": 672,
+  "bounds_min": [
+   -0.088,
+   -0.049,
+   0.003
+  ],
+  "bounds_max": [
+   0.051,
+   0.102,
+   0.014
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_droppings_b_lod3.glb": {
+  "what": "sheep: a scatter of black, shining beans",
+  "lod": 3,
+  "tris": 672,
+  "bounds_min": [
+   -0.088,
+   -0.049,
+   0.003
+  ],
+  "bounds_max": [
+   0.051,
+   0.102,
+   0.014
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_pat_a.glb": {
+  "what": "a cow's, some days old: a flat ringed cake",
+  "lod": 0,
+  "tris": 1496,
+  "bounds_min": [
+   -0.141,
+   -0.147,
+   -0.006
+  ],
+  "bounds_max": [
+   0.139,
+   0.136,
+   0.038
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_pat_a_lod1.glb": {
+  "what": "a cow's, some days old: a flat ringed cake",
+  "lod": 1,
+  "tris": 560,
+  "bounds_min": [
+   -0.141,
+   -0.148,
+   -0.006
+  ],
+  "bounds_max": [
+   0.139,
+   0.135,
+   0.037
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_pat_a_lod2.glb": {
+  "what": "a cow's, some days old: a flat ringed cake",
+  "lod": 2,
+  "tris": 204,
+  "bounds_min": [
+   -0.139,
+   -0.145,
+   -0.006
+  ],
+  "bounds_max": [
+   0.133,
+   0.136,
+   0.035
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_pat_a_lod3.glb": {
+  "what": "a cow's, some days old: a flat ringed cake",
+  "lod": 3,
+  "tris": 96,
+  "bounds_min": [
+   -0.139,
+   -0.142,
+   -0.006
+  ],
+  "bounds_max": [
+   0.132,
+   0.135,
+   0.037
+  ],
+  "slots": [
+   "PR_HB_Muck"
+  ]
+ },
+ "dress_path_wool_a.glb": {
+  "what": "a tuft pulled off on a stone: a soft lock, combed one way, its ends curling",
+  "lod": 0,
+  "tris": 15600,
+  "bounds_min": [
+   -0.047,
+   -0.082,
+   0.002
+  ],
+  "bounds_max": [
+   0.057,
+   0.073,
+   0.017
+  ],
+  "slots": [
+   "PR_HB_WoolMat"
+  ]
+ },
+ "dress_path_wool_a_lod1.glb": {
+  "what": "a tuft pulled off on a stone: a soft lock, combed one way, its ends curling",
+  "lod": 1,
+  "tris": 6540,
+  "bounds_min": [
+   -0.045,
+   -0.057,
+   0.002
+  ],
+  "bounds_max": [
+   0.057,
+   0.073,
+   0.017
+  ],
+  "slots": [
+   "PR_HB_WoolMat"
+  ]
+ },
+ "dress_path_wool_a_lod2.glb": {
+  "what": "a tuft pulled off on a stone: a soft lock, combed one way, its ends curling",
+  "lod": 2,
+  "tris": 1494,
+  "bounds_min": [
+   -0.045,
+   -0.042,
+   0.002
+  ],
+  "bounds_max": [
+   0.057,
+   0.073,
+   0.017
+  ],
+  "slots": [
+   "PR_HB_WoolMat"
+  ]
+ },
+ "dress_path_wool_a_lod3.glb": {
+  "what": "a tuft pulled off on a stone: a soft lock, combed one way, its ends curling",
+  "lod": 3,
+  "tris": 312,
+  "bounds_min": [
+   -0.038,
+   -0.043,
+   0.001
+  ],
+  "bounds_max": [
+   0.036,
+   0.042,
+   0.016
+  ],
+  "slots": [
+   "PR_HB_WoolMat"
+  ]
+ },
+ "dress_path_shells_a.glb": {
+  "what": "by the boat sheds: limpets and mussels from the bait bucket, a fish's backbone",
+  "lod": 0,
+  "tris": 7128,
+  "bounds_min": [
+   -0.418,
+   -0.422,
+   -0.002
+  ],
+  "bounds_max": [
+   0.295,
+   0.239,
+   0.015
+  ],
+  "slots": [
+   "PR_HB_BoneGrain",
+   "PR_HB_RealShell"
+  ]
+ },
+ "dress_path_shells_a_lod1.glb": {
+  "what": "by the boat sheds: limpets and mussels from the bait bucket, a fish's backbone",
+  "lod": 1,
+  "tris": 1272,
+  "bounds_min": [
+   -0.416,
+   -0.422,
+   -0.002
+  ],
+  "bounds_max": [
+   0.108,
+   -0.001,
+   0.015
+  ],
+  "slots": [
+   "PR_HB_BoneGrain",
+   "PR_HB_RealShell"
+  ]
+ },
+ "dress_path_shells_a_lod2.glb": {
+  "what": "by the boat sheds: limpets and mussels from the bait bucket, a fish's backbone",
+  "lod": 2,
+  "tris": 324,
+  "bounds_min": [
+   -0.103,
+   -0.071,
+   0.0
+  ],
+  "bounds_max": [
+   0.082,
+   0.134,
+   0.015
+  ],
+  "slots": [
+   "PR_HB_BoneGrain",
+   "PR_HB_RealShell"
+  ]
+ },
+ "dress_path_shells_a_lod3.glb": {
+  "what": "by the boat sheds: limpets and mussels from the bait bucket, a fish's backbone",
+  "lod": 3,
+  "tris": 276,
+  "bounds_min": [
+   -0.102,
+   -0.07,
+   0.0
+  ],
+  "bounds_max": [
+   0.082,
+   0.135,
+   0.015
+  ],
+  "slots": [
+   "PR_HB_BoneGrain",
+   "PR_HB_RealShell"
+  ]
+ },
+ "dress_path_shells_b.glb": {
+  "what": "by the boat sheds: limpets and mussels from the bait bucket, a fish's backbone",
+  "lod": 0,
+  "tris": 7128,
+  "bounds_min": [
+   -0.14,
+   -0.467,
+   -0.002
+  ],
+  "bounds_max": [
+   0.433,
+   0.158,
+   0.016
+  ],
+  "slots": [
+   "PR_HB_BoneGrain",
+   "PR_HB_RealShell"
+  ]
+ },
+ "dress_path_shells_b_lod1.glb": {
+  "what": "by the boat sheds: limpets and mussels from the bait bucket, a fish's backbone",
+  "lod": 1,
+  "tris": 1272,
+  "bounds_min": [
+   -0.113,
+   -0.289,
+   -0.002
+  ],
+  "bounds_max": [
+   0.433,
+   0.158,
+   0.015
+  ],
+  "slots": [
+   "PR_HB_BoneGrain",
+   "PR_HB_RealShell"
+  ]
+ },
+ "dress_path_shells_b_lod2.glb": {
+  "what": "by the boat sheds: limpets and mussels from the bait bucket, a fish's backbone",
+  "lod": 2,
+  "tris": 324,
+  "bounds_min": [
+   -0.14,
+   -0.088,
+   0.0
+  ],
+  "bounds_max": [
+   0.433,
+   0.158,
+   0.015
+  ],
+  "slots": [
+   "PR_HB_BoneGrain",
+   "PR_HB_RealShell"
+  ]
+ },
+ "dress_path_shells_b_lod3.glb": {
+  "what": "by the boat sheds: limpets and mussels from the bait bucket, a fish's backbone",
+  "lod": 3,
+  "tris": 276,
+  "bounds_min": [
+   -0.14,
+   -0.088,
+   0.0
+  ],
+  "bounds_max": [
+   0.432,
+   0.158,
+   0.015
+  ],
+  "slots": [
+   "PR_HB_BoneGrain",
+   "PR_HB_RealShell"
+  ]
+ },
+ "dress_path_scales_a.glb": {
+  "what": "where fish was scraped: a dusting of scales that glint",
+  "lod": 0,
+  "tris": 960,
+  "bounds_min": [
+   -0.464,
+   -0.362,
+   -0.001
+  ],
+  "bounds_max": [
+   0.392,
+   0.288,
+   0.003
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_scales_a_lod1.glb": {
+  "what": "where fish was scraped: a dusting of scales that glint",
+  "lod": 1,
+  "tris": 400,
+  "bounds_min": [
+   -0.465,
+   -0.363,
+   -0.002
+  ],
+  "bounds_max": [
+   0.394,
+   0.289,
+   0.004
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_scales_a_lod2.glb": {
+  "what": "where fish was scraped: a dusting of scales that glint",
+  "lod": 2,
+  "tris": 152,
+  "bounds_min": [
+   -0.466,
+   -0.364,
+   -0.003
+  ],
+  "bounds_max": [
+   0.396,
+   0.29,
+   0.005
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_scales_a_lod3.glb": {
+  "what": "where fish was scraped: a dusting of scales that glint",
+  "lod": 3,
+  "tris": 72,
+  "bounds_min": [
+   -0.469,
+   -0.367,
+   -0.005
+  ],
+  "bounds_max": [
+   0.399,
+   0.293,
+   0.008
+  ],
+  "slots": [
+   "PR_HB_BoneGrain"
+  ]
+ },
+ "dress_path_chips_a.glb": {
+  "what": "at the chopping block: fresh and grey chips, slivers of bark",
+  "lod": 0,
+  "tris": 1140,
+  "bounds_min": [
+   -0.535,
+   -0.554,
+   -0.01
+  ],
+  "bounds_max": [
+   0.67,
+   0.437,
+   0.022
+  ],
+  "slots": [
+   "PR_FreshSplitWood",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_chips_a_lod1.glb": {
+  "what": "at the chopping block: fresh and grey chips, slivers of bark",
+  "lod": 1,
+  "tris": 468,
+  "bounds_min": [
+   -0.318,
+   -0.554,
+   -0.008
+  ],
+  "bounds_max": [
+   0.67,
+   0.437,
+   0.02
+  ],
+  "slots": [
+   "PR_FreshSplitWood",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_chips_a_lod2.glb": {
+  "what": "at the chopping block: fresh and grey chips, slivers of bark",
+  "lod": 2,
+  "tris": 180,
+  "bounds_min": [
+   -0.254,
+   -0.372,
+   -0.003
+  ],
+  "bounds_max": [
+   0.316,
+   0.437,
+   0.019
+  ],
+  "slots": [
+   "PR_FreshSplitWood",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_chips_a_lod3.glb": {
+  "what": "at the chopping block: fresh and grey chips, slivers of bark",
+  "lod": 3,
+  "tris": 108,
+  "bounds_min": [
+   -0.206,
+   -0.372,
+   -0.002
+  ],
+  "bounds_max": [
+   0.316,
+   0.137,
+   0.018
+  ],
+  "slots": [
+   "PR_FreshSplitWood",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_chips_b.glb": {
+  "what": "at the chopping block: fresh and grey chips, slivers of bark",
+  "lod": 0,
+  "tris": 1140,
+  "bounds_min": [
+   -0.402,
+   -0.361,
+   -0.008
+  ],
+  "bounds_max": [
+   0.575,
+   0.76,
+   0.022
+  ],
+  "slots": [
+   "PR_FreshSplitWood",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_chips_b_lod1.glb": {
+  "what": "at the chopping block: fresh and grey chips, slivers of bark",
+  "lod": 1,
+  "tris": 468,
+  "bounds_min": [
+   -0.363,
+   -0.222,
+   -0.006
+  ],
+  "bounds_max": [
+   0.318,
+   0.76,
+   0.02
+  ],
+  "slots": [
+   "PR_FreshSplitWood",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_chips_b_lod2.glb": {
+  "what": "at the chopping block: fresh and grey chips, slivers of bark",
+  "lod": 2,
+  "tris": 180,
+  "bounds_min": [
+   -0.293,
+   -0.164,
+   -0.003
+  ],
+  "bounds_max": [
+   0.256,
+   0.76,
+   0.019
+  ],
+  "slots": [
+   "PR_FreshSplitWood",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_chips_b_lod3.glb": {
+  "what": "at the chopping block: fresh and grey chips, slivers of bark",
+  "lod": 3,
+  "tris": 108,
+  "bounds_min": [
+   -0.293,
+   -0.164,
+   -0.003
+  ],
+  "bounds_max": [
+   0.256,
+   0.76,
+   0.019
+  ],
+  "slots": [
+   "PR_FreshSplitWood",
+   "PR_HB_OldLog"
+  ]
+ },
+ "dress_path_ropeend_a.glb": {
+  "what": "a lost end of walrus-hide line and hemp, half in the mud",
+  "lod": 0,
+  "tris": 4926,
+  "bounds_min": [
+   -0.206,
+   -0.106,
+   -0.024
+  ],
+  "bounds_max": [
+   0.272,
+   0.091,
+   0.018
+  ],
+  "slots": [
+   "PR_HB_Rope"
+  ]
+ },
+ "dress_path_ropeend_a_lod1.glb": {
+  "what": "a lost end of walrus-hide line and hemp, half in the mud",
+  "lod": 1,
+  "tris": 1883,
+  "bounds_min": [
+   -0.205,
+   -0.103,
+   -0.016
+  ],
+  "bounds_max": [
+   0.258,
+   0.086,
+   0.019
+  ],
+  "slots": [
+   "PR_HB_Rope"
+  ]
+ },
+ "dress_path_ropeend_a_lod2.glb": {
+  "what": "a lost end of walrus-hide line and hemp, half in the mud",
+  "lod": 2,
+  "tris": 674,
+  "bounds_min": [
+   -0.206,
+   -0.103,
+   -0.017
+  ],
+  "bounds_max": [
+   0.275,
+   0.087,
+   0.012
+  ],
+  "slots": [
+   "PR_HB_Rope"
+  ]
+ },
+ "dress_path_ropeend_a_lod3.glb": {
+  "what": "a lost end of walrus-hide line and hemp, half in the mud",
+  "lod": 3,
+  "tris": 564,
+  "bounds_min": [
+   -0.206,
+   -0.103,
+   -0.012
+  ],
+  "bounds_max": [
+   0.257,
+   0.087,
+   0.015
+  ],
+  "slots": [
+   "PR_HB_Rope"
+  ]
+ }
+}

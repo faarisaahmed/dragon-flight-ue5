@@ -46,14 +46,14 @@ def late(t, place, after):
     return t.vec("ADD", place, t.vec("SCALE", v, scale=1e-9))
 
 
-def sward(t, bpy, col, rough, normal, sun=None, planted=56., P=P):
+def sward(t, bpy, col, rough, normal, sun=None, planted=56., P=P, wait=False):
     import fx
     import lowland
-    c = fx.Nodes(t, bpy); X = lambda v, vec=False: fx.X(c, v, vec); geo = t.new("ShaderNodeNewGeometry"); s = t.new("ShaderNodeSeparateXYZ"); t.link(late(t, geo.outputs["Position"], col), s.inputs[0]); x, y, z = (X(q) for q in s.outputs)  # noqa: E731
+    c = fx.Nodes(t, bpy); X = lambda v, vec=False: fx.X(c, v, vec); geo = t.new("ShaderNodeNewGeometry"); s = t.new("ShaderNodeSeparateXYZ"); t.link(late(t, geo.outputs["Position"], col) if wait else geo.outputs["Position"], s.inputs[0]); x, y, z = (X(q) for q in s.outputs)  # noqa: E731
     bn = t.new("ShaderNodeAttribute"); bn.attribute_name = "bn"; N = t.vec("NORMALIZE", t.mix(bn.outputs["Alpha"], geo.outputs["Normal"], bn.outputs["Vector"])); q = t.new("ShaderNodeSeparateXYZ"); t.link(N, q.inputs[0]); ax, ay, nz = X(q.outputs[0]), X(q.outputs[1]), c.max(X(q.outputs[2]), .05)
     slope = c.sqrt(c.max(1. - nz * nz, 0.)) / nz; dist = X(t.new("ShaderNodeCameraData").outputs["View Distance"]); G = lowland.low(c, x, y, z, slope, dist, surface="tint"); one = lambda k: 1. - c.sat(G[k])  # noqa: E731
     w = one("heath") * (1. - G["bog"] * .75) * (1. - G["stony"] * .8) * one("beach") * one("cover") * one("hag") * one("lip")
-    s = t.new("ShaderNodeSeparateXYZ"); t.link(late(t, geo.outputs["Position"], w.v), s.inputs[0]); x, y = X(s.outputs[0]), X(s.outputs[1])          # the maps only when lowland's own sums are done
+    s = t.new("ShaderNodeSeparateXYZ"); t.link(late(t, geo.outputs["Position"], w.v) if wait else geo.outputs["Position"], s.inputs[0]); x, y = X(s.outputs[0]), X(s.outputs[1])          # the maps only when lowland's own sums are done
     f = lambda n, e: os.path.join(TEX, f"pl_sward_{n}_{e}_2k.jpg")  # noqa: E731
     K = os.path.join(lowland.GR, "Rock", "T_RockNoise.png"); look = lambda m, o: c.tex(K, x / m + o, y / m + o * .37)  # noqa: E731
     v1, v2, v3 = look(260., .21), look(41., .63), look(7.3, .35)

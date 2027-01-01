@@ -45,6 +45,7 @@ import fx  # noqa: E402
 import lowland  # noqa: E402
 SW = _mod("sward_cover", "grass", "cover.py")                                    # the grass itself: standing clumps near by ...
 FARG = _mod("sward_far", "grass", "far.py")                                      # ... and what the ground's material shows of it further off. OLDGRASS=1 in the environment: as it was before
+PATHS = _mod("paths_lay", "paths", "lay.py", first=["paths"])                    # trodden ground: its own faces, material, pools, edge and litter by the rules of paths/track.py. OLDPATH=1: as it was before
 
 SC.V.MACRO = 0.0
 rad = math.radians
@@ -83,7 +84,7 @@ TV.hazed = hazed
 
 
 MAPS = ["Cover_", "Lines_", "Coast_", "Masks"]                                       # the maps of the whole land
-HERO = ["T_ST_", "T_Low", "T_Rock", "T_Grass", "T_Mud", "T_Heath", "Cover_", "Lines_", "Coast_", "Strata", "pl_grass", "pl_sward", "T_LowHag"]          # what fills the picture: 2K; the rest at 1K
+HERO = ["T_ST_", "T_Low", "T_Rock", "T_Grass", "T_Mud", "T_Heath", "Cover_", "Lines_", "Coast_", "Strata", "pl_grass", "pl_sward", "T_LowHag", "T_PT_"]          # what fills the picture: 2K; the rest at 1K
 
 
 def small(g, n=1024):
@@ -211,11 +212,13 @@ def noise(x, z, wl, seed=0):
 
 class Ground(TV.Land):
     """terrain/view.py's land, plus what people wear into it: earth where the paths and the doors of the settlement are (kit_stone_turf_wear.json), nothing growing inside the houses"""
-    wear = floor = calm = wall = None; mild = 0.                                              # mild: metres over which the turf rounds off the small relief (steep little banks stay bare of plants otherwise)
+    wear = floor = calm = wall = path = track = None; rain = .5; mild = 0.                                              # mild: metres over which the turf rounds off the small relief (steep little banks stay bare of plants otherwise)
 
     def worn(s, x, z):
         if s.wear is None:
             return np.zeros(np.shape(x), "f4")
+        if PATHS.ready(s):
+            return PATHS.worn(s, x, z)
         w = s.wear.at(x, z); n = noise(x, z, 1.7, 1) * .5 + noise(x, z, .55, 2) * .3 + noise(x, z, .2, 3) * .2
         return np.clip((w * 1.5 - .25 - n) / .28 + .5, 0, 1) * (w > .01)
 
@@ -224,10 +227,15 @@ class Ground(TV.Land):
         r, b = super().relief(x, z, dist)
         if s.mild:
             r = r * .28 + sum(super(Ground, s).relief(np.asarray(x) + a * s.mild, np.asarray(z) + c * s.mild, dist)[0] for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1), (.5, .5), (-.5, .5), (.5, -.5), (-.5, -.5))) * .09
+        if PATHS.ready(s):
+            f = np.clip(s.floor.at(x, z), 0, 1); c = 0 * f if s.calm is None else np.clip(s.calm.at(x, z), 0, 1); return PATHS.relief(s, x, z, dist, r * (1 - .92 * np.maximum(c * c * (3 - 2 * c), f))), b
         if s.wear is not None:
             w = s.worn(x, z); f = np.clip(s.floor.at(x, z), 0, 1); q = np.clip(s.wear.at(x, z), 0, 1); q = q * q * (3 - 2 * q); soft = q if s.calm is None else np.clip(s.calm.at(x, z), 0, 1); soft = soft * soft * (3 - 2 * soft)
             r = r * (1 - .92 * np.maximum(soft, f)) - .055 * q - .028 * q * noise(x, z, 1.1, 5) - .016 * w * noise(x, z, .35, 6)
         return r, b
+
+    def mesh(s, cam, eye, fov, mat, fine=.0026):
+        return PATHS.mesh(s, sys.modules[__name__], cam, eye, fov, mat, fine) if PATHS.ready(s) else super().mesh(cam, eye, fov, mat, fine)
 
     def z(s, x, z):
         return float(s.height(np.array([float(x)]), np.array([float(z)]))[0])
@@ -264,15 +272,18 @@ def land_material(L=None, wet=0., tide=False):
     m = TV.land_material("land"); nt = m.node_tree; t = TV.NT(m); b = nt.nodes["Principled BSDF"]
     inn = {k: b.inputs[k].links[0].from_socket for k in ("Base Color", "Roughness", "Normal")}
     col, ro, no = inn["Base Color"], inn["Roughness"], inn["Normal"]
-    if not os.environ.get("OLDGRASS"):
-        col, ro, no = FARG.sward(t, bpy, col, ro, no, sun=AIR["sun"], planted=0. if "--bare" in sys.argv else 56.)
+    if L is not None:
+        L.rain = wet
+    worn = L is not None and L.wear is not None and not PATHS.ready(L); wait = worn and bool(os.environ.get("NEWGRASS"))            # with paths as well the material is too big for Cycles (black ground); grass/far.py late() should cure it: NEWGRASS=1, until grass/stack_test.py has passed
+    if not os.environ.get("OLDGRASS") and (wait or not worn):
+        col, ro, no = FARG.sward(t, bpy, col, ro, no, sun=AIR["sun"], planted=0. if "--bare" in sys.argv else 56., wait=wait)
     if wet:
         col = t.vec("SCALE", col, scale=1 - .22 * wet); ro = t.math("MULTIPLY", ro, 1 - .35 * wet)
     if tide:                                                                                  # what the last tide left wet: dark and smooth to a metre above the water, green weed just over it
         q = t.new("ShaderNodeNewGeometry").outputs["Position"]; s = t.new("ShaderNodeSeparateXYZ"); t.link(q, s.inputs[0]); zz = t.math("ADD", s.outputs[2], t.math("MULTIPLY", t.math("SUBTRACT", noise_node(t, q, 2.2), .5), .9)); d_ = t.math("SUBTRACT", 1., t.ramp(zz, .75, 1.15)); g_ = t.math("MULTIPLY", t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(zz, .25, .7)), t.ramp(noise_node(t, q, .7), .45, .62)), .65)
         col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("MULTIPLY", d_, .55))); col = t.mix(g_, col, (.030, .034, .010, 1.)); ro = t.math("SUBTRACT", ro, t.math("MULTIPLY", d_, .42))
-    if L is not None and L.wear is not None:
-        pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; pos = pos if os.environ.get("OLDGRASS") else FARG.late(t, pos, col); r = L.wear; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-r.x0 / r.span, 1 + r.z0 / r.span, 0); mp.inputs["Scale"].default_value = (1 / r.span,) * 3; t.link(pos, mp.inputs[0])
+    if worn:
+        pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; pos = FARG.late(t, pos, col) if wait else pos; r = L.wear; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-r.x0 / r.span, 1 + r.z0 / r.span, 0); mp.inputs["Scale"].default_value = (1 / r.span,) * 3; t.link(pos, mp.inputs[0])
         w_ = Raster(r.x0 + r.span / 2, r.z0 + r.span / 2, r.span, r.n); c = r.span / r.n; g = (np.arange(r.n) + .5) * c; w_.a = np.concatenate([L.worn(*np.meshgrid(r.x0 + g, r.z0 + g[k:k + 256])) for k in range(0, r.n, 256)])
         x = t.new("ShaderNodeTexImage"); x.image = w_.image("worn"); x.extension = "EXTEND"; t.link(mp.outputs[0], x.inputs[0])
         s = t.new("ShaderNodeSeparateColor"); t.link(x.outputs[0], s.inputs[0]); w = s.outputs[0]
@@ -291,7 +302,7 @@ def land_material(L=None, wet=0., tide=False):
     return m
 
 
-def sea_material(L, cam, small=.5, deep=(.011, .020, .021), foam=1.):
+def sea_material(L, cam, small=.5, deep=(.011, .020, .021), foam=1., lanes=0.):
     """the game's water for a still: ripples of 5 cm to 3 m that stand in gusts (so the sky breaks into streaks, not into blobs), rougher with distance where a pixel holds many of them;
     in the shallows the bottom shows through; along the shore a thin lace of foam that the last waves left"""
     m = bpy.data.materials.new("sea"); m.use_nodes = True; t = TV.NT(m); b = m.node_tree.nodes["Principled BSDF"]; pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; dist = t.new("ShaderNodeCameraData").outputs["View Distance"]; b.inputs["IOR"].default_value = 1.33
@@ -299,6 +310,8 @@ def sea_material(L, cam, small=.5, deep=(.011, .020, .021), foam=1.):
     def nz(wl, det=2, sx=.45, rot=.6, rough=.55):
         n = t.new("ShaderNodeTexNoise"); n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = rough; n.inputs["Scale"].default_value = 1.; mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / wl, sx / wl, 1 / wl); mp.inputs["Rotation"].default_value = (0, 0, rot); t.link(pos, mp.inputs[0]); t.link(mp.outputs[0], n.inputs["Vector"]); return n.outputs[0]
     gust = t.math("ADD", .48, t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", nz(46., 3, .35, .5), .65), t.math("MULTIPLY", nz(9., 3, .3, .55), .35)), .40, .60), .95)); h = None
+    if lanes:                                                                                  # from the air: cat's paws and slicks of 60 to 500 m, drawn out along the wind, in place of one even ripple
+        big_ = t.math("ADD", t.math("MULTIPLY", nz(430., 5, .30, .9, .6), .62), t.math("MULTIPLY", nz(95., 5, .35, .7, .62), .38)); paw = t.ramp(big_, .40, .60); gust = t.math("MULTIPLY", gust, t.math("ADD", 1. - .85 * lanes, t.math("MULTIPLY", paw, 1.35 * lanes)))
     for wl, amp, rot in ((2.6, .055, .4), (.9, .034, .9), (.34, .030, .2), (.12, .0130, 1.1)):               # amplitude of each in metres; it dies where a pixel is wider than the wave
         v = t.math("MULTIPLY", t.math("MULTIPLY", nz(wl, 2, .55, rot), amp), t.math("SUBTRACT", 1., t.ramp(dist, wl * 90, wl * 420))); h = v if h is None else t.math("ADD", h, v)
     bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1.; bp.inputs["Distance"].default_value = 1.; t.link(t.math("MULTIPLY", t.math("MULTIPLY", h, gust), small * 2.), bp.inputs["Height"])
@@ -321,13 +334,15 @@ def _col(t, pos, wl):
     n = t.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 1 / wl; n.inputs["Detail"].default_value = 3; t.link(pos, n.inputs["Vector"]); return n.outputs["Color"]
 
 
-def water(L, cam, amp=.05, wave=5., seed=1, wind=60., wide=60., small=.35, foam=1.):
+def water(L, cam, amp=.05, wave=5., seed=1, wind=60., wide=60., small=.35, foam=1., lanes=0.):
     """the sea with real waves in the mesh near a low camera. amp: height of the swell in metres (r.m.s.), wave: its longest wavelength, small: strength of the ripples in the shader"""
-    m = sea_material(L, cam, small, foam=foam); rng = np.random.default_rng(seed)
+    m = sea_material(L, cam, small, foam=foam, lanes=lanes); rng = np.random.default_rng(seed)
     R = np.concatenate([[.3], np.geomspace(1., 700., 640), np.geomspace(900., 110000., 40)]); A = np.linspace(rad(cam[3] - wide), rad(cam[3] + wide), 700); r, a = np.meshgrid(R, A, indexing="ij"); x, z = cam[0] + r * np.sin(a), cam[1] - r * np.cos(a); h = np.zeros(x.shape)
     for i in range(80):                                                                        # a short sea off one wind, crests sharper than troughs
         wl = wave * rng.uniform(.03, 1.) ** 1.7 + .22; d = rad(wind + rng.normal(0, 32)); k = 2 * math.pi / wl; ph = k * (x * math.sin(d) - z * math.cos(d)) + rng.uniform(0, 6.28); w = amp * .33 * (wl / wave) ** .72
         fade = np.clip((wl / 2.6 - r * .006) / (wl / 2.6), 0, 1); s_ = np.sin(ph); h += w * fade * (s_ + .22 * np.cos(2 * ph))
+    if lanes:                                                                                  # groups of waves and quiet water between them, so that no train of ripples runs on evenly
+        h *= 1 - lanes + lanes * 1.7 * np.clip((noise(x, z, 210., 51) * .5 + noise(x, z, 58., 52) * .32 + noise(x, z, 19., 53) * .18 - .34) / .36, 0, 1)
     n, k = r.shape; i = np.arange((n - 1) * k).reshape(n - 1, k)[:, :-1].ravel(); F = np.stack([i, i + 1, i + 1 + k, i + k], 1); me = bpy.data.meshes.new("water"); me.from_pydata([], [], []); me.vertices.add(n * k); me.vertices.foreach_set("co", np.stack([x, -z, h], -1).astype("f4").ravel())
     me.loops.add(len(F) * 4); me.loops.foreach_set("vertex_index", F.ravel().astype("i4")); me.polygons.add(len(F)); me.polygons.foreach_set("loop_start", np.arange(len(F), dtype="i4") * 4); me.polygons.foreach_set("use_smooth", np.ones(len(F), bool)); me.update(calc_edges=True); me.materials.append(m)
     if me.polygons[0].normal.z < 0:
@@ -714,7 +729,9 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
     if rows:
         j = np.array([q[0] for q in rows]); s = np.array([q[2] for q in rows]); sown(X[j], Z[j], .4, [(q[1], SC.lib("PL_" + q[1])) for q in rows], rng.uniform(0, 6.28, len(j)), s, s, 1); got["clump"] = len(rows)
     if not old:
-        SW.lay(TV.NT, L, SW.eye(cam), head, ask, (im, x0 - span / 2, -z0 - span / 2, span), reach=max(reach, 260.) if reach > 60 else reach, wide=min(wide, 180.), bare=bare, walls=walls, soft=lambda x, z: field(L.calm, x, z), keep=keep, long=long, rank=rank, other=SC.lib)
+        SW.lay(TV.NT, L, SW.eye(cam), head, ask, (im, x0 - span / 2, -z0 - span / 2, span), reach=max(reach, 260.) if reach > 60 else reach, wide=min(wide, 180.), bare=bare, walls=walls, soft=lambda x, z: np.maximum(field(L.calm, x, z), PATHS.soft(L, x, z)) if PATHS.ready(L) else field(L.calm, x, z), keep=keep, long=long, rank=rank, other=SC.lib)
+        if PATHS.ready(L) and up < 30:                                                         # small tufts hang over the turf's edge where the clumps end
+            PATHS.edge(L, sys.modules[__name__], SW, SW.eye(cam), head, (im, x0 - span / 2, -z0 - span / 2, span))
     TV.tinted(im, x0 - span / 2, -z0 - span / 2, span); bpy.data.orphans_purge(do_recursive=True); print("plants:", got, flush=True)
 
 
@@ -1008,7 +1025,9 @@ def guano(cam, r=420.):
         if not b or m.get("guano") or not b.inputs["Base Color"].links:
             continue
         m["guano"] = 1; t = TV.NT(m); g = t.new("ShaderNodeNewGeometry"); pos = g.outputs["Position"]; mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1., 1., .07); t.link(pos, mp.inputs[0]); s = t.new("ShaderNodeSeparateXYZ"); t.link(pos, s.inputs[0]); up = t.new("ShaderNodeSeparateXYZ"); t.link(g.outputs["Normal"], up.inputs[0])
-        run = t.ramp(noise_node(t, mp.outputs[0], .55, 4), .50, .64); patch = t.ramp(noise_node(t, pos, 26., 3), .47, .60); flat = t.math("MULTIPLY", t.ramp(up.outputs[2], .45, .8), t.ramp(noise_node(t, pos, .5, 4), .42, .60)); f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MAXIMUM", run, flat), patch), t.math("MULTIPLY", t.ramp(s.outputs[2], 7., 14.), .80))
+        # the colony sits in companies: whole stretches of cliff stay dark, others are white over; within one the runs are of every width and strength
+        wide_ = t.new("ShaderNodeMapping"); wide_.inputs["Scale"].default_value = (1., 1., .16); t.link(pos, wide_.inputs[0]); fine = t.ramp(noise_node(t, mp.outputs[0], .45, 5), .52, .68); broad = t.ramp(noise_node(t, wide_.outputs[0], 2.6, 4), .50, .70)
+        patch = t.math("MULTIPLY", t.ramp(noise_node(t, pos, 62., 2), .50, .60), t.ramp(noise_node(t, pos, 11., 3), .40, .62)); run = t.math("MULTIPLY", fine, t.math("ADD", .25, t.math("MULTIPLY", broad, .75))); flat = t.math("MULTIPLY", t.ramp(up.outputs[2], .45, .8), t.ramp(noise_node(t, pos, .5, 4), .40, .58)); f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MAXIMUM", run, flat), patch), t.math("MULTIPLY", t.ramp(s.outputs[2], 7., 14.), .88))
         c = b.inputs["Base Color"]; t.link(t.mix(f, c.links[0].from_socket, (.52, .50, .45, 1.)), c); n += 1
     print("white on", n, "rock materials", flush=True)
 
