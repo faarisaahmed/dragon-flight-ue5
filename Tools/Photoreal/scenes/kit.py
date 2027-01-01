@@ -340,8 +340,9 @@ def sea_material(L, cam, small=.5, deep=(.011, .020, .021), foam=1., lanes=0.):
     for wl, amp, rot in (((6.5, .24, .55),) if lanes else ()) + ((2.6, .055 * (1 + .8 * bool(lanes)), .4), (.9, .034, .9), (.34, .030, .2), (.12, .0130, 1.1)):               # amplitude of each in metres; it dies where a pixel is wider than the wave
         v = t.math("MULTIPLY", t.math("MULTIPLY", nz(wl, 2, .55, rot), amp), t.math("SUBTRACT", 1., t.ramp(dist, wl * 90, wl * 420))); h = v if h is None else t.math("ADD", h, v)
     bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1.; bp.inputs["Distance"].default_value = 1.; t.link(t.math("MULTIPLY", t.math("MULTIPLY", h, gust), small * 2.), bp.inputs["Height"])
-    n, c = 1024, 1.; r = min(L.e * .49, 900.); c = 2 * r / n; cx, cz = L.x0 + L.e / 2, L.z0 + L.e / 2; cx, cz = np.clip(cam[0], cx - L.e / 2 + r, cx + L.e / 2 - r), np.clip(cam[1], cz - L.e / 2 + r, cz + L.e / 2 - r)
+    n = 1536; r = min(L.e * .49, 1270.); c = 2 * r / n; cx, cz = L.x0 + L.e / 2, L.z0 + L.e / 2; cx, cz = np.clip(cam[0], cx - L.e / 2 + r, cx + L.e / 2 - r), np.clip(cam[1], cz - L.e / 2 + r, cz + L.e / 2 - r)
     g = (np.arange(n) + .5) * c - r; X, Z = np.meshgrid(cx + g, cz + g); H = L.base(X, Z); sl = np.maximum(np.hypot(L.at(L.gx, X, Z), L.at(L.gz, X, Z)), .05); off = np.clip(-H / sl, -8, 60)                                          # metres from the water's edge
+    rim = np.clip((r - np.maximum(np.abs(X - cx), np.abs(Z - cz))) / (.10 * r) - .1, 0, 1); rim = rim * rim * (3 - 2 * rim); off = 60 + (off - 60) * rim; H = -6.5 + (H + 6.5) * rim           # the maps end in deep water: what lies at their border is drawn on for ever, and an island there made a straight seam across the sea
     R = Raster(cx, cz, 2 * r, n); R.a = np.clip(off / 60 + .14, 0, 1).astype("f4"); im = R.image("shore"); D = Raster(cx, cz, 2 * r, n); D.a = np.clip(-H / 6., 0, 1); im2 = D.image("depth")
 
     def field(im, k):
@@ -1056,6 +1057,42 @@ def banks(L, cam, reach=90., seed=4, k=1.):
     print("stones along the water:", got, "bank edges", len(E), flush=True)
 
 
+def bedstones(L, cam, reach=75., seed=8, k=1.):
+    """the dry part of a stream's bed is stones, not a picture of stones: cobbles and gravel close together, a few boulders, as thick as the eye can tell them apart (the game: bed_placements.json near by, and a tile of cobbles for the rest)"""
+    c = fx.Arrays(); rng = np.random.default_rng(seed); names = ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c", "boulder_angular_a", "boulder_split_b"]; dim = [float(np.max(box(q)[1] - box(q)[0])) for q in names]; hd = rad(cam[3]); got = []
+    for lo, hi, per, far in ((.07, .14, 52., 34.), (.13, .28, 17., 50.), (.25, .50, 2.2, reach), (.45, .90, .13, reach)):
+        N = int((2 * far) ** 2 * per * k); xs = []
+        for q in range(0, N, 400000):
+            m = min(400000, N - q); x, z = cam[0] + rng.uniform(-far, far, m), cam[1] + rng.uniform(-far, far, m); d = np.hypot(x - cam[0], z - cam[1]); o = (d < far) & (d > 2.) & (((x - cam[0]) * math.sin(hd) - (z - cam[1]) * math.cos(hd)) > .78 * d) & (rng.random(m) < np.clip(.7 * far / np.maximum(d, 1.), 0, 1) ** 1.3); x, z = x[o], z[o]
+            if not len(x):
+                continue
+            b = L.base(x, z); sl = np.hypot(L.at(L.gx, x, z), L.at(L.gz, x, z)); G = lowland.low(c, fx.X(c, x), fx.X(c, -z), fx.X(c, b), fx.X(c, sl), fx.X(c, np.zeros(x.shape, "f4")), surface="tint"); w = np.asarray(G["lip"].v * G["river"].v, "f4") * np.ones(len(x), "f4")
+            o = w > .35 + .45 * (.5 * noise(x, z, 1.6, 61) + .5 * rng.random(len(x))); xs.append(np.stack([x[o], z[o]], 1))
+        P = np.concatenate(xs) if xs else np.zeros((0, 2))
+        if not len(P):
+            continue
+        h = L.height(P[:, 0], P[:, 1]); n0 = len(got)
+        for (x, z), g in zip(P, h):
+            j = rng.integers(5); d = lo * (hi / lo) ** (rng.random() ** 1.6); s = d / dim[j]; got.append(d)
+            put(names[j], Matrix.Translation((x, -z, float(g) - .22 * d)) @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(rng.normal(0, .25), 4, "X") @ Matrix.Diagonal((s, s * rng.uniform(.75, 1.), s * rng.uniform(.5, .85), 1)), "bank")
+        print("bed stones", lo, hi, len(got) - n0, flush=True)
+
+
+def fall_material(src):
+    """a fall of a few cubic metres: white threads (the exported picture), and between them thin veils that the rock shows through, closer at the lip, torn into drifts towards the foot"""
+    im = next(q.image for q in src.node_tree.nodes if q.type == "TEX_IMAGE"); m = bpy.data.materials.new("fall"); m.use_nodes = True; t = TV.NT(m); b = m.node_tree.nodes["Principled BSDF"]
+    uv = t.new("ShaderNodeUVMap").outputs[0]; mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / 4., 1 / 16., 1); t.link(uv, mp.inputs[0]); x = t.new("ShaderNodeTexImage"); x.image = im; im.alpha_mode = "CHANNEL_PACKED"; t.link(mp.outputs[0], x.inputs[0]); a = t.new("ShaderNodeVertexColor"); s = t.new("ShaderNodeSeparateColor"); t.link(a.outputs[0], s.inputs[0]); thin = s.outputs[1]
+
+    def nz(sx, sy, det, at):
+        q = t.new("ShaderNodeMapping"); q.inputs["Scale"].default_value = (sx, sy, 1); q.inputs["Location"].default_value = (at, at * .7, 0); t.link(uv, q.inputs[0]); n = t.new("ShaderNodeTexNoise"); n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = .6; n.inputs["Scale"].default_value = 1.; t.link(q.outputs[0], n.inputs["Vector"]); return n.outputs[0]
+    th = t.math("SUBTRACT", x.outputs["Alpha"], t.math("ADD", .20, t.math("MULTIPLY", thin, .55))); line = t.math("MULTIPLY", t.ramp(th, -.05, .24), .80)
+    veil = t.math("ADD", t.math("MULTIPLY", nz(1.1, .10, 5, 3.), .6), t.math("MULTIPLY", nz(3.6, .30, 4, 9.), .4)); veil = t.math("MULTIPLY", t.ramp(t.math("SUBTRACT", veil, t.math("MULTIPLY", thin, .16)), .28, .58), .62)
+    b.inputs["Base Color"].default_value = (.70, .74, .76, 1); b.inputs["Roughness"].default_value = .6; t.link(t.math("SUBTRACT", 1., t.math("MULTIPLY", t.math("SUBTRACT", 1., line), t.math("SUBTRACT", 1., veil))), b.inputs["Alpha"]); hazed(t, m, b); return m
+
+
+TV.fall_material = fall_material
+
+
 def guano(cam, r=420.):
     """the white of a sea-bird cliff on every rock piece round the camera: runs down the face below the shelves, in patches where the colony sits (decals in the game)"""
     n = 0
@@ -1137,7 +1174,7 @@ def feather(m, k=.25):
 
 
 # --------------------------------------------------------------------------------------------------------------------------------- effects: smoke, fire, embers
-def smoke(at, wind=(1, 0), h=9., run=26., r0=.25, dens=.6, col=(.62, .66, .72), seed=0, spread=.20):
+def smoke(at, wind=(1, 0), h=9., run=26., r0=.25, dens=.6, col=(.62, .66, .72), seed=0, spread=.20, soft=.1):
     """peat smoke from (x, z, height): a plume that bends down the wind and thins. A volume: the game draws it with particles"""
     a = math.atan2(-wind[1], wind[0]); bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.object; o.name = "smoke"; R = r0 + spread * run
     me = o.data
@@ -1150,23 +1187,29 @@ def smoke(at, wind=(1, 0), h=9., run=26., r0=.25, dens=.6, col=(.62, .66, .72), 
     away = t.math("MULTIPLY", xx, .16); dy = t.math("SUBTRACT", y, t.math("MULTIPLY", t.math("SUBTRACT", sw.outputs[0], .5), t.math("MULTIPLY", away, 4.)))
     c = t.math("MULTIPLY", t.math("SUBTRACT", 1., t.math("EXPONENT", t.math("MULTIPLY", xx, -2.6 / run))), h); c = t.math("ADD", c, t.math("MULTIPLY", t.math("SUBTRACT", sw.outputs[1], .5), t.math("MULTIPLY", away, 3.)))
     dz = t.math("SUBTRACT", z, c); r = t.math("ADD", r0, t.math("MULTIPLY", xx, spread * .55)); q = t.math("DIVIDE", t.math("ADD", t.math("MULTIPLY", dy, dy), t.math("MULTIPLY", dz, dz)), t.math("MULTIPLY", r, r))
-    d = t.math("EXPONENT", t.math("MULTIPLY", q, -1.)); d = t.math("MULTIPLY", d, t.math("POWER", t.math("DIVIDE", r0, r), 1.25)); d = t.math("MULTIPLY", d, t.ramp(n.outputs[0], .38, .72)); d = t.math("MULTIPLY", d, t.math("SUBTRACT", 1., t.ramp(x, run * .55, run))); d = t.math("MULTIPLY", d, t.ramp(x, -.6, .1))
+    d = t.math("EXPONENT", t.math("MULTIPLY", q, -1.)); d = t.math("MULTIPLY", d, t.math("POWER", t.math("DIVIDE", r0, r), 1.25)); d = t.math("MULTIPLY", d, t.ramp(n.outputs[0], .38, .72)); d = t.math("MULTIPLY", d, t.math("SUBTRACT", 1., t.ramp(x, run * .55, run))); d = t.math("MULTIPLY", d, t.ramp(x, -.6, soft))
     p = t.new("ShaderNodeVolumePrincipled"); p.inputs["Color"].default_value = (*col, 1); p.inputs["Anisotropy"].default_value = .35; t.link(t.math("MULTIPLY", d, dens * 6), p.inputs["Density"]); t.link(p.outputs[0], out.inputs["Volume"]); me.materials.clear(); me.materials.append(m); o.visible_shadow = False
     return o
 
 
-def fire(at, r=.32, h=1.0, power=1., seed=0, lamp=260.):
-    """flames over the embers of an exported hearth: a glowing volume, and a warm lamp in it"""
-    bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.object; o.name = "fire"
+def fire(at, r=.32, h=1.0, power=1., seed=0, lamp=260., n=12):
+    """flames over the embers of an exported hearth: tongues of their own height and lean, sharp at the rim, orange at the tips and in the thin places, yellow where they lie over each other; and a warm lamp in them. A volume: the game has particles"""
+    rng = np.random.default_rng(int(seed * 13) + 5); bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.object; o.name = "fire"
     for v in o.data.vertices:
-        v.co = (v.co.x * 2.6 * r, v.co.y * 2.6 * r, (v.co.z + .5) * h * 1.35)
-    o.location = (at[0], -at[1], at[2]); m = bpy.data.materials.new("fire"); m["nohaze"] = 1; m.use_nodes = True; t = TV.NT(m); nt = m.node_tree; nt.nodes.remove(nt.nodes["Principled BSDF"]); out = next(q for q in nt.nodes if q.type == "OUTPUT_MATERIAL")
-    co = t.new("ShaderNodeTexCoord").outputs["Object"]; s = t.new("ShaderNodeSeparateXYZ"); t.link(co, s.inputs[0]); x, y, z = s.outputs; u = t.math("DIVIDE", z, h)
-    mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / r, 1 / r, .85 / h * .9); mp.inputs["Location"].default_value = (seed * 3.3, seed, seed * 1.7); t.link(co, mp.inputs[0]); n = t.new("ShaderNodeTexNoise"); n.inputs["Scale"].default_value = 1.5; n.inputs["Detail"].default_value = 3.; n.inputs["Distortion"].default_value = 1.1; t.link(mp.outputs[0], n.inputs["Vector"]); c = t.new("ShaderNodeSeparateColor"); t.link(n.outputs["Color"], c.inputs[0])
-    wob = t.math("MULTIPLY", u, r * 2.4); dx = t.math("SUBTRACT", x, t.math("MULTIPLY", t.math("SUBTRACT", c.outputs[0], .5), wob)); dy = t.math("SUBTRACT", y, t.math("MULTIPLY", t.math("SUBTRACT", c.outputs[1], .5), wob)); rr = t.math("SQRT", t.math("ADD", t.math("MULTIPLY", dx, dx), t.math("MULTIPLY", dy, dy)))
-    rad_ = t.math("MULTIPLY", t.math("POWER", t.math("MAXIMUM", t.math("SUBTRACT", 1.12, u), 0.), .8), r * .95)
-    e = t.math("SUBTRACT", t.math("ADD", t.math("SUBTRACT", 1., t.math("DIVIDE", rr, t.math("MAXIMUM", rad_, .01))), t.math("MULTIPLY", t.math("SUBTRACT", c.outputs[2], .5), 2.4)), t.math("MULTIPLY", u, .35)); f = t.ramp(e, .05, .55); f = t.math("MULTIPLY", f, t.ramp(z, -.02, .05))
-    em = t.new("ShaderNodeEmission"); cr = t.mix(t.math("MULTIPLY", f, t.math("SUBTRACT", 1.1, t.math("MULTIPLY", u, .7))), (1., .16, .015, 1.), (1., .50, .13, 1.)); t.link(cr, em.inputs[0]); t.link(t.math("MULTIPLY", f, 26. * power / max(r, .1) * .32), em.inputs[1]); t.link(em.outputs[0], out.inputs["Volume"]); o.data.materials.clear(); o.data.materials.append(m)
+        v.co = (v.co.x * 3.2 * r, v.co.y * 3.2 * r, (v.co.z + .5) * h * 1.3)
+    o.location = (at[0], -at[1], at[2]); m = bpy.data.materials.new("fire"); m["nohaze"] = 1; m.use_nodes = True; m.cycles.volume_step_rate = .2; t = TV.NT(m); nt = m.node_tree; nt.nodes.remove(nt.nodes["Principled BSDF"]); out = next(q for q in nt.nodes if q.type == "OUTPUT_MATERIAL")
+    co = t.new("ShaderNodeTexCoord").outputs["Object"]; s = t.new("ShaderNodeSeparateXYZ"); t.link(co, s.inputs[0]); x, y, z = s.outputs
+
+    def nz(wl, tall, det, off):
+        mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / wl, 1 / wl, 1 / (wl * tall)); mp.inputs["Location"].default_value = (seed * 3.3 + off, seed + off, seed * 1.7); t.link(co, mp.inputs[0]); q = t.new("ShaderNodeTexNoise"); q.inputs["Scale"].default_value = 1.; q.inputs["Detail"].default_value = det; t.link(mp.outputs[0], q.inputs["Vector"]); c = t.new("ShaderNodeSeparateColor"); t.link(q.outputs["Color"], c.inputs[0]); return c.outputs
+    a, b = nz(r * 1.1, 1.5, 2., 0.), nz(r * .30, 2.6, 2., 7.); up = t.math("DIVIDE", z, h); k1 = t.math("MULTIPLY", t.math("ADD", .12, up), r * 1.15); k2 = t.math("MULTIPLY", t.math("ADD", .25, up), r * .42)
+    X, Y = (t.math("ADD", q, t.math("ADD", t.math("MULTIPLY", t.math("SUBTRACT", a[i], .5), k1), t.math("MULTIPLY", t.math("SUBTRACT", b[i], .5), k2))) for i, q in enumerate((x, y))); glow = hot = None
+    for i in range(n):
+        d, g = (0. if i == 0 else r * rng.uniform(.25, .85)), i * 2.4 + rng.uniform(-.4, .4); hi = h * (1. if i == 0 else rng.uniform(.38, .95) * (1.08 - .42 * d / r)); ri = r * rng.uniform(.26, .40); bx, by = d * math.cos(g), d * math.sin(g); u = t.math("DIVIDE", z, hi); lean = t.math("SUBTRACT", 1., t.math("MULTIPLY", u, .55))
+        dx, dy = t.math("SUBTRACT", X, t.math("MULTIPLY", lean, bx)), t.math("SUBTRACT", Y, t.math("MULTIPLY", lean, by)); rr = t.math("SQRT", t.math("ADD", t.math("MULTIPLY", dx, dx), t.math("MULTIPLY", dy, dy)))
+        w = t.math("MULTIPLY", t.math("POWER", t.math("MAXIMUM", t.math("SUBTRACT", 1., u), .0), .85), t.math("MULTIPLY", t.math("ADD", .62, t.math("MULTIPLY", t.math("MINIMUM", t.math("MULTIPLY", u, 4.), 1.), .38)), ri)); q = t.math("DIVIDE", rr, t.math("MAXIMUM", w, .002)); f = t.math("SUBTRACT", 1., t.ramp(q, .80, 1.06)); f = t.math("MULTIPLY", f, t.math("ADD", .30, t.math("MULTIPLY", t.ramp(q, .35, .9), .70))); f = t.math("MULTIPLY", f, t.math("SUBTRACT", 1.1, t.math("MULTIPLY", u, .45)))
+        glow = f if glow is None else t.math("ADD", glow, f); hot = t.math("SUBTRACT", 1., u) if hot is None else t.math("MAXIMUM", hot, t.math("MULTIPLY", t.math("SUBTRACT", 1., u), t.ramp(f, .0, .2)))
+    em = t.new("ShaderNodeEmission"); t.link(t.mix(t.ramp(hot, .10, .85), (1., .235, .002, 1.), (1., .43, .020, 1.)), em.inputs[0]); t.link(t.math("MULTIPLY", t.math("MULTIPLY", glow, t.ramp(z, -.02, .05)), 3.2 * power / max(r, .1)), em.inputs[1]); t.link(em.outputs[0], out.inputs["Volume"]); o.data.materials.clear(); o.data.materials.append(m)
     q = bpy.data.objects.new("firelight", bpy.data.lights.new("firelight", "POINT")); q.data.energy, q.data.color, q.data.shadow_soft_size = lamp * power, (1., .42, .13), .16; q.location = (at[0], -at[1], at[2] + h * .45); bpy.context.scene.collection.objects.link(q)
     return o
 

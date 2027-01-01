@@ -22,9 +22,9 @@ ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
 # main: the sheets that get folds; pose: how the person stands while they form; grow: how much more stuff (sleeve, trunk, skirt or tails); bend: how stiff
 WHO = {"islander_woman": dict(main=("kirtle",), pose=("idle_f", 120), grow=(0.22, 0.17, 0.09), bend=1.2, ease=0.009),
        "islander_gaelwoman": dict(main=("kirtle",), pose=("idle_f", 60), grow=(0.11, 0.08, 0.05), bend=2.0, ease=0.005), "islander_oldman": dict(main=("tunic",), pose=("idle", 200), grow=(0.14, 0.11, 0.06), bend=1.6),
-       "tiund_lagleader": dict(main=("coat",), pose=("idle", 100), grow=(0.10, 0.06, 0.03), bend=3.0), "tiund_netthrower": dict(main=("coat",), pose=("idle", 100), grow=(0.05, 0.03, 0.02), bend=7.0, keep=55),
-       "tiund_thrownetter": dict(main=("coat",), pose=("idle", 30), grow=(0.13, 0.08, 0.05), bend=2.0), "tiund_hornman": dict(main=("coat",), pose=("idle", 30), grow=(0.05, 0.035, 0.025), bend=7.0, keep=55),
-       "tiund_smokeman": dict(main=("coat",), pose=("idle", 160), grow=(0.12, 0.07, 0.05), bend=2.0), "tiund_watch": dict(main=("coat",), pose=("idle", 160), grow=(0.15, 0.10, 0.05), bend=1.8)}
+       "tiund_lagleader": dict(main=("coat",), pose=("idle", 100), grow=(0.10, 0.06, 0.03), bend=3.0, keep=55), "tiund_netthrower": dict(main=("coat",), pose=("idle", 100), grow=(0.05, 0.03, 0.02), bend=7.0, keep=55),
+       "tiund_thrownetter": dict(main=("coat",), pose=("idle", 30), grow=(0.13, 0.08, 0.05), bend=2.0, keep=55), "tiund_hornman": dict(main=("coat",), pose=("idle", 30), grow=(0.05, 0.035, 0.025), bend=7.0, keep=55),
+       "tiund_smokeman": dict(main=("coat",), pose=("idle", 160), grow=(0.12, 0.07, 0.05), bend=2.0, keep=55), "tiund_watch": dict(main=("coat",), pose=("idle", 160), grow=(0.15, 0.10, 0.05), bend=1.8)}
 OUTER = ("jerkin", "mail", "cape", "hood", "aventail", "sash", "bandolier", "cloak", "cord", "roll")          # what lies over the garment: the garment is held there
 
 

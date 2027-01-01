@@ -8,8 +8,8 @@ from scipy import ndimage as ND
 ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
 MUD = np.array([0.265, 0.200, 0.132])                                                  # sRGB, wet peat and clay; dry it is paler
 # fade: how much the dye has gone; var: how uneven; mud: how high it goes (m above the ground) ; tint: (colour, how much) laid into the dye
-WEAR = {"islander_woman": dict(fade=0.22, var=1.0, mud=0.34), "islander_gaelwoman": dict(fade=0.16, var=0.9, mud=0.30), "islander_oldman": dict(fade=0.20, var=1.0, mud=0.55), "tiund_lagleader": dict(fade=0.10, var=0.8, mud=0.42),
-        "tiund_netthrower": dict(fade=0.10, var=0.6, mud=0.44, fold=0.45), "tiund_thrownetter": dict(fade=0.18, var=1.0, mud=0.46), "tiund_hornman": dict(fade=0.12, var=0.7, mud=0.40, fold=0.5), "tiund_smokeman": dict(fade=0.20, var=1.0, mud=0.48), "tiund_watch": dict(fade=0.10, var=0.8, mud=0.50, fold=0.7)}
+WEAR = {"islander_woman": dict(fade=0.22, var=1.0, mud=0.34), "islander_gaelwoman": dict(fade=0.16, var=0.9, mud=0.30), "islander_oldman": dict(fade=0.20, var=1.0, mud=0.55), "tiund_lagleader": dict(fade=0.10, var=0.8, mud=0.42, fold=0.7),
+        "tiund_netthrower": dict(fade=0.10, var=0.6, mud=0.44, fold=0.45), "tiund_thrownetter": dict(fade=0.18, var=1.0, mud=0.46, fold=0.7), "tiund_hornman": dict(fade=0.12, var=0.7, mud=0.40, fold=0.5), "tiund_smokeman": dict(fade=0.20, var=1.0, mud=0.48, fold=0.7), "tiund_watch": dict(fade=0.10, var=0.8, mud=0.50, fold=0.7)}
 # other cloth in a new colour: part -> (sRGB mean, how much of the old pattern stays). Her head-cloth was the brown of hair and read as a smooth cap of it; the hunters' breeches and jerkins were all alike
 _K = ((0.43, 0.435, 0.37), 0.8)
 DYE = {"islander_woman": {"kerchief": _K, "kertail": _K}, "tiund_lagleader": {"breeks": ((0.265, 0.245, 0.20), 1)}, "tiund_netthrower": {"breeks": ((0.45, 0.405, 0.335), 1)}, "tiund_hornman": {"breeks": ((0.335, 0.275, 0.215), 1), "jerkin": ((0.285, 0.175, 0.115), 1)},

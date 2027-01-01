@@ -52,8 +52,8 @@ def lane(a):
         dict(who="oldman", clip="kneel_tend", f=10, at=at(N, 6.7, -4.2), to=at(N, 5.4, -4.6), gaze=(*at(N, 5.4, -4.6), .5), s=1.01)])
     K.hound(L, (13149.3, 17705.9), (13151.6, 17711.5), "trot")
     for p, k in [(p, .5) for p in P if p["kind"] in ("turfhouse", "blackhouse")][:5]:
-        K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(-.8, -.6), h=5.5, run=24, dens=k * 1.7, seed=p["x"] % 7)
-    mat = K.land_material(L, wet=.5); h = L.z(cx, cz) + eye; L.mesh((cx, cz, h, head), h, K.fov(28), mat); K.TV.sea(L.H4)
+        K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(-.8, -.6), h=5.5, run=24, dens=k * 1.1, seed=p["x"] % 7)
+    mat = K.land_material(L, wet=.5); h = L.z(cx, cz) + eye; L.mesh((cx, cz, h, head), h, K.fov(28), mat); K.TV.sea(L.H4); hills((cx, cz, h, head), mat, L)
     if not a.bare:
         K.grass(L, (cx, cz, h), head, near=28., reach=120., cut=13., long=.26)
     K.camera(cx, cz, h, head, -3., 28, 8., 9.); K.shoot(a.out)
@@ -74,6 +74,8 @@ def camp(a):
     L = K.Ground(HM, 4230 - 1100, 6962 - 1100, 2200); L.wear, L.floor = K.Raster(4230, 6962, 160., 1024), K.Raster(4230, 6962, 160., 1024)
     im = bpy.data.images.load(os.path.join(K.S.ROOT, "Data", "World", "CampWear_camp_lundr.png")); im.colorspace_settings.name = "Non-Color"; n = im.size[0]; px = np.empty(n * n * 4, "f4"); im.pixels.foreach_get(px); px = px.reshape(n, n, 4)[::-1]
     g = K.Raster(4230, 6962, 160., n); g.a = np.maximum(px[..., 0] * .75, px[..., 1]); X, Z = np.meshgrid(L.wear.x0 + (np.arange(1024) + .5) * 160 / 1024, L.wear.z0 + (np.arange(1024) + .5) * 160 / 1024); L.wear.a = g.at(X, Z)
+    if a.cam == 0:                                                                            # beside the net rack nobody walks up to the picture's edge: heath and long grass stand there between the trodden lines
+        d = np.hypot(X - cx, Z - cz); L.wear.a = L.wear.a * (1 - .9 * np.clip(1.25 - d / 9.5, 0, 1) * np.clip((K.noise(X, Z, 2.6, 71) * .6 + K.noise(X, Z, 1.1, 72) * .4 - .30) / .16, 0, 1)).astype("f4")
     for s in C["structures"]:
         if K.seen((cx, cz), head, 38, s["x"], s["y"], 4.):
             for m in (["cage_cart_body", "cage_cart_cage", "cage_cart_door"] if s["mesh"] == "cage_cart" else [s["mesh"]]):
@@ -93,13 +95,13 @@ def camp(a):
         for m in K.base("hearth") + K.base("brazier"):
             pass
         K.embers(5.); K.fire((fx, fz, L.z(fx, fz) + .10), .27, .85, .95, 3, lamp=330.)
-        K.smoke((fx, fz, L.z(fx, fz) + 1.1), wind=(-.5, -.85), h=6., run=20, dens=.17, seed=2)
+        K.smoke((fx, fz, L.z(fx, fz) + 1.1), wind=(-.5, -.85), h=6., run=20, dens=.15, seed=2, soft=3.5)
         for s in C["structures"]:
             if s["kind"] == "brazier":
                 K.fire((s["x"], s["y"], L.z(s["x"], s["y"]) + 1.27), .17, .5, .7, s["x"] % 5, lamp=170.)
-    mat = K.land_material(L, wet=.25); h = L.z(cx, cz) + eye; L.mesh((cx, cz, h, head), h, K.fov(lens), mat); K.TV.sea(L.H4)
+    mat = K.land_material(L, wet=.25); h = L.z(cx, cz) + eye; L.mesh((cx, cz, h, head), h, K.fov(lens), mat); K.TV.sea(L.H4); hills((cx, cz, h, head), mat, L)
     if not a.bare:
-        K.grass(L, (cx, cz, h), head, near=22., reach=80., long=.6, cut=9.)
+        K.grass(L, (cx, cz, h), head, near=22., reach=80., long=.6, cut=9., **(dict(tall=.5) if a.cam == 0 else {}))
     K.camera(cx, cz, h, head, -3.5, lens, 4., 20.); K.shoot(a.out)
 
 
@@ -156,7 +158,7 @@ def unlike(what, start, a, b, low=None, old=None):
     print("unlike:", what, n, "materials", flush=True)
 
 
-SHEEP = ["sheep_ewe_graze", "sheep_ewe_stand", "sheep_lamb_graze", "sheep_ewe_lie", "sheep_ram_graze", "sheep_lamb_stand", "sheep_ewe_graze", "sheep_lamb_lie", "sheep_ram_stand"]
+SHEEP = ["sheep_ewe_graze", "sheep_ewe_stand", "sheep_lamb_graze", "sheep_ewe_lie", "sheep_ram_graze", "sheep_lamb_stand", "sheep_ewe_graze", "sheep_lamb_lie", "sheep_ram_stand", "sheep_ewe_look", "sheep_ewe_graze_b", "sheep_ewe_rest"]
 
 
 def woolly():
@@ -171,6 +173,11 @@ def air(rows):
         k = K.flying(kind, pose, 1)
         if not K.PREP:
             K.put(k, Matrix.Translation((x, -z, h)) @ Matrix.Rotation(math.radians(90 - hd), 4, "Z") @ Matrix.Rotation(math.radians(-pit), 4, "Y") @ Matrix.Rotation(math.radians(bank), 4, "X"), "bird")
+
+
+def hills(cam, mat, L, far=900.):
+    """the exported cliff pieces alone, for the places whose hills would be bare height map without them (lane, camp)"""
+    d = math.radians(cam[3]); K.TV.FAR["pieces"] = far; K.TV.blocks(PLACE, (cam[0] + math.sin(d) * far * .6, cam[1] - math.cos(d) * far * .6), mat, L, reach=far, eye=cam); K.mem("hills")
 
 
 def rocks(L, cam, mat, far=1500.):
@@ -231,7 +238,11 @@ def flight(a):
     air(R); woolly()
     unlike("house", ("pl_", "Sod"), (.66, .62, .42), (1.0, .84, .70), old=((1.10, .90, .66), (.46, .52, .44))); unlike("house", ("Gneiss", "Basalt"), (.50, .51, .50), (.86, .83, .78)); unlike("house", ("Straw", "Earth", "Peat"), (.55, .55, .54), (.98, .92, .84), old=((.52, .50, .46), (.78, .92, .52)))
     for p in [p for p in P if p["kind"] in ("turfhouse", "blackhouse")]:
-        K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(.95, -.3), h=11., run=46, dens=.40, seed=p["x"] % 7) if hash(p["x"]) % 3 else None
+        K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(.95, -.3), h=11., run=46, dens=.40, seed=p["x"] % 7) if hash(p["x"]) % 3 and not a.cam else None
+    for p in [p for p in P if a.cam and p["kind"] in ("turfhouse", "blackhouse")]:                                         # a hearth just fed, one banked down, most nearly out: no two plumes alike
+        q = np.random.default_rng(int(abs(p["x"] * 31 + p["z"] * 17))); u = q.random()
+        if u < .62:
+            g = 1. if u < .12 else .45 if u < .34 else .2; w = rad(-17 + q.normal(0, 13)); K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(math.cos(w), math.sin(w)), h=q.uniform(4, 9) + 9 * g * q.random(), run=q.uniform(14, 26) + 46 * g * q.random(), r0=q.uniform(.15, .28) + .2 * g, dens=q.uniform(.10, .22) + .15 * g, spread=q.uniform(.14, .30), soft=q.uniform(.5, 5.), col=tuple(np.array((.62, .66, .72)) * q.uniform(.8, 1.1)), seed=q.uniform(0, 40))
     K.HOUSE = 1400000 if a.cam else 150000
     mat = K.land_material(L)
     if not a.prep:
@@ -291,14 +302,14 @@ def birds(a):
             for p, d, nm in ledges(c, 14000, far=420., close=190.):
                 turf = L.at(L.gx, p.x, -p.y) ** 2 + L.at(L.gz, p.x, -p.y) ** 2 < .7 and not nm.startswith(("b", "cliff", "column", "flow")); r = rng.random(); t = float(K.noise(p.x, p.y, 34., 2)) + .5 * float(K.noise(p.z, p.x, 13., 5)) - .25              # each kind keeps to its own shelves
                 if turf or nm.endswith("|turf") and t >= .47:                                   # puffins stand about their burrows in companies, most of the slope is empty; no kittiwake or guillemot on turf
-                    if d > 150 or float(K.noise(p.x, p.y, 15., 12)) * .7 + float(K.noise(p.x, p.y, 4., 13)) * .3 < .60:
+                    if d > 135 or float(K.noise(p.x, p.y, 15., 12)) * .7 + float(K.noise(p.x, p.y, 4., 13)) * .3 < .60:
                         continue
                     k = "puffin_standing"
-                elif d < 150 and float(K.noise(p.x, p.y, 11., 9)) > .56:                      # puffins keep to the turf at the rim, in companies
+                elif d < 85 and float(K.noise(p.x, p.y, 11., 9)) > .56:                      # puffins keep to the turf at the rim, in companies
                     k = "puffin_standing"
                 else:
                     k = ("gannet_sitting" if r < .55 else "gannet_standing") if t < .47 else ("kittiwake_on_nest" if r < .75 else "kittiwake_standing") if t < .60 else ("guillemot_row" if r < .8 else "guillemot_row")
-                away = math.atan2(p.y + cz, p.x - cx); yaw = away + math.pi + rng.normal(0, .9)                                         # most look out to sea, that is to the camera
+                away = math.atan2(p.y + cz, p.x - cx); yaw = away + (rng.choice([-1, 1]) * rng.uniform(.3, 1.75) if k.startswith("puffin") else math.pi + rng.normal(0, .9))                                         # most look out to sea, that is to the camera
                 K.put(k, Matrix.Translation(p - Vector((0, 0, .01))) @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(rng.uniform(.93, 1.05), 4), "bird"); n[k] = n.get(k, 0) + 1
             print("on the shelves", n, flush=True); K.grass(L, (cx + 40 * math.sin(math.radians(head)), cz - 40 * math.cos(math.radians(head)), h), head, near=0., reach=90., bend=0., cut=0., wide=180., long=.8)
     K.camera(cx, cz, h, head, pit, lens); K.shoot(a.out)
@@ -311,10 +322,10 @@ def moor(a):
     L = K.Ground(HM, cx - 1100, cz - 1100, 2200); L.mild = .55; h = L.z(cx, cz) + 1.9; c = (cx, cz, h, head); K.sky("overcast", heading=head + 70, strength=1., exposure=.85, haze=8500., H=500., eye=h)
     mat = K.land_material(L); S = []
     if not a.prep:
-        L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1600.); K.banks(L, c); K.TV.sea(L.H4); bpy.context.view_layer.update()
+        L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1600.); K.banks(L, c); K.bedstones(L, c); K.TV.sea(L.H4); bpy.context.view_layer.update()
     for k, (u, v, r, n) in enumerate(((-5.5, 12.5, 3.5, 3), (3., 17., 8., 5), (12., 30., 16., 8), (-20., 60., 30., 11), (25., 85., 40., 12))):
         q = rel(c, u, v, 0); S += flock(L, 40 + k, q[:2], r, n, SHEEP, slope=.5, keep=dry(L))
-    woolly(); cropped(L, c, S)
+    woolly(); cropped(L, c, S); unlike("bank", ("",), (.60, .59, .57), (1.35, 1.30, 1.18))
     if not a.bare:
         K.grass(L, c, head, near=30., reach=150., cut=11., tall=.12)
     K.camera(cx, cz, h, head, -4., lens, 8., 20.); K.shoot(a.out)
