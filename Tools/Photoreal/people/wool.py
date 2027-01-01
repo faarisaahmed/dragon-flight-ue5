@@ -22,8 +22,8 @@ ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
 # main: the sheets that get folds; pose: how the person stands while they form; grow: how much more stuff (sleeve, trunk, skirt or tails); bend: how stiff
 WHO = {"islander_woman": dict(main=("kirtle",), pose=("idle_f", 120), grow=(0.22, 0.17, 0.09), bend=1.2, ease=0.009),
        "islander_gaelwoman": dict(main=("kirtle",), pose=("idle_f", 60), grow=(0.11, 0.08, 0.05), bend=2.0, ease=0.005), "islander_oldman": dict(main=("tunic",), pose=("idle", 200), grow=(0.14, 0.11, 0.06), bend=1.6),
-       "tiund_lagleader": dict(main=("coat",), pose=("idle", 100), grow=(0.10, 0.06, 0.03), bend=3.0), "tiund_netthrower": dict(main=("coat",), pose=("idle", 100), grow=(0.09, 0.06, 0.03), bend=3.0),
-       "tiund_thrownetter": dict(main=("coat",), pose=("idle", 30), grow=(0.13, 0.08, 0.05), bend=2.0), "tiund_hornman": dict(main=("coat",), pose=("idle", 30), grow=(0.09, 0.07, 0.04), bend=3.5),
+       "tiund_lagleader": dict(main=("coat",), pose=("idle", 100), grow=(0.10, 0.06, 0.03), bend=3.0), "tiund_netthrower": dict(main=("coat",), pose=("idle", 100), grow=(0.05, 0.03, 0.02), bend=7.0, keep=55),
+       "tiund_thrownetter": dict(main=("coat",), pose=("idle", 30), grow=(0.13, 0.08, 0.05), bend=2.0), "tiund_hornman": dict(main=("coat",), pose=("idle", 30), grow=(0.05, 0.035, 0.025), bend=7.0, keep=55),
        "tiund_smokeman": dict(main=("coat",), pose=("idle", 160), grow=(0.12, 0.07, 0.05), bend=2.0), "tiund_watch": dict(main=("coat",), pose=("idle", 160), grow=(0.15, 0.10, 0.05), bend=1.8)}
 OUTER = ("jerkin", "mail", "cape", "hood", "aventail", "sash", "bandolier", "cloak", "cord", "roll")          # what lies over the garment: the garment is held there
 
@@ -38,7 +38,10 @@ def near(p, q, k=1):
         t = KDTree(len(p)); pad = lambda v: (*v, 0.0) if len(v) == 2 else v
         for i, v in enumerate(p):
             t.insert(pad(v), i)
-        t.balance(); r = [t.find(pad(v)) for v in q]; return np.array([a[2] for a in r]), np.array([a[1] for a in r])
+        t.balance()
+        if k > 1:
+            r = [t.find_n(pad(v), k) for v in q]; return np.array([[a[2] for a in c] for c in r]), np.array([[a[1] for a in c] for c in r])
+        r = [t.find(pad(v)) for v in q]; return np.array([a[2] for a in r]), np.array([a[1] for a in r])
 
 
 def names(p):
@@ -46,7 +49,7 @@ def names(p):
 
 
 # nine people had one trunk: girth of belly, chest, hips, arms, legs, neck and lower face against the fourth round (share of the distance from the bone; heights and bones stay)
-BUILD = {"tiund_hornman": dict(belly=0.20, chest=0.09, hip=0.09, arm=0.07, leg=0.05, neck=0.08, jaw=0.055), "tiund_watch": dict(belly=-0.09, chest=-0.09, hip=-0.04, arm=-0.07, leg=-0.05, neck=-0.05, jaw=-0.035), "tiund_thrownetter": dict(belly=-0.06, chest=-0.03, arm=-0.04, leg=-0.03, jaw=-0.04),
+BUILD = {"tiund_hornman": dict(belly=0.20, chest=0.04, hip=0.07, side=0.25, arm=0.07, leg=0.05, neck=0.08, jaw=0.055), "tiund_watch": dict(belly=-0.09, chest=-0.09, hip=-0.04, arm=-0.07, leg=-0.05, neck=-0.05, jaw=-0.035), "tiund_thrownetter": dict(belly=-0.06, chest=-0.03, arm=-0.04, leg=-0.03, jaw=-0.04),
          "tiund_lagleader": dict(belly=0.05, chest=0.05, arm=0.05, neck=0.05, jaw=0.02), "tiund_netthrower": dict(belly=-0.03, chest=0.04, arm=0.05), "tiund_smokeman": dict(belly=0.02, chest=-0.02), "islander_oldman": dict(belly=0.06, chest=-0.05, arm=-0.07, leg=-0.05, neck=-0.06),
          "islander_woman": dict(belly=0.04, arm=0.02), "islander_gaelwoman": dict(belly=0.08, hip=0.05, chest=0.04, arm=0.05, neck=0.03, jaw=0.025)}
 
@@ -55,7 +58,8 @@ def girth(B, cid, x, W):
     """where the points go: a field that all layers share, so nothing comes to lie otherwise than before"""
     b = BUILD[cid]; g = lambda k: b.get(k, 0.0); H = B.H; I = lambda *n: [B.bi[q + s] for q in n for s in ("_l", "_r")]; x = x.astype(float); tr = W[:, [B.bi[q] for q in ("pelvis", "spine_01", "spine_02", "spine_03")]].sum(1) + W[:, I("clavicle", "thigh")].sum(1) * 0.5
     z0, z1 = H("pelvis")[2], H("neck_01")[2]; t = (x[:, 2] - z0) / (z1 - z0); sp = np.stack([H(q) for q in ("pelvis", "spine_01", "spine_02", "spine_03", "neck_01")]); ax = np.stack([np.interp(x[:, 2], sp[:, 2], sp[:, i]) for i in (0, 1)], 1); w = lambda m, s_: np.exp(-((t - m) / s_) ** 2)
-    r = x[:, :2] - ax; f = g("belly") * w(0.24, 0.30) + g("chest") * w(0.78, 0.26) + g("hip") * w(-0.15, 0.25); d = np.zeros_like(x); d[:, :2] = r * (f * tr)[:, None]; d[:, 1] += np.minimum(r[:, 1], 0) * g("belly") * 0.5 * w(0.20, 0.24) * tr
+    r = x[:, :2] - ax; f = g("belly") * w(0.24, 0.30) + g("chest") * w(0.78, 0.26) + g("hip") * w(-0.15, 0.25); d = np.zeros_like(x); d[:, :2] = r * (f * tr)[:, None] * [b.get("side", 1.0), 1];          # side: how much of it goes sideways, where the arms hang
+    d[:, 1] += np.minimum(r[:, 1], 0) * g("belly") * 0.5 * w(0.20, 0.24) * tr
     for k, seg in (("arm", (("upperarm", "lowerarm"), ("lowerarm", "hand"))), ("leg", (("thigh", "calf"), ("calf", "foot")))):
         for u, v in seg:
             for s in ("_l", "_r"):
@@ -165,19 +169,61 @@ def calm(G, D, low):
     for _ in range(170):
         L = 0.4 * L + 0.6 * (A @ L)
     D = D - L * low[:, None]; m = np.linalg.norm(D, axis=1); cap = 0.026 * low + 0.055 * (1 - low); D = D / ((1 + (m / cap) ** 4) ** 0.25)[:, None]; es = np.sort(e, 1); u, c = np.unique(es, axis=0, return_counts=True); rim = np.unique(u[c == 1]); x = G["x"]; d = cKDTree(x[rim]).query(x)[0]; w = ss((0.036 - d) / 0.016); i = np.nonzero(w > 0)[0]; dd, j = cKDTree(x).query(x[i], k=40); g = np.exp(-(dd / 0.010) ** 2)
-    S = (D[j] * (g / g.sum(1, keepdims=True))[..., None]).sum(1); D[i] += (S - D[i]) * w[i][:, None]; return D
+    S = (D[j] * (g / g.sum(1, keepdims=True))[..., None]).sum(1); D[i] += (S - D[i]) * w[i][:, None]
+    b = low > 0.95; z0, z1 = np.percentile(x[b][:, 2], 6), x[b][:, 2].max(); hem = b & (x[:, 2] < z0 + 0.01); D[:, 2] -= D[hem, 2].mean() * low * np.clip((z1 - x[:, 2]) / (z1 - z0), 0, 1)          # folds take up length: the hem stays at its height
+    return D
 
 
-def clear(x, F, X, N, gap=0.0035, rounds=4):
-    """a cloth that lies on the garment is lifted off its folds, softly: the lift is spread over the neighbours"""
+def clear(x, F, X, N, gap=0.0035, rounds=4, room=None):
+    """a cloth that lies on the garment is lifted off its folds, as a whole cloth is: the lift is taken over two fingers' width and evened, so the edge stays a line. room: 0..1, where it may"""
     from scipy.spatial import cKDTree
-    t = cKDTree(X); v = np.unique(F); e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]])
+    t = cKDTree(X); v = np.unique(F); nb, ib = cKDTree(x[v]).query(x[v], k=min(60, len(v)))
     for _ in range(rounds):
-        d, i = t.query(x[v], k=16); h = np.where(d < 0.030, ((X[i] - x[v][:, None]) * N[i]).sum(2), -9.0); side = np.linalg.norm(X[i] - x[v][:, None] - h[..., None] * N[i], axis=2); up = np.where((side < 0.013) & (h > -0.02) & (h < 0.03), h + gap, 0).max(1).clip(0, 0.02); g = np.zeros(len(x)); g[v] = up
-        for _ in range(3):
-            s_ = np.zeros(len(x)); c = np.zeros(len(x)); np.add.at(s_, e[:, 0], g[e[:, 1]]); np.add.at(s_, e[:, 1], g[e[:, 0]]); np.add.at(c, e.ravel(), 1); g = np.maximum(g, 0.9 * s_ / np.maximum(c, 1))
-        n = np.zeros_like(x); n[v] = nz(N[i[:, :6]].mean(1)); x = x + n * g[:, None]
+        d, i = t.query(x[v], k=16); h = np.where(d < 0.030, ((X[i] - x[v][:, None]) * N[i]).sum(2), -9.0); side = np.linalg.norm(X[i] - x[v][:, None] - h[..., None] * N[i], axis=2); g = np.where((side < 0.013) & (h > -0.02) & (h < 0.03), h + gap, 0).max(1).clip(0, 0.02); g = np.where(nb < 0.020, g[ib], 0).max(1); w = np.exp(-(nb / 0.014) ** 2); g = (g[ib] * w).sum(1) / w.sum(1); n = (nz(N[i[:, :6]].mean(1))[ib] * w[..., None]).sum(1)
+        x = x.copy(); x[v] += nz(n) * (g if room is None else g * room(x[v]))[:, None]
     return x
+
+
+def pressed(o, x0):
+    """1 free, towards 0 where the apron lies on the garment and holds it flat; free again at the apron's edge"""
+    n = names(o)
+    if "apron" not in n:
+        return np.ones(len(x0))
+    from scipy.spatial import cKDTree
+    F = o["F"][o["part"] == n.index("apron")]; x = o["x"].astype(float); v = np.unique(F); w = np.unique(np.round(x[v], 5), axis=0, return_inverse=True)[1].ravel(); j = np.zeros(len(x), int); j[v] = w; e = np.sort(np.concatenate([j[F][:, [0, 1]], j[F][:, [1, 2]], j[F][:, [2, 0]]]), 1); u, c = np.unique(e, axis=0, return_counts=True); rim = np.isin(w, np.unique(u[c == 1]))
+    d = cKDTree(x[v]).query(x0)[0]; r = cKDTree(x[v][rim]).query(x0)[0] if rim.any() else np.full(len(x0), 9.0); return 1 - 0.85 * ss((0.030 - d) / 0.014) * ss((r - 0.004) / 0.035)
+
+
+SHAPES = ("sit", "cower", "kneel_tend")
+
+
+def unfold(t, was, zb, B):
+    """Seated, crouched or kneeling the skirt and the tails lie as settle.py laid them (cloth over thighs and ground): there the folds of the standing pose go out again."""
+    x = t["x"].astype(float); arm = t["W"][:, [B.bi[b + s] for b in ("upperarm", "lowerarm", "hand") for s in ("_l", "_r")]].sum(1); k = ss((zb + 0.02 - was[:, 2]) / 0.05) * (1 - ss(arm * 3))
+    for c in SHAPES:
+        if c in t:
+            t[c] = (t[c] - (x - was) * k[:, None]).astype(t[c].dtype)
+
+
+def outside(y, F, X, FX, gap=0.004, rounds=3):
+    """y, a cloth in the standing pose, is brought out of the body X where it has sunk in; the lift fades over the neighbours. Works in Blender too."""
+    N, e, n0 = vnormals(X, FX), np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]), 0; dg = np.maximum(np.bincount(e.ravel(), minlength=len(y)), 1); y = y.copy()
+    for _ in range(rounds):
+        d, i = near(X, y, 4); w = 1 / (d + 1e-3) ** 2; w = w / w.sum(1, keepdims=True); n = nz((N[i] * w[..., None]).sum(1)); h = (((X[i] - y[:, None]) * N[i]).sum(2) * w).sum(1); g = np.where((d[:, 0] < 0.035) & (h < 0.032) & ((vnormals(y, F) * n).sum(1) > 0.2), h + gap, 0).clip(0); n0 = max(n0, int((g > gap).sum())); up = g.copy()
+        for _ in range(4):
+            s_ = np.zeros(len(y)); np.add.at(s_, e[:, 0], g[e[:, 1]]); np.add.at(s_, e[:, 1], g[e[:, 0]]); g = np.maximum(up, 0.85 * s_ / dg)
+        y = y + n * g[:, None]
+    return y, n0
+
+
+LIES = {"apron": 0.0035, "hood_patch": 0.0020, "lag_tab": 0.0032}          # sewn or tied on: how far off the garment
+
+
+def lifted(y, t, n, X, N, room, more):
+    for j, w in enumerate(n):
+        if w in LIES and (t["part"] == j).any():
+            y = clear(y, t["F"][t["part"] == j], X, N, LIES[w] + more, room=room)
+    return y
 
 
 def carry(x, X0, D, reach=0.045, k=24):
@@ -207,16 +253,16 @@ def run(cid, paint=True):
     from scipy import ndimage as ND
     p = WHO[cid]; P = base(cid); bones = np.load(os.path.join(C.CACHE, cid + "_base.npz"), allow_pickle=True)["bones"]; B = Body(cid); o = P["outfit"]; G = sheet(P, p["main"]); z = np.load(os.path.join(C.CACHE, cid + "_drop.npz")); xh, x0 = z["x"].astype(float), z["x0"].astype(float)
     assert np.allclose(x0, G["x"], atol=1e-5), "drop.py has to run again"
-    D = calm(G, xh - x0, z["low"].astype(float)); xh = x0 + D; n = names(o); pn = np.array(n)
+    D = calm(G, xh - x0, z["low"].astype(float)); D *= pressed(o, x0)[:, None]; S_ = B.skinmats(B.clip_loc(*p["pose"])); yb, sunk = outside(lbs(S_, G["W"], x0 + D), G["F"], lbs(S_, B.W, B.co + girth(B, cid, B.co, B.W)), B.tri); xh = unlbs(S_, G["W"], yb); D = xh - x0; print(f"   {sunk} points were in the body", flush=True); n = names(o); pn = np.array(n)
     rest = sum(len(P[k]["F"]) for k in P if k not in ("outfit1", "outfit2")); hd = P["body"]; spare = int(0.31 * (np.abs(hd["x"][hd["F"]][..., 0]).max(1) > 0.28).sum()); room = p.get("budget", 89500) - rest + spare; q, fine = refine(o, G, xh, room); was = q["x"].astype(float); main = fine >= 0; x = q["x"].astype(float); x[main] = xh[fine[main]]; lay = np.full(len(x), -1); lay[q["F"].ravel()] = np.repeat(q["part"], 3)
     off = [i for i, w in enumerate(n) if w.startswith(("shoe", "breeks", "wrap", "shift", "nal", "cap", "mask", *p.get("still", ())))]; go = ~main & ~np.isin(lay, off) & (lay >= 0); x[go] += carry(x[go], x0, D)
-    vh0, vh = vnormals(x0, G["F"]), vnormals(xh, G["F"])
+    vh0, vh = vnormals(x0, G["F"]), vnormals(xh, G["F"]); zb = x[np.isin(lay, [i for i, w in enumerate(n) if w == "belt"])][:, 2].min(); under = lambda v: np.where(v[:, 2] > zb + 0.12, 1, ss((zb - 0.005 - v[:, 2]) / 0.10))          # the apron is tied in under the belt
     for k, w in enumerate(n):
-        if w == "apron":
-            x = clear(x, q["F"][q["part"] == k], xh, vh)
-    q["x"] = x.astype("f4"); mf = np.isin(q["part"], [i for i, w in enumerate(n) if w in p["main"]]); Fm = q["F"][mf]; a = q["N"].astype(float); vl = vnormals(x, Fm); v0 = np.zeros_like(x); v0[main] = vh0[fine[main]]; a[mf] = nz(a[mf] + vl[Fm] - v0[Fm]); q["N"] = a.astype("f4"); q["fresh"] = list(p["main"]); P["outfit"] = q
+        if w in LIES:
+            x = clear(x, q["F"][q["part"] == k], xh, vh, LIES[w], room=under)
+    q["x"] = x.astype("f4"); unfold(q, was, zb, B); mf = np.isin(q["part"], [i for i, w in enumerate(n) if w in p["main"]]); Fm = q["F"][mf]; a = q["N"].astype(float); vl = vnormals(x, Fm); v0 = np.zeros_like(x); v0[main] = vh0[fine[main]]; a[mf] = nz(a[mf] + vl[Fm] - v0[Fm]); q["N"] = a.astype("f4"); q["fresh"] = list(p["main"]); P["outfit"] = q
     for k in ("outfit1", "outfit2"):
-        t = P[k]; y = t["x"].astype(float); l = np.full(len(y), -1); l[t["F"].ravel()] = np.repeat(t["part"], 3); g = ~np.isin(l, off); y = y + carry(y, x0, D) * g[:, None]; i = [j for j, w in enumerate(n) if w == "apron"]; y = clear(y, t["F"][np.isin(t["part"], i)], xh, vh, 0.006 if k == "outfit1" else 0.010) if i else y; t["x"] = y.astype("f4")
+        t = P[k]; y = t["x"].astype(float); w0 = y.copy(); l = np.full(len(y), -1); l[t["F"].ravel()] = np.repeat(t["part"], 3); g = ~np.isin(l, off); y = y + carry(y, x0, D) * g[:, None]; y = lifted(y, t, n, xh, vh, under, 0.003 if k == "outfit1" else 0.007); t["x"] = y.astype("f4"); unfold(t, w0, zb, B)
     if "hair" in P:
         h = P["hair"]; y = h["x"].astype(float); h["x"] = (y + carry(y, x0, D, 0.035)).astype("f4")
     np.savez_compressed(os.path.join(C.CACHE, cid + "_c.npz"), P=np.array(P, dtype=object), bones=bones); tot = sum(len(P[k]["F"]) for k in P if k not in ("outfit1", "outfit2")); print(f"[wool] {cid} {tot} tris, garment {int(mf.sum())}", flush=True)
@@ -231,8 +277,8 @@ def run(cid, paint=True):
             A[:, int(i == 35)] = ((xh - lo) * vh).sum(1)
     fold = np.einsum("nk,nkj->nj", w, A[f3]); tl, bl = atlas(None, q["uv"][mf].astype(float), S); ol = tl >= 0; both = on & ol; sub = both[on]; Nl = np.zeros((S, S, 3), "f4"); Fq = q["F"][mf]; uq = q["uv"][mf].astype(float); X = x[Fq]; e1, e2, d1, d2 = X[:, 1] - X[:, 0], X[:, 2] - X[:, 0], uq[:, 1] - uq[:, 0], uq[:, 2] - uq[:, 0]; det = d1[:, 0] * d2[:, 1] - d2[:, 0] * d1[:, 1]; det = np.where(np.abs(det) < 1e-14, 1e-14, det)[:, None]
     tg = nz((e1 * d2[:, 1:] - e2 * d1[:, 1:]) / det); bt = nz((e2 * d1[:, :1] - e1 * d2[:, :1]) / det); j = tl[both]; nl = nz(np.einsum("nk,nkj->nj", bl[both], q["N"][mf][j].astype(float))); tt = tg[j] - nl * (tg[j] * nl).sum(1, keepdims=True); tt = nz(tt); bb = np.cross(nl, tt); bb *= np.sign((bb * bt[j]).sum(1, keepdims=True)); h = nh[sub]
-    d = np.stack([(h * tt).sum(1), (h * bb).sum(1), np.maximum((h * nl).sum(1), 0.25)], 1); d = np.clip(d[:, :2] / d[:, 2:], -1.2, 1.2); I = T["Normal"][..., :3].astype("f4") / 127.5 - 1; g = np.zeros((S, S, 2), "f4"); m = on.astype("f4"); g[on] = I[on][:, :2] / np.maximum(I[on][:, 2:], 0.3); wd = ND.gaussian_filter(m, 7)
-    hp = g - np.stack([ND.gaussian_filter(g[..., i] * m, 7) / np.maximum(wd, 1e-3) for i in (0, 1)], -1); r = hp * m[..., None]; r[both] += d; Z = np.concatenate([r, np.ones((S, S, 1), "f4")], -1); Z = nz(Z); N8 = T["Normal"][..., :3].copy(); k = ND.binary_dilation(on, iterations=6)
+    d = np.stack([(h * tt).sum(1), (h * bb).sum(1), np.maximum((h * nl).sum(1), 0.25)], 1); d = np.clip(d[:, :2] / d[:, 2:], -1.2, 1.2); I = T["Normal"][..., :3].astype("f4") / 127.5 - 1; g = np.zeros((S, S, 2), "f4"); m = on.astype("f4"); g[on] = I[on][:, :2] / np.maximum(I[on][:, 2:], 0.3); R = p.get("keep", 7) * S / 4096; wd = ND.gaussian_filter(m, R)
+    hp = g - np.stack([ND.gaussian_filter(g[..., i] * m, R) / np.maximum(wd, 1e-3) for i in (0, 1)], -1); r = hp * m[..., None]; r[both] += d; Z = np.concatenate([r, np.ones((S, S, 1), "f4")], -1); Z = nz(Z); N8 = T["Normal"][..., :3].copy(); k = ND.binary_dilation(on, iterations=6)
     if k.any():
         ii = ND.distance_transform_edt(~on, return_indices=True)[1]; Zn = np.clip((Z + 1) * 127.5, 0, 255).round().astype(np.uint8); kk = on | (k & ~used_by_others(q, mf, S)); N8[kk] = Zn[ii[0][kk], ii[1][kk]]
     import paint as PT

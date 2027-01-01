@@ -103,6 +103,7 @@ def plan():
 
 
 # beyond the plan's own areas: what the scenes look at. x, z, heading, half angle, how far, height of the eye (below 3: over the ground)
+GREEN = ("crust_90_34",)                                                                  # stays a green hillside: with rock on it, scene 4 had a field of standing blocks there
 VIEWS = {"birds": (-6150., -16172., 326., 34., 1500., 92.), "camp": (4252., 6957., 266., 33., 900., 1.9), "nets": (4236.6, 6958.2, 254., 35., 900., 1.5), "lane": (13152., 17712., 317., 34., 900., 1.6), "flight": (-45., -1335., 27., 38., 1900., 126.), "farms": (330., -1490., 36., 33., 1600., 158.), "harbour": (57., -2284., 341., 33., 1100., 2.5)}
 
 
@@ -128,6 +129,8 @@ def more(least=500.):
         q = np.maximum(-(-gx[j, i] * dx - gy[j, i] * dz + (hh - e)) / np.sqrt(d * d + (hh - e) ** 2), 0) * CELL ** 2 * (1500. / d) ** 2; np.add.at(px, (c[j[ok]], c[i[ok]]), q[ok]); print(name, "bare rock in the picture", round(float(q[ok].sum())), "pixels")
     for a, b in np.argwhere((px > least) & (tot > 250)):
         T.setdefault(f"crust_{b}_{a}", [round((b + .5) * TILE - S / 2, 1), round((a + .5) * TILE - S / 2, 1), round(float(tot[a, b])), round(float(px[a, b]))])
+    for n in GREEN:
+        T.pop(n, None)
     on, was = np.zeros((2, k + 1, k + 1), bool)
     for n in T:
         on[int(n.split("_")[2]), int(n.split("_")[1])] = True; was[int(n.split("_")[2]), int(n.split("_")[1])] = n in old
@@ -203,7 +206,7 @@ def shape(w, x, y):
     # buttresses and bays between master joints 7 to 14 m apart: each part of the face stands a little before or behind its neighbour
     T = T + sm(.6, 1.1, sl) * (panels(X, Z, 13., 8., .5, 5501) * o_.get("bay", 2.6) + panels(X, Z, 6.5, 4.5, 1.1, 5502) * o_.get("bay", 2.6) * .45) * np.clip(sl, 1, 2.2)
     # its edge against the turf: tongues of grass run up into it, ribs of rock come out below
-    v = .28 * f(26, 5, 2) + .20 * f(8, 6, 2) + .10 * f(2.6, 7, 2) + .10 * (q1 > .1) * (u > b); v = np.where(v > 0, v * np.maximum(fr, sm(.1, .5, R)), v * (1 - .75 * sm(.8, 1., R))); e = R + v; r = whole(sm(.34, .62, e), x[1, 0] - x[0, 0]); import near; r = r * sm(7., 11., near.clear(X, Z) + 1.2 * f(5, 9, 2)); nn = np.minimum(np.sqrt(1 + G(sl, 4) ** 2), 4.); T = np.maximum(T, base - .5 * nn) + r * 1.3 * nn - 6.2 * (1 - r)
+    v = .28 * f(26, 5, 2) + .20 * f(8, 6, 2) + .10 * f(2.6, 7, 2) + .10 * (q1 > .1) * (u > b); v = np.where(v > 0, v * np.maximum(fr, sm(.1, .5, R)), v * (1 - .75 * sm(.8, 1., R))); e = R + v; r = whole(sm(.34, .62, e), x[1, 0] - x[0, 0]); import near; r = r * sm(4.6, 6.6, near.clear(X, Z)); nn = np.minimum(np.sqrt(1 + G(sl, 4) ** 2), 4.); T = np.maximum(T, base - .5 * nn) + r * 1.3 * nn - 6.2 * (1 - r)
     # the bed of a fall or a stream
     q = w.seg; o = (q[:, 0] > X.min() - 12) & (q[:, 0] < X.max() + 12) & (q[:, 1] > Z.min() - 12) & (q[:, 1] < Z.max() + 12)
     if o.any():
@@ -278,10 +281,12 @@ def build(w, name, dens, guano, log=print):
         return None
     ground = lambda x_, y_: low_of(w, np.asarray(x_), -np.asarray(y_)); gl = ground(x.ravel(), y.ravel()).reshape(x.shape); use = gone < 6; nn = np.minimum(np.sqrt(1 + np.square(np.gradient(G(base, 4), st)).sum(0)), 3.); T = T + sm(.55, .9, r) * np.maximum(gl + np.where(lin - gl > .5, 1.2 * nn + 1.2, 2. * nn + 1.5) - T, 0); z0, z1 = float(min(T[use].min(), gl[use].min())) - 9, float(T[use].max()) + 7  # noqa: E731
     K = beds.Beds(np.where(gone < 12, T, T.min() - 30).astype("f4"), E, lo, st, [(q[1], *q[2:]) for q in fl], [q[0] for q in fl], 4141, z0, size=size, noise=o_.get("noise", 1.), loss=o_.get("loss", .24), roof=roof, floor=np.minimum(gl, T) - 7.); K.crease = o_.get("crease", .86); b = make.Build(name, 4141); b.ground = None; hi = np.array([lo[0] + TILE + 2 * m, lo[1] + TILE + 2 * m, z1]); lo3 = np.array([*lo, z0])
-    K.S = lambda p: torch.maximum(K.S0(p), torch.maximum((p[:, 0] - cx).abs(), (p[:, 1] + cz).abs()) - (TILE / 2 + 1.5))
+    import near
+    gap = near.clear(x, -y); away = beds.Flat(gap.astype("f4")); wall = (lambda p: torch.maximum(torch.maximum((p[:, 0] - cx).abs(), (p[:, 1] + cz).abs()) - (TILE / 2 + 1.5), 5.6 + .5 * K.N.fbm(p * t_([.5, .5, .5]), 2, 98).abs() - away((p[:, :2] - t_(lo)) / st))) if gap.min() < 9 else (lambda p: torch.maximum((p[:, 0] - cx).abs(), (p[:, 1] + cz).abs()) - (TILE / 2 + 1.5))          # the end of the tile, and no block within 5 m of a house, whatever stands round it
+    K.S = lambda p: torch.maximum(K.S0(p), wall(p))
     P, Q = X_.contour(K.S, lo3, hi, h, log=lambda *a: None); g = .4; k = np.ceil((hi[:2] - lo) / g).astype(int) + 1; q = o_.get("cover", .92 if home else .62); q = sod(K, P, lo, k, g, ground, q) if q else None
     if q:
-        K.sod = (*(beds.Flat(v) for v in q), lo, g); rock_ = K.S; both = lambda p: torch.minimum(rock_(p), torch.maximum(K.turfed(p), torch.maximum((p[:, 0] - cx).abs(), (p[:, 1] + cz).abs()) - (TILE / 2 + 1.5))); P, Q = X_.contour(both, lo3, hi, h, log=lambda *a: None)  # noqa: E731
+        K.sod = (*(beds.Flat(v) for v in q), lo, g); rock_ = K.S; both = lambda p: torch.minimum(rock_(p), torch.maximum(K.turfed(p), wall(p))); P, Q = X_.contour(both, lo3, hi, h, log=lambda *a: None)  # noqa: E731
     F = X_.tris(P, Q); P, F, _ = X_.biggest(P, F, 400)
 
     def hidden(P, F):
@@ -318,7 +323,7 @@ def build(w, name, dens, guano, log=print):
     q = b.parts[-1]; p, nv = q["P"], q["N"]; ao = sum(torch.cat([K.S(v) for v in (p + nv * d).split(1_500_000)]).clamp(0, d) / d for d in (.35, 1.1, 2.6)) / 3; u = crag._run("cells", p / t_([2.6, 2.6, 2.6]), 555, .9, 0.)[:, 2:3]          # cracks and corners hold dirt, damp and algae; no two faces have weathered alike
     f3 = lambda x, k: K.N.fbm(p * t_(x), 3, k) * 2; run = ss(.05, .75, f3([.55, .55, .035], 561) + .5 * f3([.12, .12, .06], 562)) * (nv[:, 2] < .6); pale = ss(.10, .8, f3([.30, .30, .22], 563) + .35 * f3([1.3, 1.3, 1.1], 564) + .25 * nv[:, 2]) * (1 - run)          # dark where water runs down, grey lichen where it is dry
     tint = q["tint"] * (1 - .48 * run)[:, None]; tint = tint + (t_([.155, .150, .128]) - tint) * (.42 * pale)[:, None]; q["tint"] = (tint * (.34 + .78 * ao.clamp(0, 1)[:, None] ** 1.3) * (.74 + .5 * u)).clamp(min=.018); q["wet"] = torch.maximum(q["wet"], .5 * run)
-    fr = w.cut(w.free, x.astype("f4"), -y.astype("f4")); nf = fallen(b, r, gl, fr, x, y, st, home)
+    fr = w.cut(w.free, x.astype("f4"), -y.astype("f4")); nf = fallen(b, r, gl, np.where(gap > 9, fr, 0), x, y, st, home)
     for q in b.parts:
         q["P"] = q["P"] - t_(np.array([cx, -cz, 0.])); bad = ~torch.isfinite(q["N"]).all(1); q["N"][bad] = t_([0., 0., 1.]); q["tint"][~torch.isfinite(q["tint"]).all(1)] = .08; q["wet"] = torch.nan_to_num(q["wet"])
         if bad.any() or not torch.isfinite(q["P"]).all():

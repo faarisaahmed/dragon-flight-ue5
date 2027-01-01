@@ -23,7 +23,7 @@ def mesh(name, x, F):
 
 def drop(cid, p, tag=""):
     bpy.ops.wm.read_factory_settings(use_empty=True); t0 = time.time(); B = Body(cid); P = W.base(cid); G = W.sheet(P, p["main"]); x, F, Wt = G["x"], G["F"], G["W"]
-    S = B.skinmats(B.clip_loc(*p["pose"])); y = lbs(S, Wt, x); bd = mesh("body", lbs(S, B.W, W.eased(B, B.co + W.girth(B, cid, B.co, B.W), B.tri, B.W, p)), B.tri)
+    S = B.skinmats(B.clip_loc(*p["pose"])); y = lbs(S, Wt, x); bx = lbs(S, B.W, W.eased(B, B.co + W.girth(B, cid, B.co, B.W), B.tri, B.W, p)); y, k = W.outside(y, F, bx, B.tri, 0.005); print(f"[drop] {cid} {k} points were in the body at the start", flush=True); bd = mesh("body", bx, B.tri)
     m = bd.modifiers.new("c", "COLLISION"); bd.collision.thickness_outer = 0.003; bd.collision.thickness_inner = 0.01; bd.collision.cloth_friction = 12; bd.collision.damping = 0.5
     g = mesh("floor", np.array([[-2, -2, 0], [2, -2, 0], [2, 2, 0], [-2, 2, 0.0]]), np.array([[0, 1, 2], [0, 2, 3]])); g.modifiers.new("c", "COLLISION")
     o = mesh("cloth", y, F); pin, grow, low = W.hold(B, P, G, y, p)

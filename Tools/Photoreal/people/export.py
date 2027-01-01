@@ -152,10 +152,12 @@ def whole(p0, p, share):
     the flat pattern failed on it), it is thinned from the full sheet instead."""
     nm = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(p0["parts"]))]; ar = lambda q, i: np.linalg.norm(np.cross(*(q["x"][q["F"][q["part"] == i]][:, k] - q["x"][q["F"][q["part"] == i]][:, 0] for k in (1, 2))), axis=1).sum() / 2
     for i, n in enumerate(nm):
-        new = n in p0.get("fresh", ()) and (p["part"] == i).any()                 # a garment with real folds: its coarser levels are thinned from the full one, so that the folds stay
+        new = (n in p0.get("fresh", ()) or n in ("jerkin", "hood_patch") and "fresh" in p0) and (p["part"] == i).any()                 # a garment with real folds: its coarser levels are thinned from the full one, so that the folds stay
         if not new and (n not in SHEETS + SMALL or not (p0["part"] == i).any() or ar(p, i) > (0.85 if n in SHEETS else 0.01) * ar(p0, i)):
             continue
-        a = sub(p, p["part"] != i); b = decimate(sub(p0, p0["part"] == i), int((p["part"] == i).sum() * 1.12) if new else int((p0["part"] == i).sum() * share) if n in SHEETS else 44); o = len(a["x"]); print(f"   {n}: {ar(p, i):.3f} of {ar(p0, i):.3f} m2 left in the coarse level, thinned from the full one: {len(b['F'])} tris", flush=True)
+        a = sub(p, p["part"] != i); b = decimate(sub(p0, p0["part"] == i), max(44, int((p["part"] == i).sum() * 1.12)) if new else int((p0["part"] == i).sum() * share) if n in SHEETS else 44); o = len(a["x"]); print(f"   {n}: {ar(p, i):.3f} of {ar(p0, i):.3f} m2 left in the coarse level, thinned from the full one: {len(b['F'])} tris", flush=True)
+        if n in ("hood_patch", "lag_tab"):                                     # the badge on the arm lies clear of the coarse sleeve
+            v = np.zeros((len(b["x"]), 3)); np.add.at(v, b["F"].ravel(), b["N"].reshape(-1, 3)); b["x"] = (b["x"] + v / np.maximum(np.linalg.norm(v, axis=1, keepdims=True), 1e-9) * (0.009 if n == "lag_tab" else 0.006) * (1 if share < 0.2 else 0.4)).astype("f4")
         q = dict(a); m = len(b["F"]); b["part"] = np.full(m, i, a["part"].dtype); b["mi"] = np.full(m, 0, a["mi"].dtype)
         for k in a:
             if k in b:
@@ -165,7 +167,7 @@ def whole(p0, p, share):
 
 
 SHEETS = ("coat", "tunic", "kirtle", "jerkin", "mail", "apron", "sash", "cape", "hood", "aventail", "cloak", "kerchief")
-SMALL = ("sinker0", "sinker1", "sinker2", "sinker3", "sinker4", "spout", "sash_knot")          # small, but one knows the man by them from afar: never left out
+SMALL = ("sinker0", "sinker1", "sinker2", "sinker3", "sinker4", "spout", "sash_knot", "lag_tab")          # small, but one knows the man by them from afar: never left out
 
 
 def pieces(cid, lod):

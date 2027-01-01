@@ -29,7 +29,7 @@ unit = lambda v: v / np.linalg.norm(v)
 STAND = {
     "idle": dict(side="l", shift=3.6, fore=-1.0, hip=3.6, tilt=2.4, lean=1.5, yaw=(4, -2, -7), sway=(2.0, 4), free=(4, 9), elbow=(13, 18), tip=-2, knee=9.5),
     "idle_b": dict(side="r", shift=2.6, fore=-1.0, hip=3.2, tilt=2.2, lean=2.0, yaw=(-4, 1, 0), sway=(1.5, 0), free=(3, 10), elbow=(10, 5), tip=1, knee=9.5),
-    "idle_c": dict(side="r", shift=4.0, fore=-1.0, hip=4.2, tilt=2.8, lean=0.5, yaw=(-5, 3, 6), sway=(2.0, 5), free=(5, 12), elbow=(19, 11), tip=2, knee=9.0),
+    "idle_c": dict(off=(6, 4), side="r", shift=4.0, fore=-1.0, hip=4.2, tilt=2.8, lean=0.5, yaw=(-5, 3, 6), sway=(2.0, 5), free=(5, 12), elbow=(19, 11), tip=2, knee=9.0),
     "idle_wait": dict(side="l", shift=3.8, fore=-0.5, hip=3.6, tilt=2.4, lean=2.5, yaw=(4, -1, 0), sway=(1.5, 0), free=(5, 11), elbow=(0, 0), tip=-1, arms="chest", knee=9.5),
     "idle_f": dict(side="l", shift=3.6, fore=-1.0, hip=4.4, tilt=2.8, lean=1.0, yaw=(4, -3, -5), sway=(2.0, 4), free=(4, 8), elbow=(11, 13), off=(3, 6), tip=-3, knee=9.0),
 }

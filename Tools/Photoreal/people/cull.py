@@ -225,8 +225,9 @@ def thin(p, names, drop, cosn=0.985):
 
 def run(cid, report):
     B = Body(cid)
-    P, bones = load(cid)
-    assert bones == B.bones
+    if not report:
+        P, bones = load(cid)
+        assert bones == B.bones
     if report:
         P = {k: v for k, v in np.load(os.path.join(C.CACHE, cid + "_c.npz"), allow_pickle=True)["P"].item().items()}
     if not report:
