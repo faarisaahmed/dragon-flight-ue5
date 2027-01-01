@@ -48,13 +48,19 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   - If a job was cut off or says that a file is missing on 31 December, folders may still be on their way over: look at
     `python3 Tools/Photoreal/remote.py status`, then run it again. `[remote] the other Mac does not answer` means wait; it goes on by itself.
   - Keep jobs under 10 GB of memory; over 19 GB the guard stops them.
+  - **The graphics chip of that Mac has been resetting since 1 January, 01:33** (several times an hour; not clear which program causes it). A
+    picture or baked map made at such a moment can be pale, half erased or black although the job ends with exit 0. `bl.py` says so
+    at the end ("WARNING: the graphics chip was reset"): then run it again. Look at pictures from 01:33 to 02:20 once more.
 - **If the other Mac cannot be reached:** nothing is broken and nobody has to do anything about it. Time without it does not count
   towards any waiting limit (also not the nine hours for `ground_ready`). Wait with one long background wait, not with many looks, and
   do not finish with "not rendered" because of it.
 - **Where things stand (31 December, 20:15; the workers on paths and scenes were paused, not finished).**
-  - Land: the last rebuild (`terrain/chain.sh`) has not run yet. The coordinator runs it and makes the file
-    `Data/Photoreal/_cache/land_final` when it is through. **The final scenes wait for both files, `ground_ready` and `land_final`**;
-    until then only code and small test grounds, nothing that is fitted to the finished height maps, water or paths.
+  - Land: `terrain/chain.sh` ran through on 1 January at 01:00 (rock skin, plug, falls, water, masks, plots, paths). A last worker is now
+    on what the check views showed: streams and boulders half under the ground, a spike beside the Vardvik fall, houses that drown. The
+    file `Data/Photoreal/_cache/land_final` is made when that is through. **The final scenes wait for both files, `ground_ready` and
+    `land_final`**; until then nothing that is fitted to the finished height maps, water or paths.
+  - Memory on the other Mac: 24 GB, shared with other programs; the guard stops a job over 19 GB. Land views (`terrain/views.py`): one
+    picture a job, `--pieces` up to 1500 and `TEX=1024` in the environment (8-9 GB; with 4K textures and 2500 m it was 22 GB).
   - Grass: near and middle distance done. The black ground is solved (1 January, 00:30): every line of `grass/stack_test.py` says ok, also
     for ground with paths. Run that test after every change of `grass/far.py` or of `land_material` in `scenes/kit.py`.
   - Paths: everything in `Tools/Photoreal/paths/` is written (each file says at its top what it does), the maps `PT_*`, the pieces

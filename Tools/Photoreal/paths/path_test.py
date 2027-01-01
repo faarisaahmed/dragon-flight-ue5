@@ -10,8 +10,8 @@ import bpy  # noqa: E402
 import kit as K  # noqa: E402
 
 HM = os.path.join(K.WORLD, "Heightmap_8129.r16")
-AT = dict(lane=(13152.4, 17712.6, 317.), slope=(244.8, -2105.2, 292.), shore=(-112., -2366., 285.), camp=(4241.5, 6926., 190.), road=(4240.6, 6931., 20.))            # x, z, looking towards
-SKY = dict(overcast=(dict(light="overcast", exposure=.8), .6), low=(dict(light="low", sun=6., el=11., strength=.8, exposure=.75, lamp=(1., .72, .46), sat=.8), .2))         # and how lately it rained
+AT = dict(lane=(13152.4, 17712.6, 317.), slope=(369., -1672., 256.), shore=(-112., -2366., 285.), camp=(4241.5, 6926., 190.), road=(4240.6, 6931., 20.))            # x, z, looking towards
+SKY = dict(overcast=(dict(light="overcast", exposure=.8), .6), low=(dict(light="low", sun=6., el=15., strength=.9, exposure=1.15, lamp=(1., .72, .46), sat=.8), .2))         # and how lately it rained
 
 
 def one(a, at, sh, li):

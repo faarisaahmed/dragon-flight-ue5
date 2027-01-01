@@ -1,5 +1,5 @@
 """Render the land from where a player flies or stands.  bl.py view.py -- out.png --cam x,z,height,heading(deg, 0 = north, 90 = east),pitch
-    [--agl] height above the ground  [--plants metres] the exported plants round the camera  [--pieces metres]  [--fov 60] [--light sun|low|overcast] [--res 1600x900] [--samples 64]
+    [--agl] height above the ground  [--plants metres] the exported plants round the camera  [--pieces metres]  [--houses metres] the buildings of World.json  [--fov 60] [--light sun|low|overcast] [--res 1600x900] [--samples 64]
 Everything in the picture is a file that ships: height map, masks and lines (Data/Photoreal/World), ground textures, rock kit, water meshes, field stones, plants. The ground is
 one mesh, about two pixels a step, displaced by lowland.py's recipe as the landscape material does it in the game.  Blender X = east, Y = north."""
 import argparse
@@ -167,6 +167,20 @@ def land_material(name, lean=0.0):
     hazed(t, m, both)
     print("land material:", t.n, "nodes")
     return m
+
+
+def sharp(x, z, lim):
+    """the maps that say where things are (cover, lines, coast) keep their full size round the camera whatever the texture limit of the render is: a piece of lim x lim texels of each goes to fx.WINDOW"""
+    import lowland
+    fx.WINDOW.clear()
+    for f in ("Cover_A_4096.png", "Cover_B_4096.png", "Lines_8192.png", "Coast_8192.png"):
+        p = os.path.join(lowland.WD, f); a = fx.load(p); h, w = a.shape[:2]
+        if w <= lim:
+            continue
+        i, j = (int(np.clip(round((q / 45000 + .5) * n) - lim // 2, 0, n - lim)) for q, n in ((x, w), (-z, h)))          # j counts from the south edge, as Blender does
+        q = a[::-1][j:j + lim, i:i + lim].astype("f4") / 255.; px = np.ones((lim, lim, 4), "f4"); px[..., :3] = q[..., :3]; px[..., 3] = q[..., 3] if q.shape[2] > 3 else 1
+        im = bpy.data.images.new("near_" + f[:-4], lim, lim, alpha=True); im.colorspace_settings.name = "Non-Color"; im.alpha_mode = "CHANNEL_PACKED"; im.pixels.foreach_set(px.ravel()); im.update(); im.pack()
+        fx.WINDOW[p] = (im, i / w, j / h, lim / w, lim / h); del a
 
 
 def mix_far(c, dist):
@@ -386,6 +400,25 @@ def blocks(path, cam, turf, L, reach=2600.0, eye=None):
     print(len(P), "pieces; no light copy of", missing)
 
 
+def houses(cam, r):
+    """the plots of World.json within r metres, as the exported files of Data/Photoreal/Village stand in the game (`h` less `sink`)"""
+    from mathutils import Matrix
+    sys.path.insert(0, os.path.join(ROOT, "Tools", "Photoreal", "scenes")); import plots  # noqa: E401
+    d = os.path.join(ROOT, "Data", "Photoreal", "Village"); W = json.load(open(os.path.join(plots.WORLD, "World.json")))["village"]; have, n = {}, 0
+    for i, p in enumerate(W):
+        v = [q for q in "abcd" if os.path.exists(os.path.join(d, f"{p['kind']}_{q}.glb"))]; k = p.get("mesh") or (f"{p['kind']}_{v[((i + 1) * 7919) % len(v)]}" if v else None); f = os.path.join(d, f"{k}.glb")
+        if math.hypot(p["x"] - cam[0], p["z"] - cam[1]) > r or not k or not os.path.exists(f):
+            continue
+        if k not in have:
+            was = set(bpy.data.objects); bpy.ops.import_scene.gltf(filepath=f); have[k] = [(q.data, q.matrix_world.copy()) for q in bpy.data.objects if q not in was and q.type == "MESH" and "LOD" not in q.name.upper().replace("LOD0", "")]
+            for q in [q for q in bpy.data.objects if q not in was]:
+                bpy.data.objects.remove(q)
+        for me, mw in have[k]:
+            o = bpy.data.objects.new("house", me); bpy.context.scene.collection.objects.link(o); o.matrix_world = Matrix.Translation((p["x"], -p["z"], p["h"] - p.get("sink", plots.SINK))) @ Matrix.Rotation(p["yaw"] - math.pi / 2, 4, "Z") @ Matrix.Scale(p.get("s", 1.), 4) @ mw
+        n += 1
+    print("houses:", n, "of", len(have), "kinds", flush=True)
+
+
 def waters(L, cam, reach=5200.0):
     """World/Water/*.glb as they ship: the streams in their beds, the falls; and the spray, which the game makes with particles (World.json falls[].path)"""
     d = os.path.join(os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World"), "Water"); c = 45000 / 8; got = {}
@@ -602,7 +635,7 @@ def main():
     ap.add_argument("--res", default="1600x900"); ap.add_argument("--samples", type=int, default=64)
     ap.add_argument("--haze", type=float, default=52000); ap.add_argument("--clouds", type=float, default=0.4)
     ap.add_argument("--ground", default=GR); ap.add_argument("--exposure", type=float, default=0.5)
-    ap.add_argument("--place", default=os.path.join(os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World"), "cliff_placements.json")); ap.add_argument("--world", default=os.path.join(os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World"), "World.json")); ap.add_argument("--plants", type=float, default=0); ap.add_argument("--pieces", type=float, default=7000)
+    ap.add_argument("--place", default=os.path.join(os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World"), "cliff_placements.json")); ap.add_argument("--world", default=os.path.join(os.environ.get("WORLD_DIR") or os.path.join(ROOT, "Data", "Photoreal", "World"), "World.json")); ap.add_argument("--plants", type=float, default=0); ap.add_argument("--pieces", type=float, default=7000); ap.add_argument("--houses", type=float, default=0)
     a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
     FAR["pieces"] = a.pieces
     S.reset()
@@ -621,6 +654,7 @@ def main():
     sc = S.cycles(tuple(map(int, a.res.split("x"))), a.samples, a.exposure)
     c0 = list(map(float, a.cam[0].split(",")))
     hd = math.radians(c0[3]); L = Land(a.map, c0[0] + .55 * a.reach * math.sin(hd), c0[1] - .55 * a.reach * math.cos(hd), a.reach)
+    sharp(c0[0] + 900 * math.sin(hd), c0[1] - 900 * math.cos(hd), int(os.environ.get("TEX") or (2048 if a.plants else 4096)))
     mat = land_material("land")
     sea(L.H4)
     pl = a.place
@@ -628,6 +662,8 @@ def main():
         waters(L, c0)
     if os.path.exists(pl) and not a.noblocks:
         blocks(pl, (c0[0] + math.sin(hd) * 1300, c0[1] - math.cos(hd) * 1300), mat, L, eye=c0)
+    if a.houses:
+        houses(c0, a.houses)
     if a.clouds > 0:
         cloud_shadows(a.clouds)
     S.world(a.light, a.turn)
@@ -652,7 +688,7 @@ def main():
         if a.agl:
             h += max(0.0, float(L.height([x], [z])[0]))
         G = L.mesh((x, z, h, head), h, a.fov, mat)
-        sc.render.use_simplify = True; sc.cycles.texture_limit_render = "2048" if a.plants else "4096"    # memory: such a job takes 10-15 GB, so one at a time
+        sc.render.use_simplify = True; sc.cycles.texture_limit_render = os.environ.get("TEX") or ("2048" if a.plants else "4096")    # memory: such a job takes 10-15 GB, so one at a time
         if a.plants:
             meadow((x, z, h), head, L, a.plants)
         cam.location = (x, -z, h); cam.data.clip_start = .05 if h - float(L.at(L.h, [x], [z])[0]) < 12 else 1.0

@@ -83,6 +83,16 @@ def acquire(kind):
         time.sleep(2 + random.random() * 2)
 
 
+def gpu_resets(since):
+    """When macOS reset the graphics chip since then (any program can cause it, and every picture being drawn at that moment suffers)"""
+    d = "/Library/Logs/DiagnosticReports"
+    try:
+        q = sorted(os.path.getmtime(os.path.join(d, f)) for f in os.listdir(d) if f.startswith("gpuEvent"))
+    except OSError:
+        return []
+    return [time.strftime("%H:%M:%S", time.localtime(x)) for x in q if x >= since]
+
+
 def main():
     a = sys.argv[1:]
     if not a:
@@ -122,6 +132,10 @@ def main():
         f.close()
     if r in (-9, -15, 137, 143):
         print("[bl] the job was stopped from outside, most likely by guard.py for using too much memory: split it into smaller parts", flush=True)
+    hit = gpu_resets(t) if kind == "gpu" else []
+    if hit:
+        print("[bl] WARNING: the graphics chip was reset while this job ran (" + ", ".join(hit[:6]) + "). Its pictures or baked maps may be pale, half erased or black, "
+              "also with exit 0: look at each one, and run the job again before you judge or keep it", flush=True)
     print(f"[bl] exit {r}  waited {waited:.0f} s  ran {time.time() - t:.0f} s", flush=True)
     return r
 

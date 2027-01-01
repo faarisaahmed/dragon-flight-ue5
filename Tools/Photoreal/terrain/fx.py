@@ -6,6 +6,7 @@ import os
 import numpy as np
 
 _IMG = {}
+WINDOW = {}        # path -> (image, u0, v0, width, height): a full-size piece of a big map round the camera, for the nodes (view.sharp)
 
 
 def load(path):
@@ -161,7 +162,21 @@ class Nodes(Common):
         return X(s, [q for q in o.outputs if q.type == ("RGBA" if vec else "VALUE")][0], vec)
 
     def tex(s, path, u, v, srgb=False, clamp=False):
-        o = s.t.new("ShaderNodeTexImage"); o.image = s.bpy.data.images.load(path, check_existing=True)
+        """a map with a WINDOW is read from that piece where it reaches: a texture limit of the render (TEX) would halve the coded distances of Lines_8192 away, and with them every stream and track"""
+        if not isinstance(path, str) or path not in WINDOW:
+            return s.pic(path, u, v, srgb, clamp)
+        im, u0, v0, w, h = WINDOW[path]; u, v = s.X(u), s.X(v); p, q = (u - u0) / w, (v - v0) / h
+        f = s.ramp(s.max(s.abs(p - .5), s.abs(q - .5)), .495, .485); far, near, got = s.pic(path, u, v, srgb, clamp), s.pic(im, p, q, srgb, True), {}
+
+        class T:
+            def __getitem__(_, k):
+                if k not in got:
+                    got[k] = s.mix(f, far[k], near[k])
+                return got[k]
+        return T()
+
+    def pic(s, path, u, v, srgb=False, clamp=False):
+        o = s.t.new("ShaderNodeTexImage"); o.image = s.bpy.data.images.load(path, check_existing=True) if isinstance(path, str) else path
         if not srgb:
             o.image.colorspace_settings.name = "Non-Color"
         o.image.alpha_mode = "CHANNEL_PACKED"

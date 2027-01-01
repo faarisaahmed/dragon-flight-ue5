@@ -95,7 +95,7 @@ def drag_road(x, z, span):
 
 class Track:
     def __init__(s, x, z, span, base, segs, tags=(), yard=None, drag=None, seed=0):
-        s.seed, s.tags, s.yard = seed, list(tags), yard; drag = np.zeros((0, 8)) if drag is None else drag; n0 = len(segs); S = np.concatenate([segs, drag]) if len(drag) else segs; s.cart = np.arange(len(S)) >= n0
+        s.seed, s.tags, s.house = seed, list(tags), yard; drag = np.zeros((0, 8)) if drag is None else drag; n0 = len(segs); S = np.concatenate([segs, drag]) if len(drag) else segs; s.cart = np.arange(len(S)) >= n0
         # ---- how wet the land is: flat and hollow places, by the height map, on a grid of a metre
         c = max(1., span / 1400); n = int(span / c); W = s.W = Grid(x, z, span, n); X, Z = W.xz(); H = np.concatenate([base(X[k:k + 64], Z[k:k + 64]) for k in range(0, n, 64)]).astype("f4"); gz, gx = np.gradient(boxblur(H, 1), c); s.slope = np.hypot(gx, gz).astype("f4")
         hol = boxblur(H, max(1, int(6 / c))) - H; wid = boxblur(H, max(1, int(16 / c))) - H; W.a = np.clip(.10 + 1.0 * np.clip(hol, -.4, .6) + .22 * np.clip(wid, -1., 1.5) + 2.1 * np.clip(.17 - s.slope, -.12, .17) + .55 * (noise(X, Z, 19., 3) - .5) + .35 * (noise(X, Z, 6.5, 5) - .5), 0, 1).astype("f4")
@@ -123,6 +123,15 @@ class Track:
                 q = sorted(q, key=lambda i: -max(S[i, 4:6]))[:CAND]; s.cand[k, :len(q)] = q
         s.P = None; s.fine = None
 
+    def yard(s, x, z):
+        """0..1: ground trodden bare by the houses' own yards, and always before a door, a byre and where fish is hung"""
+        y = np.zeros(np.shape(x)) if s.house is None else np.asarray(s.house(x, z), "f8").copy()
+        for tag, tx, tz in s.tags:
+            k, r = dict(door=(.86, 2.3), byre=(.95, 3.3), rack=(.62, 2.2), boat=(.70, 2.6)).get(tag, (0, 1)); q = np.nonzero((np.abs(x - tx) < 2 * r) & (np.abs(z - tz) < 2 * r))[0] if k else ()
+            if len(q):
+                y[q] = np.maximum(y[q], k * np.exp(-((x[q] - tx) ** 2 + (z[q] - tz) ** 2) / r ** 2))
+        return y
+
     def warp(s, x, z):
         """a way is never straight: it swings round what was wet or stood there once. What is laid on the middle line goes to (x, z) less this"""
         return (noise(x, z, 12., 15) - .5) * 1.5, (noise(x, z, 12., 16) - .5) * 1.5
@@ -149,7 +158,7 @@ class Track:
         use 0..1; dx, dz: which way people go"""
         x, z = np.asarray(x, "f8").ravel(), np.asarray(z, "f8").ravel(); K = ("d", "depth", "und", "lip", "mud", "wash", "tread", "damp", "pool", "use", "dx", "dz", "side", "rut", "lat", "half"); O = {k: np.zeros(len(x), "f4") for k in K}; O["d"][:] = 9.; O["dx"][:] = 1.; O["tread"][:] = 1.
         for a in range(0, len(x), 200000):
-            e = slice(a, a + 200000); X, Z = x[e], z[e]; yard = np.asarray(s.yard(X, Z), "f8") if s.yard else np.zeros(len(X)); i, j = ((v // CELL).astype(int) for v in (X - s.gx, Z - s.gz)); ok = (i >= 0) & (j >= 0) & (i < s.gn) & (j < s.gn); q = yard > .005; q[ok] |= s.cand[j[ok] * s.gn + i[ok], 0] >= 0; q = np.nonzero(q)[0]
+            e = slice(a, a + 200000); X, Z = x[e], z[e]; yard = s.yard(X, Z); i, j = ((v // CELL).astype(int) for v in (X - s.gx, Z - s.gz)); ok = (i >= 0) & (j >= 0) & (i < s.gn) & (j < s.gn); q = yard > .005; q[ok] |= s.cand[j[ok] * s.gn + i[ok], 0] >= 0; q = np.nonzero(q)[0]
             if len(q):
                 for k, v in s._at(X[q], Z[q], yard[q]).items():
                     O[k][a + q] = v
@@ -161,13 +170,13 @@ class Track:
         wide = np.clip(hw / .6, .35, 1.); n1, n2, n3, n4 = noise(x, z, 1.25, 31) - .5, noise(x, z, .43, 32) - .5, noise(x, z, .15, 33) - .5, noise(x, z, 9., 34); d = d + (.42 * n1 + .22 * n2) * wide + .075 * n3 + (sods(x, z, .30, 2) - .5) * .17 * wide
         # ---- where few walk the grass comes back: a strip in the middle, islands, at last a line one only guesses
         mid = np.abs(lat + .14 * (noise(x, z, 2.3, 35) - .5)); quiet = (1 - use) * (1 - smooth(yard, .05, .3)) * (1 - cart); strip = smooth(n4 + .30 * quiet - .35 * use, .52, .60) * smooth(hw, .40, .52) * (1 - side) * (1 - smooth(sl, .22, .32)) * (yard < .2); d = np.where(strip > .1, np.maximum(d, (.17 * strip + .10 * n2 + .05 * n3 - mid * (1 - cart))), d)
-        cr = np.where(cart > 0, .42 + .25 * n1 + .10 * n3 - mid, -9.); d = np.maximum(d, cr)                                      # between the cart's wheels the turf stays
+        cd = np.minimum(np.abs(np.abs(lat) - .95) - (.27 + .20 * n1 + .10 * n2 + .16 * np.clip(W - .35, 0, .6)), mid - .42 * smooth(noise(x, z, 4.1, 48) + .3 * (W - .4), .24, .50)) + .07 * n3 + (sods(x, z, .30, 2) - .5) * .10; d = np.where(cart > 0, np.minimum(np.maximum(cd, D - .5), 2.), d)          # the cart's two wheels, and now and then the feet of those who pull; between them the turf stays
         isl = noise(x, z, .95, 36) * .62 + noise(x, z, .33, 37) * .38; d = np.maximum(d, (isl - (.80 - .30 * quiet ** 1.5 - .05 * yard)) * .55); d = np.where(side > 0, np.maximum(d, (noise(x, z, 1.7, 38) - .62) * .5), d)
         # ---- its depth: the step at the turf's edge, then the bowl that feet have worn, and the gully on a slope
         inn = np.clip(-d, 0, None); step = smooth(inn, .0, .085); bowl = np.clip(inn / np.maximum(hw, .25), 0, 1) ** .7; g = smooth(sl, .15, .32); gul = np.exp(-((lat - .38 * hw * (2 * noise(x, z, 3.7, 41) - 1)) / (.11 + .10 * noise(x, z, 1.9, 42))) ** 2) * g * (1 - side) * (yard < .3)
         depth = step * (.022 + .028 * use) * (1 - .45 * side) + bowl * (.016 + .046 * use) * (1 - .5 * side) * (1 - .35 * smooth(yard, .3, .8)) + gul * step * (.035 + .075 * use); rut = np.zeros(len(x))
         if cart.any():
-            rut = np.exp(-((np.abs(lat) - .95 + .05 * n1) / .085) ** 2) * cart; depth = depth * np.where(cart > 0, .55, 1.) + .085 * rut; d = np.where(cart > 0, np.minimum(d, .11 - np.abs(np.abs(lat) - .95) + .06 * n2), d)
+            rut = np.exp(-((np.abs(lat) - .95 + .05 * n1) / .085) ** 2) * cart; depth = depth * np.where(cart > 0, .55, 1.) + .085 * rut
         bas = smooth(noise(x, z, 2.9, 43) * .7 + noise(x, z, 1.15, 44) * .3, .50, .74) * smooth(W, .34, .66) * (1 - g); und = ((noise(x, z, 1.45, 45) - .5) * .032 + (noise(x, z, 4.3, 47) - .5) * .05 * (1 - g) + (noise(x, z, .62, 46) - .5) * .016 - .058 * bas * (1 - .4 * side)) * step; lip = .016 * np.exp(-((d - .05) / .07) ** 2) * (1 - .6 * quiet)
         wet = np.clip(W + .30 * bas + .25 * n1 + .12 * n2, 0, 1); wash = smooth(sl + .10 * n1 + .05 * n2, .17, .27) * (1 - .55 * smooth(W, .5, .8)); mud = smooth(wet + .05 * use, .54, .70) * (1 - wash); tread = smooth(d + .03 * n3, -.012, .012); pool = smooth(bas * step * bowl ** .5, .66, .78) * smooth(W, .56, .70)
         damp = np.clip(.25 + .75 * smooth(wet, .25, .7) - .25 * wash + .25 * gul, 0, 1)
@@ -185,7 +194,7 @@ class Track:
             if k % 8 == 7 and np.abs(g - f)[bare].max() < 1e-5:
                 f = g; break
             f = g
-        lev = f - .022 - .060 * (1 - rain); G.a = np.where(bare & (lev > h + .002) & (f < 900), lev, np.nan).astype("f4"); G.h = h; return G
+        lev = f - .026 - .070 * (1 - rain); G.a = np.where(bare & (lev > h + .002) & (f < 900), lev, np.nan).astype("f4"); G.h = h; return G
 
     # ---------------------------------------------------------------------------------------- who walked here
     def prints(s, x, z, r, rng, weather=.5):

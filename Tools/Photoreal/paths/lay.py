@@ -22,7 +22,7 @@ def ready(L):
             return None
         R = L.wear; x, z = R.x0 + R.span / 2, R.z0 + R.span / 2; S, tags = TR.ways(x, z, R.span); drag = TR.drag_road(x, z, R.span); P = getattr(L, "path", None)
         house = R.a if P is None else np.where(R.a > P.a + .01, R.a, 0).astype("f4"); G = TR.Grid(x, z, R.span, R.n); G.a = house; yard = lambda X, Z: np.where((np.abs(X - x) < R.span / 2 - 1) & (np.abs(Z - z) < R.span / 2 - 1), G.at(X, Z), 0)  # noqa: E731
-        L.track = TR.Track(x, z, R.span, L.base, S, tags, yard, drag); print("track:", len(S), "ways,", int(L.track.side.sum()), "of the way round,", len(drag), "of the drag-road, places", len(tags), flush=True)
+        L.track = TR.Track(x, z, R.span, L.base, S, tags, yard, drag); f = L.firm = TR.Grid(x, z, R.span, 512); f.a = turf(L, *f.xz())[1].reshape(f.n, f.n); print("track:", len(S), "ways,", int(L.track.side.sum()), "of the way round,", len(drag), "of the drag-road, places", len(tags), flush=True)
     return L.track
 
 
@@ -38,12 +38,22 @@ def soft(L, x, z):
 
 def relief(L, x, z, dist, r):
     """r: the land's own small relief, already calmed beside ways -> with the path worn into it"""
-    s = np.shape(x); F = L.track.at(x, z); near = np.broadcast_to(np.asarray(dist), s).ravel() < 45; r = np.asarray(r).ravel() * (1 - .9 * (1 - TR.smooth(F["d"], .1, 1.1))); in_ = 1 - np.clip(L.floor.at(np.asarray(x).ravel(), np.asarray(z).ravel()), 0, 1); add = -F["depth"] + F["und"] + F["lip"]; q = np.nonzero(near & (F["d"] < 1.))[0]
+    s = np.shape(x); F = L.track.at(x, z); near = np.broadcast_to(np.asarray(dist), s).ravel() < 45; r = np.asarray(r).ravel() * (1 - .9 * (1 - TR.smooth(F["d"], .1, 1.1))); in_ = 1 - np.clip(L.floor.at(np.asarray(x).ravel(), np.asarray(z).ravel()), 0, 1); g = L.firm.at(np.asarray(x, "f8").ravel(), np.asarray(z, "f8").ravel()); add = -F["depth"] * (.35 + .65 * g) + F["und"] + F["lip"] * g; q = np.nonzero(near & (F["d"] < 1.))[0]          # shingle has no edge to break
     if len(q):
         X, Z = np.asarray(x, "f8").ravel()[q], np.asarray(z, "f8").ravel()[q]; add[q] += tiles.relief({k: v[q] for k, v in F.items()}, X, Z) * TR.smooth(1. - F["d"][q], 0, .4)
         if L.track.fine is not None:
             add[q] += L.track.fine.at(X, Z)
     return (r + add * in_).reshape(s).astype("f4")
+
+
+def turf(L, x, z):
+    """-> the colour of what grows there (terrain/lowland.py), and how much of it is turf that can break and hang over an edge: none on shingle, scree and snow, little in heather"""
+    import fx
+    import lowland
+    N = fx.Arrays(); x, z = np.asarray(x, "f8").ravel(), np.asarray(z, "f8").ravel(); tint, g, h = np.empty((len(x), 3), "f4"), np.empty(len(x), "f4"), np.empty(len(x), "f4")
+    for k in range(0, len(x), 200000):
+        e = slice(k, k + 200000); xx, zz = x[e], z[e]; G = lowland.low(N, fx.X(N, xx), fx.X(N, -zz), fx.X(N, L.base(xx, zz)), fx.X(N, np.hypot(L.at(L.gx, xx, zz), L.at(L.gz, xx, zz))), fx.X(N, np.zeros(len(xx), "f4")), surface="tint"); v = lambda q: np.clip(G[q].v, 0, 1); q_ = G["base"].v.copy(); q_[:, 0], q_[:, 2] = np.minimum(q_[:, 0], q_[:, 1] * 1.25), np.minimum(q_[:, 2], q_[:, 1] * .6); tint[e] = q_; g[e] = (1 - v("stony")) * (1 - v("beach")) * (1 - v("cover")); h[e] = v("heath")  # noqa: B023, E731
+    return tint, g, h
 
 
 # ------------------------------------------------------------------------------------------------ the ground
@@ -84,9 +94,8 @@ def mesh(L, K, cam, eye, fov, mat, fine=.0026):
     near = None; t.pool = None
     if low:
         rn = float(getattr(L, "rain", .5)); px, pz = x + math.sin(head) * 30, z - math.cos(head) * 30; t.pool = t.water(lambda p, s: L.height(p, s), px, pz, 36., rn, .09) if rn > .05 else None; near = (np.abs(X2 - px) < 35.5) & (np.abs(Z2 - pz) < 35.5)
-    pool = F["pool"] * np.clip(getattr(L, "rain", .5) * 1.6, .25, 1); pool = np.where(near, 0, pool) if near is not None else pool; mark = t.fine.at(X2, Z2, "a") if t.fine is not None else 0 * h; import fx; import lowland; N = fx.Arrays(); gp = np.nonzero(zone.ravel())[0]; tint = np.full((nj * ni, 3), (.05, .056, .02), "f4")  # noqa: E702
-    for k in range(0, len(gp), 200000):
-        g = gp[k:k + 200000]; xx, zz = X.ravel()[g], Z.ravel()[g]; sl = np.hypot(L.at(L.gx, xx, zz), L.at(L.gz, xx, zz)); tint[g] = lowland.low(N, fx.X(N, xx), fx.X(N, -zz), fx.X(N, L.base(xx, zz)), fx.X(N, sl), fx.X(N, np.zeros(len(g), "f4")), surface="tint")["base"].v
+    pool = F["pool"] * np.clip(getattr(L, "rain", .5) * 1.6, .25, 1); pool = np.where(near, 0, pool) if near is not None else pool; mark = t.fine.at(X2, Z2, "a") if t.fine is not None else 0 * h; gp = np.nonzero(zone.ravel())[0]; tint, gr = np.full((nj * ni, 3), (.05, .056, .02), "f4"), np.ones(nj * ni, "f4")
+    tint[gp], gr[gp], _ = turf(L, X.ravel()[gp], Z.ravel()[gp]); gr = lerp(gr.reshape(nj, ni)); F["wash"], F["mud"] = np.maximum(F["wash"], .75 * (1 - gr)), F["mud"] * gr; edge = np.where(gr[m] < .5, .02, edge * gr[m])          # on shingle there is no turf to tread flat: the way is grit and earth, and ends in stones
     at = [("bn", lerp(bn.reshape(nj, ni, 3))), ("pt_a", np.stack([F["mud"], F["wash"], F["tread"]], 1)), ("pt_b", np.stack([F["damp"], pool, TR.smooth(F["d"], .10, .50)], 1)), ("pt_c", np.stack([mark, F["use"], F["rut"]], 1)), ("pt_tint", lerp(tint.reshape(nj, ni, 3)))]
     p = quads("fan_trail", np.stack([X2, -Z2, h], 1), Q2, [mat, material(L, K)], (d < edge).astype(int), at); objs[0] = new; print("trail:", len(J), "quads of the fan ->", len(Q2), "faces, path", int((d < edge).sum()), flush=True)
     if t.pool is not None:
@@ -109,7 +118,7 @@ def material(L, K):
         if name == "PT_Trample":
             g = tiles.MATS[name]["mean_linear_rgb"]; c = t.vec("MULTIPLY", c, tuple(1 / q for q in g)); c = t.mix(.35, c, (1., 1., 1., 1.)); c = t.vec("MULTIPLY", c, t.mix(t.math("MULTIPLY", t.math("SUBTRACT", 1., away), .55), attr("pt_tint"), (.078, .066, .030, 1.)))
         col, nor, orm = (c, n, o) if w is None else (t.mix(w, col, c), t.mix(w, nor, n), t.mix(w, orm, o))
-    col = t.vec("MULTIPLY", col, t.mix(tread, (1.22, 1.0, .74, 1.), (1., 1., 1., 1.))); col = t.vec("SCALE", col, scale=t.math("ADD", .78, t.math("MULTIPLY", n2, .44))); bare = t.math("SUBTRACT", 1., tread); wet = t.math("MULTIPLY", t.math("ADD", t.math("MULTIPLY", damp, .35 + .65 * rain), .30 * rain), t.math("ADD", .30, t.math("MULTIPLY", bare, .70))); wet = t.math("MINIMUM", wet, 1.)
+    col = t.vec("MULTIPLY", col, t.mix(tread, tuple(q * (1.45 - .9 * min(rain, .5)) for q in (.95, .86, .68)) + (1.,), (1., 1., 1., 1.))); col = t.vec("SCALE", col, scale=t.math("ADD", .78, t.math("MULTIPLY", n2, .44))); bare = t.math("SUBTRACT", 1., tread); wet = t.math("MULTIPLY", t.math("ADD", t.math("MULTIPLY", damp, .60 + .40 * rain), .30 * rain), t.math("ADD", .30, t.math("MULTIPLY", bare, .70))); wet = t.math("MINIMUM", wet, 1.)
     col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("ADD", t.math("MULTIPLY", wet, .40), t.math("MULTIPLY", mark, .18)))); ro = three(orm); dry = ro[1]; ro_ = t.math("MULTIPLY", dry, t.math("SUBTRACT", 1., t.math("MULTIPLY", t.math("MULTIPLY", wet, t.ramp(t.math("ADD", n2, t.math("MULTIPLY", mark, .25)), .42, .66)), .50)))
     col = t.mix(pool, col, (.020, .016, .011, 1.)); ro_ = t.mix(pool, ro_, .05, "FLOAT"); v = t.vec("SCALE", t.vec("SUBTRACT", nor, (.5, .5, 1.)), scale=t.math("MULTIPLY", t.math("SUBTRACT", 1., pool), 1.25)); t.link(t.vec("NORMALIZE", t.vec("ADD", geo.outputs["Normal"], v)), b.inputs["Normal"])
     t.link(col, b.inputs["Base Color"]); t.link(ro_, b.inputs["Roughness"]); t.link(t.math("MULTIPLY", t.math("ADD", .06, t.math("MULTIPLY", bare, .24)), ro[0]), b.inputs["Specular IOR Level"]); K.TV.hazed(t, m, b); return m
@@ -163,6 +172,8 @@ def props(L, K, cam, head, up, rng):
     # ---- the lip, where the step is deep enough to break
     i = np.nonzero((np.abs(d - .02) < .035) & (r > .9))[0]; i = i[thin(X[i], Z[i], .34, rng)]
     if len(i):
+        i = i[turf(L, X[i], Z[i])[1] > .6]
+    if len(i):
         ex, ez = slope_of(t, X[i], Z[i]); D = t.at(X[i] + ex * .14, Z[i] + ez * .14)["depth"]
         for k, a, b, q in zip(i, ex, ez, D):
             if q > .028 and rng.random() < .62:
@@ -197,8 +208,11 @@ def edge(L, K, SW, cam, head, tint, reach=40.):
         X, Z, r = wedge(x, z, hd, min(r1, reach), st, rng, .85); o = r >= r0; X, Z, r = X[o], Z[o], r[o]; d = t.at(X, Z)["d"]; o = (d > -.035) & (d < .15) & (rng.random(len(X)) < dens) & (L.floor.at(X, Z) < .05); X, Z, d = X[o], Z[o], d[o]
         if not len(X):
             continue
-        ex, ez = slope_of(t, X, Z, .07); H = L.height(X - ex * .05, Z - ez * .05); col = SW.hue(X, Z, rng); long = TR.noise(X, Z, .9, 77)
+        _, g, hh = turf(L, X, Z); o = rng.random(len(X)) < (g - .35) * 1.6 * (1 - .75 * hh); X, Z, d = X[o], Z[o], d[o]
+        if not len(X):
+            continue
+        ex, ez = slope_of(t, X, Z, .07); H = L.height(X - ex * .05, Z - ez * .05); col = SW.hue(X, Z, rng); col[:, 0] = np.minimum(col[:, 0], col[:, 1] * 1.12); col[:, 2] = np.minimum(col[:, 2], col[:, 1] * .55); long = TR.noise(X, Z, .9, 77)
         for i in range(len(X)):
             k = "tuft" if long[i] > .62 and rng.random() < .5 else "pasture" if long[i] > .45 else "lawn"; ab = SW.KINDS[k]; me = SW.lib(f"{k}_{ab[rng.integers(len(ab))]}" + (f"_lod{lod}" if lod else ""), K.TV.NT, tint); q = bpy.data.objects.new(f"PL_sward_edge.{n:05d}", me); sc.objects.link(q); s = rng.uniform(.26, .44) * (1.25 if lod == 2 else 1.); f = np.clip(1 - d[i] / .13, 0, 1) * rng.uniform(.25, 1.0); nrm = Vector((ex[i] * f * .75, -ez[i] * f * .75, 1)).normalized(); c = np.array(F_.get(k, (.05, .055, .015)))
-            q.matrix_world = Matrix.Translation((X[i], -Z[i], float(H[i]) - .006)) @ Vector((0, 0, 1)).rotation_difference(nrm).to_matrix().to_4x4() @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Diagonal((s, s, s * rng.uniform(.8, 1.5), 1)); q.color = (*(col[i] * np.array([.80, .79, .70]) * rng.uniform(.8, 1.15) / c), 1); n += 1
+            q.matrix_world = Matrix.Translation((X[i], -Z[i], float(H[i]) - .006)) @ Vector((0, 0, 1)).rotation_difference(nrm).to_matrix().to_4x4() @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Diagonal((s, s, s * rng.uniform(.8, 1.5), 1)); q.color = (*(col[i] * np.array([.58, .66, .62]) * rng.uniform(.8, 1.15) / c), 1); n += 1
     print("grass at the edge:", n, flush=True)

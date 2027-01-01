@@ -256,6 +256,19 @@ def main():
         place(only)
 
 
+def spikes(H, free, by=1.):
+    """metres to take off every point that stands like a spike over the ground round it: over 7 of its 8 neighbours by 4 m, over 6 by 5 m, or over 3 of the 4 next ones by 5 m (times `by` on a coarser map); down to the middle one of the eight"""
+    h = H.copy(); o = [(a, b) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]
+    for k in range(8):
+        q = np.stack([np.roll(h, v, (0, 1)) for v in o]); d = h - q; m = (((d > 4 * by).sum(0) >= 7) | ((d > 5 * by).sum(0) >= 6) | ((d[[n for n, v in enumerate(o) if 0 in v]] > 5 * by).sum(0) >= 3)) & free; n = int(m.sum())
+        if k in (0, 7):
+            print("  spikes", "found" if not k else "left after 7 rounds", n, flush=True)
+        if not n or k == 7:
+            break
+        h = np.where(m, np.minimum(h, np.sort(q, 0)[4]), h)
+    return H - h
+
+
 def place(only=None):
     w = World(); f = W_("cliff_placements.json"); J = json.load(open(f)); A = [p for p in J["placements"] if p["set"] != "crust"]; got = [n for n in w.tiles if os.path.exists(os.path.join(KIT, n + ".glb")) and (not only or n in only)]
     A += [dict(piece=n, x=w.tiles[n][0], z=w.tiles[n][1], base=0., yaw=0., scale=1., sink=0., set="crust") for n in got]
@@ -263,11 +276,13 @@ def place(only=None):
     for n in got:
         x, z = w.tiles[n][:2]; j0, i0 = (int(np.ceil(v)) for v in C.ij(x - TILE / 2, z - TILE / 2)); j1, i1 = (int(np.ceil(v)) for v in C.ij(x + TILE / 2, z + TILE / 2)); have[j0:j1, i0:i1] = True
     import world
-    keep = {}; low = inner(w) * have; sp = np.zeros(w.H.shape, "f4"); free = ~world.houses(12.) & (w.top < w.H - .5) & (w.H > 4)
-    for _ in range(3):                                                            # a lone corner of a terrace that stands over three of its neighbours is a green spike: down to their level
-        h = w.H - low - sp; q = np.stack([np.roll(h, d, a) for d in (1, -1) for a in (0, 1)]); m = ((h - q > 5).sum(0) >= 3) & free; sp += np.where(m, h - q.mean(0), 0); print("  spikes taken down", int(m.sum()))
+    import buried
+    keep = {}; low = inner(w) * have; free = ~world.houses(12.) & (w.top < w.H - .3) & (w.H > 2)
+    for x, z, *_ in buried.spots():                                               # nothing that stands on a height loses it
+        j, i = (int(round(v)) for v in C.ij(x, z)); free[max(0, j - 2):j + 3, max(0, i - 2):i + 3] = False
+    sp = spikes(w.H - low, free)
     low = low + sp; new = np.round((w.H - low) * 32) / 32; i = np.nonzero((low > .02).ravel())[0]; keep.update(i8129=i, old8129=w.H.ravel()[i], new8129=new.ravel()[i]); H4 = undo(C.read_r16(W_("Heightmap_4033.r16")), "4033"); n = H4.shape[0]; g = np.arange(n) * (N - 1) / (n - 1)
-    gg = np.meshgrid(g, g, indexing="ij"); l4 = np.maximum(ndi.map_coordinates(ndi.minimum_filter(low - sp, 3), gg, order=1), ndi.map_coordinates(sp, gg, order=1)); n4 = np.round((H4 - l4) * 32) / 32; i = np.nonzero((l4 > .02).ravel())[0]; keep.update(i4033=i, old4033=H4.ravel()[i], new4033=n4.ravel()[i])
+    gg = np.meshgrid(g, g, indexing="ij"); l4 = ndi.map_coordinates(ndi.minimum_filter(low - sp, 3), gg, order=1); k = np.round(g).astype(int); l4 = l4 + spikes(H4 - l4, ndi.minimum_filter(free, 5)[np.ix_(k, k)], 1.6); n4 = np.round((H4 - l4) * 32) / 32; i = np.nonzero((l4 > .02).ravel())[0]; keep.update(i4033=i, old4033=H4.ravel()[i], new4033=n4.ravel()[i])
     np.savez_compressed(UNDO, **keep); C.write_r16(W_("Heightmap_8129.r16"), new); C.write_r16(W_("Heightmap_4033.r16"), n4); world.png16(W_("Heightmap_8129.png"), new); world.png16(W_("Heightmap_4033.png"), n4)
     import placements; J["placements"] = placements.seat(new, n4, A); J["counts"] = {}
     for p in A:

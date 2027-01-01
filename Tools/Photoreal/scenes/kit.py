@@ -731,6 +731,8 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
         if rows:
             j = np.array([q[0] for q in rows]); cb = np.array([q[1].startswith(COMBED) for q in rows]); m = len(j); yaw = np.where(cb, rng.normal(0, .25, m), rng.uniform(0, 6.28, m)); s = rng.uniform(1.12, 1.4, m); hi = np.where(wl[j] > .4, rng.uniform(.8, 1.25, m), (1 - .38 * soft[j]) * (.72 + .6 * noise(X[j], Z[j], 1.9, 31))) * np.array([q[3] for q in rows])
             sown(X[j], Z[j], w, [q[1:3] for q in rows], yaw, s, s * hi, 4 if w > .6 else 1, -.012 if w < .6 else -.03); got["tuft"] += m
+        if far1 and PATHS.ready(L):                                                            # a whole tile would hide the way, or the ruts of a cart
+            e = 1. if w < .6 else 2.7; P = (np.array(list(far1)) + .5) * e; q = np.max([bare(P[:, 0] + a * e, P[:, 1] + d * e) for a, d in ((0, 0), (.38, 0), (-.38, 0), (0, .38), (0, -.38), (.28, .28), (-.28, .28), (.28, -.28), (-.28, -.28))], 0); far1 = {k: v for k, v, b_ in zip(far1, far1.values(), q) if b_ < .5}
         if far1 and w < .6:
             laid(far1, 1)
         elif far1:

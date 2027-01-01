@@ -703,9 +703,20 @@ def seat(H, H4, A):
             q = float(np.minimum(*[at(N, p["x"] - Y * ox + X * oz, p["z"] - Y * oz - X * ox) for N in (H, H4)]).min())
             if q > 0 and p["base"] - p["sink"] + lo[2] * sc > q - .1:
                 m += 1; p["base"] = round(q + p["sink"] - .1 - lo[2] * sc, 2)
-        if p["set"] == "apron":
-            a, c = extent(p["piece"]); g = min(float(at(N, np.array([p["x"]]), np.array([p["z"]]))[0]) for N in (H, H4)); b = round(g - .33 * (c - a)[2] * p["scale"] - a[2] * p["scale"], 2); n += abs(b - p["base"]) > .3; p["base"] = b
+        if p["set"] == "apron":                                                       # of the two maps the lower, but never more than half under the finer one: on steep ground the coarse map lies metres lower, and the block was gone
+            a, c = extent(p["piece"]); hi = (c - a)[2] * p["scale"]; g8, g4 = (float(at(N, np.array([p["x"]]), np.array([p["z"]]))[0]) for N in (H, H4)); b = round(max(min(g8, g4), g8 - .2 * hi) - .33 * hi - a[2] * p["scale"], 2); n += abs(b - p["base"]) > .3; p["base"] = b
     print(f"  {n} blocks at the foot of the plug set down again, {m} fans of scree let down", flush=True)
+    Q = [p for p in A if p["set"] in ("fallen", "shore") and p["piece"].startswith("boulder")]; x, z, k = (np.array([p[q] for p in Q], float) for q in ("x", "z", "scale")); E = [extent(p["piece"]) for p in Q]; lo = np.array([e[0][2] for e in E]) * k; hi = np.array([e[1][2] for e in E]) * k - lo; g = np.asarray(at(H, x, z)); b = np.array([p["base"] - p["sink"] for p in Q]) + lo
+    f = os.path.join(C.OUT, "Paths.json"); way = np.array([q[:2] for v in json.load(open(f))["settlements"].values() for q in v["nodes"]], float) if os.path.exists(f) else np.zeros((1, 2)) + 1e6
+    far = cKDTree(way).query(np.stack([x, z], 1))[0] > 3 + hi; up = ((g - b) / hi > .72) & far; r = 0                      # boulders the ground has swallowed since they were laid: a little over half of them in the ground is enough
+    for i in np.nonzero(up)[0]:
+        Q[i]["base"] = round(float(g[i] - .55 * hi[i] - lo[i] + Q[i]["sink"]), 2); r += 1
+    # and none shows its underside on the downhill side: its bottom lies under the lowest ground round its foot, as long as a fifth of it still stands out
+    Q += [p for p in A if p["set"] == "apron" and p["piece"].startswith("boulder")]; x, z, k = (np.array([p[q] for p in Q], float) for q in ("x", "z", "scale")); E = [extent(p["piece"]) for p in Q]; lo = np.array([e[0][2] for e in E]) * k; hi = np.array([e[1][2] for e in E]) * k - lo; w = np.array([min(e[1][0] - e[0][0], e[1][1] - e[0][1]) for e in E]) * k * .42; g = np.asarray(at(H, x, z)); b = np.array([p["base"] - p["sink"] for p in Q]) + lo; t = np.arange(8) * np.pi / 4
+    foot = np.min([at(H, x + w * np.cos(q), z + w * np.sin(q)) for q in t], 0); want = np.maximum(foot - .06 * hi, g - .8 * hi); low = (want < b - .03) & (g > 0); n = 0
+    for i in np.nonzero(low)[0]:
+        Q[i]["base"] = round(float(want[i] - lo[i] + Q[i]["sink"]), 2); n += 1
+    print(f"  {r} boulders lifted out of the ground again, {n} set down on their lower side", flush=True)
     return A
 
 
