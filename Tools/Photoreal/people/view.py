@@ -4,7 +4,7 @@ must), poses it with frames of the game's clips and photographs it in the shared
   python3 Tools/Photoreal/bl.py Tools/Photoreal/people/view.py -- <list file> [res] [samples] [out dir]
 
 A line: <id> <clip:frame|bind> <light> <name> <where> <dist> <az> <el> [lens] [lod]     where = full|bust|face|head|chest|waist|feet|hand_l|hand_r|x,y,z
-SHAPES=0 in the environment shows the bones alone, without the pose shapes (poses.py).
+DEV=CPU in the environment (and bl.py --cpu) draws without the graphics chip. SHAPES=0 shows the bones alone, without the pose shapes (poses.py).
 """
 import os
 import sys
@@ -236,7 +236,7 @@ def main(a):
     for r in rows:
         cid, clip, light, name, where, dist, az, el = r[:8]; lens = float(r[8]) if len(r) > 8 else 60; lod = r[9] if len(r) > 9 else "0"
         if (cid, lod) != tuple(last[:2]):
-            S.reset(); sc = S.cycles(res, smp); S.ground("turf"); sc.cycles.transparent_max_bounces = 64
+            S.reset(); sc = S.cycles(res, smp); S.ground("turf"); sc.cycles.transparent_max_bounces = 64; sc.cycles.device = os.environ.get("DEV", "GPU")
             KEEP.clear(); rig, ob = put(cid, int(lod)); B = Body(cid); last = [cid, lod, None, None]
         c, _, f = clip.partition(":")
         if clip != last[2]:

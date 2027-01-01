@@ -1,14 +1,16 @@
-"""Real relief for the land's own bare rock: where the height map is too steep for soil and no piece of the kit stands on it, the painted surface gets a skin of broken basalt, cut from the same lava
-pile as the walls (crag.py), one mesh for every 180 m of ground; and on the green hills behind the bays single flows come out as short broken scarps of 1 to 5 m. Between the ledges lies turf.
+"""Real relief for the land's own bare rock: where the height map is too steep for soil and no piece of the kit stands on it, the painted surface gets a skin of broken basalt: the same lava pile as the
+walls, parted into beds and cut by upright joints into blocks (beds.py), one mesh for every 180 m of ground. On the green hills behind the bays single flows come out as short broken scarps. Thick turf lies on
+the ledges, fallen blocks under the faces. Nothing of it comes nearer than 5 m to a house (near.py has the footprints and the check).
 
     bl.py --cmd python3 cliffs/crust.py [plan|more|build|rows|place] [--only name ...]        after terrain/placements.py, before fallpath.py, waters.py, world.py masks, scenes/plots.py
+    bl.py --cmd bash cliffs/skin.sh                                                           all tiles, a few to a process
 
  plan    where rock is wanted -> _cache/terrain/crust_plan.npz and the list of tiles
+ more    adds tiles where the cameras of the scenes see bare steep ground; where the land was let down before is kept (Rlow), so the height maps stay as they are
  build   Data/Photoreal/Cliffs/crust_<i>_<j>.glb  (tiles that are already newer than the plan are kept)
- place   into cliff_placements.json as set `crust` (x, z = middle of the tile, base 0, yaw 0: heights are the world's); the ground under the skin is let down by LOW metres in both height maps, so that
-         nothing of the painted land shows through. A second run puts the old ground back first (_cache/terrain/crust_undo.npz).
-The small breaks are kept low (fine .1, big .45) and flat faces strong (flat .8), with sharp edges (crease .92): as deep as on the great walls they were finer than the triangles here, and the rock looked like crumpled paper. Beds and clefts carry the form.
-CRUST_TRY='{"fine": .3, ...}' with CLIFFS_LOOK=<folder> draws quick pictures of one tile with other values and writes no .glb.
+ rows    the tiles into cliff_placements.json as set `crust` (x, z = middle of the tile, base 0, yaw 0: heights are the world's). Touches no height map: the one to use after `more` and `build`
+ place   the same, and lets the ground under the skin down by LOW metres in both height maps. A second run puts the old ground back first (_cache/terrain/crust_undo.npz). Not after paths and plots are laid
+CRUST_TRY='{"size": 1.5, ...}' with CLIFFS_LOOK=<folder> draws quick pictures of one tile with other values (size, h, cover, loss, noise, step, bay) and writes no .glb.
 The skin dives under the turf along a ragged edge; a fall's bed is cut into it. Metres; Blender axes inside (x east, y north = -z of the world, z up)."""
 import json
 import os
@@ -270,7 +272,7 @@ def build(w, name, dens, guano, log=print):
     import strata as X_
     from geo import ss
     from strata import T as t_
-    t0 = time.time(); cx, cz, rock, scarps = w.tiles[name]; o_ = json.loads(os.environ.get("CRUST_TRY", "{}")); st, m, wide = .5, 3., 27.; home = AREAS["bay"][4] == of(cx, cz)[4]; size = o_.get("size", 1. if home else 1.5); h = o_.get("h", .30 if dens > 4 else .36 if home else .45); n = int((TILE + 2 * (m + wide)) / st) + 1; c = int(wide / st); lo = np.array([cx - TILE / 2 - m - wide, -cz - TILE / 2 - m - wide]); x, y = np.meshgrid(lo[0] + np.arange(n) * st, lo[1] + np.arange(n) * st, indexing="ij")
+    t0 = time.time(); cx, cz, rock, scarps = w.tiles[name]; o_ = json.loads(os.environ.get("CRUST_TRY", "{}")); st, m, wide = .5, 3., 27.; home = AREAS["bay"][4] == of(cx, cz)[4]; size = o_.get("size", 1. if home else 1.5); h = o_.get("h", .30 if dens > 2.6 else .36 if home else .45); n = int((TILE + 2 * (m + wide)) / st) + 1; c = int(wide / st); lo = np.array([cx - TILE / 2 - m - wide, -cz - TILE / 2 - m - wide]); x, y = np.meshgrid(lo[0] + np.arange(n) * st, lo[1] + np.arange(n) * st, indexing="ij")
     T, base, lin, r, fl, E, want, roof = shape(w, x, y); c = slice(c, n - c); T, base, lin, r, E, want, roof, x, y = T[c, c], base[c, c], lin[c, c], r[c, c], E[:, c, c], want[c, c], roof[c, c], x[c, c], y[c, c]; lo = np.array([x[0, 0], y[0, 0]]); n = len(x); gone = ndi.distance_transform_edt(~want) * st
     if not want.any() or (T > lin - .3).sum() * st * st < 60:
         return None
@@ -353,7 +355,7 @@ def main():
             if size[a_] > most[a_] and not only:
                 continue
             if only or not (os.path.exists(f) and (n not in w.redo or os.path.getmtime(f) > os.path.getmtime(PLAN))):
-                d = np.hypot(w.tiles[n][0] - 200, w.tiles[n][1] + 2200); build(w, n, (5. * np.clip(900 / d, .55, 1.2) if q[4] > 1 else 2.), q[6])          # finest round the harbour
+                d = np.hypot(w.tiles[n][0] - 200, w.tiles[n][1] + 2200); build(w, n, (3.3 * np.clip(900 / d, .55, 1.2) if q[4] > 1 else 1.7), q[6])          # finest round the harbour
             size[a_] += os.path.getsize(f) / 1e6 if os.path.exists(f) else 0
         print({k: round(v) for k, v in size.items()}, "MB")
         print("built in", round(time.time() - t0), "s")

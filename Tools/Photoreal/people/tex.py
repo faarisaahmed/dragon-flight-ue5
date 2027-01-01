@@ -18,6 +18,7 @@ import common as C  # noqa: E402
 from rast import raster  # noqa: E402
 import brow as BW  # noqa: E402
 import look as LK  # noqa: E402
+import paint as PT  # noqa: E402
 
 Image.MAX_IMAGE_PIXELS = None
 SRC = os.path.join(C.PARTS, "textures")
@@ -70,7 +71,7 @@ def run(cid):
         h, d = im(f"{cid}_skin_head_{kind}", (S, S))[..., :3].copy(), im(f"{cid}_skin_body_{kind}", (S, S))[..., :3].copy()
         h, d = LK.skin(cid, kind, h, d, S, P)
         if kind == "BaseColor":
-            h = BW.on_skin(cid, h, P)
+            h = BW.on_skin(cid, PT.skin(cid, h, P), P)
         mh, md = used(H, S, S), used(Bd, S, S)
         h, d = calm(h, mh, 24 * S // 2048), calm(d, md, 24 * S // 2048)
         q = S // 4

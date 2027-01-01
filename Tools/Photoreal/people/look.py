@@ -59,4 +59,8 @@ def eye(cid, a):
 
 
 def hair(cid, k, a):
-    return a
+    """No head has one colour: every strand of the atlas (20 in a row) a little lighter or darker, redder or greyer, the ends bleached by sun and salt."""
+    if k not in ("hair", "beard"):
+        return a
+    h, w = a.shape[:2]; rng = np.random.default_rng(sum(map(ord, cid + k))); n = 160; f = np.repeat(rng.normal(0, 0.11, n), w // n + 1)[:w]; f = ND.gaussian_filter1d(f, w / 1400) + np.repeat(rng.normal(0, 0.09, 20), w // 20 + 1)[:w]; r = ND.gaussian_filter1d(np.repeat(rng.normal(0, 0.035, n), w // n + 1)[:w], w / 1400)
+    end = np.linspace(0, 1, h)[:, None] ** 2 * 0.10; q = a.astype(np.float32); q[..., :3] *= ((1 + np.clip(f, -0.24, 0.26))[None] + end)[..., None] * np.stack([1 + r, 1 + 0 * r, 1 - r], 1)[None]; q[..., :3] = np.clip(q[..., :3], 0, 255); return q.round().astype(np.uint8)

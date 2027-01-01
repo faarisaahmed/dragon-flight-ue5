@@ -152,9 +152,10 @@ def whole(p0, p, share):
     the flat pattern failed on it), it is thinned from the full sheet instead."""
     nm = [q["name"] if isinstance(q, dict) else q for q in json.loads(str(p0["parts"]))]; ar = lambda q, i: np.linalg.norm(np.cross(*(q["x"][q["F"][q["part"] == i]][:, k] - q["x"][q["F"][q["part"] == i]][:, 0] for k in (1, 2))), axis=1).sum() / 2
     for i, n in enumerate(nm):
-        if n not in SHEETS + SMALL or not (p0["part"] == i).any() or ar(p, i) > (0.85 if n in SHEETS else 0.01) * ar(p0, i):
+        new = n in p0.get("fresh", ()) and (p["part"] == i).any()                 # a garment with real folds: its coarser levels are thinned from the full one, so that the folds stay
+        if not new and (n not in SHEETS + SMALL or not (p0["part"] == i).any() or ar(p, i) > (0.85 if n in SHEETS else 0.01) * ar(p0, i)):
             continue
-        a = sub(p, p["part"] != i); b = decimate(sub(p0, p0["part"] == i), int((p0["part"] == i).sum() * share) if n in SHEETS else 44); o = len(a["x"]); print(f"   {n}: {ar(p, i):.3f} of {ar(p0, i):.3f} m2 left in the coarse level, thinned from the full one: {len(b['F'])} tris", flush=True)
+        a = sub(p, p["part"] != i); b = decimate(sub(p0, p0["part"] == i), int((p["part"] == i).sum() * 1.12) if new else int((p0["part"] == i).sum() * share) if n in SHEETS else 44); o = len(a["x"]); print(f"   {n}: {ar(p, i):.3f} of {ar(p0, i):.3f} m2 left in the coarse level, thinned from the full one: {len(b['F'])} tris", flush=True)
         q = dict(a); m = len(b["F"]); b["part"] = np.full(m, i, a["part"].dtype); b["mi"] = np.full(m, 0, a["mi"].dtype)
         for k in a:
             if k in b:
@@ -198,6 +199,9 @@ def pieces(cid, lod):
             hand = np.abs(p["x"][p["F"]][..., 0]).max(1) > 0.28
             q = [decimate(sub(p, m), t) for m, t in ((hand, (0, 2600, 560)[lod]), (~hand, (0, 6000, 1300)[lod]))]
             o = len(q[0]["x"])
+            p = {k: np.concatenate([q[0][k], q[1][k] + (o if k == "F" else 0)]) for k in q[0]}
+        elif not lod and n == "body" and full.get("fresh"):                         # a third of the triangles in the hands, where nobody misses them, for the folds of the clothes (wool.py counts on it)
+            hand = np.abs(p["x"][p["F"]][..., 0]).max(1) > 0.28; q = [decimate(sub(p, hand), int(hand.sum() * 0.68)), sub(p, ~hand)]; o = len(q[0]["x"])
             p = {k: np.concatenate([q[0][k], q[1][k] + (o if k == "F" else 0)]) for k in q[0]}
         out[n] = p
     if lod:

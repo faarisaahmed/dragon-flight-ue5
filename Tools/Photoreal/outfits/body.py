@@ -8,10 +8,31 @@ CACHE = os.path.join(ROOT, "Data", "Photoreal", "_cache", "outfits")
 _CL = {}
 
 
+def raw():
+    """the game's clips as they are in Data/People/Anims"""
+    d = {}
+    for p in (os.path.join(CACHE, "clips.npz"), os.path.join(ROOT, "Data", "Photoreal", "_cache", "scenes", "clips.npz")):
+        if os.path.exists(p):
+            z = np.load(p); d.update({k: z[k] for k in z.files})
+    return d
+
+
+class Clips(dict):
+    """What people/stance.py made anew stays, also when somebody lays the game's clips over it."""
+    held = ()
+
+    def update(s, *a, **k):
+        for q, v in dict(*a, **k).items():
+            if q not in s.held:
+                s[q] = v
+
+
 def clips():
+    global _CL
     if not _CL:
-        z = np.load(os.path.join(CACHE, "clips.npz"))
-        _CL.update({k: z[k] for k in z.files})
+        _CL = Clips(raw()); f = os.path.join(ROOT, "Data", "Photoreal", "People", "Anims", "stance.npz")
+        if os.path.exists(f) and os.environ.get("STANCE") != "0":
+            z = np.load(f); new = {k: z[k] for k in z.files if k != "bones"}; _CL.update(new); _CL.held = tuple(new)
     return _CL
 
 

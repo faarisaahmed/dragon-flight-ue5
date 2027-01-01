@@ -74,6 +74,9 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
 - **Rock, animals and figures (1 January, from 10:00).** This round repairs only what that review names: the rock skin (pumice lumps, folded-paper
   facets, thin turf sheets with a black gap), painted or smeared ground on steep slopes, the sheep's fleece, the elkhound's coat, and stiff people in
   smooth cloth. Height maps, paths, grass and buildings stay as they are. Two workers at a time, then the scenes are drawn again.
+  - Rock tiles are calculated on the graphics chip too (torch). On 1 January (13:43-13:53) another program drew at the same time: three builds of
+    `skin.sh` stopped and 14 more tiles were doubtful; the coordinator made those 23 again at 14:18. After every `skin.sh`: if the log says "command
+    buffer exited" or the exit code is not 0, see which tiles are missing or older than `crust.py` and build them, and those made in that stretch, again.
 - **This Mac's disk is nearly full (about 25 GB free).** Delete your own test renders and temporary files as soon as you have looked at
   them (that also removes them on the other Mac). Never delete anything you did not make.
 - **A scan missing from `_cache/polyhaven/tex` or `_cache/ambientcg`?** On 31 December the ones no script needed were cleared to save space (materials/build.py and cliffs/lib.py still name some). Get one again with `Tools/Photoreal/fetch.py`; the licence lines are still in `_cache/CREDITS.txt`. Old review PNGs are JPGs now.
