@@ -279,11 +279,11 @@ def over(t, under, w, top):
 
 def land_material(L=None, wet=0., tide=False):
     """terrain/view.py's landscape material; over it the far grass (grass/far.py), the worn earth where paths/lay.py does not draw the ways (OLDPATH; materials ST_Trodden and ST_Earth), and rain: darker, smoother ground"""
-    m = TV.land_material("land"); nt = m.node_tree; t = TV.NT(m); b = nt.nodes["Principled BSDF"]; top = b
+    worn = L is not None and L.wear is not None and not PATHS.ready(L); lowland.FLAT = worn; m = TV.land_material("land"); nt = m.node_tree; t = TV.NT(m); b = nt.nodes["Principled BSDF"]; top = b
     inn = {k: b.inputs[k].links[0].from_socket for k in ("Base Color", "Roughness", "Normal")}
     if L is not None:
         L.rain = wet
-    worn = L is not None and L.wear is not None and not PATHS.ready(L); wetter = []
+    wetter = []
     if tide:                                                                                  # what the last tide left wet: dark and smooth to a metre above the water, green weed just over it
         q = t.new("ShaderNodeNewGeometry").outputs["Position"]; s = t.new("ShaderNodeSeparateXYZ"); t.link(q, s.inputs[0]); zz = t.math("ADD", s.outputs[2], t.math("MULTIPLY", t.math("SUBTRACT", noise_node(t, q, 2.2), .5), .9)); d_ = t.math("SUBTRACT", 1., t.ramp(zz, .75, 1.15)); g_ = t.math("MULTIPLY", t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(zz, .25, .7)), t.ramp(noise_node(t, q, .7), .45, .62)), .65); wetter = [d_, g_]
 

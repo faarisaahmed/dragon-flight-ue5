@@ -103,13 +103,13 @@ def closing(h):
 
 
 # hairs of the atlas, 32 rows. 0-13 long coat, silver to saddle: pale hair, more and more of it with a black tip. 14-16 cream. 17-28 short hair, pale to black. 29 short cream, 30 inside of the ear, 31 black-tipped cream
-K_ = np.array((.022, .0195, .018)); LO, HI = np.array((.48, .428, .340)), np.array((.108, .100, .088))
+K_ = np.array((.017, .015, .014)); LO, HI = np.array((.48, .428, .340)), np.array((.108, .100, .088))
 def coatrow(t, lo=LO, tips=None, **q):
     c = lo * (HI / LO) ** t; p = np.clip(.02 + .80 * t, 0, 1) if tips is None else tips; a = .90 - .42 * t; d = dict(n=170, w=3.4, n2=90, w2=3.4, len2=.62, clumps=7, cl=.58, pinch=.80, pp=1.05, wave=5., waves=.8, coh=.6, tint=.12, deep=.80, root=.74, lmin=.45, lmax=1., spread=.95, lean=.06, jit=.13, taper=.72, dome=.3, plain=1 - p, stops=[(0, c), (max(a - .38, .1), c * 1.04), (min(a + .10, .97), K_ * 1.6), (1, K_)], stops2=[(0, c * .90), (1, c * 1.03)]); d.update(q); return d
-SH = np.array((.50, .432, .318)), np.array((.024, .0205, .0175))
+SH = np.array((.50, .432, .318)), np.array((.0165, .0145, .013))
 def shortrow(t, c=None, **q): c = SH[0] * (SH[1] / SH[0]) ** t if c is None else np.array(c); d = dict(n=26, w=7.5, n2=26, w2=7., len2=.7, clumps=8, cl=.6, pinch=.25, pp=1.5, wave=4., waves=.6, tint=.16 + .38 * t, deep=.84 - .3 * t, root=.85, lmin=.45, lmax=1., spread=.92, lean=.07, jit=.10, taper=.7, plain=1 - .5 * np.sin(np.pi * min(t * 1.2, 1)), stops=[(0, c * 1.25), (.55, c * 1.2), (.9, np.maximum(c * .25, K_ * .7)), (1, np.maximum(c * .2, K_ * .6))], stops2=[(0, c * .9), (1, c * 1.05)]); d.update(q); return d
 NL, NS = 14, 12
-ROWS = [coatrow(t) for t in np.linspace(0, 1, NL)] + [coatrow(0, np.array(c), .02) for c in ((.45, .385, .285), (.42, .35, .25), (.49, .435, .345))] + [shortrow(t) for t in np.linspace(0, 1, NS)] + [shortrow(0, (.41, .345, .24), tint=.07, deep=.90), shortrow(0, (.15, .122, .098), n=12, w=7., n2=6, lmin=.35, tint=.25), coatrow(.15, np.array((.52, .47, .385)), .45)]
+ROWS = [coatrow(t) for t in np.linspace(0, 1, NL)] + [coatrow(0, np.array(c), .02) for c in ((.375, .325, .245), (.345, .29, .21), (.415, .37, .295))] + [shortrow(t) for t in np.linspace(0, 1, NS)] + [shortrow(0, (.345, .295, .215), tint=.10, deep=.84), shortrow(0, (.15, .122, .098), n=12, w=7., n2=6, lmin=.35, tint=.25), coatrow(.15, np.array((.52, .47, .385)), .45)]
 
 
 class Hound(Animal):
@@ -145,7 +145,7 @@ class Hound(Animal):
         cl = closing(h); far = S(.0025, .009, s.ld) * ~inside; cl = U.smooth(cl, s.F, far * (np.abs(cl).sum(1) + S(.36, .39, X) * S(.84, .80, Z) > 0), 60, .6); A['cl'] = cl * (hd > .3)[:, None] * (s.tag != 2)[:, None]
         # ---- the long outer coat: ruff, chest, breeches and tail of the breed, shorter on back and ribs, none on face and lower legs
         neck = S(.155, .24, x + .25 * (z - .45)) * S(.30, .40, z) * body; fr = S(.20, .28, x) * S(.24, .33, z) * body; brc = S(-.150, -.215, x) * S(.17, .27, z) * (1 - tail) * (hd < .3); back = S(.24, .33, z) * body * (hd < .5); cheek = hd * S(-.055, -.105, u) * S(.045, .010, w) * (1 - S(.02, .08, s.ears()[0])); elb = S(.16, .22, z) * S(.02, .07, x) * S(.19, .15, x)
-        LL = .040 * back; LL = np.maximum(LL, .074 * neck); LL = np.maximum(LL, .070 * fr); LL = np.maximum(LL, .078 * brc); LL = np.maximum(LL, .046 * elb); LL = np.maximum(LL, .034 * S(.05, .10, z) * S(.24, .18, z) * S(.1, .7, -N[:, 0]) * (hd < .5) * (1 - tail)); LL = np.maximum(LL, .046 * cheek); LL = np.where(hd > .5, LL * S(-.045, -.080, u), LL); LL = np.where(tail, .072 * (.75 + .25 * S(0, .12, t)), LL); LL = LL * (1 + .22 * n2 + .12 * n1); s.LLz = (neck, fr, brc, cheek)
+        LL = .040 * back; LL = np.maximum(LL, .074 * neck); LL = np.maximum(LL, .070 * fr); LL = np.maximum(LL, .078 * brc); LL = np.maximum(LL, .046 * elb); LL = np.maximum(LL, .0265 * S(.045, .075, z) * S(.27, .22, z) * (hd < .5) * (1 - tail)); LL = np.maximum(LL, .038 * S(.05, .10, z) * S(.24, .18, z) * S(.1, .7, -N[:, 0]) * (hd < .5) * (1 - tail)); LL = np.maximum(LL, .046 * cheek); LL = np.where(hd > .5, LL * S(-.045, -.080, u), LL); LL = np.where(tail, .072 * (.75 + .25 * S(0, .12, t)), LL); LL = LL * (1 + .22 * n2 + .12 * n1); s.LLz = (neck, fr, brc, cheek)
         A['LL'] = LL; A['LW'] = np.interp(LL, [.03, .08], [.0165, .0235]); A['Lcov'] = np.where(tail, 7.0, 4.6 + .8 * np.maximum(neck, fr)); A['Llift'] = np.where(tail, 40., 24 + 12 * np.maximum(neck, brc)); A['Lgrav'] = np.where(tail, .15, .35 + .25 * np.maximum(fr, brc)); A['Llay'] = .004 + .005 * np.maximum(neck, fr) + .003 * brc + .004 * tail; A['Lhmax'] = np.where(tail, .050, .010 + .014 * np.maximum(neck, fr) + .020 * brc); ld_ = np.where(tail[:, None], nrm(TT[i] * .80 + r * .45 + out * .25), D0); ld_ = np.where((hd > .3)[:, None], nrm(np.stack([-1. + 0 * u, .55 * sy, -.45 + 0 * u], 1)), ld_); A['LD'] = nrm(ld_ + .16 * np.stack([noise(V, .035, 60 + q_, 2) for q_ in range(3)], 1))
         # ---- colour: one smooth tone map, 0 pale .. 1 black tips everywhere, and cream (cr). after elk_river.jpg: pale ruff, dark stripe before the shoulder, pale harness band behind it, dark saddle fading down the ribs, cream breeches and legs
         m = lambda a, b, k: a * (1 - k) + b * k; zz = z + .022 * n1 + .006 * n2; xx = x + .018 * n1 + .006 * n2; sad = S(.33, .465, zz); T = .20 + .62 * sad; T = m(T, .26, S(.17, .24, xx)); s_ = x + .30 * (z - .42) + .008 * n1 + .004 * n2; T = m(T, .74, np.exp(-((s_ - .205) / .021) ** 2) * S(.37, .47, zz)); T = m(T, .10, np.exp(-((s_ - .150) / .022) ** 2) * S(.31, .37, zz) * .92); ru = S(.225, .275, xx) * S(.36, .42, z); T = m(T, .13, ru * .85); T = m(T, .45, ru * S(.030, .004, ay * .7 + .006 * n2) * S(.3, .8, N[:, 2]) * .6); T = m(T, .18, S(-.15, -.20, xx) * S(.03, .06, ay) * .8)
@@ -160,7 +160,7 @@ class Hound(Animal):
         cc = np.clip(.5 + .8 * n1, 0, 1); R[:, 14] = (1 - sh) * cr_ * (1 - cc) * .8; R[:, 16] = (1 - sh) * cr_ * cc; R[:, 15] = (1 - sh) * cr_ * (1 - cc) * .2; R[:, 29] = sh * cr_; ip = inner * S(1., .5, tipn) * .8; R *= (1 - ip)[:, None]; R[:, 30] += ip; tp = tail & (o2 > -.1); R[tp] *= .94; R[tp, 31] = .06; A['row'] = R; LR = np.zeros((n, 32)); tj = ql + 0; LR[np.arange(n), np.clip(np.round(tj), 0, NL - 1).astype(int)] = .8 * (1 - cr_); LR[np.arange(n), np.clip(np.round(tj) + 2, 0, NL - 1).astype(int)] += .2 * (1 - cr_); LR[:, 14] = .50 * cr_; LR[:, 16] = .46 * cr_; LR[:, 31] = .04 * cr_; A['Lrow'] = np.maximum(LR, 0); s.paint(u, w, ay, hd, inner, e, n2, n3, RC)
 
     def paint(s, u, w, ay, hd, inner, e, n2, n3, RC):
-        A, V, h, N = s.A, s.V, s.h, s.N; X, Y, Z = h.T; n = len(V); W = A['row'] / A['row'].sum(1, keepdims=True); col = W @ RC; mix = lambda c, k: col * (1 - k[:, None]) + np.asarray(c, float) * k[:, None]; rough = np.full(n, .78); hs = np.where(A['L'] > .02, .5, .9)
+        A, V, h, N = s.A, s.V, s.h, s.N; X, Y, Z = h.T; n = len(V); W = A['row'] / A['row'].sum(1, keepdims=True); col = (W @ RC) * (1 - .30 * s.bk * (ay < .2))[:, None]; mix = lambda c, k: col * (1 - k[:, None]) + np.asarray(c, float) * k[:, None]; rough = np.full(n, .88); hs = np.where(A['L'] > .02, .5, .9)
         col = mix((.075, .056, .049), inner * S(.10, .3, e) * .55); rim = S(.0026, .0006, s.eo) * hd; col = mix((.012, .010, .0095), rim); rough = rough * (1 - rim) + .24 * rim; hs = hs * (1 - rim)
         no = S(.0006, -.0006, s.no); a, b, _ = cells(h, .0016, 5).T; col = mix((.016, .0145, .014), no); rough = rough * (1 - no) + (.20 + .16 * a) * no; hs = hs * (1 - no); lip = S(.0030, .0008, s.ld) * hd * ~s.inside; col = mix((.013, .011, .0105), lip * .95); rough = rough * (1 - lip) + .42 * lip; hs = hs * (1 - lip); i = s.inside; col[i] = (.020, .014, .013); rough[i] = .34; hs[i] = 0; A['in'] = i * 1.
         pad = (V[:, 2] < .010) & (N[:, 2] < -.35) & (hd < .5); col[pad] = (.030, .026, .024); rough[pad] = .75; A.update(col=np.clip(col, .008, .8), rough=np.clip(rough, .16, .95), hs=hs)
@@ -211,7 +211,7 @@ class Hound(Animal):
 
 if __name__ == '__main__':
     a = sys.argv[1:]; fast = '--fast' in a; a = [x for x in a if x != '--fast']
-    if 'atlas' in a: coat.atlas(WC, ROWS, 8, 256, 128, seed=31, rough=[.74] * 17 + [.72 - .20 * k / 11 for k in range(12)] + [.74] * 3, nstr=.65, gain=1.25); a.remove('atlas')
+    if 'atlas' in a: coat.atlas(WC, ROWS, 8, 256, 128, seed=31, rough=[.74] * 17 + [.80] * 12 + [.74] * 3, nstr=.65, gain=1.25); a.remove('atlas')
     if a: s = Hound()
     for q in a:
         if q == 'skin': s.skin('hound', fast)

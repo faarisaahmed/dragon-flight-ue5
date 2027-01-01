@@ -26,10 +26,15 @@ def maps(c, x, y):
     return dict(heath=A[1], bog=A[2], stony=A[3], snow=A[4], peat=B[1], home=B[2], fresh=B[3], wet=B[4], side=L[1], run=L[2], half=L[3], track=L[4], coast=w("Coast_8192.png")[1])
 
 
+FLAT = False                                                                                         # True: everything from above only, as it was (scenes/kit.py where its own worn earth already fills the shader)
+
+
 def sides(t, c, x, y, z, N):
     """places on the ground seen from the side they face: (u, v, the same for a normal's two slopes -> x, y). From above alone a map is drawn out 2 : 1 at 60 degrees and a steep hill is combed into streaks.
     Seen from above to about 35 degrees, from then on from the south, or from the east where the slope faces that way. Which of the three a point takes is drawn by lot with the weights |n|^5, so there is one lookup and no
     seam (in the game: three lookups, or the same lot with temporal anti-aliasing)"""
+    if FLAT:
+        return x, y, None
     s = t.new("ShaderNodeSeparateXYZ"); t.link(N, s.inputs[0]); P5 = lambda o: c.pow(c.max(c.abs(type(x)(c, o)), 1e-3), 5.)  # noqa: E731
     wx, wy, wz = (P5(o) for o in s.outputs); wz = wz * 1.6; al = wx + wy + wz; lot = t.new("ShaderNodeTexWhiteNoise"); lot.noise_dimensions = "3D"; c.put(lot.inputs["Vector"], c.col(x * 531.3, y * 531.3, z * 531.3)); q = type(x)(c, lot.outputs[0]) * al
     fx_ = type(x)(c, t.math("LESS_THAN", q.v, wx.v)); fy = type(x)(c, t.math("LESS_THAN", q.v, (wx + wy).v)) * (1. - fx_); up = 1. - fx_ - fy                                    # 1 where it is seen from the east, from the south, from above
@@ -42,8 +47,8 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False, uv=None):
     ramp, mix, mx, mn = c.ramp, c.mix, c.max, c.min
     N = os.path.join(GR, "Rock", "T_RockNoise.png")
     look = lambda m, o: c.tex(N, x / m + o, y / m + o * .37)  # noqa: E731
-    px, py, back = uv or (x, y, None)                                                                  # the fine maps, from the side the ground faces (sides())
-    b, m = (look(k, o) for k, o in zip(P["noise"][:2], (.13, .57))); f, g = (c.tex(N, px / k + o, py / k + o * .37) for k, o in zip(P["noise"][2:], (.29, .71)))
+    side_ = uv or (lambda: (x, y, None))                                                               # the fine maps, from the side the ground faces (sides()); a fresh copy each time: a shared one stays in Cycles' stack to the end
+    b, m, f, g = (look(k, o) for k, o in zip(P["noise"], (.13, .57, .29, .71)))                        # from above, as grass/far.py reads them: the borders of both agree, and Cycles joins the two sets (else the shader is too big)
     h_ = lambda q: q - .5  # noqa: E731
     M = maps(c, x, y)
     m1, m2, m3, f1, f2, f3, g1, g2 = m[1], m[2], m[3], f[1], f[2], f[3], g[1], g[2]
@@ -58,7 +63,7 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False, uv=None):
     pi = m[4] * 2.2 + b[2] * 5.; fi, t_ = c.floor(pi), ramp(c.frac(pi) + h_(f3) * .4, .25, .75)
 
     def air(name, want=("diff", "nor")):
-        tile = LOW[name]["tile_m"]; out = []
+        tile = LOW[name]["tile_m"]; out = []; px, py, _ = side_()
         for k in (0., 1.):
             i = fi + k
             a_, b_ = c.frac(i * .7548777 + .1 * len(name)), c.frac(i * .5698403)
@@ -144,7 +149,7 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False, uv=None):
     det = pick("diff") / P["tex"]
     det = mix(.45, det, c.lum(det) * c.X((1., 1., 1.)))                                                    # half of the scans' own hues
     near = ramp(dist, P["near"][1], P["near"][0])
-    lay = lambda k, n: c.tex(os.path.join(GR, k, f"T_{k}_{n}.jpg"), px / LAY[k]["tile_m"], py / LAY[k]["tile_m"], n == "diff")  # noqa: E731
+    lay = lambda k, n: (lambda q: c.tex(os.path.join(GR, k, f"T_{k}_{n}.jpg"), q[0] / LAY[k]["tile_m"], q[1] / LAY[k]["tile_m"], n == "diff"))(side_())  # noqa: E731
     norm = lambda k: lay(k, "diff")[0] / tuple(max(q, .012) for q in LAY[k]["mean_linear"])  # noqa: E731
     fine = mix(bog, mix(heath, norm("Grass"), norm("Heath")), norm("Mud"))
     det = mix(near * (1. - stony * .5), det, fine * (.62 + .38 * c.lum(det)))
@@ -186,6 +191,7 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False, uv=None):
         a_ = pick(ax) * k + mix(bog, mix(heath, G1[i], H1[i]), M1[i]) * near * (1. - beach) * nb * (1. - bed)
         a_ = a_ + mix(ramp(st, .20, .30), mix(ramp(st, .055, .10), Q1[i], S1[i]), B1[i]) * mx(beach, bed) * nb
         o.append(a_ * mix(ramp(dist, 500., 3000.), 1.0, .5))
+    back = side_()[2]
     if back:
         o = back(*o)
     out.update(color=mx(col, .012), nx=o[0], ny=o[1], rough=mix(thin, mix(pool, .95 - .22 * damp, .08), .62), thin=thin)

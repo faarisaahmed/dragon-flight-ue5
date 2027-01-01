@@ -92,10 +92,17 @@ class Beds(crag.Crag):
             f = torch.where(p[:, 2] > s.E.a[k, i, j], torch.full_like(f, k), f)
         return f, s.E.a[f + 1, i, j], s.E.a[f, i, j]
 
-    def S0(s, p, info=False):
+    def raw(s, p):
         o = torch.empty(len(p), device=DEV)
         if len(p):
-            w = torch.stack([s.N.fbm(p * T([.16, .16, .05]) + 5. * i, 2, 300 + i) for i in range(2)], 1) * .55 * s.size; v = crag._run("cells", torch.cat([(p[:, :1] * .8 + p[:, 1:2] * .6 + w[:, :1]) / (6.5 * s.size), (p[:, 1:2] * .8 - p[:, :1] * .6 + w[:, 1:]) / (4. * s.size), 0 * p[:, :1] + .5], 1), 431, .9, 0.)[:, 2:3]; q = torch.cat([p[:, :2] + w, p[:, 2:3] + .5 * w[:, :1] + (v - .5) * 2.4 * s.size], 1).contiguous(); _K.blocks(o, q, s.H, s.L, s.B, s.gi, s.gf, threads=len(p))
+            w = torch.stack([s.N.fbm(p * T([.16, .16, .05]) + 5. * i, 2, 300 + i) for i in range(2)], 1) * .55 * s.size; v = crag._run("cells", torch.cat([(p[:, :1] * .8 + p[:, 1:2] * .6 + w[:, :1]) / (6.5 * s.size), (p[:, 1:2] * .8 - p[:, :1] * .6 + w[:, 1:]) / (4. * s.size), 0 * p[:, :1] + .5], 1), 431, .9, 0.)[:, 2:3]
+            q = torch.cat([p[:, :2] + w, p[:, 2:3] + .5 * w[:, :1] + (v - .5) * 2.4 * s.size], 1).contiguous(); _K.blocks(o, q, s.H, s.L, s.B, s.gi, s.gf, threads=len(p))
+        return o
+
+    def S0(s, p, info=False):
+        o = s.raw(p); m = torch.nonzero((o > 0) & (o < 5.))[:, 0]
+        for up in (1.7, 3.4, 5.1):                                               # nothing stands on air: what has rock close over it is rock too, half a metre further in
+            o[m] = torch.minimum(o[m], s.raw(p[m] + T([0., 0., up * s.size])).clamp(min=-1.) + .45 * s.size)
         m = torch.nonzero(o.abs() < 1.4)[:, 0]
         if len(m) and s.amp:
             # the block's own cracks: pieces of 1 to 2 m that stand a hand in or out of its face, some of them parted by an open joint; then the grain of half a metre
@@ -112,8 +119,8 @@ class Beds(crag.Crag):
 
     def turfed(s, p):
         """< 0 in the sod: a pad that lies on the ledges, at least a hand thick at its rim, and hangs over the lip in a torn edge"""
-        F, e, lo, st = s.sod; h = lambda a: a((p[:, :2] - T(lo)) / st); z = h(F); r = h(e) + .30 * s.N.fbm(p * T([1.1, 1.1, .8]), 3, 95) * 2  # noqa: E731
-        up = (p[:, 2] - z - .10 * s.N.fbm(p * T([1.4, 1.4, 0.]), 3, 96) * 2) * .8; rim = -r * .9 + .55 * ss(.55, .0, -up / .5 + 0 * r) * ss(1.2, .2, r); dn = z - .50 - .34 * (s.N.fbm(p * T([1.7, 1.7, 0.]), 3, 97) * 2).clamp(min=-.6) - p[:, 2]; return torch.maximum(torch.maximum(up, rim), dn)
+        F, e, B, lo, st = s.sod; h = lambda a: a((p[:, :2] - T(lo)) / st); z = h(F); r = h(e) + .32 * s.N.fbm(p * T([1.1, 1.1, .8]), 3, 95) * 2  # noqa: E731
+        up = (p[:, 2] - z - .10 * s.N.fbm(p * T([1.4, 1.4, 0.]), 3, 96) * 2) * .8; rim = -r * .9 - .12; dn = h(B) - .20 * (s.N.fbm(p * T([1.7, 1.7, 0.]), 3, 97) * 2).clamp(min=-.6) - p[:, 2]; return torch.maximum(torch.maximum(up, rim), dn)
 
 
 class Flat:

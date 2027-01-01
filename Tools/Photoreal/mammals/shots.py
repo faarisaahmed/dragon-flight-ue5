@@ -10,6 +10,7 @@ def wire(objs,folder):
         bc=b.inputs['Base Color'].links[0].from_node.image.filepath; p=bpy.path.abspath(bc).replace('_BaseColor.png','_ORM.png')
         t=nt.nodes.new('ShaderNodeTexImage'); t.image=bpy.data.images.load(p); t.image.colorspace_settings.name='Non-Color'; s=nt.nodes.new('ShaderNodeSeparateColor'); nt.links.new(t.outputs[0],s.inputs[0]); nt.links.new(s.outputs['Green'],b.inputs['Roughness'])
         if 'hair' in m.name:
+            b.inputs['Specular IOR Level'].default_value=.2      # fur shades itself: a full 4 % of the sky on every hair turns a black muzzle grey (Unreal: Specular .2 on this slot)
             a=b.inputs['Alpha']; src=a.links[0].from_node if a.links else None; print('DATA alpha linked',bool(src),src and src.type)
             mt=nt.nodes.new('ShaderNodeMath'); mt.operation='GREATER_THAN'; mt.inputs[1].default_value=.35; im=b.inputs['Base Color'].links[0].from_node; nt.links.new(im.outputs['Alpha'],mt.inputs[0]); nt.links.new(mt.outputs[0],a)      # alpha clip .35, as M_PersonCard
 def unflip():

@@ -40,7 +40,7 @@ for f in sorted(glob.glob(os.path.join(KIT, "*.glb"))):
         bpy.context.view_layer.objects.active = q
         t = sum(len(p.vertices) - 2 for p in q.data.polygons)
         if n.startswith("crust"):                                                # the skin of the land: view.py takes the light copy from 350 m on
-            goal = max(t * .22, 9000)
+            goal = max(t * .5, 9000)                                          # (.22 until 1 January: about 1 m2 a triangle, and the rock looked like crumpled paper)
         if t > goal:
             m = q.modifiers.new("d", "DECIMATE"); m.ratio = goal / t
             bpy.ops.object.select_all(action="DESELECT"); q.select_set(True)

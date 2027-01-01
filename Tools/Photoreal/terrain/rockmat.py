@@ -22,8 +22,8 @@ R = dict(
     texture_mean=.40, tint=.66, floor=.03, cavity=.80,
     # noise lookups: metres per tile of T_RockNoise
     broad=310.0, mid=57.0, small=9.0, streak=(41.0, 900.0), curtain=(150.0, 5200.0), patch=95.0, patches=13.0,
-    # rock where the slope (rise over run) passes this
-    slope=(1.14, 1.32), slope_noise=.40, massive=.12, top=-.18,
+    # rock where the slope (rise over run) passes this (was 1.14, 1.32: since the skin of cliffs/crust.py stands on the steep ground, painted rock is only what is left of it, and grass holds to 53 degrees)
+    slope=(1.36, 1.60), slope_noise=.40, massive=.12, top=-.18,
     big=4.3, big_from=(45.0, 260.0), big_share=.72,
     relief_m=(1.3, .55, .75), bump_near=1.0, far=(700.0, 3500.0),
 )
