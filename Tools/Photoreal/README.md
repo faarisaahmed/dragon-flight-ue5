@@ -68,9 +68,12 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   - Known and left: paths from 150 m up are fairly even lines; single footprints hardly show; `terrain/view.py` still draws straight drains.
   - Memory on the other Mac: 24 GB, shared with other programs; the guard stops a job over 19 GB. Land views (`terrain/views.py`): one
     picture a job, `--pieces` up to 1500 and `TEX=1024` in the environment (8-9 GB; with 4K textures and 2500 m it was 22 GB).
-  - Final scenes: changes to the sea, the bird streaks, the sheep, the house colours and the camera of 2b are written in
-    `scenes/scenes.py`, `scenes/kit.py` and `scenes/sheets.py` but have never been rendered. Go on from them, test them first at low
-    resolution. The eight pictures the owner approved are in `_review/scenes/before_cleanup/`: never overwrite them.
+  - Final scenes: all eight were drawn on 1 January (09:30; overall 6.2 of 10). Grass, mud path, houses, quay and skies carry them: keep those as they
+    are. The review is in `_review/pass4/scenes_check_0101.json`, the pictures in `_review/scenes/round_0101/`; the ones the owner approved before are in
+    `_review/scenes/before_cleanup/`: never overwrite either folder.
+- **Rock, animals and figures (1 January, from 10:00).** This round repairs only what that review names: the rock skin (pumice lumps, folded-paper
+  facets, thin turf sheets with a black gap), painted or smeared ground on steep slopes, the sheep's fleece, the elkhound's coat, and stiff people in
+  smooth cloth. Height maps, paths, grass and buildings stay as they are. Two workers at a time, then the scenes are drawn again.
 - **This Mac's disk is nearly full (about 25 GB free).** Delete your own test renders and temporary files as soon as you have looked at
   them (that also removes them on the other Mac). Never delete anything you did not make.
 - **A scan missing from `_cache/polyhaven/tex` or `_cache/ambientcg`?** On 31 December the ones no script needed were cleared to save space (materials/build.py and cliffs/lib.py still name some). Get one again with `Tools/Photoreal/fetch.py`; the licence lines are still in `_cache/CREDITS.txt`. Old review PNGs are JPGs now.

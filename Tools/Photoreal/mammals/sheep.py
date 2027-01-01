@@ -3,7 +3,7 @@ import os, sys, numpy as np
 from anim import *
 import sheep_scan as SC
 from fuse import Eye
-WC = os.path.join(C, 'wool')
+WC = os.path.join(C, 'fleece')
 lin = lambda *c: np.array(c, float)
 ML = lambda x: np.interp(x, [-.015, .0, .03, .06, .07, .077], [-.034, -.0362, -.0375, -.0363, -.0345, -.0268])  # where the lips meet, read off the scan
 # hair recipes; colours are linear albedo. every light row keeps its root at 75 % or more of the tip
@@ -13,10 +13,14 @@ def lock(c, k=1.12, **q):
 def short(c, tip=1.10, **q):
     c = np.array(c); d = dict(n=26, w=7.0, n2=26, w2=6.5, len2=.75, clumps=8, cl=.6, pinch=.22, pp=1.5, wave=4., waves=.7, tint=.09, deep=.88, root=.92, lmin=.45, lmax=1., spread=.92, lean=.07, taper=.7, stops=[(0, c * .92), (.6, c), (1, np.minimum(c * tip, .8))], stops2=[(0, c * .88), (1, c)]); d.update(q); return d
 def curl(c, **q): d = dict(c=c, curls=4, rad=46, band=26, n=46, w=2.9, tint=.14, wob=.42, turns=(.40, .95), slope=.5); d.update(q); return d
+def staple(c, k=1.15, **q):
+    """two or three thick wavy staples with a closed core and split tips: they still read as locks when the picture is shrunk to a quarter"""
+    c = np.array(c); d = dict(n=150, w=3.3, n2=40, w2=2.2, len2=1.05, clumps=3, cl=.66, pinch=.90, pp=.6, wave=17., waves=3.1, coh=.92, kink=2.4, tint=.17, deep=.48, root=.52, lmin=.66, lmax=1., spread=.74, lean=.05, taper=.42, dome=.75, stops=[(0, c * .66), (.3, c * .92), (.75, c * k), (1, c * k * 1.04)], stops2=[(0, c * .62), (1, c * .95)]); d.update(q); return d
 DK = dict(k=1.9, clumps=5, waves=3., wave=15, pinch=.62, tint=.14)
-ROWS = [lock((.66, .565, .405)), lock((.61, .51, .355)), lock((.54, .44, .29), wave=16), lock((.45, .355, .22), wave=16), lock((.63, .535, .375), clumps=7, wave=16, waves=3., spread=.92),
+DS = dict(k=1.8, clumps=4, waves=2.1, wave=15., tint=.20, pinch=.88)
+ROWS = [staple((.66, .565, .405)), staple((.60, .495, .335), clumps=2, wave=20), staple((.52, .42, .28)), staple((.36, .275, .17), clumps=4, pinch=.9), staple((.64, .55, .40), clumps=4, waves=2., spread=.84),
         curl((.67, .565, .405)), lock((.62, .515, .36), n=44, w=3.4, n2=50, w2=3.2, wave=27, waves=1.7, clumps=5, cl=.75, pinch=.45, spread=.92, tint=.12, dome=.35, lmin=.6, taper=.7), short((.66, .575, .44)), short((.50, .395, .265)), short((.60, .49, .40), n=16, n2=8, lmin=.35),
-        lock((.062, .034, .020), **DK), lock((.036, .022, .015), **DK), lock((.10, .053, .028), **DK), dict(lock((.026, .021, .018)), stops=[(0, (.02, .017, .015)), (.55, (.05, .038, .03)), (1, (.24, .18, .125))], clumps=6, pinch=.45, wave=5, waves=1.3, tint=.25), short((.044, .032, .024), 1.8, tint=.22), short((.35, .285, .20))]
+        staple((.066, .038, .024), **DS), staple((.044, .028, .019), **DS), staple((.098, .056, .033), **DS), dict(lock((.026, .021, .018)), stops=[(0, (.02, .017, .015)), (.55, (.05, .038, .03)), (1, (.24, .18, .125))], clumps=6, pinch=.45, wave=5, waves=1.3, tint=.25), short((.044, .032, .024), 1.8, tint=.22), short((.35, .285, .20))]
 KIND = dict(ewe=dict(s=1., seed=0), ram=dict(s=1.04, seed=40), lamb=dict(s=.55, seed=80))
 
 
@@ -32,11 +36,11 @@ class Sheep(Animal):
         if kind == 'ram': V, F = s.horns(V, F)
         s.V, s.F = V, F; s.N = U.vnormals(V, F); s.A = {}; s.skel(); s.fields(); nose = s.hx(np.array([[.070, 0, -.012]]))[0]; s.spots = [(q.c + q.n * q.r, .017 * s.s ** .7, 3.0) for q in s.eyes] + [(nose, .022 * s.s ** .7, 2.2)]
         s.sizes = dict(tris=60000, tex=4096)
-        s.patch = dict(tooth=(.42, .35, .23) if kind != 'ram' else (.05, .04, .03), horn=(.030, .023, .017), black=(.05, .04, .032)); s.card_kw = dict(fly=.05, nmix=.06, round_=.08)
+        s.patch = dict(tooth=(.42, .35, .23) if kind != 'ram' else (.05, .04, .03), horn=(.030, .023, .017), black=(.05, .04, .032)); s.card_kw = dict(fly=.05, nmix=.06, round_=.08); s.lock = dict(clump=.045 * s.s, gather=.55, wild=17., wave=.42, waves=1.9, bow=.30, twist=36., root=.75, tip=.85)
 
     def fleece(s, V, F):
         """the felted inner half of the fleece belongs to the body, the cards are only its outer locks; brow and ear rims rounded"""
-        k, sc, h = s.kind, s.s, s.h; hd = np.isin(s.tag, (1, 2, 3)); X = V / sc; N = U.vnormals(V, F); w = S(.25, .36, X[:, 2]) * (1 - hd * S(-.17, -.12, h[:, 0])) * (1 - .55 * S(-.4, -.9, N[:, 2])); d = w * dict(ewe=.030, ram=.016, lamb=.011)[k] * (1 - .35 * S(.6, .95, N[:, 2])); d = U.smooth(np.stack([d] * 3, 1), F, 1., 60, .6)[:, 0]; V = V + nrm(U.smooth(N, F, S(.0005, .003, d), 60, .6)) * d[:, None]; V = U.smooth(V, F, S(.002, .008, d), 80, .6)
+        k, sc, h = s.kind, s.s, s.h; hd = np.isin(s.tag, (1, 2, 3)); X = V / sc; N = U.vnormals(V, F); w = S(.25, .36, X[:, 2]) * (1 - hd * S(-.17, -.12, h[:, 0])) * (1 - .55 * S(-.4, -.9, N[:, 2])); d = w * dict(ewe=.030, ram=.016, lamb=.011)[k] * (1 - .35 * S(.6, .95, N[:, 2])); d = U.smooth(np.stack([d] * 3, 1), F, 1., 60, .6)[:, 0]; V = V + nrm(U.smooth(N, F, S(.0005, .003, d), 60, .6)) * d[:, None]; V = U.smooth(V, F, S(.002, .008, d), 80, .6); lm = S(.004, .014, d) * dict(ewe=1., ram=.8, lamb=.0)[k]; V = V + U.vnormals(V, F) * (lm * (.0085 * noise(X, .055, 90 + s.sd, 2) + .006 * noise(X, .13, 91 + s.sd, 2)))[:, None]
         hx, hy, hz = h.T; ay = np.abs(hy); e = np.isin(s.tag, (2, 3)) * S(.072, .078, ay); hd = hd * (1 - e); up = hd * S(.064, .092, hz) * S(-.150, -.110, hx); m = 1. if k != 'ram' else .35; dl = np.stack([-.026 * up * S(-.075, -.022, hx) * m, -.36 * hy * up * m, -.012 * up * S(-.10, -.03, hx) * m], 1); V = V + s.hx(dl, 1) * s.hs # the scan's skull carries a ram's broad horn shelf: a hornless head is narrow and round there
         lids = S(.032, .044, ay) * S(.084, .070, hz) * S(-.095, -.080, hx) * S(.005, -.010, hx); brow = hd * S(.050, .066, hz) * S(-.150, -.120, hx) * (1 - lids) * (hx < .02); V = U.smooth(V, F, brow, 300 if k != 'ram' else 120, .7); base = np.isin(s.tag, (1, 2, 3)) * np.exp(-((ay - .074) / .007) ** 2) * S(-.060, -.075, hx) * S(-.03, 0, hz); V = U.smooth(V, F, base, 150, .6); return U.smooth(V, F, e * .8, 30, .5)
 
@@ -72,7 +76,7 @@ class Sheep(Animal):
         k = s.kind; V, N, h, sc, A = s.V, s.N, s.h, s.s, s.A; n = len(V); x, y, z = V.T; X = V / sc; hx, hy, hz = h.T; ay = np.abs(hy); sy = np.sign(y + 1e-9); sg = np.clip(y / (.02 * sc), -1, 1); hdt = np.isin(s.tag, (1, 2, 3)); hd = hdt * S(-.150, -.105, hx); ear = np.isin(s.tag, (2, 3)) * S(.071, .080, ay); inn = (s.tag == 2) & (s.hN()[:, 0] > .2); A['hd'] = hd.astype(float); s.ear = ear
         nz = lambda a, i, o=3: noise(X, a, s.sd + i, o); n1, n2, n3 = nz(.05, 1), nz(.014, 2), nz(.10, 3, 2); eo = np.minimum(*[q.o(V) for q in s.eyes]) / s.hs
         # where wool starts: u metres behind the line on the cheek, over the brow, up the legs
-        u = (-.082 - .22 * hz - hx) + .012 * n1 + .004 * n2; top = np.where(hx < .005, hz - (dict(ewe=.057, lamb=.066, ram=.090)[k]) - .5 * np.maximum(hx + .045, 0), -.1) + .008 * n1; u = np.where(hdt, np.maximum(u, top * 1.3), .1); u = np.where(ear > .3, -.03, u); zf, zh = (.215, .235) if k != 'ram' else (.225, .245); fore = X[:, 0] > .10; hoofz = z / sc; j = s.bones; legw = s.A['w'][:, [s.names.index(q + '_' + e) for q in ('forearm', 'hand', 'toe_f', 'shin', 'foot', 'toe_h') for e in 'lr']].sum(1); lg = np.where(fore, X[:, 2] - zf, X[:, 2] - zh) + .025 * n1 + .010 * n2; lg = np.where(legw > .12, lg, .1)
+        u = (-.082 - .22 * hz - hx) + .012 * n1 + .004 * n2; top = np.where(hx < .005, hz - (dict(ewe=.057, lamb=.066, ram=.090)[k]) - .5 * np.maximum(hx + .045, 0), -.1) + .008 * n1; u = np.where(hdt, np.maximum(u, top * 1.3), .1); u = np.where(ear > .3, -.03, u); zf, zh = (.215, .235) if k == 'lamb' else (.160, .172); fore = X[:, 0] > .10; hoofz = z / sc; j = s.bones; legw = s.A['w'][:, [s.names.index(q + '_' + e) for q in ('forearm', 'hand', 'toe_f', 'shin', 'foot', 'toe_h') for e in 'lr']].sum(1); lg = np.where(fore, X[:, 2] - zf, X[:, 2] - zh) + .025 * n1 + .010 * n2; lg = np.where(legw > .12, lg, .1)
         L0, r0 = dict(ewe=(.074, .060), ram=(.044, .050), lamb=(.0225, .022))[k]; ls = dict(ewe=.0065, ram=.0065, lamb=.0060)[k]; wu, wl = S(-.004, r0, u), S(-.01, .075, lg); wool = wu * wl; soft = S(.0, .30, wool); L = ls + (L0 - ls) * wool ** .85 * (1 + .18 * n1); face = hd * (1 - S(0, .15, wu)); leg = (1 - S(0, .2, wl)) * (1 - hd)
         # lie of the hair
         topn = S(.45, .95, N[:, 2]); sg = np.clip(y / (.045 * sc) + 1.6 * noise(X, .05, s.sd + 77, 2), -1, 1); D = np.stack([-.32 - .35 * topn, .75 * sg * (.30 + topn), -1. + .85 * topn], 1); pn = np.stack([noise(X, .045, s.sd + 31 + q, 2) for q in range(3)], 1); neck = S(j['neck_01'][0][0] - .02 * sc, j['neck_02'][0][0], x) * (1 - hd); D = D * (1 - .5 * neck[:, None]) + .5 * neck[:, None] * np.array([-.5, 0, -.6]); D = nrm(D) + pn * (dict(ewe=.45, ram=.9, lamb=2.4)[k] + (k == 'ewe') * .45 * topn)[:, None]
@@ -91,6 +95,13 @@ class Sheep(Animal):
         if k != 'ram': R[inn & (ear > .3)] = np.eye(16)[9]
         A['row'] = np.maximum(R, 0); wl_ = S(.012, .03, L); s.wool = soft
         A['droop'] = wl_ * dict(ewe=.42, ram=.12, lamb=.05)[k]; A['curl'] = .05 + wl_ * dict(ewe=.50, ram=.55, lamb=.0)[k]; A['roll'] = 5 + wl_ * dict(ewe=8, ram=12, lamb=5)[k]; A['sink'] = .0003 + .0009 * soft; A['hug'] = .025 + .22 * (1 - soft) + wl_ * dict(ewe=.02, ram=.10, lamb=.02)[k]; A['bend'] = np.full(n, .55); A['hold'] = np.where(ear > .3, .22, dict(ewe=.055, ram=.12, lamb=.07)[k] + .33 * (1 - soft) + dict(ewe=.02, ram=.08, lamb=.07)[k] * wl_) + dict(ewe=.35, ram=.2, lamb=.05)[k] * S(-.3, -.8, N[:, 2]) * soft
+        if k != 'lamb':
+            # the hanging outer fleece: longest on flank, neck and breech, shorter on the back, where it parts along the spine and falls to both sides
+            und = S(-.35, -.85, N[:, 2]); br = S(-.16, -.28, X[:, 0]) * (1 - hd); long = S(.35, .85, wool) * (1 - .38 * hdt) * (1 - S(.2, .5, ear)); LL = dict(ewe=.128, ram=.098)[k] * (1 - .34 * topn) * (1 - .42 * und) * (1 - .22 * neck) * (1 + .22 * n1 + .10 * n3) * (1 - .25 * S(.24, .17, X[:, 2])); A['LL'] = LL * long; A['LL'] = np.where(hdt & (k == 'ewe'), A['LL'] * (1 - tk) + .066 * S(.25, .7, tk) * (1 - S(.2, .5, ear)) * (.8 + .5 * np.abs(n1)), A['LL'])
+            if k == 'ram': A['LL'] = np.maximum(A['LL'], .135 * s.mane * long)
+            part = np.clip(y / (.030 * sc) + 2.2 * noise(X, .07, s.sd + 78, 2), -1, 1); G = np.stack([-.38 - .25 * topn - .25 * br, .95 * part * (.18 + topn), -1. + .75 * topn], 1); G = G * (1 - .6 * neck[:, None]) + .6 * neck[:, None] * np.array([-.35, 0, -.9]); G = np.where(hdt[:, None], nrm(G) * (1 - tk[:, None]) + H * tk[:, None], nrm(G)); A['LD'] = nrm(G + .40 * pn); A['LW'] = .0255 * np.interp(A['LL'], [.03, .12], [.6, 1.]); A['Lcov'] = 4.4 * (1 + .25 * topn) * np.ones(n); A['Llift'] = 30 + 8 * topn - 6 * und; A['Lgrav'] = 1.5 + .7 * topn; A['Llay'] = .014 - .008 * hdt; A['Lhmax'] = np.where(und > .3, .09, .022 + .045 * S(.36, .24, X[:, 2]) - .010 * hdt); Lr = R.copy()
+            if k == 'ewe': mk = np.clip(.16 + .65 * q + .5 * n3 + .85 * S(.40, .22, X[:, 2] + .03 * n1) + .35 * br * S(.1, .6, n1 + .3), 0, 1); Lr[:] = 0; Lr[:, 0] = .50 * (1 - mk); Lr[:, 1] = .42 * (1 - .5 * mk); Lr[:, 2] = .10 + .75 * mk; Lr[:, 3] = .02 + .55 * mk ** 2
+            A['Lrow'] = np.maximum(Lr, 1e-6 * np.eye(16)[0 if k == 'ewe' else 10])
         s.paint(n1, n2, face, leg, soft, inn, ear, eo, nd)
 
     def hN(s):
@@ -144,20 +155,24 @@ def pose(s, name):
         if name == 'stand': g.pitch('neck_01', -3); g.yaw('neck_02', 6); g.yaw('head', 12); g.roll('head', 3); g.pitch('head', 4); g.leg(0, 'l', .035 * k); g.leg(0, 'r', -.030 * k); g.leg(1, 'l', -.030 * k); g.leg(1, 'r', .035 * k)
         elif name == 'trot':
             for h, sd, x, z in ((0, 'l', .09, 0), (0, 'r', -.06, .05), (1, 'l', -.09, .03), (1, 'r', .07, 0)): g.leg(h, sd, x * k, z * k)
-        elif name == 'graze':
+        elif name == 'look': g.pitch('neck_01', -11); g.yaw('neck_01', -12); g.yaw('neck_02', -20); g.yaw('head', -30); g.roll('head', -4); g.pitch('head', 3); g.leg(0, 'l', -.045 * k); g.leg(0, 'r', .050 * k); g.leg(1, 'l', .060 * k); g.leg(1, 'r', -.045 * k)
+        elif name.startswith('graze'):
             g.move('pelvis', (0, 0, -.022 * k)); g.pitch('spine_02', 9); dr = dict(ewe=.090, ram=.090, lamb=.130)[kind]; g.pitch('chest', 13); g.move('neck_01', (.030 * k, 0, -dr * k)); lip = s.hx(np.array([[.066, 0, -.036]]))[0]; nz = g.pt('head', lip); p = [np.array([q[0], q[2]]) for q in (g.head('neck_01'), g.head('neck_02'), g.head('head'), nz)]; rt = lambda v, a: np.array([v[0] * np.cos(a) + v[1] * np.sin(a), -v[0] * np.sin(a) + v[1] * np.cos(a)]); best = (1e9,)
             for a in range(10, 118, 3):
                 for b in range(-30, 50, 4):
                     for c in range(-64, 40, 4):
                         A, B, D = np.radians([a, a + b, a + b + c]); h = p[0] + rt(p[1] - p[0], A) + rt(p[2] - p[1], B); e = rt(p[3] - p[2], D); q = h + e; f = np.degrees(np.arctan2(-e[1], e[0])); w = ((q[1] - .016 * k) / (.007 * k)) ** 2 + ((f - 62) / 14) ** 2 + (np.minimum(q[0] - p[0][0] - .21 * k, 0) / (.04 * k)) ** 2 + (b / 22) ** 2 + (c / 25) ** 2 + ((h - p[0])[0] < .05 * k) * 4
                         if w < best[0]: best = (w, a, b, c, q[1])
-            print('  graze', kind, 'neck, neck, head %d %d %d lip height %.0f mm' % (best[1], best[2], best[3], 1e3 * best[4]), flush=True); assert best[4] < .034 * k, 'mouth does not reach the grass'; g.pitch('neck_01', best[1]); g.pitch('neck_02', best[2]); g.pitch('head', best[3]); g.yaw('neck_01', 8); g.yaw('head', 6); g.leg(0, 'l', .040 * k); g.leg(0, 'r', -.070 * k); g.leg(1, 'l', -.035 * k); g.leg(1, 'r', .03 * k)
-        elif name == 'lie':
+            print('  graze', kind, 'neck, neck, head %d %d %d lip height %.0f mm' % (best[1], best[2], best[3], 1e3 * best[4]), flush=True); assert best[4] < .034 * k, 'mouth does not reach the grass'; g.pitch('neck_01', best[1]); g.pitch('neck_02', best[2]); g.pitch('head', best[3]); 
+            if name == 'graze': g.yaw('neck_01', 8); g.yaw('head', 6); g.leg(0, 'l', .040 * k); g.leg(0, 'r', -.070 * k); g.leg(1, 'l', -.035 * k); g.leg(1, 'r', .03 * k)
+            else: g.yaw('neck_01', -24); g.yaw('neck_02', -12); g.yaw('head', -12); g.leg(0, 'l', -.095 * k); g.leg(0, 'r', .065 * k); g.leg(1, 'l', .080 * k); g.leg(1, 'r', -.075 * k)
+        elif name in ('lie', 'rest'):
             g.move('pelvis', (0, 0, -j['pelvis'][0][2] + .235 * k + (.012 * k if kind == 'lamb' else 0))); g.pitch('pelvis', -2)
             for sd, y in (('l', 1), ('r', -1)):
-                U = g.head('upperarm_' + sd); g.aim('upperarm_' + sd, 'forearm_' + sd, (U[0] - .075 * k, U[1] + .02 * y * k, .060 * k)); E = g.head('forearm_' + sd); L = float(np.linalg.norm(j['hand_l'][0] - j['forearm_l'][0])); g.aim('forearm_' + sd, 'hand_' + sd, (E[0] + L, E[1] - .01 * y * k, .044 * k + (.01 * k if sd == 'l' else 0))); H = g.head('hand_' + sd); fw = 1 if sd == 'r' else -1; g.aim('hand_' + sd, 'toe_f_' + sd, (H[0] + fw * .11 * k, H[1] - .018 * y * k, .036 * k if fw < 0 else .026 * k)); T = g.head('toe_f_' + sd); g.aim('toe_f_' + sd, g.tail('toe_f_' + sd), (T[0] + fw * .06 * k, T[1] - .005 * y * k, .030 * k if fw < 0 else .016 * k))
+                U = g.head('upperarm_' + sd); g.aim('upperarm_' + sd, 'forearm_' + sd, (U[0] - .075 * k, U[1] + .02 * y * k, .060 * k)); E = g.head('forearm_' + sd); L = float(np.linalg.norm(j['hand_l'][0] - j['forearm_l'][0])); g.aim('forearm_' + sd, 'hand_' + sd, (E[0] + L, E[1] - .01 * y * k, .044 * k + (.01 * k if sd == 'l' else 0))); H = g.head('hand_' + sd); fw = -1; g.aim('hand_' + sd, 'toe_f_' + sd, (H[0] + fw * .11 * k, H[1] - .018 * y * k, .036 * k if fw < 0 else .026 * k)); T = g.head('toe_f_' + sd); g.aim('toe_f_' + sd, g.tail('toe_f_' + sd), (T[0] + fw * .06 * k, T[1] - .005 * y * k, .030 * k if fw < 0 else .016 * k))
                 K = g.head('thigh_' + sd); g.aim('thigh_' + sd, 'shin_' + sd, (K[0] + .115 * k, K[1] + .065 * y * k, .105 * k)); K = g.head('shin_' + sd); g.aim('shin_' + sd, 'foot_' + sd, (K[0] - .17 * k, K[1] + .012 * y * k, .034 * k)); F = g.head('foot_' + sd); g.aim('foot_' + sd, 'toe_h_' + sd, (F[0] + .14 * k, F[1] + .012 * y * k, .034 * k)); T = g.head('toe_h_' + sd); g.aim('toe_h_' + sd, g.tail('toe_h_' + sd), (T[0] + .07 * k, T[1], .028 * k))
-            g.pitch('neck_01', -6); g.yaw('neck_01', 10); g.yaw('neck_02', 12); g.yaw('head', 14); g.pitch('head', 4); g.yaw('tail_01', 12)
+            if name == 'lie': g.pitch('neck_01', -6); g.yaw('neck_01', 10); g.yaw('neck_02', 12); g.yaw('head', 14); g.pitch('head', 4); g.yaw('tail_01', 12)
+            else: g.pitch('neck_01', 24); g.pitch('neck_02', 10); g.yaw('neck_01', -20); g.yaw('neck_02', -20); g.yaw('head', -16); g.pitch('head', -4); g.roll('head', 5)
     return f
 
 
@@ -174,4 +189,4 @@ if __name__ == '__main__':
     for q in a[1:]:
         if q == 'skin': s.skin(t, fast)
         elif q == 'lods': s.lods(t, 'SK_Sheep_' + a[0].capitalize(), t, ['sheep_outfit', 'sheep_hair'])
-        else: out = os.environ.get('PR_OUT', OUT); s.static(os.path.join(out, f'{t}_{q}.glb'), f'{t}_{q}', t, 170000 if not fast else 90000, pose(s, q), flat=flat(.030 * s.s) if q == 'lie' else None)
+        else: out = os.environ.get('PR_OUT', OUT); s.static(os.path.join(out, f'{t}_{q}.glb'), f'{t}_{q}', t, 170000 if not fast else 90000, pose(s, q), flat=flat(.030 * s.s) if q in ('lie', 'rest') else None)

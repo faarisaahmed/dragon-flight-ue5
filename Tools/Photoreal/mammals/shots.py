@@ -60,7 +60,7 @@ def pose(arm,name):
         r.move('pelvis',(0,0,-.262)); r.pitch('pelvis',-3)
         for sd,y,dx in (('l',1,0),('r',-1,-.035)):
             U=r.head('upperarm_'+sd); r.aim('scapula_'+sd,'upperarm_'+sd,(U.x-.01,U.y+.012*y,U.z+.012)); U=r.head('upperarm_'+sd); r.aim('upperarm_'+sd,'forearm_'+sd,(U.x-.075,U.y+.02*y,.040)); E=r.head('forearm_'+sd); r.aim('forearm_'+sd,'hand_'+sd,(E.x+.2+dx,E.y-.012*y,.022)); Hn=r.head('hand_'+sd); r.aim('hand_'+sd,'toe_f_'+sd,(Hn.x+.1,Hn.y,.013)); r.aim('toe_f_'+sd,r.mw@arm.pose.bones['toe_f_'+sd].tail,(Hn.x+.3,Hn.y,.008))
-            Hp=r.head('thigh_'+sd); r.aim('thigh_'+sd,'shin_'+sd,(Hp.x+.155,Hp.y+.055*y,.085)); K=r.head('shin_'+sd); r.aim('shin_'+sd,'foot_'+sd,(K.x-.18,K.y+.012*y,.026)); F=r.head('foot_'+sd); r.aim('foot_'+sd,'toe_h_'+sd,(F.x+.1,F.y+.01*y,.016)); To=r.head('toe_h_'+sd); r.aim('toe_h_'+sd,r.mw@arm.pose.bones['toe_h_'+sd].tail,(To.x+.1,To.y,.006))
+            Hp=r.head('thigh_'+sd); r.aim('thigh_'+sd,'shin_'+sd,(Hp.x+.150,Hp.y+.040*y,.118)); K=r.head('shin_'+sd); r.aim('shin_'+sd,'foot_'+sd,(K.x-.150,K.y+.014*y,.030)); F=r.head('foot_'+sd); r.aim('foot_'+sd,'toe_h_'+sd,(F.x+.1,F.y+.01*y,.016)); To=r.head('toe_h_'+sd); r.aim('toe_h_'+sd,r.mw@arm.pose.bones['toe_h_'+sd].tail,(To.x+.1,To.y,.006))
         r.pitch('neck_01',-4); r.yaw('neck_02',12); r.yaw('head',18); r.pitch('head',4)
 def main():
     a=sys.argv[sys.argv.index('--')+1:]

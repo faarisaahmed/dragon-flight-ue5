@@ -151,7 +151,7 @@ def land_material(name, lean=0.0):
     slope = c.sqrt(c.max(1. - nz * nz, 0.)) / nz
     dist = fx.X(c, t.new("ShaderNodeCameraData").outputs["View Distance"])
     lit = t.new("ShaderNodeAttribute"); lit.attribute_name = "litter"
-    G = lowland.low(c, x, y, z, slope, dist, litter=fx.X(c, lit.outputs["Fac"]))
+    G = lowland.low(c, x, y, z, slope, dist, litter=fx.X(c, lit.outputs["Fac"]), uv=lowland.sides(t, c, x, y, z, N))
     t.link(G["color"].v, b.inputs["Base Color"]); t.link(G["rough"].v, b.inputs["Roughness"])
     bp = t.new("ShaderNodeBump"); bp.inputs["Distance"].default_value = 1.0
     c.put(bp.inputs["Strength"], c.ramp(dist, 90., 400.)); t.link(G["bump"].v, bp.inputs["Height"])

@@ -4,9 +4,10 @@ HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(os.pat
 TEX = dict(hound=('T_Elkhound', 'T_Elkhound_Fur'), sheep_ewe=('T_Sheep_Ewe', 'T_Sheep_Fur'), sheep_ram=('T_Sheep_Ram', 'T_Sheep_Fur'), sheep_lamb=('T_Sheep_Lamb', 'T_Sheep_Fur'))
 
 
+def tex(pre, k): p = os.path.join(out, f'{pre}_{k}.png'); return p if os.path.exists(p) else os.path.join(OUT, f'{pre}_{k}.png')
 def mat(name, pre, alpha):
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; I = {}
-    for k, cs in (('BaseColor', 'sRGB'), ('Normal', 'Non-Color')): t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(OUT, f'{pre}_{k}.png'), check_existing=True); t.image.colorspace_settings.name = cs; I[k] = t
+    for k, cs in (('BaseColor', 'sRGB'), ('Normal', 'Non-Color')): t = nt.nodes.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(tex(pre, k), check_existing=True); t.image.colorspace_settings.name = cs; I[k] = t
     nt.links.new(I['BaseColor'].outputs[0], b.inputs['Base Color']); nm = nt.nodes.new('ShaderNodeNormalMap'); nt.links.new(I['Normal'].outputs[0], nm.inputs['Color']); nt.links.new(nm.outputs[0], b.inputs['Normal']); b.inputs['Roughness'].default_value = .7; b.inputs['Metallic'].default_value = 0
     if alpha: nt.links.new(I['BaseColor'].outputs[1], b.inputs['Alpha'])
     return m

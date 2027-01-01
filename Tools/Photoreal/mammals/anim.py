@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
 from numba import njit, prange
 from scipy.spatial import cKDTree
 from PIL import Image
-import coat, glb, rast, parts as PT, fuse as U
+import coat, glb, rast, parts as PT, fuse as U, locks as LK
 from sd import nrm, S, l2s, s2l, simplify, unwrap, uvraster, Texels, hair3t, noise, cells, magnify
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE))); C = os.path.join(ROOT, 'Data/Photoreal/_cache/mammals'); OUT = os.path.join(ROOT, 'Data/Photoreal/Animals')
 
@@ -147,7 +147,7 @@ def refit(P, F, B, D, g, tris=24000):
 
 
 class Animal:
-    hair = (('streak', .014, .0009, 12), ('fine', .007, .00040, 8)); nrow = 8; cols = 8; scatter = .20; jl = (.72, 1.18); sizes = dict(tris=60000, tex=4096); slot = '_fur'; patch = dict(); card_kw = dict(); fh = .0045; fstep = .004; spots = (); lodL = (0, .010, .014); wsmax = (1.6, 2.4, 4.5); weights = None; lash = None
+    hair = (('streak', .014, .0009, 12), ('fine', .007, .00040, 8)); nrow = 8; cols = 8; scatter = .20; jl = (.72, 1.18); sizes = dict(tris=60000, tex=4096); slot = '_fur'; patch = dict(); card_kw = dict(); fh = .0045; fstep = .004; spots = (); lodL = (0, .010, .014); wsmax = (1.6, 2.4, 4.5); weights = None; lash = None; lockshare = .55; under = .35; lock = {}; lockq = {'static': (8, 3), 0: (4, 3), 1: (2, 2), 2: (1, 2)}
 
     def zoom(s, P): return np.ones(len(P))
 
@@ -193,13 +193,15 @@ class Animal:
     # ---- coat
     def groom(s, sk, budget, lod=0, seed=3, rig=None, w=None, check=True, dens=1.):
         """cards rooted on skin sk (bind pose). rig: pose them; the hair is then combed in the pose (gravity, flattening on the ground). field cl: the way a scan's open mouth has to go to shut"""
-        rng = np.random.default_rng(seed); v, vn, f = sk['v'], sk['n'], sk['f']; ce = v[f].mean(1); fn = nrm(vn[f].mean(1)); L, W, cov, bare = s.at(ce, ['L', 'W', 'cov', 'bare'], fn); sg = s.seg(L, lod); no = (bare > .5) | (L < s.lodL[lod]); a = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1) / 2; d = np.where(no, 0, cov / (L * W)); tot = (a * d * sg * 2).sum(); k = min(1.6, budget / tot); ws = float(np.clip(k ** -.5, .8, s.wsmax[lod])); d = d * k; n = int((a * d).sum())
+        long_ = int(budget * s.lockshare) if 'LL' in s.A and w is not None else 0; budget -= long_; rng = np.random.default_rng(seed); v, vn, f = sk['v'], sk['n'], sk['f']; ce = v[f].mean(1); fn = nrm(vn[f].mean(1)); L, W, cov, bare = s.at(ce, ['L', 'W', 'cov', 'bare'], fn); sg = s.seg(L, lod); no = (bare > .5) | (L < s.lodL[lod]); a = np.linalg.norm(np.cross(v[f[:, 1]] - v[f[:, 0]], v[f[:, 2]] - v[f[:, 0]]), axis=1) / 2; d = np.where(no, 0, cov / (L * W)); d = d * (1 - s.under * S(.03, .05, s.at(ce, ['LL'], fn)[0])) if long_ else d; tot = (a * d * sg * 2).sum(); k = min(1.6, budget / tot); ws = float(np.clip(k ** -.5, .8, s.wsmax[lod])); d = d * k; n = int((a * d).sum())
         P, N, fi, b = coat.even(v, f, vn, d, n, rng); keys = ['L', 'W', 'bare', 'D', 'lift', 'row'] + [q for q in ('droop', 'curl', 'roll', 'hug', 'bend', 'hold', 'sink') if q in s.A]; q = s.at(P, keys, N); keep = (q[2] < .45) & (q[0] > .8 * s.lodL[lod]); P, N, fi, b = P[keep], N[keep], fi[keep], b[keep]; q = {k_: a_[keep] for k_, a_ in zip(keys, q)}; n = len(P); L = q['L'] * rng.uniform(*s.jl, n); W = q['W'] * ws * rng.uniform(.8, 1.25, n); D = tangential(q['D'], N); D = nrm(D + tangential(rng.normal(size=(n, 3)), N) * s.scatter); c = np.cumsum(np.maximum(q['row'], 0), 1); row = (rng.random(n)[:, None] * c[:, -1:] > c).sum(1).clip(0, s.nrow - 1); root = P; pv, pn = sk.get('vc', v), sk.get('nc', vn); P = P + s.at(P, ['cl'], N)[0] if 'cl' in s.A else P; wr = (w[f[fi]] * b[..., None]).sum(1) if w is not None else None; lift = q['lift']
         if rig is not None: P, N = dqs(rig, s.names, wr, P, N); _, D = dqs(rig, s.names, wr, root, D); N = nrm(N); D = tangential(D, N); pv, pn = dqs(rig, s.names, w, v, vn); D, L, lift = s.repose(P, N, D, L, lift, root)
-        gp = coat.surface_points(pv, f, nrm(pn), s.fstep); fd = coat.Field(*gp, h=s.fh, pad=max(.03, L.max() * .9)); seg = s.seg(L, lod); kw = dict(s.card_kw); [kw.__setitem__(k_, q[k_]) for k_ in ('droop', 'curl', 'roll', 'hug', 'bend', 'hold', 'sink') if k_ in q]; print('  cards', n, 'tris', int(seg.sum() * 2), 'coverage x%.2f' % (k * ws), flush=True); cv, cn, cu, cf, ci = coat.cards(fd, P, N, D, L, W, lift, seg, rng, row, s.nrow, s.cols, **kw)
-        if check: ff = ~no; ln = L.max() if rig is not None else s.at(ce[ff], ['L'])[0]; cc = ce if rig is None and 'vc' not in sk else pv[f].mean(1); coat.coverage(cc[ff], np.broadcast_to(ln, ff.sum()), cv, cf, (.006, .03, .08)[lod])
+        gp = coat.surface_points(pv, f, nrm(pn), s.fstep); fd = coat.Field(*gp, h=s.fh, pad=max(.03, L.max() * .9, .045 if long_ else 0)); seg = s.seg(L, lod); kw = dict(s.card_kw); [kw.__setitem__(k_, q[k_]) for k_ in ('droop', 'curl', 'roll', 'hug', 'bend', 'hold', 'sink') if k_ in q]; print('  cards', n, 'tris', int(seg.sum() * 2), 'coverage x%.2f' % (k * ws), flush=True); cv, cn, cu, cf, ci = coat.cards(fd, P, N, D, L, W, lift, seg, rng, row, s.nrow, s.cols, **kw)
         o = dict(v=cv, n=cn, uv=cu, f=cf, root=root[ci], id=ci)
         if wr is not None: o['w'] = wr[ci]
+        if long_:
+            e = LK.grow(s, sk, long_, rng, fd, lod, rig, w, dqs, s.lockq['static' if rig is not None else lod]); k = len(o['v']); o = dict(v=np.concatenate([o['v'], e['v']]), n=np.concatenate([o['n'], e['n']]), uv=np.concatenate([o['uv'], e['uv']]), f=np.concatenate([o['f'], e['f'] + k]), root=np.concatenate([o['root'], e['root']]), id=np.concatenate([o['id'], e['id'] + n]), **(dict(w=np.concatenate([o['w'], e['w']])) if 'w' in o else {}))
+        if check: ff = ~no; ln = L.max() if rig is not None else s.at(ce[ff], ['L'])[0]; cc = ce if rig is None and 'vc' not in sk else pv[f].mean(1); coat.coverage(cc[ff], np.broadcast_to(ln, ff.sum()), o['v'], o['f'], (.006, .03, .08)[lod])
         return o
     def repose(s, P, N, D, L, lift, root): return D, L, lift
     def seg(s, L, lod): return (np.where(L < .010, 1, np.where(L < .016, 2, np.where(L < .045, 3, 4))) if lod == 0 else np.where(L < .05, 1, 2)).astype(int)

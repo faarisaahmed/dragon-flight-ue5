@@ -287,11 +287,11 @@ def land_material(L=None, wet=0., tide=False):
     if tide:                                                                                  # what the last tide left wet: dark and smooth to a metre above the water, green weed just over it
         q = t.new("ShaderNodeNewGeometry").outputs["Position"]; s = t.new("ShaderNodeSeparateXYZ"); t.link(q, s.inputs[0]); zz = t.math("ADD", s.outputs[2], t.math("MULTIPLY", t.math("SUBTRACT", noise_node(t, q, 2.2), .5), .9)); d_ = t.math("SUBTRACT", 1., t.ramp(zz, .75, 1.15)); g_ = t.math("MULTIPLY", t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(zz, .25, .7)), t.ramp(noise_node(t, q, .7), .45, .62)), .65); wetter = [d_, g_]
 
-    def surface(b, col, ro, no):
-        """rain and tide over one surface"""
+    def surface(b, col, ro, no, shore=True):
+        """rain and tide over one surface (no tide on the grass: it does not grow there, and with it the shader was too big)"""
         if wet:
             col = t.vec("SCALE", col, scale=1 - .22 * wet); ro = t.math("MULTIPLY", ro, 1 - .35 * wet)
-        if wetter:
+        if wetter and shore:
             col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("MULTIPLY", wetter[0], .55))); col = t.mix(wetter[1], col, (.030, .034, .010, 1.)); ro = t.math("SUBTRACT", ro, t.math("MULTIPLY", wetter[0], .42))
         for k, v in (("Base Color", col), ("Roughness", ro), ("Normal", no)):
             if isinstance(v, float):
@@ -300,7 +300,7 @@ def land_material(L=None, wet=0., tide=False):
                 t.link(v, b.inputs[k])
         return b
     if not os.environ.get("OLDGRASS"):
-        w, *g = FARG.sward(t, bpy, *inn.values(), sun=AIR["sun"], planted=0. if "--bare" in sys.argv else 56., apart=True, lean=worn); gb = t.new("ShaderNodeBsdfPrincipled"); gb.inputs["Specular IOR Level"].default_value = b.inputs["Specular IOR Level"].default_value; top = over(t, b, w, surface(gb, *g))
+        w, *g = FARG.sward(t, bpy, *inn.values(), sun=AIR["sun"], planted=0. if "--bare" in sys.argv else 56., apart=True, lean=worn); gb = t.new("ShaderNodeBsdfPrincipled"); gb.inputs["Specular IOR Level"].default_value = b.inputs["Specular IOR Level"].default_value; top = over(t, b, w, surface(gb, *g, shore=False))
     surface(b, *inn.values())
     if worn:
         pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; r = L.wear; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-r.x0 / r.span, 1 + r.z0 / r.span, 0); mp.inputs["Scale"].default_value = (1 / r.span,) * 3; t.link(pos, mp.inputs[0])
@@ -336,8 +336,8 @@ def sea_material(L, cam, small=.5, deep=(.011, .020, .021), foam=1., lanes=0.):
         n = t.new("ShaderNodeTexNoise"); n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = rough; n.inputs["Scale"].default_value = 1.; mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / wl, sx / wl, 1 / wl); mp.inputs["Rotation"].default_value = (0, 0, rot); t.link(pos, mp.inputs[0]); t.link(mp.outputs[0], n.inputs["Vector"]); return n.outputs[0]
     gust = t.math("ADD", .48, t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", nz(46., 3, .35, .5), .65), t.math("MULTIPLY", nz(9., 3, .3, .55), .35)), .40, .60), .95)); h = None
     if lanes:                                                                                  # from the air: cat's paws and slicks of 60 to 500 m, drawn out along the wind, in place of one even ripple
-        big_ = t.math("ADD", t.math("MULTIPLY", nz(430., 5, .30, .9, .6), .62), t.math("MULTIPLY", nz(95., 5, .35, .7, .62), .38)); paw = t.ramp(big_, .40, .60); gust = t.math("MULTIPLY", gust, t.math("ADD", 1. - .85 * lanes, t.math("MULTIPLY", paw, 1.35 * lanes)))
-    for wl, amp, rot in ((2.6, .055, .4), (.9, .034, .9), (.34, .030, .2), (.12, .0130, 1.1)):               # amplitude of each in metres; it dies where a pixel is wider than the wave
+        big_ = t.math("ADD", t.math("MULTIPLY", nz(430., 5, .30, .9, .6), .62), t.math("MULTIPLY", nz(95., 5, .35, .7, .62), .38)); paw = t.ramp(big_, .40, .60); gust = t.math("MULTIPLY", gust, t.math("ADD", 1. - .72 * lanes, t.math("MULTIPLY", paw, 1.35 * lanes)))
+    for wl, amp, rot in (((6.5, .24, .55),) if lanes else ()) + ((2.6, .055 * (1 + .8 * bool(lanes)), .4), (.9, .034, .9), (.34, .030, .2), (.12, .0130, 1.1)):               # amplitude of each in metres; it dies where a pixel is wider than the wave
         v = t.math("MULTIPLY", t.math("MULTIPLY", nz(wl, 2, .55, rot), amp), t.math("SUBTRACT", 1., t.ramp(dist, wl * 90, wl * 420))); h = v if h is None else t.math("ADD", h, v)
     bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1.; bp.inputs["Distance"].default_value = 1.; t.link(t.math("MULTIPLY", t.math("MULTIPLY", h, gust), small * 2.), bp.inputs["Height"])
     n, c = 1024, 1.; r = min(L.e * .49, 900.); c = 2 * r / n; cx, cz = L.x0 + L.e / 2, L.z0 + L.e / 2; cx, cz = np.clip(cam[0], cx - L.e / 2 + r, cx + L.e / 2 - r), np.clip(cam[1], cz - L.e / 2 + r, cz + L.e / 2 - r)

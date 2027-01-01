@@ -4,6 +4,7 @@
   python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/scenes/scenes.py -- <scene> x --prep     poses the people and animals on today's ground and stores them
   python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/scenes/scenes.py -- <scene> <out.png> [--res 960x540] [--samples 48] [--cam k] [--bare]     puts it together
   python3 Tools/Photoreal/bl.py Tools/Photoreal/scenes/shot.py -- <name of out.png>            takes the picture
+  DEV=CPU python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/scenes/shot.py -- <name> [--tex 2048]      the same without the graphics chip: no damage, needs to be drawn once, 4 to 9 minutes at 1920x1080 and 128 samples. All eight final pictures of 1 January were taken so
 
 lane: Ketilshofn between the turf houses   camp: the hunters' camp on Lundr at dusk (cam 2 the fire, cam 0 the nets)   harbour, flight: Vardvik   birds: Fuglabjarg   moor: sheep by a stream on Vardey
 --bare: without the plants, for quick looks at the placing. It renders on the CPU (DEV=GPU for the graphics card, which needs 5-10 GB more).

@@ -30,12 +30,12 @@ def tile(n):
 
 
 def sward(t, bpy, col, rough, normal, sun=None, planted=56., P=P, apart=False, lean=False):
-    """apart: -> how much of it is grass, and the grass alone, for a surface of its own (scenes/kit.py over()); else the two already mixed. lean: without the lumps of 5 to 10 m, where the material holds much else already (kit.py with the former paths)"""
+    """apart: -> how much of it is grass, and the grass alone, for a surface of its own (scenes/kit.py over()); else the two already mixed. lean: without the lumps of 5 to 10 m and seen from above only, where the material holds much else already (kit.py with the former paths)"""
     import fx
     import lowland
     c = fx.Nodes(t, bpy); X = lambda v, vec=False: fx.X(c, v, vec); geo = t.new("ShaderNodeNewGeometry"); s = t.new("ShaderNodeSeparateXYZ"); t.link(geo.outputs["Position"], s.inputs[0]); x, y, z = (X(q) for q in s.outputs)  # noqa: E731
     bn = t.new("ShaderNodeAttribute"); bn.attribute_name = "bn"; N = t.vec("NORMALIZE", t.mix(bn.outputs["Alpha"], geo.outputs["Normal"], bn.outputs["Vector"])); q = t.new("ShaderNodeSeparateXYZ"); t.link(N, q.inputs[0]); ax, ay, nz = X(q.outputs[0]), X(q.outputs[1]), c.max(X(q.outputs[2]), .05)
-    slope = c.sqrt(c.max(1. - nz * nz, 0.)) / nz; dist = X(t.new("ShaderNodeCameraData").outputs["View Distance"]); G = lowland.low(c, x, y, z, slope, dist, surface="tint"); one = lambda k: 1. - c.sat(G[k])  # noqa: E731
+    slope = c.sqrt(c.max(1. - nz * nz, 0.)) / nz; dist = X(t.new("ShaderNodeCameraData").outputs["View Distance"]); px, py = (x, y) if lean else lowland.sides(t, c, x, y, z, N)[:2]; G = lowland.low(c, x, y, z, slope, dist, surface="tint", uv=(px, py, None)); one = lambda k: 1. - c.sat(G[k])  # noqa: E731
     k0 = c.ramp(dist, planted, planted * .5) if planted else c.X(0.); hea = c.sat(G["heath"]) * k0; slit = G["lip"] * (1. - G["river"])
     w = c.max(one("heath") * (1. - G["bog"] * .75), hea * (1. - G["bog"] * .5)) * (1. - G["stony"] * .8) * one("beach") * one("cover") * one("hag") * (1. - G["lip"] * G["river"])
     f = lambda n, e: os.path.join(TEX, f"pl_sward_{n}_{e}_2k.jpg")  # noqa: E731
@@ -45,8 +45,8 @@ def sward(t, bpy, col, rough, normal, sun=None, planted=56., P=P, apart=False, l
     def lay(n, u, v, co=1., si=0.):
         a = c.tex(f(n, "diff"), u, v, True)[0] / SCALE; a = c.mix(.5, a, c.lum(a) * c.X((1., 1., 1.))); b = c.tex(f(n, "nor_gl"), u, v); nx, ny = b[1] * 2. - 1., b[2] * 2. - 1.; return a, nx * co - ny * si, nx * si + ny * co
     three = lambda k, a, b: tuple(c.mix(k, p, q) for p, q in zip(a, b))  # noqa: E731
-    T = tile("pl_sward_fine"); fine = lay("fine", x / T, y / T); T = tile("pl_sward_nap"); a1, a2 = .454, .891
-    nap = three(c.ramp(v2[4] + (v3[1] - .5) * .5, .44, .56), lay("nap", x / T, y / T), lay("nap", (x * a2 + y * a1) / T + .37, (y * a2 - x * a1) / T + .11, a2, a1))
+    T = tile("pl_sward_fine"); fine = lay("fine", px / T, py / T); T = tile("pl_sward_nap"); a1, a2 = .454, .891
+    nap = three(c.ramp(v2[4] + (v3[1] - .5) * .5, .44, .56), lay("nap", px / T, py / T), lay("nap", (px * a2 + py * a1) / T + .37, (py * a2 - px * a1) / T + .11, a2, a1))
     # ---- the brae: v runs up the slope. The turn goes by steps of 30 degrees, two neighbours mixed, so that nothing is stretched
     an = t.math("DIVIDE", t.math("ARCTAN2", ax.v, (0. - ay).v), math.pi / 6); i0 = t.math("FLOOR", an); fr = X(t.math("SUBTRACT", an, i0)); T = tile("pl_sward_brae"); B = []          # 0: the slope falls to the south
     for k in (0., 1.):
