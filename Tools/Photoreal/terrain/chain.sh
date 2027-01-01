@@ -8,7 +8,7 @@ q --cmd bash $T/cliffs/skin.sh || exit 1
 q --cmd python3 $T/cliffs/massif.py --tris 2100000 klakkr || exit 1
 q --cmd python3 $T/scenes/plots.py --back || exit 1     # the land without the pads of the houses: place looks for spikes on the bare ground
 q --cmd python3 $T/cliffs/crust.py place || exit 1
-q --cpu $T/terrain/kitlite.py -- klakkr || exit 1
+q --cpu $T/terrain/kitlite.py -- klakkr crust || exit 1
 q --cpu $T/terrain/fallpath.py || exit 1
 q --cmd python3 $T/terrain/waters.py || exit 1
 q --cmd python3 $T/terrain/world.py masks || exit 1

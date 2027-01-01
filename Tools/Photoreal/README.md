@@ -60,22 +60,17 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
 - **If the other Mac cannot be reached:** nothing is broken and nobody has to do anything about it. Time without it does not count
   towards any waiting limit (also not the nine hours for `ground_ready`). Wait with one long background wait, not with many looks, and
   do not finish with "not rendered" because of it.
-- **Where things stand (31 December, 20:15; the workers on paths and scenes were paused, not finished).**
-  - Land: `terrain/chain.sh` ran through on 1 January at 01:00 (rock skin, plug, falls, water, masks, plots, paths). A last worker is now
-    on what the check views showed: streams and boulders half under the ground, a spike beside the Vardvik fall, houses that drown. The
-    file `Data/Photoreal/_cache/land_final` is made when that is through. **The final scenes wait for both files, `ground_ready` and
-    `land_final`**; until then nothing that is fitted to the finished height maps, water or paths.
+- **Where things stand (1 January, 07:05).** `_cache/land_final` and `_cache/ground_ready` both exist: the final scenes can be drawn.
+  - Land: done. The chain (`terrain/chain.sh`) now ends with `waters.py` and `reseat.py`; the rock skin (`cliffs/crust.py`) has flat, angular faces;
+    `view.py` takes light copies of its tiles (`kitlite.py -- crust`) from 350 m on. Do not change the height maps any more: the path masks fit them.
+  - Grass and paths: done, masks made for all 16 places. Run `grass/stack_test.py` after every change of `grass/far.py`, `terrain/lowland.py` or of
+    `land_material` in `scenes/kit.py`.
+  - Known and left: paths from 150 m up are fairly even lines; single footprints hardly show; `terrain/view.py` still draws straight drains.
   - Memory on the other Mac: 24 GB, shared with other programs; the guard stops a job over 19 GB. Land views (`terrain/views.py`): one
     picture a job, `--pieces` up to 1500 and `TEX=1024` in the environment (8-9 GB; with 4K textures and 2500 m it was 22 GB).
-  - Grass: near and middle distance done. The black ground is solved (1 January, 00:30): every line of `grass/stack_test.py` says ok, also
-    for ground with paths. Run that test after every change of `grass/far.py` or of `land_material` in `scenes/kit.py`.
-  - Paths: everything in `Tools/Photoreal/paths/` is written (each file says at its top what it does), the maps `PT_*`, the pieces
-    `dress_path_*` and the masks of two places (ketilshofn, lundr) are made, and `lay.py` ran through with a stand-in for Blender. Looked at only with
-    `quick.py` so far. Next: `bl.py Tools/Photoreal/paths/path_test.py` (first real render), then before/after pairs (`pairs.py`), the
-    masks of all places after `chain.sh`, `manifest.py`. Do not start again from the beginning.
   - Final scenes: changes to the sea, the bird streaks, the sheep, the house colours and the camera of 2b are written in
     `scenes/scenes.py`, `scenes/kit.py` and `scenes/sheets.py` but have never been rendered. Go on from them, test them first at low
-    resolution. The eight pictures from before are in `_review/scenes/before_cleanup/`.
+    resolution. The eight pictures the owner approved are in `_review/scenes/before_cleanup/`: never overwrite them.
 - **This Mac's disk is nearly full (about 25 GB free).** Delete your own test renders and temporary files as soon as you have looked at
   them (that also removes them on the other Mac). Never delete anything you did not make.
 - **A scan missing from `_cache/polyhaven/tex` or `_cache/ambientcg`?** On 31 December the ones no script needed were cleared to save space (materials/build.py and cliffs/lib.py still name some). Get one again with `Tools/Photoreal/fetch.py`; the licence lines are still in `_cache/CREDITS.txt`. Old review PNGs are JPGs now.

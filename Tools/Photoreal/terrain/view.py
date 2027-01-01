@@ -350,7 +350,7 @@ def blocks(path, cam, turf, L, reach=2600.0, eye=None):
     base, missing, one = {}, {}, {}
     turf = bpy.data.materials.get("sod") or land_material("sod", 1.6)
     for p in P:
-        k = p["piece"]; whole = math.hypot(p["x"] - (eye or cam)[0], p["z"] - (eye or cam)[1]) < full or k.startswith("crust"); k = k + "|glb" if whole else k                # (the skin of the land has no light copies)
+        k = p["piece"]; away = math.hypot(p["x"] - (eye or cam)[0], p["z"] - (eye or cam)[1]); whole = away < full or k.startswith("crust") and (away < 350 or not os.path.exists(os.path.join(lite, k + ".blend"))); k = k + "|glb" if whole else k
         if k not in base:
             f = os.path.join(S.ROOT, "Data", "Photoreal", "Cliffs", k[:-4] + ".glb") if whole else os.path.join(lite, k + ".blend")
             if not os.path.exists(f):

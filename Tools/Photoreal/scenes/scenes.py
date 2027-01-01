@@ -38,7 +38,7 @@ def near(P, x, z):
 def lane(a):
     """Ketilshofn, the lane between the turf houses above the harbour; it has just stopped raining"""
     cx, cz, head, eye = 13152.4, 17712.6, 317., 1.62
-    K.sky("overcast", turn=-20, strength=1.0, exposure=.75, haze=9000., H=400., eye=8.6, look="AgX - Medium High Contrast")
+    K.sky("overcast", turn=-20, strength=1.0, exposure=.88, haze=9000., H=400., eye=8.6, look="AgX - Medium High Contrast")
     L = K.Ground(HM, 13157 - 1000, 17500, 2200); P = K.village(L, 13135, 17700, 75, span=150., view=(cx, cz, head, 42), full=22.)
     N = near(P, 13145, 17687.4); S = K.stand
     S(L, "dress_peatstack_a", 13137.6, 17699.6, 5.); S(L, "dress_barrels_a", *at(N, 5.6, 4.6), N["turn"] + 20); S(L, "dress_creels_a", *at(N, 5.7, -1.9), N["turn"] + 200); S(L, "dress_firewood_a", *at(N, 5.4, -4.6), N["turn"] + 90)
@@ -129,14 +129,26 @@ def flock(L, seed, middle, r, n, kinds, slope=.75, keep=None, s=(.94, 1.06)):
     print("sheep", len(got), flush=True); return got
 
 
-def unlike(what, start, a, b, low=None):
-    """no two alike: every thing of a kind gets its own colour between a and b (the game: a random number per instance into the material). what: how its name begins, start: how its materials begin; low: (height, colour) - below that height dirtier"""
+def cropped(L, cam, got, span=160., seed=6):
+    """sheep stand where they have eaten: short turf for about two metres round each one and along the few steps it came"""
+    rng = np.random.default_rng(seed); L.graze = K.Raster(cam[0], cam[1], span, 1024)
+    for x, z, *_ in got:
+        L.graze.stroke((x, z), (x, z), 1.5, 1.5); a = rng.uniform(0, 6.28)
+        for _ in range(3):
+            a += rng.normal(0, .6); q = (x + 2.2 * math.cos(a), z + 2.2 * math.sin(a)); L.graze.stroke((x, z), q, .9, 1.3); x, z = q
+
+
+def unlike(what, start, a, b, low=None, old=None):
+    """no two alike: every thing of a kind gets its own colour between a and b (the game: a random number per instance into the material). what: how its name begins, start: how its materials begin; low: (height, colour) - below that height dirtier; old: two colours that roofs take on in patches of a metre or two with age"""
     n = 0
     for m in {q.material for o in bpy.context.scene.objects if o.type == "MESH" and o.name.startswith(what) for q in o.material_slots if q.material}:
         if not any(k in m.name for k in start) or m.get("unlike"):
             continue
         for p in [q for q in m.node_tree.nodes if q.type == "BSDF_PRINCIPLED" and q.inputs["Base Color"].links]:
             t = K.TV.NT(m); i = t.new("ShaderNodeObjectInfo").outputs["Random"]; k = t.mix(i, (*a, 1.), (*b, 1.)); k = t.vec("SCALE", k, scale=t.math("ADD", .84, t.math("MULTIPLY", t.math("FRACT", t.math("MULTIPLY", i, 7.31)), .32)))
+            if old:
+                ps = t.new("ShaderNodeNewGeometry").outputs["Position"]; n1, n2 = K.noise_node(t, ps, 2.1, 4), K.noise_node(t, t.vec("ADD", ps, (31., 17., 5.)), 1.3, 5); k = t.mix(t.math("MULTIPLY", t.ramp(t.math("ADD", n1, t.math("MULTIPLY", t.math("SUBTRACT", i, .5), .25)), .46, .62), .85), k, t.vec("MULTIPLY", k, old[0])); k = t.mix(t.math("MULTIPLY", t.ramp(n2, .52, .68), .8), k, t.vec("MULTIPLY", k, old[1]))
+                f1, f2 = K.noise_node(t, ps, .55, 5), K.noise_node(t, t.vec("ADD", ps, (3., 7., 11.)), .17, 3); k = t.vec("SCALE", k, scale=t.math("ADD", .42, t.math("ADD", t.math("MULTIPLY", t.ramp(f1, .34, .66), .70), t.math("MULTIPLY", t.ramp(f2, .35, .65), .42))))        # tufts and the gaps between them
             if low:
                 z = t.new("ShaderNodeSeparateXYZ"); g = t.new("ShaderNodeTexCoord"); t.link(g.outputs["Generated"], z.inputs[0]); q = K.noise_node(t, t.new("ShaderNodeNewGeometry").outputs["Position"], .16, 4); k = t.mix(t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(t.math("ADD", z.outputs[low[0]], t.math("MULTIPLY", t.math("SUBTRACT", q, .5), .7)), .22, .62)), .8), k, t.vec("MULTIPLY", k, low[1]))
             t.link(t.vec("MULTIPLY", p.inputs["Base Color"].links[0].from_socket, k), p.inputs["Base Color"]); m["unlike"] = 1; n += 1
@@ -206,7 +218,7 @@ def rel(cam, u, v, w):
 def flight(a):
     """Vardvik as the rider sees it at about 100 m: the bay, the farms with their smoke, the jarl's garth"""
     os.environ.setdefault("HERO", "2048" if a.cam else "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, h, lens, pit = [(-45., -1335., 27., 126., 24, -8.), (600., -1800., 235., 158., 30, -13.), (330., -1490., 36., 158., 30, -14.)][a.cam]
-    K.sky("sun", heading=(172., 305., 300.)[a.cam], sun=3.4 if a.cam == 0 else 4.2, el=36. if a.cam == 0 else 24., strength=1. if a.cam == 0 else .8, exposure=.6 if a.cam == 0 else .45, haze=15000. if a.cam == 0 else 9000., H=500., eye=h, glow=.12)
+    K.sky("sun", heading=(172., 305., 300.)[a.cam], sun=3.4 if a.cam == 0 else 4.8, el=36. if a.cam == 0 else 24., strength=1. if a.cam == 0 else .8, exposure=.68 if a.cam == 0 else .85, haze=15000. if a.cam == 0 else 13000., H=500., eye=h, glow=.12, look="AgX - Medium High Contrast" if a.cam == 0 else "AgX - High Contrast")
     L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); P = K.village(L, 60, -1950, 1050, span=2100., n=4096, view=(cx, cz, head, 41), full=330. if a.cam else 1., lod="~far", wide=.8)
     boat = lambda n, x, z, t, d: K.put(n, K.T(x, z, -d, t, 1.), "boat")  # noqa: E731
     boat("knarr_a~lite", 82., -1560., 150., .5); boat("knarr_a~far", 60., -2240., 60., .5)
@@ -216,9 +228,10 @@ def flight(a):
         flock(L, 20 + k, (x + 18, z + 20), 34, 9, SHEEP)
     c = (cx, cz, h, head); R = [(*k, *rel(c, *q), *w) for k, q, w in ((("Gannet", "glide"), (-7., 19., -5.5), (40, -2, 12)), (("Gannet", "up"), (9.5, 34., -7.), (60, 3, -6)), (("Kittiwake", "bank"), (3., 27., -10.), (300, 0, 28)), (("Kittiwake", "glide"), (-16., 44., -9.), (330, 2, -10)))]
     air(R); woolly()
-    unlike("house", ("pl_", "Sod"), (.58, .74, .46), (1.02, .92, .80)); unlike("house", ("Gneiss", "Basalt", "Straw", "Earth", "Peat"), (.62, .64, .62), (.98, .93, .86))
+    unlike("house", ("pl_", "Sod"), (.66, .62, .42), (1.0, .84, .70), old=((1.10, .90, .66), (.46, .52, .44))); unlike("house", ("Gneiss", "Basalt"), (.50, .51, .50), (.86, .83, .78)); unlike("house", ("Straw", "Earth", "Peat"), (.55, .55, .54), (.98, .92, .84), old=((.52, .50, .46), (.78, .92, .52)))
     for p in [p for p in P if p["kind"] in ("turfhouse", "blackhouse")]:
         K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(.95, -.3), h=11., run=46, dens=.40, seed=p["x"] % 7) if hash(p["x"]) % 3 else None
+    K.HOUSE = 1400000 if a.cam else 150000
     mat = K.land_material(L)
     if not a.prep:
         L.mesh((cx, cz, h, head), h, K.fov(lens), mat); rocks(L, (cx, cz, h, head), mat, 2300.); K.water(L, (cx, cz, h, head), amp=.085, wave=9., wind=165., small=.5, lanes=.85); K.TV.cloud_shadows(.22)
@@ -240,7 +253,9 @@ def ledges(cam, n=2600, seed=3, wide=.85, tall=.6, far=230., close=75.):
 
     def shelf(p, name):
         ok, r, q, i, o, m = sc.ray_cast(dg, p, -up, distance=3.)
-        return (r, o.name) if ok and q.z > .80 and ok_(o) else None
+        if not ok or q.z <= .80 or not ok_(o):
+            return None
+        sl = o.material_slots; sod = o.type == "MESH" and sl and i < len(o.data.polygons) and sl[min(o.data.polygons[i].material_index, len(sl) - 1)].material; return r, o.name + ("|turf" if sod and sod.name.startswith("sod") else "")
     for _ in range(n):
         d = (M.to_3x3() @ Vector((rng.uniform(-wide, wide), rng.uniform(-tall, tall), -1.))).normalized(); ok, p, q, i, o, m = sc.ray_cast(dg, M.translation, d, distance=far)
         if not ok or not ok_(o) or p.z < 6.:
@@ -261,7 +276,7 @@ def birds(a):
     """the west cliffs of Fuglabjarg in afternoon sun: gannets round the camera, birds on every shelf, puffins on the turf"""
     from mathutils import Matrix
     cx, cz, head, h, lens, pit = [(-6150., -16172., 326., 92., 28, -5.), (-6180., -16080., 122., 110., 28, -3.), (-6330., -16280., 330., 135., 28, -5.)][a.cam]
-    K.sky("sun", heading=238., sun=4.0, el=33., strength=1., exposure=.5, haze=11000., H=420., eye=h, glow=.15)
+    K.sky("sun", heading=238., sun=4.0, el=33., strength=1., exposure=.62, haze=11000., H=420., eye=h, glow=.15)
     L = K.Ground(HM, cx - 1300, cz - 1500, 2600); mat = K.land_material(L); c = (cx, cz, h, head)
     R = [(*k, *rel(c, *q), *w) for k, q, w in ((("Gannet", "glide"), (-3.7, 8.0, 1.15), (62, 1, 14)), (("Gannet", "bank"), (6.5, 17., 3.2), (330, 0, 34)), (("Gannet", "up"), (-9., 24., -3.5), (95, 4, -5)), (("Gannet", "glide"), (3., 38., -8.), (25, -3, -16)), (("Gannet", "down"), (-15., 46., 6.), (200, 2, 8)),
          (("Puffin", "up"), (-1.1, 4.0, -.75), (352, 2, 6)), (("Puffin", "down"), (-.25, 5.6, -1.35), (345, 0, -8)), (("Puffin", "glide"), (.7, 7.6, -.9), (350, 0, 14)), (("Puffin", "bank"), (-2.6, 9.5, -2.3), (20, 0, 20)), (("Kittiwake", "glide"), (-5., 27., 4.), (300, 0, 20)), (("Kittiwake", "up"), (10., 33., -6.), (20, 5, -10)))]
@@ -274,8 +289,8 @@ def birds(a):
         if not a.bare:
             for p, d, nm in ledges(c, 14000, far=420., close=190.):
                 turf = L.at(L.gx, p.x, -p.y) ** 2 + L.at(L.gz, p.x, -p.y) ** 2 < .7 and not nm.startswith(("b", "cliff", "column", "flow")); r = rng.random(); t = float(K.noise(p.x, p.y, 34., 2)) + .5 * float(K.noise(p.z, p.x, 13., 5)) - .25              # each kind keeps to its own shelves
-                if turf:
-                    if d > 150 or rng.random() < .3:
+                if turf or nm.endswith("|turf") and t >= .47:                                   # puffins stand about their burrows in companies, most of the slope is empty; no kittiwake or guillemot on turf
+                    if d > 150 or float(K.noise(p.x, p.y, 15., 12)) * .7 + float(K.noise(p.x, p.y, 4., 13)) * .3 < .60:
                         continue
                     k = "puffin_standing"
                 elif d < 150 and float(K.noise(p.x, p.y, 11., 9)) > .56:                      # puffins keep to the turf at the rim, in companies
@@ -298,7 +313,7 @@ def moor(a):
         L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1600.); K.banks(L, c); K.TV.sea(L.H4); bpy.context.view_layer.update()
     for k, (u, v, r, n) in enumerate(((-5.5, 12.5, 3.5, 3), (3., 17., 8., 5), (12., 30., 16., 8), (-20., 60., 30., 11), (25., 85., 40., 12))):
         q = rel(c, u, v, 0); S += flock(L, 40 + k, q[:2], r, n, SHEEP, slope=.5, keep=dry(L))
-    woolly()
+    woolly(); cropped(L, c, S)
     if not a.bare:
         K.grass(L, c, head, near=30., reach=150., cut=11., tall=.12)
     K.camera(cx, cz, h, head, -4., lens, 8., 20.); K.shoot(a.out)

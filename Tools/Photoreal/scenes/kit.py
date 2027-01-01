@@ -213,7 +213,7 @@ def noise(x, z, wl, seed=0):
 
 class Ground(TV.Land):
     """terrain/view.py's land, plus what people wear into it: earth where the paths and the doors of the settlement are (kit_stone_turf_wear.json), nothing growing inside the houses"""
-    wear = floor = calm = wall = path = track = None; rain = .5; mild = 0.                                              # mild: metres over which the turf rounds off the small relief (steep little banks stay bare of plants otherwise)
+    wear = floor = calm = wall = path = track = graze = None; rain = .5; mild = 0.                                              # mild: metres over which the turf rounds off the small relief (steep little banks stay bare of plants otherwise)
 
     def worn(s, x, z):
         if s.wear is None:
@@ -350,6 +350,8 @@ def sea_material(L, cam, small=.5, deep=(.011, .020, .021), foam=1., lanes=0.):
     wob = t.math("ADD", o, t.math("MULTIPLY", t.math("SUBTRACT", nz(7., 4, 1., 0.), .5), 5.)); band = t.math("ADD", t.math("SUBTRACT", 1., t.ramp(wob, .3, 1.5)), t.math("MULTIPLY", t.math("MULTIPLY", t.ramp(wob, 1.2, 2.4), t.math("SUBTRACT", 1., t.ramp(wob, 2.4, 6.5))), .55))
     vo = t.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; wv = t.vec("ADD", pos, t.vec("SCALE", t.vec("SUBTRACT", _col(t, pos, 1.7), (.5, .5, .5)), scale=.5)); vo.inputs["Scale"].default_value = 3.2; t.link(wv, vo.inputs["Vector"]); v2 = t.new("ShaderNodeTexVoronoi"); v2.feature = "DISTANCE_TO_EDGE"; v2.inputs["Scale"].default_value = 11.; t.link(wv, v2.inputs["Vector"])
     lace = t.math("MAXIMUM", t.math("SUBTRACT", 1., t.ramp(vo.outputs[0], .01, .09)), t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(v2.outputs[0], .02, .16)), .75)); br = t.ramp(nz(1.6, 5, 1., .3, .65), .40, .66)
+    if lanes:                                                                                  # from the air the surf is a broken line: wide where the swell comes in, hardly there in the lee of a stone
+        band = t.math("MULTIPLY", band, t.math("ADD", .10, t.math("MULTIPLY", t.math("MULTIPLY", t.ramp(nz(41., 4, 1., .2), .40, .62), t.ramp(nz(9., 3, 1., .5), .34, .58)), .95)))
     f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MINIMUM", band, 1.), t.math("MULTIPLY", lace, br)), .85 * foam)
     shal = t.math("EXPONENT", t.math("MULTIPLY", d, -1.1)); bed = t.mix(nz(.5, 5, 1., 0., .7), (.020, .021, .014, 1.), (.075, .068, .045, 1.)); col = t.mix(t.math("MULTIPLY", shal, .85), (*deep, 1.), bed); t.link(t.mix(f, col, (.60, .63, .63, 1.)), b.inputs["Base Color"])
     t.link(t.math("ADD", t.math("ADD", .035, t.math("MULTIPLY", t.math("MULTIPLY", t.ramp(dist, 15., 420.), .17), gust)), t.math("MULTIPLY", f, .6)), b.inputs["Roughness"]); t.link(bp.outputs[0], b.inputs["Normal"]); hazed(t, m, b); return m
@@ -368,6 +370,7 @@ def water(L, cam, amp=.05, wave=5., seed=1, wind=60., wide=60., small=.35, foam=
         fade = np.clip((wl / 2.6 - r * .006) / (wl / 2.6), 0, 1); s_ = np.sin(ph); h += w * fade * (s_ + .22 * np.cos(2 * ph))
     if lanes:                                                                                  # groups of waves and quiet water between them, so that no train of ripples runs on evenly
         h *= 1 - lanes + lanes * 1.7 * np.clip((noise(x, z, 210., 51) * .5 + noise(x, z, 58., 52) * .32 + noise(x, z, 19., 53) * .18 - .34) / .36, 0, 1)
+    q = np.clip((r - 260.) / 430., 0, 1); h *= 1 - q * q * (3 - 2 * q)                         # the rings are too wide for waves beyond 700 m: they fade out before, or the sea has a line across it
     n, k = r.shape; i = np.arange((n - 1) * k).reshape(n - 1, k)[:, :-1].ravel(); F = np.stack([i, i + 1, i + 1 + k, i + k], 1); me = bpy.data.meshes.new("water"); me.from_pydata([], [], []); me.vertices.add(n * k); me.vertices.foreach_set("co", np.stack([x, -z, h], -1).astype("f4").ravel())
     me.loops.add(len(F) * 4); me.loops.foreach_set("vertex_index", F.ravel().astype("i4")); me.polygons.add(len(F)); me.polygons.foreach_set("loop_start", np.arange(len(F), dtype="i4") * 4); me.polygons.foreach_set("use_smooth", np.ones(len(F), bool)); me.update(calc_edges=True); me.materials.append(m)
     if me.polygons[0].normal.z < 0:
@@ -653,6 +656,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
     A = np.concatenate([ask(X[k:k + 100].ravel(), Z[k:k + 100].ravel())["base"].v for k in range(0, n, 100)]).reshape(n, n, 3)
     im = bpy.data.images.new("ground_tint", n, n, float_buffer=True); im.colorspace_settings.name = "Non-Color"; px = np.ones((n, n, 4), "f4"); px[..., :3] = A; im.pixels.foreach_set(px.ravel()); got = dict(tuft=0, tile=0, clump=0, rank=0); lost = []
     field = lambda R, x, z: np.clip(R.at(x, z), 0, 1) if R is not None and L.wear is not None else np.zeros(np.shape(x), "f4")  # noqa: E731
+    eaten = lambda x, z: 0. if L.graze is None else np.clip(L.graze.at(x, z) * 1.25 - .55 * noise(x, z, .9, 33) - .25 * noise(x, z, .3, 34) + .12, 0, .8) * (L.graze.at(x, z) > .02)  # noqa: E731   where sheep stand the turf is short
     bare = lambda x, z: np.maximum(L.worn(x, z) if wear and L.wear is not None else 0, field(L.floor, x, z))  # noqa: E731
     walls = lambda x, z: field(L.wall, x, z) * (field(L.floor, x, z) < .5)  # noqa: E731
     inn = lambda x, z, m: ((x - x0) * math.sin(hd) - (z - z0) * math.cos(hd)) > cw * np.hypot(x - x0, z - z0) - m  # noqa: E731
@@ -738,7 +742,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
             laid(far1, 1)
         elif far1:
             laid(far1, 4)
-    mem("tufts"); N = int(reach ** 2 * .5); X, Z = x0 + rng.uniform(-reach, reach, N), z0 + rng.uniform(-reach, reach, N); r = np.hypot(X - x0, Z - z0); o = (r < reach) & (r > 1.6) & inn(X, Z, 0); X, Z, r = X[o], Z[o], r[o]; G = ask(X, Z); B = bare(X, Z); W = field(L.calm, X, Z); rows = []
+    mem("tufts"); N = int(reach ** 2 * .5); X, Z = x0 + rng.uniform(-reach, reach, N), z0 + rng.uniform(-reach, reach, N); r = np.hypot(X - x0, Z - z0); o = (r < reach) & (r > 1.6) & inn(X, Z, 0); X, Z, r = X[o], Z[o], r[o]; G = ask(X, Z); B = bare(X, Z); W = np.maximum(field(L.calm, X, Z), eaten(X, Z)); rows = []
     for i in range(len(X)):
         v = lambda k: float(G[k].v[i])  # noqa: E731
         if v("beach") > .3 or v("cover") > .25 or v("lip") * v("river") > .5 or v("home") > .4 or v("slope") > .9 or B[i] > .1 or W[i] > .5 or (keep and not keep(X[i], Z[i])):
@@ -764,7 +768,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
                 o |= np.array([(math.floor(a / w), math.floor(b_ / w)) in q for a, b_ in zip(x, z)], bool)
         return o
     if not old:
-        SW.lay(TV.NT, L, SW.eye(cam), head, ask, (im, x0 - span / 2, -z0 - span / 2, span), reach=max(reach, 260.) if reach > 60 else reach, wide=min(wide, 180.), bare=bare, walls=walls, soft=lambda x, z: np.maximum(field(L.calm, x, z), PATHS.soft(L, x, z)) if PATHS.ready(L) else field(L.calm, x, z), keep=keep, long=long, rank=rank, other=SC.lib, lost=gone if lost else None)
+        SW.lay(TV.NT, L, SW.eye(cam), head, ask, (im, x0 - span / 2, -z0 - span / 2, span), reach=max(reach, 260.) if reach > 60 else reach, wide=min(wide, 180.), bare=bare, walls=walls, soft=lambda x, z: np.maximum(eaten(x, z), np.maximum(field(L.calm, x, z), PATHS.soft(L, x, z)) if PATHS.ready(L) else field(L.calm, x, z)), keep=keep, long=long, rank=rank, other=SC.lib, lost=gone if lost else None)
         if PATHS.ready(L) and up < 30:                                                         # small tufts hang over the turf's edge where the clumps end
             PATHS.edge(L, sys.modules[__name__], SW, SW.eye(cam), head, (im, x0 - span / 2, -z0 - span / 2, span))
     TV.tinted(im, x0 - span / 2, -z0 - span / 2, span); bpy.data.orphans_purge(do_recursive=True); print("plants:", got, flush=True)
@@ -1061,8 +1065,8 @@ def guano(cam, r=420.):
             continue
         m["guano"] = 1; t = TV.NT(m); g = t.new("ShaderNodeNewGeometry"); pos = g.outputs["Position"]; mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1., 1., .07); t.link(pos, mp.inputs[0]); s = t.new("ShaderNodeSeparateXYZ"); t.link(pos, s.inputs[0]); up = t.new("ShaderNodeSeparateXYZ"); t.link(g.outputs["Normal"], up.inputs[0])
         # the colony sits in companies: whole stretches of cliff stay dark, others are white over; within one the runs are of every width and strength
-        wide_ = t.new("ShaderNodeMapping"); wide_.inputs["Scale"].default_value = (1., 1., .16); t.link(pos, wide_.inputs[0]); fine = t.ramp(noise_node(t, mp.outputs[0], .45, 5), .52, .68); broad = t.ramp(noise_node(t, wide_.outputs[0], 2.6, 4), .50, .70)
-        patch = t.math("MULTIPLY", t.ramp(noise_node(t, pos, 62., 2), .50, .60), t.ramp(noise_node(t, pos, 11., 3), .40, .62)); run = t.math("MULTIPLY", fine, t.math("ADD", .25, t.math("MULTIPLY", broad, .75))); flat = t.math("MULTIPLY", t.ramp(up.outputs[2], .45, .8), t.ramp(noise_node(t, pos, .5, 4), .40, .58)); f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MAXIMUM", run, flat), patch), t.math("MULTIPLY", t.ramp(s.outputs[2], 7., 14.), .88))
+        wide_ = t.new("ShaderNodeMapping"); wide_.inputs["Scale"].default_value = (1., 1., .16); t.link(pos, wide_.inputs[0]); fine = t.ramp(noise_node(t, mp.outputs[0], .45, 5), .49, .66); broad = t.ramp(noise_node(t, wide_.outputs[0], 2.6, 4), .50, .70)
+        patch = t.math("MULTIPLY", t.ramp(noise_node(t, pos, 62., 2), .38, .54), t.ramp(noise_node(t, pos, 11., 3), .32, .56)); run = t.math("MULTIPLY", fine, t.math("ADD", .25, t.math("MULTIPLY", broad, .75))); flat = t.math("MULTIPLY", t.ramp(up.outputs[2], .45, .8), t.ramp(noise_node(t, pos, .5, 4), .40, .58)); f = t.math("MULTIPLY", t.math("MULTIPLY", t.math("MAXIMUM", run, flat), patch), t.math("MULTIPLY", t.ramp(s.outputs[2], 7., 14.), .88))
         c = b.inputs["Base Color"]; t.link(t.mix(f, c.links[0].from_socket, (.52, .50, .45, 1.)), c); n += 1
     print("white on", n, "rock materials", flush=True)
 
@@ -1209,6 +1213,9 @@ def tests():
     print("biggest:", ", ".join(f"{m.name} {len(m.polygons) / 1e6:.2f}" for m in sorted((m for m in bpy.data.meshes if m.users), key=lambda m: -len(m.polygons))[:26]), flush=True)
 
 
+HOUSE = 150000                                                                                 # triangles a house always keeps in shed(); a scene that looks down on roofs asks for more: cut down that far, sod and thatch look like wet clay
+
+
 def shed(wide=1920, per=2.2, least=30000):
     """no mesh keeps more triangles than the picture can show (per = triangles for each pixel its box covers from its nearest user), and what lies out of sight behind the camera goes: the memory of the picture halves. The game does this with Nanite"""
     from mathutils import Vector
@@ -1222,7 +1229,7 @@ def shed(wide=1920, per=2.2, least=30000):
         d = max(d - r, .5); q = use.setdefault(o.data.name, [0., []]); q[0] = max(q[0], f / d * o.matrix_world.to_scale().x); q[1].append(o)
     n_gone = len(gone); bpy.data.batch_remove(gone); side = bpy.data.scenes.new("side")                     # a scene of its own, or every piece would wait for the whole world
     for n, (px, obs) in use.items():
-        me = bpy.data.meshes[n]; k = len(me.polygons); t0 += k; least_ = 150000 if obs[0].name.startswith(("house", "boat", "bird", "animal")) else least                                  # thatch and turf are skins of loose leaves: they tear when they are cut too far down
+        me = bpy.data.meshes[n]; k = len(me.polygons); t0 += k; least_ = HOUSE if obs[0].name.startswith("house") else 150000 if obs[0].name.startswith(("boat", "bird", "animal")) else least                                  # thatch and turf are skins of loose leaves: they tear when they are cut too far down
         if k > least_ and not n.startswith("PL_"):
             co = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", co); e = np.sort(np.ptp(co.reshape(-1, 3), 0)); want = max(least_, per * float(e[1] * e[2]) * px * px)
             if want < .8 * k:

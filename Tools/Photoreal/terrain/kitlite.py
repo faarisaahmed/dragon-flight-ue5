@@ -25,11 +25,9 @@ def share(im, lim):
 
 want = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for f in sorted(glob.glob(os.path.join(KIT, "*.glb"))):
-    if os.path.basename(f).startswith("crust_"):                              # view.py takes these as they are
-        continue
     n = os.path.basename(f)[:-4]
     o = os.path.join(OUT, n + ".blend")
-    if (want and n not in want) or (os.path.exists(o) and os.path.getmtime(o) > os.path.getmtime(f)):
+    if (want and n not in want and n.split("_")[0] not in want) or (os.path.exists(o) and os.path.getmtime(o) > os.path.getmtime(f)):
         continue
     bpy.ops.wm.read_factory_settings(use_empty=True)
     try:
@@ -41,6 +39,8 @@ for f in sorted(glob.glob(os.path.join(KIT, "*.glb"))):
     for q in me:
         bpy.context.view_layer.objects.active = q
         t = sum(len(p.vertices) - 2 for p in q.data.polygons)
+        if n.startswith("crust"):                                                # the skin of the land: view.py takes the light copy from 350 m on
+            goal = max(t * .22, 9000)
         if t > goal:
             m = q.modifiers.new("d", "DECIMATE"); m.ratio = goal / t
             bpy.ops.object.select_all(action="DESELECT"); q.select_set(True)
