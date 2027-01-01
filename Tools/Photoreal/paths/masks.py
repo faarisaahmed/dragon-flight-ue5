@@ -1,7 +1,8 @@
 """The rules of track.py as maps for the game, one pair for each settlement and camp.   python3 masks.py [ids ...]   (numpy, PIL; a few seconds each) -> Data/Photoreal/Materials/PT_masks/
   <id>_A.png  R mud (PT_Mud)   G washed (PT_Wash)   B edge: .5 on the line between turf and bare earth, 1 a metre inside, 0 a metre outside   A damp
   <id>_B.png  R depth under the turf / 0.25 m   G pool: 1 water after common rain, .5 only after heavy rain   B how many walk here   A trampled grass (PT_Trample, no clumps of grass above .5)
-PT_Earth is what is left of the bare ground. North is up; masks.json has centre, size and metres per pixel. No sods, prints or stones: those come from decals and instances, by the same rules."""
+PT_Earth is what is left of the bare ground. North is up; masks.json has centre, size and metres per pixel of every map. Places wider than 300 m come in tiles of 300 m on one lattice, 0.146 m a pixel, only where there are ways
+or trodden yards (<id>_<column>_<row>_A.png); neighbours fit without a seam. Run again after every change of the height map or of Paths.json. No sods, prints or stones: those come from decals and instances, by the same rules."""
 import json
 import math
 import os
@@ -64,25 +65,44 @@ def standing(t, B, x, z, span, px, bare, tile=120., c=.15):
     return out
 
 
+TILE, ROOM = 300., 32.                                                                       # metres of a tile; and how far round it the land is looked at, so that neighbours agree
+
+
 def one(name, x, z, span, B, camp=None):
-    t0 = time.time(); px = 2048 if span <= 560 else 4096; S, tags = T.ways(x, z, span); drag = T.drag_road(x, z, span); G = yards(x, z, span)
+    t0 = time.time(); px = 2048; wide = span + 2 * ROOM; S, tags = T.ways(x, z, wide); drag = T.drag_road(x, z, wide); G = yards(x, z, wide)
     if camp is not None:
         a = np.asarray(Image.open(camp).convert("RGB"), "f4") / 255; q = T.Grid(x, z, 160., a.shape[0]); q.a = np.maximum(a[..., 0] * .75, a[..., 1]); X, Z = G.xz(); G.a = np.maximum(G.a, np.where((np.abs(X - x) < 79) & (np.abs(Z - z) < 79), q.at(X, Z), 0)).astype("f4")
-    t = T.Track(x, z, span, B, S, tags, lambda p, q: np.where((np.abs(p - x) < span / 2 - 1) & (np.abs(q - z) < span / 2 - 1), G.at(p, q), 0), drag); A, C = np.zeros((px, px, 4), "u1"), np.zeros((px, px, 4), "u1"); g = (np.arange(px) + .5) * span / px; u = lambda v: (np.clip(v, 0, 1) * 255 + .5).astype("u1")  # noqa: E731
+    t = T.Track(x, z, wide, B, S, tags, lambda p, q: np.where((np.abs(p - x) < wide / 2 - 1) & (np.abs(q - z) < wide / 2 - 1), G.at(p, q), 0), drag); A, C = np.zeros((px, px, 4), "u1"), np.zeros((px, px, 4), "u1"); g = (np.arange(px) + .5) * span / px; u = lambda v: (np.clip(v, 0, 1) * 255 + .5).astype("u1")  # noqa: E731
     for k in range(0, px, 128):
         X, Z = np.meshgrid(x - span / 2 + g, z - span / 2 + g[k:k + 128]); F = {a: b.reshape(X.shape) for a, b in t.at(X, Z).items()}; on = T.smooth(-F["d"], -.25, .05); A[k:k + 128] = np.stack([u(F["mud"] * on), u(F["wash"] * on), u(.5 - F["d"] / 2), u(F["damp"] * on)], -1); C[k:k + 128] = np.stack([u(F["depth"] / .25), u(F["pool"]), u(F["use"] * (F["d"] < 1)), u(T.smooth(T.TRAMPLE + .25 - F["d"], 0, .4) * F["tread"])], -1)
+    if not (A[..., 2] > 127).any():
+        return None
     C[..., 1] = standing(t, B, x, z, span, px, A[..., 2] > 120)
     for k, a in (("A", A), ("B", C)):
         Image.fromarray(a).save(os.path.join(OUT, f"{name}_{k}.png"), optimize=True)
-    b = A[..., 2] > 127; r = dict(x=round(float(x), 1), z=round(float(z), 1), span_m=round(span, 1), px=px, m_per_px=round(span / px, 3), bare_m2=int(b.sum() * (span / px) ** 2), mud_share=round(float((A[..., 0][b] > 127).mean()), 2), washed_share=round(float((A[..., 1][b] > 127).mean()), 2), pool_m2=int((C[..., 1] > 200).sum() * (span / px) ** 2)); print(name, r, round(time.time() - t0), "s", flush=True); return r
+    b = A[..., 2] > 127; r = dict(files=[f"{name}_A.png", f"{name}_B.png"], x=round(float(x), 1), z=round(float(z), 1), span_m=round(span, 1), px=px, m_per_px=round(span / px, 3), bare_m2=int(b.sum() * (span / px) ** 2), mud_share=round(float((A[..., 0][b] > 127).mean()), 2), washed_share=round(float((A[..., 1][b] > 127).mean()), 2), pool_m2=int((C[..., 1] > 200).sum() * (span / px) ** 2)); print(name, r, round(time.time() - t0), "s", flush=True); return r
+
+
+def place(k, N, B):
+    """-> the maps of one place: one, or tiles of 300 m"""
+    a = np.array([q[:2] for q in N]); lo, hi = np.floor(a.min(0) - 20), np.ceil(a.max(0) + 20); span = float(max(hi - lo))
+    for f in os.listdir(OUT):
+        if f.startswith(k + "_") and f.endswith(".png"):
+            os.remove(os.path.join(OUT, f))
+    if span <= TILE:
+        return [one(k, *np.round((lo + hi) / 2), span + 1, B)]
+    n = [int(math.ceil(q / TILE)) for q in hi - lo]; at = np.round((lo + hi) / 2 - np.array(n) * TILE / 2); out = []
+    for j in range(n[1]):
+        for i in range(n[0]):
+            out.append(one(f"{k}_{i:02d}_{j:02d}", at[0] + (i + .5) * TILE, at[1] + (j + .5) * TILE, TILE, B))
+    return [q for q in out if q]
 
 
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True); f = os.path.join(OUT, "masks.json"); J = json.load(open(f)) if os.path.exists(f) else dict(note=__doc__, places={}); J["note"] = __doc__; B = Map(); want = sys.argv[1:]; P = json.load(open(os.path.join(T.WORLD, "Paths.json")))["settlements"]
     for k, s in P.items():
-        if want and k not in want:
-            continue
-        a = np.array([q[:2] for q in s["nodes"]]); lo, hi = a.min(0) - 20, a.max(0) + 20; J["places"][k] = one(k, *((lo + hi) / 2), float(max(hi - lo)), B)
+        if not want or k in want:
+            J["places"][k] = place(k, s["nodes"], B)
     if not want or "camp_lundr" in want:
-        J["places"]["camp_lundr"] = one("camp_lundr", 4230., 6962., 200., B, os.path.join(T.ROOT, "Data", "World", "CampWear_camp_lundr.png"))
-    json.dump(J, open(f, "w"), indent=1)
+        J["places"]["camp_lundr"] = [one("camp_lundr", 4230., 6962., 200., B, os.path.join(T.ROOT, "Data", "World", "CampWear_camp_lundr.png"))]
+    json.dump(J, open(f, "w"), indent=1); print(sum(len(q) for q in J["places"].values()), "maps of", len(J["places"]), "places", flush=True)

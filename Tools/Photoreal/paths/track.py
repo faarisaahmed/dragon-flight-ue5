@@ -113,7 +113,7 @@ class Track:
         # ---- for each cell of 4 m the ways that come near it
         s.gx, s.gz = x - span / 2 - 16, z - span / 2 - 16; s.gn = int((span + 32) / CELL) + 1; L = [[] for _ in range(s.gn * s.gn)]
         for i, q in enumerate(S):
-            m = max(q[4], q[5]) * 1.4 + 1.6; i0, i1 = (int(np.clip((v - s.gx) // CELL, 0, s.gn - 1)) for v in (min(q[0], q[2]) - m, max(q[0], q[2]) + m)); j0, j1 = (int(np.clip((v - s.gz) // CELL, 0, s.gn - 1)) for v in (min(q[1], q[3]) - m, max(q[1], q[3]) + m))
+            m = max(q[4], q[5]) * 1.9 + 1.6; i0, i1 = (int(np.clip((v - s.gx) // CELL, 0, s.gn - 1)) for v in (min(q[0], q[2]) - m, max(q[0], q[2]) + m)); j0, j1 = (int(np.clip((v - s.gz) // CELL, 0, s.gn - 1)) for v in (min(q[1], q[3]) - m, max(q[1], q[3]) + m))
             for j in range(j0, j1 + 1):
                 for k in range(i0, i1 + 1):
                     L[j * s.gn + k].append(i)
@@ -142,7 +142,7 @@ class Track:
     def near(s, x, z):
         """-> signed distance to the edge of the nearest way (negative on it), its half width, the signed way to its middle line, its direction, how many walk there 0..1, side track, cart"""
         n = len(x); D, W_, LAT, U, DX, DZ, SD, CT = (np.full(n, v, "f8") for v in (9., .3, 9., 0., 1., 0., 0., 0.)); i, j = ((v // CELL).astype(int) for v in (x - s.gx, z - s.gz)); ok = (i >= 0) & (j >= 0) & (i < s.gn) & (j < s.gn); C = np.full((n, CAND), -1, np.int32); C[ok] = s.cand[j[ok] * s.gn + i[ok]]; wx, wz = s.warp(x, z); xw = x + wx + (noise(x, z, 3.1, 11) - .5) * .62 + (noise(x, z, 1.05, 12) - .5) * .30; zw = z + wz + (noise(x, z, 3.1, 13) - .5) * .62 + (noise(x, z, 1.05, 14) - .5) * .30
-        mod = .70 + .62 * noise(x, z, 6.3, 21) + .16 * (noise(x, z, 2.1, 22) - .5)                                       # wide where people pass each other, narrow where they do not
+        mod = .70 + .62 * noise(x, z, 6.3, 21) + .16 * (noise(x, z, 2.1, 22) - .5); mod = mod * (.66 + .66 * noise(x, z, 31., 23))                                       # wide where people pass each other, narrow where they do not, and both change along the way
         for k in range(CAND):
             q = np.nonzero(C[:, k] >= 0)[0]
             if not len(q):

@@ -7,6 +7,8 @@ pile as the walls (crag.py), one mesh for every 180 m of ground; and on the gree
  build   Data/Photoreal/Cliffs/crust_<i>_<j>.glb  (tiles that are already newer than the plan are kept)
  place   into cliff_placements.json as set `crust` (x, z = middle of the tile, base 0, yaw 0: heights are the world's); the ground under the skin is let down by LOW metres in both height maps, so that
          nothing of the painted land shows through. A second run puts the old ground back first (_cache/terrain/crust_undo.npz).
+The small breaks are kept low (fine .1, big .45) and flat faces strong (flat .8), with sharp edges (crease .92): as deep as on the great walls they were finer than the triangles here, and the rock looked like crumpled paper. Beds and clefts carry the form.
+CRUST_TRY='{"fine": .3, ...}' with CLIFFS_LOOK=<folder> draws quick pictures of one tile with other values and writes no .glb.
 The skin dives under the turf along a ragged edge; a fall's bed is cut into it. Metres; Blender axes inside (x east, y north = -z of the world, z up)."""
 import json
 import os
@@ -141,7 +143,7 @@ def shape(w, x, y):
         E[k] = np.maximum(E[k], E[k - 1] + 1.2)
     # every bed a riser and a ledge that comes and goes
     E_ = np.concatenate([np.full((1, *base.shape), -60., "f4"), E]); k = np.clip((base[None] >= E_).sum(0) - 1, 0, len(E_) - 2); a = np.take_along_axis(E_, k[None], 0)[0]; h = np.take_along_axis(E_, k[None] + 1, 0)[0] - a; u = np.clip((base - a) / h, 0, 1); idx = np.array([-1] + [q[0] for q in fl])[k]
-    q1, q2 = noise(X + 41. * idx, Z - 23. * idx, 38, 5401, 2), noise(X - 17. * idx, Z + 61. * idx, 62, 5402, 2); b = np.clip(.60 + .16 * q1, .3, .85); g = np.where(u < b, .20 * u / b, .20 + .80 * (u - b) / (1 - b)); T = base + np.clip((g - u) * h * np.clip(.80 + .6 * q2, 0, 1.1), -3.2, 3.2)
+    q1, q2 = noise(X + 41. * idx, Z - 23. * idx, 38, 5401, 2), noise(X - 17. * idx, Z + 61. * idx, 62, 5402, 2); b = np.clip(.60 + .16 * q1, .3, .85); g = np.where(u < b, .20 * u / b, .20 + .80 * (u - b) / (1 - b)); o_ = json.loads(os.environ.get("CRUST_TRY", "{}")).get("step", 1.6); T = base + np.clip((g - u) * h * np.clip(.80 + .6 * q2, 0, 1.1) * o_, -3.2 * o_, 3.2 * o_)
     # gullies down it and noses between them
     T = T + sm(.7, 1.3, sl) * (2.2 * f(34, 1, 2) + .8 * f(12, 2, 2) - 2.6 * np.clip(1 - np.abs(f(58, 3, 2)) / .16, 0, 1) * sm(-.2, .3, f(120, 4, 1)))
     # its edge against the turf: tongues of grass run up into it, ribs of rock come out below
@@ -183,7 +185,7 @@ def build(w, name, dens, guano, log=print):
     import strata as X_
     from geo import ss
     from strata import T as t_
-    t0 = time.time(); cx, cz, rock, scarps = w.tiles[name]; h, st, m = .42 if dens > 1.2 else .6 if dens > .7 else .75, .5, 3.; n = int((TILE + 2 * m) / st) + 1; lo = np.array([cx - TILE / 2 - m, -cz - TILE / 2 - m]); x, y = np.meshgrid(lo[0] + np.arange(n) * st, lo[1] + np.arange(n) * st, indexing="ij")
+    t0 = time.time(); cx, cz, rock, scarps = w.tiles[name]; o_ = json.loads(os.environ.get("CRUST_TRY", "{}")); dens = dens * o_.get("dens", 1.); h, st, m = .42 if dens > 1.2 else .6 if dens > .7 else .75, .5, 3.; n = int((TILE + 2 * m) / st) + 1; lo = np.array([cx - TILE / 2 - m, -cz - TILE / 2 - m]); x, y = np.meshgrid(lo[0] + np.arange(n) * st, lo[1] + np.arange(n) * st, indexing="ij")
     T, base, lin, r, fl, E, want = shape(w, x, y); gone = ndi.distance_transform_edt(~want) * st
     if not want.any() or (T > lin - .3).sum() * st * st < 60:
         return None
@@ -193,8 +195,8 @@ def build(w, name, dens, guano, log=print):
         def S(s, p):
             d = s.S0(p); d = d + .030 * s.N.fbm(p * 1.9, 3, 90) * 2 * ss(.6, .1, d.abs()); d = torch.maximum(d, -(s.M(p) + THICK)); i, j = s.A_.i(p[:, 0], p[:, 1]); d = torch.maximum(d, s.A_.a[i, j])
             return torch.maximum(d, torch.maximum((p[:, 0] - (cx)).abs(), (p[:, 1] + cz).abs()) - (TILE / 2 + 1.5))
-    sd = forms.solid(T_, lo, st, z0, z1, 1.0 if z1 - z0 > 170 else .5); flows_ = [(q[1], *q[2:]) for q in fl]; K = Skin(sd, flows_, 4141, zmin=z0 - 50, scale=.6, col=.85, cleft=.8, seam=1.5, facets="soft", dev=2.8); K.A_ = M.Map(gone - 7., lo, st)
-    K.crease = .72 if dens > 1.6 else .5; K.C = X_.Contacts(lo, st, t_(np.concatenate([E, np.full((1, *E.shape[1:]), 9e3, "f4")]))); K.Cm = M.Map(np.concatenate([np.full((1, *E.shape[1:]), -99.), E, np.full((1, *E.shape[1:]), 9e3)]), lo, st)
+    sd = forms.solid(T_, lo, st, z0, z1, 1.0 if z1 - z0 > 170 else .5); flows_ = [(q[1], *q[2:]) for q in fl]; K = Skin(sd, flows_, 4141, zmin=z0 - 50, scale=o_.get("scale", .6), col=.85, cleft=o_.get("cleft", .9), seam=o_.get("seam", 2.2), facets=o_.get("facets", "soft"), dev=o_.get("dev", 3.)); K.A_ = M.Map(gone - 7., lo, st); K.fine, K.big = K.fine * o_.get("fine", .1), K.big * o_.get("big", .45); K.flat = o_.get("flat", .8)
+    K.crease = o_.get("crease", .92 if dens > 1.6 else .8); K.C = X_.Contacts(lo, st, t_(np.concatenate([E, np.full((1, *E.shape[1:]), 9e3, "f4")]))); K.Cm = M.Map(np.concatenate([np.full((1, *E.shape[1:]), -99.), E, np.full((1, *E.shape[1:]), 9e3)]), lo, st)
     ln = [np.random.default_rng(q[0]) for q in fl] + [np.random.default_rng(1)]; a = np.array([(r_.uniform(0, 6.28), r_.uniform(.05, .2)) for r_ in ln]); K.lean = t_(np.stack([np.cos(a[:, 0]) * a[:, 1], np.sin(a[:, 0]) * a[:, 1]], 1)); K.z0 = t_(np.array([z0] + [q[1] for q in fl]))
     b = make.Build(name, 4141); b.ground = None; ground = lambda x_, y_: low_of(w, np.asarray(x_), -np.asarray(y_))  # noqa: E731
     P, Q = X_.contour(K.S, np.array([*lo, z0]), np.array([lo[0] + TILE + 2 * m, lo[1] + TILE + 2 * m, z1]), h, log=lambda *a: None); F = X_.tris(P, Q); P, F, _ = X_.biggest(P, F, 400); F = M.crumbs(P, F, 500)
@@ -222,6 +224,8 @@ def build(w, name, dens, guano, log=print):
         mz = float(np.median(T[want])); a_ = np.gradient(G(base, 20)); u = -np.array([a_[0][n // 2, n // 2], a_[1][n // 2, n // 2]]); u = u / max(np.hypot(*u), 1e-6); g_ = lambda x_, y_: ground(np.asarray(x_) + cx, np.asarray(y_) - cz); cams = []  # noqa: E731
         for r_, t in ((190, .4), (170, -.6), (80, .1)):
             c, v = np.cos(t), np.sin(t); e = np.array([u[0] * c - u[1] * v, u[0] * v + u[1] * c]) * r_; cams.append(((*e, max(float(g_(e[:1], e[1:])[0]) + 8, mz + 5)), (0., 0., float(g_([0.], [0.])[0])), 50))
+        if o_.get("cams"):                                                       # [eye x, z, height, aim x, z, height, lens] in the world's own metres
+            cams = [((e[0] - cx, cz - e[1], e[2]), (e[3] - cx, cz - e[4], e[5]), e[6]) for e in o_["cams"]]
         M.look(b, cams, g_); return area
     for q in b.parts:
         q["P"] = q["P"] - t_(np.array([cx, -cz, 0.]))
@@ -248,7 +252,7 @@ def main():
             if size[a_] > most[a_] and not only:
                 continue
             if only or not (os.path.exists(f) and (n not in w.redo or os.path.getmtime(f) > os.path.getmtime(PLAN))):
-                d = np.hypot(w.tiles[n][0] - 200, w.tiles[n][1] + 2200); build(w, n, q[4] * (np.clip(1100 / d, .4, 2.) if q[4] > 1 else 1), q[6])          # finest round the harbour
+                d = np.hypot(w.tiles[n][0] - 200, w.tiles[n][1] + 2200); build(w, n, q[4] * (np.clip(1100 / d, .4, 2.) * np.clip(1900 / d, 1.2, 2.5) if q[4] > 1 else 1.3), q[6])          # finest round the harbour
             size[a_] += os.path.getsize(f) / 1e6 if os.path.exists(f) else 0
         print({k: round(v) for k, v in size.items()}, "MB")
         print("built in", round(time.time() - t0), "s")

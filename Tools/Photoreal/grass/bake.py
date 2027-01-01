@@ -71,6 +71,20 @@ def per(T, n, seed):
     return f
 
 
+def hum(T, n, seed, spread=.45):
+    """noise that repeats after T, about n hills across, with no direction of its own: waves from all sides. per() above lies on a grid, and from the air one sees its squares"""
+    r = np.random.default_rng(seed); W = []
+    while len(W) < 28:
+        a, q = r.uniform(0, 2 * math.pi), n * .62 * r.uniform(1 - spread, 1 + spread); k = (round(q * math.cos(a)), round(q * math.sin(a)))
+        if k != (0, 0):
+            W.append((*k, r.uniform(0, 2 * math.pi), 1 / max(math.hypot(*k), 1) ** .5))
+    s = math.sqrt(sum(w[3] ** 2 for w in W) / 2)
+
+    def f(x, y):
+        x, y = np.asarray(x, "f8") * 2 * math.pi / T, np.asarray(y, "f8") * 2 * math.pi / T; v = sum(w * np.cos(a * x + b * y + p) for a, b, p, w in W) / s; return .5 + .5 * np.tanh(v * .62)
+    return f
+
+
 def put(name, x, y, z, yaw, s, sz, col, nrm=(0, 0, 1)):
     o = bpy.data.objects.new("c", C.lib(name, NT)); bpy.context.scene.collection.objects.link(o); o.matrix_world = Matrix.Translation((x, y, z)) @ Vector((0, 0, 1)).rotation_difference(Vector(nrm).normalized()).to_matrix().to_4x4() @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Diagonal((s, s, sz, 1)); o.color = (*col, 1); o["flat"] = float(name == "mat")
 
@@ -162,23 +176,23 @@ def grid(T, st, rng):
 
 
 def b_nap(a):
-    """pasture on easy ground: tussocks and hollows, old growth on the lumps, short grass in between, sheep paths a foot wide"""
-    T = 24.; rng = np.random.default_rng(8); l1, l2, l3 = per(T, 26, 1), per(T, 11, 2), per(T, 5, 3); w1, w2 = per(T, 3, 5), per(T, 9, 6); path = lambda x, y: np.clip(1 - np.abs(w1(x, y) + .16 * (w2(x, y) - .5) - .52) / .011, 0, 1)  # noqa: E731
+    """pasture on easy ground: tussocks and hollows of 0.7 to 5 m that run into each other, high in some places and hardly there in others, old growth on the lumps, short grass in between, sheep paths a foot wide"""
+    T = 24.; rng = np.random.default_rng(8); l1, l2, l3, l4 = hum(T, 22, 1, .6), hum(T, 11, 2, .6), hum(T, 4, 3), hum(T, 42, 4, .6); w1, w2 = per(T, 3, 5), per(T, 9, 6); path = lambda x, y: np.clip(1 - np.abs(w1(x, y) + .16 * (w2(x, y) - .5) - .52) / .011, 0, 1)  # noqa: E731
     sm = lambda v, p, q: np.clip((v - p) / (q - p), 0, 1) ** 2 * (3 - 2 * np.clip((v - p) / (q - p), 0, 1))  # noqa: E731
-    hf = lambda x, y: .17 * sm(l1(x, y), .35, .75) * (.4 + 1.2 * l2(x, y)) + .10 * l2(x, y) - .07 * path(x, y)  # noqa: E731
-    ground(T, hf, based, 900, .5); X, Y = grid(T, .35, rng); lump, m, r = l1(X, Y), l3(X, Y) * .6 + l2(X, Y) * .4, rng.random(len(X)); K = np.where(lump > .60, np.where(m + .3 * (r - .5) > .52, "old", "meadow"), np.where(lump > .38, "pasture", "lawn")); p = path(X, Y); o = p < .25 + .5 * r; X, Y, K, p = X[o], Y[o], K[o], p[o]
+    hf = lambda x, y: (.13 * sm(l1(x, y), .15, 1.) + .05 * l4(x, y)) * (.25 + 1.5 * sm(l3(x, y), .1, .9)) + .15 * l2(x, y) - .05 * path(x, y)  # noqa: E731
+    ground(T, hf, based, 900, .5); X, Y = grid(T, .35, rng); m, r = l3(X, Y) * .6 + l2(X, Y) * .4, rng.random(len(X)); lump = l1(X, Y) * .75 + .25 * r; K = np.where(lump > .64, np.where(m + .3 * (r - .5) > .52, "old", "meadow"), np.where(lump > .38, "pasture", "lawn")); p = path(X, Y); o = p < .25 + .5 * r; X, Y, K, p = X[o], Y[o], K[o], p[o]
     m = 620; tx, ty = rng.random(m) * T, rng.random(m) * T; q = l2(tx, ty) > .5; X, Y, K, p = np.r_[X, tx[q]], np.r_[Y, ty[q]], np.r_[K, np.repeat("tuft", q.sum())], np.r_[p, 0 * tx[q]]; e = .15
-    pasture(T, 3, K, X, Y, hf, lambda x, y: (float(hf(x - e, y) - hf(x + e, y)) / e / 2, float(hf(x, y - e) - hf(x, y + e)) / e / 2), gap=1 - .5 * p); maps("pl_sward_nap", T, a, ((.05, .5), (.15, 1.)), 1.2)
+    pasture(T, 3, K, X, Y, hf, lambda x, y: (float(hf(x - e, y) - hf(x + e, y)) / e / 2, float(hf(x, y - e) - hf(x, y + e)) / e / 2), gap=1 - .5 * p); maps("pl_sward_nap", T, a, ((.05, .45), (.15, .55), (.40, .45)), 1.1)
 
 
 def b_brae(a):
     """a steep pasture, trodden into steps along its contour (v = up the slope): grass hangs over the edge of each, dark under it, broken and forked"""
-    T = 48.; rng = np.random.default_rng(9); n5, n1, n2, n3, n4, l1, l2 = per(T, 71, 7), per(T, 7, 1), per(T, 19, 2), per(T, 5, 3), per(T, 40, 4), per(T, 58, 5), per(T, 13, 6)
-    ph = lambda x, y: (y / T * 34 + 3.4 * n1(x, y) + 2.2 * n2(x, y) + .75 * n4(x, y) + .35 * n5(x, y)) % 1.; on = lambda x, y: np.clip((n2(x, y) * .30 + n3(x, y) * .2 + n4(x, y) * .3 + n5(x, y) * .2 - .47) / .13, 0, 1)  # noqa: E731
+    T = 48.; rng = np.random.default_rng(9); n5, n1, n2, n3, n4, l1, l2 = (hum(T, q, s, .6) for q, s in ((71, 7), (7, 1), (19, 2), (5, 3), (40, 4), (52, 5), (13, 6)))
+    ph = lambda x, y: (y / T * 34 + 2.8 * n1(x, y) + 1.3 * n2(x, y) + .34 * n4(x, y) + .12 * n5(x, y)) % 1.; on = lambda x, y: np.clip((n2(x, y) * .35 + n3(x, y) * .25 + n4(x, y) * .25 + n5(x, y) * .15 - .47) / .17, 0, 1)  # noqa: E731
     rise = lambda x, y: np.clip(1 - np.abs(ph(x, y) - .14) / .14, 0, 1) * on(x, y)  # noqa: E731        the riser, a hand wide, under the lip of the next step
     hf = lambda x, y: on(x, y) * (.28 * np.clip((ph(x, y) - .14) / .10, 0, 1) - .28 * np.clip((ph(x, y) - .24) / .76, 0, 1)) + .12 * l1(x, y) + .10 * l2(x, y)  # noqa: E731
     ground(T, hf, based, 1200, .5); X, Y = grid(T, .37, rng); r = rng.random(len(X)); q, w, lump = rise(X, Y), l2(X, Y), l1(X, Y); f = ph(X, Y); K = np.where((f > .24) & (f < .52) & (on(X, Y) > .5), np.where(w + .3 * (r - .5) > .58, "old", "meadow"), np.where(lump * .6 + r * .4 > .62, "meadow", np.where(w < .42, "lawn", "pasture"))); o = q < .10 + .5 * r * r; e = .15
-    pasture(T, 4, K[o], X[o], Y[o], hf, lambda x, y: (float(hf(x - e, y) - hf(x + e, y)) / e / 2, float(np.clip(hf(x, y - e) - hf(x, y + e), -.2, .2)) / e / 2 - .25), gap=1 - .6 * q[o]); maps("pl_sward_brae", T, a, ((.06, .4), (.18, 1.)), .75)
+    pasture(T, 4, K[o], X[o], Y[o], hf, lambda x, y: (float(hf(x - e, y) - hf(x + e, y)) / e / 2, float(np.clip(hf(x, y - e) - hf(x, y + e), -.2, .2)) / e / 2 - .25), gap=1 - .6 * q[o]); maps("pl_sward_brae", T, a, ((.08, .4), (.20, .6), (.45, .4)), .8)
 
 
 def main():

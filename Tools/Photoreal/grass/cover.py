@@ -33,7 +33,8 @@ def field():
 
 
 def noise(x, z, wl, seed=0):
-    x, z = np.asarray(x, "f8") / wl + seed * 17.3, np.asarray(z, "f8") / wl + seed * 5.1; i, j = np.floor(x), np.floor(z); u, v = x - i, z - j; u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
+    x, z = np.asarray(x, "f8"), np.asarray(z, "f8"); a, b = math.cos(seed * 1.7 + .5), math.sin(seed * 1.7 + .5); x, z = (x * a + z * b) / wl + seed * 17.3, (z * a - x * b) / wl + seed * 5.1                # each turned its own way: one sees no rows and squares from above
+    i, j = np.floor(x), np.floor(z); u, v = x - i, z - j; u, v = u * u * (3 - 2 * u), v * v * (3 - 2 * v)
     h = lambda a, b: np.modf(np.abs(np.sin(a * 127.1 + b * 311.7) * 43758.5453))[0]  # noqa: E731
     return ((h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v).astype("f4")
 
@@ -86,21 +87,26 @@ def eye(cam):
     M = 2 * np.array([b - a, c - a]); p = np.linalg.solve(M, [b @ b - a @ a, c @ c - a @ a]); return float(p[0]), float(-p[1]), cam[2]
 
 
-def choose(x, z, G, rng, long=0., wall=None, rank=1.):
+def choose(x, z, G, rng, long=0., wall=None, rank=1., lost=None):
     """-> kind (index into KINDS; -1: no grass here), height factor. G: lowland.low(..., surface='tint') at the points"""
     n = len(x); v = lambda k: np.asarray(G[k].v, "f4") * np.ones(n, "f4")  # noqa: E731
     r = rng.random((5, n)); p2 = noise(x, z, 1.3, 8) * .6 + r[4] * .4; f = noise(x, z, 3.2, 3) * .55 + noise(x, z, 9., 4) * .45; q = noise(x, z, 1.4, 51) * .55 + noise(x, z, 4.6, 52) * .45; g = noise(x, z, 2.3, 53) * .6 + noise(x, z, .7, 54) * .4
-    no = (v("beach") > .35) | (v("cover") > .25) | (v("lip") > .5) | (v("slope") > .98) | ((v("hag") > .4) & (r[0] < .8)) | (v("stony") * .85 > r[1]) | (v("bog") > p2) | (v("heath") > p2)
+    drain = v("lip") * (1 - v("river")); rocks = noise(x, z, 1.1, 55) * .6 + noise(x, z, .45, 56) * .4; gap = np.zeros(n, bool) if lost is None else lost                     # stones show in patches of a stride, the turf between them stays whole
+    other = ((v("bog") > p2) | (v("heath") > p2)) & ~gap
+    no = (v("beach") > .35) | (v("cover") > .25) | (v("lip") * v("river") > .5) | (v("slope") > .98) | ((v("hag") > .4) & (r[0] < .8)) | (v("stony") * .78 > rocks) | other | ((drain > .8) & (noise(x, z, 1.7, 57) > .56))
     grazed = ((v("home") > .5) | (v("graze") > p2)) & (long <= f); dry = v("dry"); K = list(KINDS)
     k = np.where(grazed, np.where(q < .50, K.index("lawn"), K.index("pasture")), np.where(q < .52, K.index("pasture"), K.index("meadow"))); k = np.where((dry + (g - .5) * 1.3 > .80) & ~(v("home") > .5), K.index("old"), k); k = np.where((g > .74) & grazed & (r[2] < .5), K.index("old"), k)
     hi = .72 + .62 * noise(x, z, .95, 31)
+    some = (k == K.index("lawn")) & (r[1] < .38); k = np.where(some, K.index("pasture"), k); hi = np.where(some, hi * .62, hi)                     # no bite is like the next: a lawn of one height is a green skin from 30 m
+    thinly = gap | (v("stony") > .25); k = np.where(thinly & (k != K.index("old")), np.where(r[2] < .6, K.index("lawn"), K.index("pasture")), k); hi = np.where(thinly, hi * np.where(k == K.index("lawn"), .8, .6), hi)          # where heather or moss found no hold, or stones lie close under it: thin short turf, never a bare patch
+    edge = (drain > .12) & (drain < .97); long_ = edge & (r[2] < .75); k = np.where(long_, np.where(g > .55, K.index("old"), np.where(r[3] < .55, K.index("rough"), K.index("meadow"))), k); hi = np.where(long_, .55 + .40 * r[0], hi)          # nobody mows a ditch: it hangs full of long grass
     if wall is not None:
         w = wall > .35 + .4 * r[3]; k = np.where(w & (r[2] < .85 * rank), np.where(g > .62, K.index("old"), K.index("rough")), k); hi = np.where(w, .7 + .5 * r[0], hi)
     return np.where(no, -1, k), hi
 
 
-def lay(NT, L, cam, head, ask, tint, reach=260., wide=62., bare=None, walls=None, soft=None, keep=None, long=0., rank=1., near=1e9, seed=11, calm=1., other=None):
-    """tint: (image, x0, y0, span) with the ground's own colour. bare, walls, soft: functions of (x, z) -> 0..1. near: beyond this distance no clumps (pictures from the air)"""
+def lay(NT, L, cam, head, ask, tint, reach=260., wide=62., bare=None, walls=None, soft=None, keep=None, long=0., rank=1., near=1e9, seed=11, calm=1., other=None, lost=None):
+    """tint: (image, x0, y0, span) with the ground's own colour. bare, walls, soft: functions of (x, z) -> 0..1. near: beyond this distance no clumps (pictures from the air). lost: a function of (x, z): True where a tile of heather or moss was left out"""
     t0 = time.time(); rng = np.random.default_rng(seed); x0, z0, h0 = cam; hd = math.radians(head); cw = math.cos(math.radians(wide)); up = max(h0 - L.z(x0, z0), 0.); F = field(); names = list(KINDS); got = {}; sc = bpy.context.scene.collection
     inn = lambda x, z, m: ((x - x0) * math.sin(hd) - (z - z0) * math.cos(hd)) > cw * np.hypot(x - x0, z - z0) - m  # noqa: E731
 
@@ -120,7 +126,7 @@ def lay(NT, L, cam, head, ask, tint, reach=260., wide=62., bare=None, walls=None
         b = bare(X, Z) if bare else 0 * X; o = b < rng.uniform(.10, .62, len(X)); X, Z, b = X[o], Z[o], b[o]
         if keep:
             o = np.array([bool(keep(a, d)) for a, d in zip(X, Z)], bool); X, Z, b = X[o], Z[o], b[o]
-        G = ask(X, Z); k, hi = choose(X, Z, G, rng, long, walls(X, Z) if walls else None, rank); q = np.clip(soft(X, Z), 0, 1) if soft else 0 * X; low = 1 - .45 * q * calm; k = np.where((q > .55) & (k != names.index("rough")) & (k >= 0) & (rng.random(len(k)) < q), names.index("lawn"), k); o = k >= 0
+        G = ask(X, Z); k, hi = choose(X, Z, G, rng, long, walls(X, Z) if walls else None, rank, lost(X, Z) if lost else None); q = np.clip(soft(X, Z), 0, 1) if soft else 0 * X; low = 1 - .45 * q * calm; k = np.where((q > .55) & (k != names.index("rough")) & (k >= 0) & (rng.random(len(k)) < q), names.index("lawn"), k); o = k >= 0
         plant(X[o], Z[o], k[o], (hi * low)[o], lod)
         # the dark tufts the sheep leave, in companies
         n = int((2 * hi_) ** 2 * 1.5); x, z = x0 + rng.uniform(-hi_, hi_, n), z0 + rng.uniform(-hi_, hi_, n); r = np.hypot(x - x0, z - z0); o = (r > lo) & (r < hi_) & inn(x, z, .5) & (noise(x, z, 2.7, 61) * .6 + noise(x, z, .9, 62) * .4 > .50); x, z = x[o], z[o]

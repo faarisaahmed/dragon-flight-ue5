@@ -81,8 +81,8 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False):
     water = ramp(d - half, .25, -.3) * river
     tr = ramp(c.abs((M["track"] * 255. - 128.) / 8.) + h_(g2) * .20, .34, .12) * ramp(f2 + h_(g1) * .5 + h_(m1) * .4, .38, .50) * (1. - lip)
     # sheep walks on the steeper braes, half a metre of height between them
-    wk = c.frac(z / .62 + h_(m2) * 5. + h_(f1) * 1.3)
-    brae = ramp(slope, .42, .56) * ramp(slope, 1.05, .80) * ramp(f3 + h_(m3) * .8, .42, .56)
+    wk = c.frac(z / .62 + h_(b[2]) * 3. + h_(m1) * .6)                                                 # slow noise only: finer noise cut the steps up into green spikes
+    brae = ramp(slope, .42, .56) * ramp(slope, 1.05, .80) * ramp(b[3] + h_(b[1]) * .5, .36, .60)
     step = ramp(wk, .0, .30) * ramp(wk, 1., .55)
     # hags, hummocks
     H = c.tex(os.path.join(GR, "Low", "T_LowHag.png"), x / 64. + h_(b[2]) * .05 + h_(m1) * .006, y / 64. + h_(b[1]) * .05 + h_(m2) * .006)

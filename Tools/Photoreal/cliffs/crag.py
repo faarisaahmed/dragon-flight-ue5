@@ -62,7 +62,7 @@ KINDS = {  # share of the coarse breaks, of the fine ones, texture set
 class Crag:
     """sdf: (array, lo, step), < 0 inside. flows: [(top, kind, tone, mauve, red band m)] bottom up. scale: 1 for a rock of 250 m, less for smaller ones. shelves: [(x, y, z, a, b, turn)]"""
     def __init__(s, sdf, flows, seed, ground=None, shelves=(), dip=(.03, .02), zmin=-4., wob=1.6, scale=1., col=1.15, cleft=1., seam=1., calm=None, facets=False, dev=2.4):
-        s.facets, s.dev, s.dip = facets, dev, dip
+        s.facets, s.dev, s.dip, s.flat = facets, dev, dip, .36
         s.M, s.fl, s.seed, s.ground, s.shelves, s.zmin, s.sc, s.cw, s.cleft, s.seam = M.Field(*sdf), flows, seed, ground, shelves, zmin, scale, col, cleft, seam; s.calm = M.Field(*calm) if calm else None
         s.N = Noise(seed); a, lo, st = sdf; s.lo, s.hi = np.array(lo, float), np.array(lo) + (np.array(a.shape) - 1) * st; rng = np.random.default_rng(seed)
         s.f = [dict(set=KINDS[k]["set"], tone=t, mauve=m) for _, k, t, m, _ in flows]; s.set = T(np.array([R.ORDER.index(q["set"]) for q in s.f]), torch.long); s.nf = len(flows)
@@ -123,7 +123,7 @@ class Crag:
         if len(m):
             e = s.cut(p[m], d[m], f[m], top[m], bot[m]); e = e - (.5 if s.facets == "fine" else 1.6) * s.sc                       # as much stands out as goes in
             if s.facets:
-                q = s.broken(p[m], f[m]) - d[m]; w = s.dev * s.sc + .5; e = e * (1. if s.facets == "fine" else .85) + (1. if s.facets == "fine" else .36) * w * torch.tanh(q / w)              # flat faces, but never far from the form
+                q = s.broken(p[m], f[m]) - d[m]; w = s.dev * s.sc + .5; e = e * (1. if s.facets == "fine" else .85) + (1. if s.facets == "fine" else s.flat) * w * torch.tanh(q / w)              # flat faces, but never far from the form
             if s.calm is not None:
                 e = e * s.calm(p[m])
             d[m] = d[m] + e

@@ -44,6 +44,7 @@ sys.path.insert(0, os.path.join(TOOLS, "terrain"))
 import fx  # noqa: E402
 import lowland  # noqa: E402
 SW = _mod("sward_cover", "grass", "cover.py")                                    # the grass itself: standing clumps near by ...
+DRAINS = _mod("sward_drains", "grass", "drains.py"); DRAINS.tame(lowland)           # the drains wander, half of them are silted up
 FARG = _mod("sward_far", "grass", "far.py")                                      # ... and what the ground's material shows of it further off. OLDGRASS=1 in the environment: as it was before
 PATHS = _mod("paths_lay", "paths", "lay.py", first=["paths"])                    # trodden ground: its own faces, material, pools, edge and litter by the rules of paths/track.py. OLDPATH=1: as it was before
 
@@ -299,7 +300,7 @@ def land_material(L=None, wet=0., tide=False):
                 t.link(v, b.inputs[k])
         return b
     if not os.environ.get("OLDGRASS"):
-        w, *g = FARG.sward(t, bpy, *inn.values(), sun=AIR["sun"], planted=0. if "--bare" in sys.argv else 56., apart=True); gb = t.new("ShaderNodeBsdfPrincipled"); gb.inputs["Specular IOR Level"].default_value = b.inputs["Specular IOR Level"].default_value; top = over(t, b, w, surface(gb, *g))
+        w, *g = FARG.sward(t, bpy, *inn.values(), sun=AIR["sun"], planted=0. if "--bare" in sys.argv else 56., apart=True, lean=worn); gb = t.new("ShaderNodeBsdfPrincipled"); gb.inputs["Specular IOR Level"].default_value = b.inputs["Specular IOR Level"].default_value; top = over(t, b, w, surface(gb, *g))
     surface(b, *inn.values())
     if worn:
         pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; r = L.wear; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-r.x0 / r.span, 1 + r.z0 / r.span, 0); mp.inputs["Scale"].default_value = (1 / r.span,) * 3; t.link(pos, mp.inputs[0])
@@ -650,7 +651,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
         G = lowland.low(c, fx.X(c, x), fx.X(c, -z), fx.X(c, b), fx.X(c, sl), fx.X(c, np.zeros(x.shape, "f4")), surface=what); G["slope"] = fx.X(c, sl); return G
     old = bool(os.environ.get("OLDGRASS")); n, span = (900, 2 * reach + 12) if old else (900, 2 * max(reach, 300.) + 12); g = (np.arange(n) + .5) / n * span - span / 2; X, Z = np.meshgrid(x0 + g, z0 + g[::-1])
     A = np.concatenate([ask(X[k:k + 100].ravel(), Z[k:k + 100].ravel())["base"].v for k in range(0, n, 100)]).reshape(n, n, 3)
-    im = bpy.data.images.new("ground_tint", n, n, float_buffer=True); im.colorspace_settings.name = "Non-Color"; px = np.ones((n, n, 4), "f4"); px[..., :3] = A; im.pixels.foreach_set(px.ravel()); got = dict(tuft=0, tile=0, clump=0, rank=0)
+    im = bpy.data.images.new("ground_tint", n, n, float_buffer=True); im.colorspace_settings.name = "Non-Color"; px = np.ones((n, n, 4), "f4"); px[..., :3] = A; im.pixels.foreach_set(px.ravel()); got = dict(tuft=0, tile=0, clump=0, rank=0); lost = []
     field = lambda R, x, z: np.clip(R.at(x, z), 0, 1) if R is not None and L.wear is not None else np.zeros(np.shape(x), "f4")  # noqa: E731
     bare = lambda x, z: np.maximum(L.worn(x, z) if wear and L.wear is not None else 0, field(L.floor, x, z))  # noqa: E731
     walls = lambda x, z: field(L.wall, x, z) * (field(L.floor, x, z) < .5)  # noqa: E731
@@ -678,8 +679,8 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
                 c_[:, 0], c_[:, 1], c_[:, 2] = wx - x, wy + z, h - float(H.mean()) + (lift_ * (1 - .97 * t_) - .012 - .07 * t_ if q[0] == "bog" else lift_ - .012 - .11 * np.clip((e - .34) / .16, 0, 1) ** 1.5); me.vertices.foreach_set("co", c_.astype("f4").ravel()); me.update(); M = Matrix.Translation((x, -z, float(H.mean())))
             else:
                 u, v = (q_.ravel() for q_ in np.meshgrid((-.48 * size, 0, .48 * size), (-.48 * size, 0, .48 * size))); h9 = L.height(x + u, z - v); fx_, fy, f0 = np.linalg.lstsq(np.stack([u, v, np.ones(9)], 1), h9, rcond=None)[0]; miss = float(np.abs(fx_ * u + fy * v + f0 - h9).max())
-                if miss > (.10 if size == 1 else .30):                                       # a stiff tile would stand out over the edge of a bank: the ground's own turf shows there
-                    continue
+                if miss > (.10 if size == 1 else .30):                                       # a stiff tile would stand out over the edge of a bank: thin turf grows there instead
+                    lost.append((x, z, size)); continue
                 M = Matrix.Translation((x, -z, float(f0) - min(miss, .3) * .8 - (.05 if size > 1 else .03))) @ Vector((0, 0, 1)).rotation_difference(Vector((-fx_, -fy, 1)).normalized()).to_matrix().to_4x4() @ Matrix.Rotation(yaw, 4, "Z") @ Matrix.Scale(s, 4) @ Matrix.Translation((-.5, -.5, 0) if size == 1 else (0, 0, 0))
             o = bpy.data.objects.new("PL_" + nm, me); bpy.context.scene.collection.objects.link(o); o.matrix_world = M; o.pass_index = int(size == 1); colour(o, nm, size); got["tile"] += 1
 
@@ -687,8 +688,8 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
         """what grows at each point: the cover map's shares, drawn from slow noise where a kind makes patches"""
         out = [None] * len(x)
         for k0 in range(0, len(x), 200000):
-            q = slice(k0, k0 + 200000); G = ask(x[q], z[q]); v = {k: np.asarray(G[k].v, "f4") * np.ones(len(x[q]), "f4") for k in ("beach", "cover", "lip", "slope", "hag", "stony", "bog", "heath", "flower", "home", "graze", "dry")}; m = len(x[q]); r = rng.random((5, m)); f = noise(x[q], z[q], 3.2, 3) * .55 + noise(x[q], z[q], 9., 4) * .45; p2 = noise(x[q], z[q], 1.3, 8) * .6 + r[4] * .4
-            no = (v["beach"] > .35) | (v["cover"] > .25) | (v["lip"] > .35) | (v["slope"] > .95) | ((v["hag"] > .4) & (r[0] < .25)) | (v["stony"] * .85 > r[1])
+            q = slice(k0, k0 + 200000); G = ask(x[q], z[q]); v = {k: np.asarray(G[k].v, "f4") * np.ones(len(x[q]), "f4") for k in ("beach", "cover", "lip", "river", "slope", "hag", "stony", "bog", "heath", "flower", "home", "graze", "dry")}; m = len(x[q]); r = rng.random((5, m)); f = noise(x[q], z[q], 3.2, 3) * .55 + noise(x[q], z[q], 9., 4) * .45; p2 = noise(x[q], z[q], 1.3, 8) * .6 + r[4] * .4
+            no = (v["beach"] > .35) | (v["cover"] > .25) | (v["lip"] * v["river"] > .35) | (v["slope"] > .95) | ((v["hag"] > .4) & (r[0] < .25)) | (v["stony"] * .85 > r[1])
             for i in range(m):
                 if no[i]:
                     continue
@@ -732,7 +733,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
             j = np.array([q[0] for q in rows]); cb = np.array([q[1].startswith(COMBED) for q in rows]); m = len(j); yaw = np.where(cb, rng.normal(0, .25, m), rng.uniform(0, 6.28, m)); s = rng.uniform(1.12, 1.4, m); hi = np.where(wl[j] > .4, rng.uniform(.8, 1.25, m), (1 - .38 * soft[j]) * (.72 + .6 * noise(X[j], Z[j], 1.9, 31))) * np.array([q[3] for q in rows])
             sown(X[j], Z[j], w, [q[1:3] for q in rows], yaw, s, s * hi, 4 if w > .6 else 1, -.012 if w < .6 else -.03); got["tuft"] += m
         if far1 and PATHS.ready(L):                                                            # a whole tile would hide the way, or the ruts of a cart
-            e = 1. if w < .6 else 2.7; P = (np.array(list(far1)) + .5) * e; q = np.max([bare(P[:, 0] + a * e, P[:, 1] + d * e) for a, d in ((0, 0), (.38, 0), (-.38, 0), (0, .38), (0, -.38), (.28, .28), (-.28, .28), (.28, -.28), (-.28, -.28))], 0); far1 = {k: v for k, v, b_ in zip(far1, far1.values(), q) if b_ < .5}
+            e = 1. if w < .6 else 2.7; P = (np.array(list(far1)) + .5) * e; q = np.max([bare(P[:, 0] + a * e, P[:, 1] + d * e) for a, d in ((0, 0), (.38, 0), (-.38, 0), (0, .38), (0, -.38), (.28, .28), (-.28, .28), (.28, -.28), (-.28, -.28))], 0); lost += [(*p_, 1 if w < .6 else 4) for p_, b_ in zip(P, q) if b_ >= .5]; far1 = {k: v for k, v, b_ in zip(far1, far1.values(), q) if b_ < .5}
         if far1 and w < .6:
             laid(far1, 1)
         elif far1:
@@ -740,9 +741,9 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
     mem("tufts"); N = int(reach ** 2 * .5); X, Z = x0 + rng.uniform(-reach, reach, N), z0 + rng.uniform(-reach, reach, N); r = np.hypot(X - x0, Z - z0); o = (r < reach) & (r > 1.6) & inn(X, Z, 0); X, Z, r = X[o], Z[o], r[o]; G = ask(X, Z); B = bare(X, Z); W = field(L.calm, X, Z); rows = []
     for i in range(len(X)):
         v = lambda k: float(G[k].v[i])  # noqa: E731
-        if v("beach") > .3 or v("cover") > .25 or v("lip") > .5 or v("home") > .4 or v("slope") > .9 or B[i] > .1 or W[i] > .5 or (keep and not keep(X[i], Z[i])):
+        if v("beach") > .3 or v("cover") > .25 or v("lip") * v("river") > .5 or v("home") > .4 or v("slope") > .9 or B[i] > .1 or W[i] > .5 or (keep and not keep(X[i], Z[i])):
             continue
-        if v("fringe") > .35 and rng.random() < .5:
+        if v("fringe") > .35 and rng.random() < .5 + .4 * v("lip"):
             rows.append((i, "rush_clump_" + "abc"[rng.integers(3)], rng.uniform(.5, .95)))
         elif rng.random() < tall * (1 - v("graze")):
             rows.append((i, ("tussock_dry_" if v("dry") > .5 else "fescue_clump_") + "abc"[rng.integers(3)], rng.uniform(.6, 1.05)))
@@ -754,8 +755,16 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
         got["rank"] = len(xx)
     if rows:
         j = np.array([q[0] for q in rows]); s = np.array([q[2] for q in rows]); sown(X[j], Z[j], .4, [(q[1], SC.lib("PL_" + q[1])) for q in rows], rng.uniform(0, 6.28, len(j)), s, s, 1); got["clump"] = len(rows)
+    def gone(x, z):
+        """where a tile of heather or moss found no hold on the ground"""
+        o = np.zeros(len(x), bool)
+        for e, w in ((1, 1.), (4, 2.7)):
+            q = {(math.floor(a / w), math.floor(b_ / w)) for a, b_, s in lost if s == e}
+            if q:
+                o |= np.array([(math.floor(a / w), math.floor(b_ / w)) in q for a, b_ in zip(x, z)], bool)
+        return o
     if not old:
-        SW.lay(TV.NT, L, SW.eye(cam), head, ask, (im, x0 - span / 2, -z0 - span / 2, span), reach=max(reach, 260.) if reach > 60 else reach, wide=min(wide, 180.), bare=bare, walls=walls, soft=lambda x, z: np.maximum(field(L.calm, x, z), PATHS.soft(L, x, z)) if PATHS.ready(L) else field(L.calm, x, z), keep=keep, long=long, rank=rank, other=SC.lib)
+        SW.lay(TV.NT, L, SW.eye(cam), head, ask, (im, x0 - span / 2, -z0 - span / 2, span), reach=max(reach, 260.) if reach > 60 else reach, wide=min(wide, 180.), bare=bare, walls=walls, soft=lambda x, z: np.maximum(field(L.calm, x, z), PATHS.soft(L, x, z)) if PATHS.ready(L) else field(L.calm, x, z), keep=keep, long=long, rank=rank, other=SC.lib, lost=gone if lost else None)
         if PATHS.ready(L) and up < 30:                                                         # small tufts hang over the turf's edge where the clumps end
             PATHS.edge(L, sys.modules[__name__], SW, SW.eye(cam), head, (im, x0 - span / 2, -z0 - span / 2, span))
     TV.tinted(im, x0 - span / 2, -z0 - span / 2, span); bpy.data.orphans_purge(do_recursive=True); print("plants:", got, flush=True)
