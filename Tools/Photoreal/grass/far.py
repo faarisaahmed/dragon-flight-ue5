@@ -26,34 +26,14 @@ def tile(n):
     f = os.path.join(HERE, "maps.json"); return json.load(open(f))[n]["tile_m"] if os.path.exists(f) else dict(pl_sward_base=1.6, pl_sward_fine=4., pl_sward_nap=24., pl_sward_brae=48.)[n]
 
 
-def late(t, place, after):
-    """the same place, but known only when `after` is worked out. For Cycles alone, Unreal does not need it: Cycles goes over the nodes again and again, does each time all that can be done, and keeps what is not used yet in a stack
-    of 255 numbers. A change of kind (number to vector) puts a node off to the next round. Without this the maps of the grass lie in the stack while the old land is worked out, it runs over and the ground is black (stack_test.py).
-    A thin chain that waits long enough does it, without tying the two halves of the graph together"""
-    deep = {}; todo = [after.node]; ROUND = lambda l: l.from_socket.type != l.to_socket.type  # noqa: E731
-    into = {}
-    for l in t.t.links:
-        into.setdefault(l.to_node.name, []).append((l.from_node, ROUND(l)))
-    while todo:
-        n = todo[-1]; q = into.get(n.name, ()); open_ = [a for a, _ in q if a.name not in deep]
-        if open_:
-            todo += open_
-        else:
-            deep[n.name] = max([deep[a.name] + r for a, r in q] or [0]); todo.pop()
-    v = t.vec("DOT_PRODUCT", place, (0., 0., 1.))
-    for _ in range(deep[after.node.name] + 1):
-        v = t.vec("DOT_PRODUCT", v, (1 / 3, 1 / 3, 1 / 3))
-    return t.vec("ADD", place, t.vec("SCALE", v, scale=1e-9))
-
-
-def sward(t, bpy, col, rough, normal, sun=None, planted=56., P=P, wait=False):
+def sward(t, bpy, col, rough, normal, sun=None, planted=56., P=P, apart=False):
+    """apart: -> how much of it is grass, and the grass alone, for a surface of its own (scenes/kit.py over()); else the two already mixed"""
     import fx
     import lowland
-    c = fx.Nodes(t, bpy); X = lambda v, vec=False: fx.X(c, v, vec); geo = t.new("ShaderNodeNewGeometry"); s = t.new("ShaderNodeSeparateXYZ"); t.link(late(t, geo.outputs["Position"], col) if wait else geo.outputs["Position"], s.inputs[0]); x, y, z = (X(q) for q in s.outputs)  # noqa: E731
+    c = fx.Nodes(t, bpy); X = lambda v, vec=False: fx.X(c, v, vec); geo = t.new("ShaderNodeNewGeometry"); s = t.new("ShaderNodeSeparateXYZ"); t.link(geo.outputs["Position"], s.inputs[0]); x, y, z = (X(q) for q in s.outputs)  # noqa: E731
     bn = t.new("ShaderNodeAttribute"); bn.attribute_name = "bn"; N = t.vec("NORMALIZE", t.mix(bn.outputs["Alpha"], geo.outputs["Normal"], bn.outputs["Vector"])); q = t.new("ShaderNodeSeparateXYZ"); t.link(N, q.inputs[0]); ax, ay, nz = X(q.outputs[0]), X(q.outputs[1]), c.max(X(q.outputs[2]), .05)
     slope = c.sqrt(c.max(1. - nz * nz, 0.)) / nz; dist = X(t.new("ShaderNodeCameraData").outputs["View Distance"]); G = lowland.low(c, x, y, z, slope, dist, surface="tint"); one = lambda k: 1. - c.sat(G[k])  # noqa: E731
     w = one("heath") * (1. - G["bog"] * .75) * (1. - G["stony"] * .8) * one("beach") * one("cover") * one("hag") * one("lip")
-    s = t.new("ShaderNodeSeparateXYZ"); t.link(late(t, geo.outputs["Position"], w.v) if wait else geo.outputs["Position"], s.inputs[0]); x, y = X(s.outputs[0]), X(s.outputs[1])          # the maps only when lowland's own sums are done
     f = lambda n, e: os.path.join(TEX, f"pl_sward_{n}_{e}_2k.jpg")  # noqa: E731
     K = os.path.join(lowland.GR, "Rock", "T_RockNoise.png"); look = lambda m, o: c.tex(K, x / m + o, y / m + o * .37)  # noqa: E731
     v1, v2, v3 = look(260., .21), look(41., .63), look(7.3, .35)
@@ -80,5 +60,5 @@ def sward(t, bpy, col, rough, normal, sun=None, planted=56., P=P, wait=False):
     base0 = G["base"]; own = X(col, True); lum0 = c.lum(own) / c.max(c.lum(base0), .004); keep = c.mix(P["rest"], 1., c.max(c.min(lum0, 1.6), .25)); new = base0 * H * D * keep * vf
     if planted:                                                                                          # what stands in the light above it is planted: here is only the floor
         T = tile("pl_sward_base"); k = c.ramp(dist, planted, planted * .5); a, nx, ny = lay("base", x / T, y / T); floor = a * tuple(1.35 * q for q in BASE) * c.mix(.5, 1., base0 / (.050, .056, .020)); new = c.mix(k, new, floor); big = tuple(c.mix(k * .6, p, q) for p, q in zip((new, big[1], big[2]), (new, nx, ny)))
-    out = c.mix(w, own, c.max(new, .004)); sl = [(fine[i] * m1 * .55 + big[i] * m2 * 1.0) * w * P["bump"] for i in (1, 2)]
-    no = t.vec("NORMALIZE", t.vec("ADD", normal, c.col(sl[0], sl[1], 0.).v)); return out.v, c.mix(w, X(rough), .93).v, no
+    k = 1. if apart else w; sl = [(fine[i] * m1 * .55 + big[i] * m2 * 1.0) * k * P["bump"] for i in (1, 2)]; no = t.vec("NORMALIZE", t.vec("ADD", normal, c.col(sl[0], sl[1], 0.).v)); new = c.max(new, .004)
+    return (w.v, new.v, .93, no) if apart else (c.mix(w, own, new).v, c.mix(w, X(rough), .93).v, no)

@@ -55,8 +55,8 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   - Land: the last rebuild (`terrain/chain.sh`) has not run yet. The coordinator runs it and makes the file
     `Data/Photoreal/_cache/land_final` when it is through. **The final scenes wait for both files, `ground_ready` and `land_final`**;
     until then only code and small test grounds, nothing that is fitted to the finished height maps, water or paths.
-  - Grass: near and middle distance done. Ground with paths turns black with the new far surface; `grass/stack_test.py` tests the fix.
-    When all its lines say ok, take the NEWGRASS condition out of `land_material` in `scenes/kit.py`.
+  - Grass: near and middle distance done. The black ground is solved (1 January, 00:30): every line of `grass/stack_test.py` says ok, also
+    for ground with paths. Run that test after every change of `grass/far.py` or of `land_material` in `scenes/kit.py`.
   - Paths: everything in `Tools/Photoreal/paths/` is written (each file says at its top what it does), the maps `PT_*`, the pieces
     `dress_path_*` and the masks of two places (ketilshofn, lundr) are made, and `lay.py` ran through with a stand-in for Blender. Looked at only with
     `quick.py` so far. Next: `bl.py Tools/Photoreal/paths/path_test.py` (first real render), then before/after pairs (`pairs.py`), the

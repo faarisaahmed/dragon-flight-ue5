@@ -109,10 +109,10 @@ def material(L, K):
         if name == "PT_Trample":
             g = tiles.MATS[name]["mean_linear_rgb"]; c = t.vec("MULTIPLY", c, tuple(1 / q for q in g)); c = t.mix(.35, c, (1., 1., 1., 1.)); c = t.vec("MULTIPLY", c, t.mix(t.math("MULTIPLY", t.math("SUBTRACT", 1., away), .55), attr("pt_tint"), (.078, .066, .030, 1.)))
         col, nor, orm = (c, n, o) if w is None else (t.mix(w, col, c), t.mix(w, nor, n), t.mix(w, orm, o))
-    col = t.vec("SCALE", col, scale=t.math("ADD", .78, t.math("MULTIPLY", n2, .44))); bare = t.math("SUBTRACT", 1., tread); wet = t.math("MULTIPLY", t.math("ADD", t.math("MULTIPLY", damp, .35 + .65 * rain), .30 * rain), t.math("ADD", .30, t.math("MULTIPLY", bare, .70))); wet = t.math("MINIMUM", wet, 1.)
-    col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("ADD", t.math("MULTIPLY", wet, .50), t.math("MULTIPLY", mark, .18)))); ro = three(orm); dry = ro[1]; ro_ = t.math("MULTIPLY", dry, t.math("SUBTRACT", 1., t.math("MULTIPLY", wet, .52)))
+    col = t.vec("MULTIPLY", col, t.mix(tread, (1.22, 1.0, .74, 1.), (1., 1., 1., 1.))); col = t.vec("SCALE", col, scale=t.math("ADD", .78, t.math("MULTIPLY", n2, .44))); bare = t.math("SUBTRACT", 1., tread); wet = t.math("MULTIPLY", t.math("ADD", t.math("MULTIPLY", damp, .35 + .65 * rain), .30 * rain), t.math("ADD", .30, t.math("MULTIPLY", bare, .70))); wet = t.math("MINIMUM", wet, 1.)
+    col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("ADD", t.math("MULTIPLY", wet, .40), t.math("MULTIPLY", mark, .18)))); ro = three(orm); dry = ro[1]; ro_ = t.math("MULTIPLY", dry, t.math("SUBTRACT", 1., t.math("MULTIPLY", t.math("MULTIPLY", wet, t.ramp(t.math("ADD", n2, t.math("MULTIPLY", mark, .25)), .42, .66)), .50)))
     col = t.mix(pool, col, (.020, .016, .011, 1.)); ro_ = t.mix(pool, ro_, .05, "FLOAT"); v = t.vec("SCALE", t.vec("SUBTRACT", nor, (.5, .5, 1.)), scale=t.math("MULTIPLY", t.math("SUBTRACT", 1., pool), 1.25)); t.link(t.vec("NORMALIZE", t.vec("ADD", geo.outputs["Normal"], v)), b.inputs["Normal"])
-    t.link(col, b.inputs["Base Color"]); t.link(ro_, b.inputs["Roughness"]); t.link(t.math("MULTIPLY", t.math("ADD", .06, t.math("MULTIPLY", bare, .44)), ro[0]), b.inputs["Specular IOR Level"]); K.TV.hazed(t, m, b); return m
+    t.link(col, b.inputs["Base Color"]); t.link(ro_, b.inputs["Roughness"]); t.link(t.math("MULTIPLY", t.math("ADD", .06, t.math("MULTIPLY", bare, .24)), ro[0]), b.inputs["Specular IOR Level"]); K.TV.hazed(t, m, b); return m
 
 
 def pools(G, K):
@@ -161,23 +161,23 @@ def props(L, K, cam, head, up, rng):
         return
     X, Z, r = wedge(x, z, head, min(reach, 34.), .16, rng); F = t.at(X, Z); d = F["d"]
     # ---- the lip, where the step is deep enough to break
-    i = np.nonzero((np.abs(d - .02) < .035) & (r > .9))[0]; i = i[thin(X[i], Z[i], .62, rng)]
+    i = np.nonzero((np.abs(d - .02) < .035) & (r > .9))[0]; i = i[thin(X[i], Z[i], .34, rng)]
     if len(i):
         ex, ez = slope_of(t, X[i], Z[i]); D = t.at(X[i] + ex * .14, Z[i] + ez * .14)["depth"]
         for k, a, b, q in zip(i, ex, ez, D):
-            if q > .028 and rng.random() < .72:
-                put("lip", X[k] - a * .01, Z[k] - b * .01, math.degrees(math.atan2(-b, a)), rng.uniform(.8, 1.15), sink=.012, lean=.5)
+            if q > .028 and rng.random() < .62:
+                put("lip", X[k] - a * .01, Z[k] - b * .01, math.degrees(math.atan2(-b, a)), rng.uniform(.75, 1.2), sink=.016, lean=.8)
     near = lambda what, R, px=X, pz=Z: np.max([np.exp(-((px - q[1]) ** 2 + (pz - q[2]) ** 2) / (R * R)) for q in tags if q[0] in what] + [0 * px], 0)  # noqa: E731
     things = [(o.name.split(".")[0], o.matrix_world.translation.x, -o.matrix_world.translation.y) for o in bpy.context.scene.objects if o.name.startswith(("dress_firewood", "dress_peatstack", "chop_block", "dress_netheap", "dress_hayrack"))]; by = lambda w, R: np.max([np.exp(-((X - q[1]) ** 2 + (Z - q[2]) ** 2) / (R * R)) for q in things if q[0].startswith(w)] + [0 * X], 0); cell = .16 ** 2; clear = L.floor.at(X, Z) < .05  # noqa: E731
     on = d < -.04; beside = np.abs(d) < 1.3; E = np.clip(1 - F["mud"] - F["wash"], 0, 1); rule = dict(
-        sod=((d < -.02) & (d > -.26)) * (.55 + .5 * F["mud"]), stone=on * (.25 + 1.3 * F["wash"] + .35 * E), straw=(d < .5) * (1.0 * near(("byre",), 7.) + .5 * near(("door",), 4.) + 2. * by("dress_hayrack", 3.)), peat=(d < .3) * (.22 * near(("door",), 6.)) + 2.2 * by("dress_peatstack", 2.0),
+        sod=((d < -.02) & (d > -.26)) * (.30 + .3 * F["mud"]), stone=on * (.25 + 1.3 * F["wash"] + .35 * E), straw=(d < .5) * (1.0 * near(("byre",), 7.) + .5 * near(("door",), 4.) + 2. * by("dress_hayrack", 3.)), peat=(d < .3) * (.22 * near(("door",), 6.)) + 2.2 * by("dress_peatstack", 2.0),
         droppings=beside * (.045 + .35 * near(("byre", "gate"), 8.)), pat=beside * (.006 + .05 * near(("byre", "gate"), 9.)), shells=(d < 1.5) * 1.1 * near(("boat",), 5.) + .35 * (d < .6) * near(("rack",), 5.), scales=(d < .6) * (.7 * near(("boat",), 5.) + .5 * near(("rack",), 4.)), chips=3.0 * by(("dress_firewood", "chop_block"), 1.25) + .03 * on * near(("door",), 4.), wool=beside * (.008 + .05 * near(("gate",), 4.)), ropeend=(d < .8) * (.05 * near(("boat",), 6.) + .25 * by("dress_netheap", 2.5)))
     for kind, p in rule.items():
         far = dict(lip=34., sod=24., stone=30., brushwood=48.).get(kind, 16.); i = np.nonzero((rng.random(len(X)) < p * cell) & (r < far) & (r > .8) & clear)[0]
         for k in i:
             put(kind, X[k], Z[k], s=rng.uniform(.75, 1.2) * (1.3 if kind == "stone" and F["wash"][k] > .5 else 1), sink=.012 if kind == "stone" else .006 if kind in ("sod", "ropeend") else .002)
     # ---- over the worst: brushwood, or flat stones to step on
-    S = t.S[~t.side & ~t.cart]; m = (S[:, :2] + S[:, 2:4]) / 2; u = np.clip((S[:, 4] + S[:, 5] - .55) / 1.55, 0, 1); W = t.W.at(m[:, 0], m[:, 1]); q = np.nonzero((W > .66) & (u > .30) & (t.W.at(m[:, 0], m[:, 1], t.slope) < .13) & (np.hypot(m[:, 0] - x, m[:, 1] - z) < reach) & (np.hypot(m[:, 0] - x, m[:, 1] - z) > 3.))[0]
+    S = t.S[~t.side & ~t.cart]; m = (S[:, :2] + S[:, 2:4]) / 2; m = m - np.stack(t.warp(m[:, 0], m[:, 1]), 1); u = np.clip((S[:, 4] + S[:, 5] - .55) / 1.55, 0, 1); W = t.W.at(m[:, 0], m[:, 1]); q = np.nonzero((W > .66) & (u > .30) & (t.W.at(m[:, 0], m[:, 1], t.slope) < .13) & (np.hypot(m[:, 0] - x, m[:, 1] - z) < reach) & (np.hypot(m[:, 0] - x, m[:, 1] - z) > 3.))[0]
     for n, k in enumerate(q[thin(m[q, 0], m[q, 1], 11., rng)] if len(q) else []):
         dx, dz = S[k, 2] - S[k, 0], S[k, 3] - S[k, 1]; l = max(math.hypot(dx, dz), 1e-6); dx, dz = dx / l, dz / l
         if n % 2 == 0:
@@ -200,5 +200,5 @@ def edge(L, K, SW, cam, head, tint, reach=40.):
         ex, ez = slope_of(t, X, Z, .07); H = L.height(X - ex * .05, Z - ez * .05); col = SW.hue(X, Z, rng); long = TR.noise(X, Z, .9, 77)
         for i in range(len(X)):
             k = "tuft" if long[i] > .62 and rng.random() < .5 else "pasture" if long[i] > .45 else "lawn"; ab = SW.KINDS[k]; me = SW.lib(f"{k}_{ab[rng.integers(len(ab))]}" + (f"_lod{lod}" if lod else ""), K.TV.NT, tint); q = bpy.data.objects.new(f"PL_sward_edge.{n:05d}", me); sc.objects.link(q); s = rng.uniform(.26, .44) * (1.25 if lod == 2 else 1.); f = np.clip(1 - d[i] / .13, 0, 1) * rng.uniform(.25, 1.0); nrm = Vector((ex[i] * f * .75, -ez[i] * f * .75, 1)).normalized(); c = np.array(F_.get(k, (.05, .055, .015)))
-            q.matrix_world = Matrix.Translation((X[i], -Z[i], float(H[i]) - .006)) @ Vector((0, 0, 1)).rotation_difference(nrm).to_matrix().to_4x4() @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Diagonal((s, s, s * rng.uniform(.8, 1.5), 1)); q.color = (*(col[i] * np.array([1.10, 1.02, .86]) / c), 1); n += 1
+            q.matrix_world = Matrix.Translation((X[i], -Z[i], float(H[i]) - .006)) @ Vector((0, 0, 1)).rotation_difference(nrm).to_matrix().to_4x4() @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Diagonal((s, s, s * rng.uniform(.8, 1.5), 1)); q.color = (*(col[i] * np.array([.80, .79, .70]) * rng.uniform(.8, 1.15) / c), 1); n += 1
     print("grass at the edge:", n, flush=True)

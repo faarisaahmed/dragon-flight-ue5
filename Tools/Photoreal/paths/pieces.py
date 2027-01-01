@@ -53,15 +53,15 @@ def grassy(g, rng, p, out, n, L, dead=.55, W=.0034, paint=.9):
 
 # ------------------------------------------------------------------------------------------------ the turf's edge
 def lip(rng, q):
-    """a metre of broken turf edge: an undercut step of 9 cm, black earth full of roots, the sward hanging over it, a piece of it slipping. y along the edge, +X to the bare earth"""
-    g = H.Geo(); L = 1.05; nu, nv = n_(64, q ** .5, 9), n_(20, q ** .5, 6); y = np.linspace(-L / 2, L / 2, nu); s = rng.uniform(0, 50); e = .050 * NZ(np.stack([y * 2.4 + s, 0 * y, 0 * y], -1), 1., 3); end = st.smooth(np.abs(y), L / 2, L / 2 - .16); h = (.055 + .022 * NZ(np.stack([y * 1.6 + s, 0 * y + 3, 0 * y], -1), 1., 2)) * end
+    """half a metre of broken turf edge: an undercut step, black earth full of roots, the sward hanging over it. Its back and its ends dive under the turf, so that no straight end shows. y along the edge, +X to the bare earth"""
+    g = H.Geo(); L = .56; nu, nv = n_(40, q ** .5, 7), n_(20, q ** .5, 6); y = np.linspace(-L / 2, L / 2, nu); s = rng.uniform(0, 50); e = .050 * NZ(np.stack([y * 2.4 + s, 0 * y, 0 * y], -1), 1., 3); end = st.smooth(np.abs(y), L / 2, L / 2 - .20); h = (.055 + .022 * NZ(np.stack([y * 1.6 + s, 0 * y + 3, 0 * y], -1), 1., 2)) * end
     v = np.linspace(0, 1, nv); Y, V = np.meshgrid(y, v, indexing="ij"); E, Hh = e[:, None], h[:, None]                            # from 16 cm inside the turf over the rim, back under it, out on to the floor
-    top = st.smooth(V, 0, .42); x = np.where(V < .42, -.17 + .17 * (V / .42), 0) + np.where(V >= .42, -.030 * np.sin(np.pi * np.clip((V - .42) / .36, 0, 1)) + .075 * st.smooth(V, .74, 1.), 0); z = np.where(V < .42, .012 * np.sin(np.pi * V / .42) + .004, .004 - Hh * st.smooth(V, .42, .84) * 1.25 - .010 * st.smooth(V, .84, 1.)); r = .010 * NZ(np.stack([Y * 9 + s, V * 5, 0 * Y], -1), 1., 3); P = np.stack([E * (.3 + .7 * top) + x + r, Y, z + r * .5], -1); P[..., 2] -= (1 - end[:, None]) * .03
+    top = st.smooth(V, 0, .42); x = np.where(V < .42, (-.075 + .075 * (V / .42)) * (.25 + .75 * end[:, None]), 0) + np.where(V >= .42, -.030 * np.sin(np.pi * np.clip((V - .42) / .36, 0, 1)) + .075 * st.smooth(V, .74, 1.), 0); z = np.where(V < .42, .010 - .050 * (1 - V / .42) ** 1.5 - .006, .004 - Hh * st.smooth(V, .42, .84) * 1.25 - .010 * st.smooth(V, .84, 1.)); r = .010 * NZ(np.stack([Y * 9 + s, V * 5, 0 * Y], -1), 1., 3); P = np.stack([E * (.3 + .7 * top) + x + r, Y, z + r * .5], -1); P[..., 2] -= (1 - end[:, None]) * .045; P[..., 0] -= (1 - end[:, None]) * .05
     k = int(nv * .42) + 1; t = st.tile("PT_Trample"); st.sheet(g, "PT_Trample", P[:, :k], np.stack([P[:, :k, 0] / t + s, Y[:, :k] / t], -1), .95, out=(0, 0, 1)); t = st.tile("ST_TurfCrumb"); c = .62 - .30 * st.smooth(V[:, k - 1:], .45, .70) + .12 * st.smooth(V[:, k - 1:], .8, 1.); st.sheet(g, "ST_TurfCrumb", P[:, k - 1:], np.stack([Y[:, k - 1:] / t + s, V[:, k - 1:] * .16 / t], -1), np.clip(c * (1 + .3 * r[:, k - 1:] / .01 * .5), .1, 1)[..., None] * np.array([1, .95, .88]), out=(1, 0, .2))
     rim = P[:, k - 1]; a = np.stack([np.ones(nu), np.full(nu, 0.)], 1); w = end > .25; rim, a = rim[w], a[w]
     if q > .1:                                                                                  # roots: fine, pale, hanging out of the dark
-        m = n_(75, q); i = rng.integers(0, len(rim), m); A = rim[i] + np.stack([-.012 + 0 * i, rng.normal(0, .01, m), -rng.uniform(.006, .045, m)], 1); l = rng.gamma(4, .009, m); B_ = A + np.stack([l * rng.uniform(.2, .9, m), rng.normal(0, .016, m), -l * rng.uniform(.3, 1.1, m)], 1); H.bars(g, "HempRope", A, B_, .00065 / max(q, .3) ** .5, 3, sag=l * .25, col=np.array([.34, .25, .16]) * rng.uniform(.6, 1.3, (m, 1)), segs=2, seed=int(s * 9))
-    grassy(g, rng, rim + [0, 0, .004], a, n_(330, q, 24), .085, .50, .0031 / q ** .42, .92); back = P[:, max(k - 5, 1)][w]; grassy(g, rng, back, a * [1, 1] + rng.normal(0, .9, a.shape), n_(170, q, 12), .060, .35, .0032 / q ** .42, .95); return g
+        m = n_(42, q); i = rng.integers(0, len(rim), m); A = rim[i] + np.stack([-.012 + 0 * i, rng.normal(0, .01, m), -rng.uniform(.006, .045, m)], 1); l = rng.gamma(4, .009, m); B_ = A + np.stack([l * rng.uniform(.2, .9, m), rng.normal(0, .016, m), -l * rng.uniform(.3, 1.1, m)], 1); H.bars(g, "HempRope", A, B_, .00065 / max(q, .3) ** .5, 3, sag=l * .25, col=np.array([.34, .25, .16]) * rng.uniform(.6, 1.3, (m, 1)), segs=2, seed=int(s * 9))
+    grassy(g, rng, rim + [0, 0, .004], a, n_(230, q, 16), .085, .50, .0031 / q ** .42, .92); back = P[:, max(k - 5, 1)][w]; grassy(g, rng, back, a * [1, 1] + rng.normal(0, .9, a.shape), n_(60, q, 6), .060, .35, .0032 / q ** .42, .95); return g
 
 
 def sod(rng, q):
@@ -69,7 +69,7 @@ def sod(rng, q):
     seed = int(rng.integers(1 << 30)); g = H.Geo()
     for k in range(3):
         rng = own(seed, k)
-        a = rng.uniform(0, 6.28); d = 0 if k == 0 else rng.uniform(.10, .20); r = rng.uniform(.060, .095) * (1 if k == 0 else .55); c = np.array([d * np.cos(a), d * np.sin(a), r * .16]); lump(g, "ST_TurfCrumb", c, r * np.array([1.25, .95, .62]), rng, q, .55, .8, .30, int(rng.integers(99)))
+        a = rng.uniform(0, 6.28); d = 0 if k == 0 else rng.uniform(.10, .20); r = rng.uniform(.060, .095) * (1 if k == 0 else .55); c = np.array([d * np.cos(a), d * np.sin(a), r * .16]); lump(g, "ST_TurfCrumb", c, r * np.array([1.25, .95, .62]), rng, q, .34, .8, .30, int(rng.integers(99)))
         if k < 2:
             m = n_(70 if k == 0 else 26, q, 7); b = rng.uniform(0, 6.28, m); e = r * np.sqrt(rng.random(m)) * .95; p = c + np.stack([e * 1.2 * np.cos(b), e * np.sin(b), r * .45 * (1 - (e / r) ** 2) + .002], 1); grassy(g, rng, p, np.stack([np.cos(b), np.sin(b)], 1), m, .055, .6, .0032 / q ** .42, .85)
     for _ in range(n_(16, q, 2)):

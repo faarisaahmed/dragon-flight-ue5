@@ -62,12 +62,24 @@ class Grid:
         return (a[j, i] * (1 - u) + a[j, i + 1] * u) * (1 - v) + (a[j + 1, i] * (1 - u) + a[j + 1, i + 1] * u) * v
 
 
+def rounded(N, links):
+    """the links of one place as short pieces: nobody walks round a corner, so where two ways meet end to end the bend becomes an arc. N: x, z, height, tag, width"""
+    at = [[] for _ in N]; cut = {}; out = []
+    for a, b in links:
+        at[a].append(b); at[b].append(a)
+    P = lambda i: np.array([N[i][0], N[i][1], N[i][4] / 2, N[i][2]], "f8")  # noqa: E731
+    for i, q in enumerate(at):
+        if len(q) == 2 and N[i][3] == "path":
+            p = P(i); e = [(i, k, p + (P(k) - p) * min(.42, 4.5 / max(math.dist(N[i][:2], N[k][:2]), 1e-6))) for k in q]; t = np.linspace(0, 1, 6)[:, None]; c = e[0][2] * (1 - t) ** 2 + 2 * p * t * (1 - t) + e[1][2] * t * t; out += list(zip(c[:-1], c[1:])); cut[e[0][:2]], cut[e[1][:2]] = e[0][2], e[1][2]
+    return out + [(cut.get((a, b), P(a)), cut.get((b, a), P(b))) for a, b in links]
+
+
 def ways(x, z, span, path=None):
     """Paths.json round a place -> segments (n, 9): x, z, half width at both ends, height of both ends, and the tags of the places that matter: [(tag, x, z)]"""
     J = json.load(open(path or os.path.join(WORLD, "Paths.json"))); out, tags = [], []; r = span / 2 + 12
     for s in J["settlements"].values():
         N = s["nodes"]; near = [abs(q[0] - x) < r and abs(q[1] - z) < r for q in N]; tags += [(q[3], q[0], q[1]) for q, k in zip(N, near) if k and q[3] != "path"]
-        out += [(N[i][0], N[i][1], N[j][0], N[j][1], N[i][4] / 2, N[j][4] / 2, N[i][2], N[j][2]) for i, j in s["links"] if near[i] or near[j]]
+        out += [(*a[:2], *b[:2], a[2], b[2], a[3], b[3]) for a, b in rounded(N, [q for q in s["links"] if near[q[0]] or near[q[1]]])]
     return np.array(out, "f8").reshape(-1, 8), tags
 
 
@@ -111,12 +123,16 @@ class Track:
                 q = sorted(q, key=lambda i: -max(S[i, 4:6]))[:CAND]; s.cand[k, :len(q)] = q
         s.P = None; s.fine = None
 
+    def warp(s, x, z):
+        """a way is never straight: it swings round what was wet or stood there once. What is laid on the middle line goes to (x, z) less this"""
+        return (noise(x, z, 12., 15) - .5) * 1.5, (noise(x, z, 12., 16) - .5) * 1.5
+
     def _detour(s, x, z):
         return smooth(s.W.at(x, z), .55, .75) * smooth(.22 - s.W.at(x, z, s.slope), 0, .08)
 
     def near(s, x, z):
         """-> signed distance to the edge of the nearest way (negative on it), its half width, the signed way to its middle line, its direction, how many walk there 0..1, side track, cart"""
-        n = len(x); D, W_, LAT, U, DX, DZ, SD, CT = (np.full(n, v, "f8") for v in (9., .3, 9., 0., 1., 0., 0., 0.)); i, j = ((v // CELL).astype(int) for v in (x - s.gx, z - s.gz)); ok = (i >= 0) & (j >= 0) & (i < s.gn) & (j < s.gn); C = np.full((n, CAND), -1, np.int32); C[ok] = s.cand[j[ok] * s.gn + i[ok]]; xw = x + (noise(x, z, 3.1, 11) - .5) * .62 + (noise(x, z, 1.05, 12) - .5) * .30; zw = z + (noise(x, z, 3.1, 13) - .5) * .62 + (noise(x, z, 1.05, 14) - .5) * .30
+        n = len(x); D, W_, LAT, U, DX, DZ, SD, CT = (np.full(n, v, "f8") for v in (9., .3, 9., 0., 1., 0., 0., 0.)); i, j = ((v // CELL).astype(int) for v in (x - s.gx, z - s.gz)); ok = (i >= 0) & (j >= 0) & (i < s.gn) & (j < s.gn); C = np.full((n, CAND), -1, np.int32); C[ok] = s.cand[j[ok] * s.gn + i[ok]]; wx, wz = s.warp(x, z); xw = x + wx + (noise(x, z, 3.1, 11) - .5) * .62 + (noise(x, z, 1.05, 12) - .5) * .30; zw = z + wz + (noise(x, z, 3.1, 13) - .5) * .62 + (noise(x, z, 1.05, 14) - .5) * .30
         mod = .70 + .62 * noise(x, z, 6.3, 21) + .16 * (noise(x, z, 2.1, 22) - .5)                                       # wide where people pass each other, narrow where they do not
         for k in range(CAND):
             q = np.nonzero(C[:, k] >= 0)[0]
@@ -153,7 +169,7 @@ class Track:
         if cart.any():
             rut = np.exp(-((np.abs(lat) - .95 + .05 * n1) / .085) ** 2) * cart; depth = depth * np.where(cart > 0, .55, 1.) + .085 * rut; d = np.where(cart > 0, np.minimum(d, .11 - np.abs(np.abs(lat) - .95) + .06 * n2), d)
         bas = smooth(noise(x, z, 2.9, 43) * .7 + noise(x, z, 1.15, 44) * .3, .50, .74) * smooth(W, .34, .66) * (1 - g); und = ((noise(x, z, 1.45, 45) - .5) * .032 + (noise(x, z, 4.3, 47) - .5) * .05 * (1 - g) + (noise(x, z, .62, 46) - .5) * .016 - .058 * bas * (1 - .4 * side)) * step; lip = .016 * np.exp(-((d - .05) / .07) ** 2) * (1 - .6 * quiet)
-        wet = np.clip(W + .30 * bas + .25 * n1 + .12 * n2, 0, 1); wash = smooth(sl + .10 * n1 + .05 * n2, .17, .27) * (1 - .55 * smooth(W, .5, .8)); mud = smooth(wet + .05 * use, .54, .70) * (1 - wash); tread = smooth(d + .03 * n3, -.012, .012); pool = smooth(bas * step * bowl ** .5, .55, .68) * smooth(W, .50, .62)
+        wet = np.clip(W + .30 * bas + .25 * n1 + .12 * n2, 0, 1); wash = smooth(sl + .10 * n1 + .05 * n2, .17, .27) * (1 - .55 * smooth(W, .5, .8)); mud = smooth(wet + .05 * use, .54, .70) * (1 - wash); tread = smooth(d + .03 * n3, -.012, .012); pool = smooth(bas * step * bowl ** .5, .66, .78) * smooth(W, .56, .70)
         damp = np.clip(.25 + .75 * smooth(wet, .25, .7) - .25 * wash + .25 * gul, 0, 1)
         return dict(d=d, depth=depth, und=und, lip=lip, mud=mud, wash=wash, tread=tread, damp=damp, pool=pool, use=use, dx=dx, dz=dz, side=side, rut=rut, lat=lat, half=hw)
 
@@ -169,7 +185,7 @@ class Track:
             if k % 8 == 7 and np.abs(g - f)[bare].max() < 1e-5:
                 f = g; break
             f = g
-        lev = f - .012 - .050 * (1 - rain); G.a = np.where(bare & (lev > h + .002) & (f < 900), lev, np.nan).astype("f4"); G.h = h; return G
+        lev = f - .022 - .060 * (1 - rain); G.a = np.where(bare & (lev > h + .002) & (f < 900), lev, np.nan).astype("f4"); G.h = h; return G
 
     # ---------------------------------------------------------------------------------------- who walked here
     def prints(s, x, z, r, rng, weather=.5):
@@ -185,4 +201,4 @@ class Track:
                 while t < L:
                     w = off + foot * sw * (1 if k in ("shoe", "bare") else 1); px, pz = ax + dx * t - dz * w + rng.normal(0, .015), az + dz * t + dx * w + rng.normal(0, .015); out.append((c, px, pz, math.atan2(-f, e) + yaw0 - foot * (.10 if back else -.10) * (k in ("shoe", "bare")) + rng.normal(0, .05), rng.normal(1, .04) * foot if k in ("shoe", "bare") else rng.normal(1, .05)))
                     foot = -foot; t += st * rng.normal(1, .07) * (1 if k in ("shoe", "bare") else .5)
-        return np.array(out, "f8").reshape(-1, 5)
+        out = np.array(out, "f8").reshape(-1, 5); wx, wz = s.warp(out[:, 1], out[:, 2]); out[:, 1] -= wx; out[:, 2] -= wz; return out

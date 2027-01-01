@@ -267,23 +267,42 @@ def hollows(L, worn, wet):
     return out
 
 
+def over(t, under, w, top):
+    """one surface over another, as two shaders and not one mixed colour: Cycles works out the one, forgets its values and goes on to the other, and skips what cannot be seen. In a single chain all values lie in one stack of 255 numbers,
+    it runs over and the ground is black (grass/stack_test.py). In the game it is a lerp of the attributes"""
+    mx = t.new("ShaderNodeMixShader"); goes = [l.to_socket for l in t.t.links if l.from_socket == under.outputs[0]]; t.link(w, mx.inputs[0]); t.link(under.outputs[0], mx.inputs[1]); t.link(top.outputs[0], mx.inputs[2])
+    for q in goes:
+        t.link(mx.outputs[0], q)
+    return mx
+
+
 def land_material(L=None, wet=0., tide=False):
-    """terrain/view.py's landscape material; over it the worn earth (materials ST_Trodden and ST_Earth of the houses' own yards), and rain: darker, smoother ground with water standing in the hollows of the path"""
-    m = TV.land_material("land"); nt = m.node_tree; t = TV.NT(m); b = nt.nodes["Principled BSDF"]
+    """terrain/view.py's landscape material; over it the far grass (grass/far.py), the worn earth where paths/lay.py does not draw the ways (OLDPATH; materials ST_Trodden and ST_Earth), and rain: darker, smoother ground"""
+    m = TV.land_material("land"); nt = m.node_tree; t = TV.NT(m); b = nt.nodes["Principled BSDF"]; top = b
     inn = {k: b.inputs[k].links[0].from_socket for k in ("Base Color", "Roughness", "Normal")}
-    col, ro, no = inn["Base Color"], inn["Roughness"], inn["Normal"]
     if L is not None:
         L.rain = wet
-    worn = L is not None and L.wear is not None and not PATHS.ready(L); wait = worn and bool(os.environ.get("NEWGRASS"))            # with paths as well the material is too big for Cycles (black ground); grass/far.py late() should cure it: NEWGRASS=1, until grass/stack_test.py has passed
-    if not os.environ.get("OLDGRASS") and (wait or not worn):
-        col, ro, no = FARG.sward(t, bpy, col, ro, no, sun=AIR["sun"], planted=0. if "--bare" in sys.argv else 56., wait=wait)
-    if wet:
-        col = t.vec("SCALE", col, scale=1 - .22 * wet); ro = t.math("MULTIPLY", ro, 1 - .35 * wet)
+    worn = L is not None and L.wear is not None and not PATHS.ready(L); wetter = []
     if tide:                                                                                  # what the last tide left wet: dark and smooth to a metre above the water, green weed just over it
-        q = t.new("ShaderNodeNewGeometry").outputs["Position"]; s = t.new("ShaderNodeSeparateXYZ"); t.link(q, s.inputs[0]); zz = t.math("ADD", s.outputs[2], t.math("MULTIPLY", t.math("SUBTRACT", noise_node(t, q, 2.2), .5), .9)); d_ = t.math("SUBTRACT", 1., t.ramp(zz, .75, 1.15)); g_ = t.math("MULTIPLY", t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(zz, .25, .7)), t.ramp(noise_node(t, q, .7), .45, .62)), .65)
-        col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("MULTIPLY", d_, .55))); col = t.mix(g_, col, (.030, .034, .010, 1.)); ro = t.math("SUBTRACT", ro, t.math("MULTIPLY", d_, .42))
+        q = t.new("ShaderNodeNewGeometry").outputs["Position"]; s = t.new("ShaderNodeSeparateXYZ"); t.link(q, s.inputs[0]); zz = t.math("ADD", s.outputs[2], t.math("MULTIPLY", t.math("SUBTRACT", noise_node(t, q, 2.2), .5), .9)); d_ = t.math("SUBTRACT", 1., t.ramp(zz, .75, 1.15)); g_ = t.math("MULTIPLY", t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(zz, .25, .7)), t.ramp(noise_node(t, q, .7), .45, .62)), .65); wetter = [d_, g_]
+
+    def surface(b, col, ro, no):
+        """rain and tide over one surface"""
+        if wet:
+            col = t.vec("SCALE", col, scale=1 - .22 * wet); ro = t.math("MULTIPLY", ro, 1 - .35 * wet)
+        if wetter:
+            col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("MULTIPLY", wetter[0], .55))); col = t.mix(wetter[1], col, (.030, .034, .010, 1.)); ro = t.math("SUBTRACT", ro, t.math("MULTIPLY", wetter[0], .42))
+        for k, v in (("Base Color", col), ("Roughness", ro), ("Normal", no)):
+            if isinstance(v, float):
+                b.inputs[k].default_value = v
+            else:
+                t.link(v, b.inputs[k])
+        return b
+    if not os.environ.get("OLDGRASS"):
+        w, *g = FARG.sward(t, bpy, *inn.values(), sun=AIR["sun"], planted=0. if "--bare" in sys.argv else 56., apart=True); gb = t.new("ShaderNodeBsdfPrincipled"); gb.inputs["Specular IOR Level"].default_value = b.inputs["Specular IOR Level"].default_value; top = over(t, b, w, surface(gb, *g))
+    surface(b, *inn.values())
     if worn:
-        pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; pos = FARG.late(t, pos, col) if wait else pos; r = L.wear; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-r.x0 / r.span, 1 + r.z0 / r.span, 0); mp.inputs["Scale"].default_value = (1 / r.span,) * 3; t.link(pos, mp.inputs[0])
+        pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; r = L.wear; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-r.x0 / r.span, 1 + r.z0 / r.span, 0); mp.inputs["Scale"].default_value = (1 / r.span,) * 3; t.link(pos, mp.inputs[0])
         w_ = Raster(r.x0 + r.span / 2, r.z0 + r.span / 2, r.span, r.n); c = r.span / r.n; g = (np.arange(r.n) + .5) * c; w_.a = np.concatenate([L.worn(*np.meshgrid(r.x0 + g, r.z0 + g[k:k + 256])) for k in range(0, r.n, 256)])
         x = t.new("ShaderNodeTexImage"); x.image = w_.image("worn"); x.extension = "EXTEND"; t.link(mp.outputs[0], x.inputs[0])
         s = t.new("ShaderNodeSeparateColor"); t.link(x.outputs[0], s.inputs[0]); w = s.outputs[0]
@@ -294,11 +313,16 @@ def land_material(L=None, wet=0., tide=False):
         v = t.vec("SCALE", t.vec("SUBTRACT", nn, (.5, .5, 1.)), scale=1.6); en = t.vec("NORMALIZE", t.vec("ADD", t.new("ShaderNodeNewGeometry").outputs["Normal"], v))                    # the maps lie flat on the plan
         if wet:                                                                              # water stands where the trodden ground is lowest, damp round it
             hol = hollows(L, w_, wet); y = t.new("ShaderNodeTexImage"); y.image = hol.image("hollows"); y.extension = "EXTEND"; t.link(mp.outputs[0], y.inputs[0]); q = t.new("ShaderNodeSeparateColor"); t.link(y.outputs[0], q.inputs[0]); damp, pud = t.ramp(q.outputs[0], .05, .62), t.ramp(t.math("ADD", q.outputs[0], t.math("MULTIPLY", t.math("SUBTRACT", n2.outputs[0], .5), .12)), .74, .80)
-        col = t.mix(w, col, e); ro = t.mix(w, ro, .92 - .42 * wet, "FLOAT"); bl = t.new("ShaderNodeMix", data_type="VECTOR"); t.link(w, bl.inputs[0]); t.link(no, bl.inputs[4]); t.link(en, bl.inputs[5]); no = bl.outputs[1]
+        col, ro, no = e, .92 - .42 * wet, en; eb = t.new("ShaderNodeBsdfPrincipled"); eb.inputs["Specular IOR Level"].default_value = .05
         if wet:
             col = t.vec("SCALE", col, scale=t.math("SUBTRACT", 1., t.math("MULTIPLY", damp, .42))); ro = t.math("SUBTRACT", ro, t.math("MULTIPLY", damp, .22)); col = t.mix(pud, col, (.050, .040, .028, 1.)); ro = t.mix(pud, ro, .05, "FLOAT"); b2 = t.new("ShaderNodeMix", data_type="VECTOR"); t.link(pud, b2.inputs[0]); t.link(no, b2.inputs[4]); b2.inputs[5].default_value = (0, 0, 1); no = b2.outputs[1]
-            sp = t.mix(w, .05, t.mix(damp, .22, .5, "FLOAT"), "FLOAT"); t.link(sp, b.inputs["Specular IOR Level"])
-    t.link(col, b.inputs["Base Color"]); t.link(ro, b.inputs["Roughness"]); t.link(t.vec("NORMALIZE", no), b.inputs["Normal"])
+            t.link(t.mix(damp, .22, .5, "FLOAT"), eb.inputs["Specular IOR Level"])
+        for k, v in (("Base Color", col), ("Roughness", ro), ("Normal", t.vec("NORMALIZE", no))):
+            if isinstance(v, float):
+                eb.inputs[k].default_value = v
+            else:
+                t.link(v, eb.inputs[k])
+        over(t, top, w, eb)
     return m
 
 

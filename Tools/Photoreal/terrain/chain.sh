@@ -4,8 +4,7 @@
 # The height maps, the water, the masks, the plots and the paths only go together: if it stops half way, run it again from the start.
 T=Tools/Photoreal; export PR_TIMEOUT=14000
 q() { python3 $T/bl.py "$@"; }
-skin=$(cd Data/Photoreal/Cliffs && ls crust_*.glb | sed 's/\.glb$//')
-q --cmd python3 $T/cliffs/crust.py build --only $skin || exit 1
+q --cmd bash $T/cliffs/skin.sh || exit 1
 q --cmd python3 $T/cliffs/massif.py --tris 2100000 klakkr || exit 1
 q --cmd python3 $T/cliffs/crust.py place || exit 1
 q --cpu $T/terrain/kitlite.py -- klakkr || exit 1

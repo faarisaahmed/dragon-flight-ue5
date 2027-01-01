@@ -7,7 +7,7 @@
     python3 Tools/Photoreal/bl.py --cmd python3 heavy_numpy_job.py  # any other heavy command (> 4 GB or > 1 min); a cpu job
 Flags may be combined (--people --cpu).
 
-At most 2 rendering jobs and 3 cpu jobs run at once (flock files, released by the kernel if a job dies). It also waits while the
+At most 2 rendering jobs and 3 cpu jobs run at once, one of each on a Mac under 30 GB (flock files, released by the kernel if a job dies). It also waits while the
 machine is short of memory or disk, runs at low priority, and keeps the Mac awake only while the job runs.
 PR_TIMEOUT (seconds, default 2700) kills a hung job.
 
@@ -31,8 +31,9 @@ BLENDER = "/Applications/Blender.app/Contents/MacOS/Blender"
 LOCKS = os.path.join(ROOT, "Data", "Photoreal", "_cache", "slots")
 LIGHT = os.path.join(ROOT, "Data", "Photoreal", "_cache", "light")
 REMOTE = os.path.join(ROOT, "Data", "Photoreal", "_cache", "remote.json")
-SLOTS = {"gpu": 2, "cpu": 3}
-MIN_FREE = 22   # percent, from memory_pressure
+SMALL = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") < 30 * 2**30    # a Mac with 24 GB that others use too: two 11 GB jobs beside a third make it swap
+SLOTS = {"gpu": 1, "cpu": 1} if SMALL else {"gpu": 2, "cpu": 3}
+MIN_FREE = 42 if SMALL else 22   # percent, from memory_pressure
 MIN_DISK = 30   # GB on the data volume: swap grows into it, so new jobs wait below this
 
 
