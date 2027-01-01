@@ -72,13 +72,13 @@ def mesh(L, K, cam, eye, fov, mat, fine=.0026):
     """terrain/view.py's fan of rings; the quads that a path touches are taken out of it, divided and worked out again"""
     t = L.track; x, z, head = cam[0], cam[1], math.radians(cam[3]); up = max(eye - float(L.at(L.h, [x], [z])[0]), 1.2); rng = np.random.default_rng(5); low = up < 12
     if low:                                                                                    # single prints only where one can see them
-        px, pz = x + math.sin(head) * 7.5, z - math.cos(head) * 7.5; f_ = lambda a, b: (lambda F: (1 - F["tread"]) * np.clip(.30 + F["mud"] - .35 * F["wash"], 0, 1))(t.at(a, b)); t.fine = tiles.Prints(px, pz, 10., t.prints(px, pz, 10., rng), f_)  # noqa: E731
+        px, pz = x + math.sin(head) * 7.5, z - math.cos(head) * 7.5; f_ = lambda a, b: (lambda F: (1 - F["tread"]) * np.clip(.45 + 1.1 * F["mud"] - .45 * F["wash"], 0, 1.3))(t.at(a, b)); t.fine = tiles.Prints(px, pz, 10., t.prints(px, pz, 10., rng), f_)  # noqa: E731
     objs = K.TV.Land.mesh(L, cam, eye, fov, mat, fine); o = objs[0]; R, r = [], .5
     while r < L.e * .49:
         R.append(r); d = math.hypot(r, up); r += fine * d * min(d / up, 2.6)
     R = np.array(R); half = math.radians(min(fov / 2 + 9, 80)); A = np.arange(-half, half + fine, fine) + head; nj, ni = len(R), len(A); me = o.data; assert len(me.vertices) == nj * ni, "terrain/view.py's fan has changed: bring lay.mesh() in line with it"
     co = np.empty(nj * ni * 3, "f4"); me.vertices.foreach_get("co", co); H = co.reshape(nj, ni, 3)[..., 2]; bn = np.empty(nj * ni * 3, "f4"); me.attributes["bn"].data.foreach_get("vector", bn); rr, aa = np.meshgrid(R, A, indexing="ij"); X, Z = x + rr * np.sin(aa), z - rr * np.cos(aa); dr = np.gradient(R)[:, None] * np.ones(ni)
-    F = t.at(X, Z); zone = (F["d"].reshape(nj, ni) < TR.TRAMPLE + .30 + .7 * np.minimum(dr, 6.)) & (H > -.5); q = zone[:-1, :-1] | zone[1:, :-1] | zone[:-1, 1:] | zone[1:, 1:]; J, I = np.nonzero(q); ku, kv = (4, 2) if low else (7, 4); a = (np.arange(nj - 1)[:, None] * ni + np.arange(ni - 1)[None]); Q = np.stack([a, a + 1, a + ni + 1, a + ni], -1)
+    F = t.at(X, Z); zone = (F["d"].reshape(nj, ni) < TR.TRAMPLE + .30 + .7 * np.minimum(dr, 6.)) & (H > -.5); q = zone[:-1, :-1] | zone[1:, :-1] | zone[:-1, 1:] | zone[1:, 1:]; J, I = np.nonzero(q); ku, kv = (2, 1) if up < 1.3 else (4, 2) if low else (7, 4); a = (np.arange(nj - 1)[:, None] * ni + np.arange(ni - 1)[None]); Q = np.stack([a, a + 1, a + ni + 1, a + ni], -1)
     if not len(J):
         t.fine = None; return objs
     c = co.reshape(-1, 3); w = np.cross(c[Q[0, 0, 1]] - c[Q[0, 0, 0]], c[Q[0, 0, 3]] - c[Q[0, 0, 0]])[2]; turn = w < 0; rest = Q[~q]; rest = rest[:, ::-1] if turn else rest; old = o; new = quads("fan", c, rest, [mat], attrs=[("bn", bn.reshape(-1, 3))]); bpy.data.objects.remove(old); bpy.data.meshes.remove(me); new.data.name = new.name = "fan"
@@ -94,8 +94,8 @@ def mesh(L, K, cam, eye, fov, mat, fine=.0026):
     near = None; t.pool = None
     if low:
         rn = float(getattr(L, "rain", .5)); px, pz = x + math.sin(head) * 30, z - math.cos(head) * 30; t.pool = t.water(lambda p, s: L.height(p, s), px, pz, 36., rn, .09) if rn > .05 else None; near = (np.abs(X2 - px) < 35.5) & (np.abs(Z2 - pz) < 35.5)
-    pool = F["pool"] * np.clip(getattr(L, "rain", .5) * 1.6, .25, 1); pool = np.where(near, 0, pool) if near is not None else pool; mark = t.fine.at(X2, Z2, "a") if t.fine is not None else 0 * h; gp = np.nonzero(zone.ravel())[0]; tint, gr = np.full((nj * ni, 3), (.05, .056, .02), "f4"), np.ones(nj * ni, "f4")
-    tint[gp], gr[gp], _ = turf(L, X.ravel()[gp], Z.ravel()[gp]); gr = lerp(gr.reshape(nj, ni)); F["wash"], F["mud"] = np.maximum(F["wash"], .75 * (1 - gr)), F["mud"] * gr; edge = np.where(gr[m] < .5, .02, edge * gr[m])          # on shingle there is no turf to tread flat: the way is grit and earth, and ends in stones
+    pool = F["pool"] * np.clip(getattr(L, "rain", .5) * 1.6, .25, 1); pool = np.where(near, 0, pool) if near is not None else pool; mark = t.fine.at(X2, Z2, "a") if t.fine is not None else 0 * h; gp = np.nonzero(zone.ravel())[0]; tint, gr = np.full((nj * ni, 3), (.05, .056, .02), "f4"), np.ones(nj * ni, "f4"); he = np.zeros(nj * ni, "f4")
+    tint[gp], gr[gp], he[gp] = turf(L, X.ravel()[gp], Z.ravel()[gp]); gr = lerp(gr.reshape(nj, ni)); F["wash"], F["mud"] = np.maximum(F["wash"], .75 * (1 - gr)), F["mud"] * gr; he = lerp(he.reshape(nj, ni)); edge = np.where(gr[m] < .5, .02, np.where(he[m] + 9 * (np.abs(F["lat"][m]) < 1.25) * (F["half"][m] > .85) * (F["use"][m] > .9) * (F["d"][m] > .1) > .06, .80, edge) * gr[m])          # on shingle there is no turf to tread flat: the way is grit and earth, and ends in stones
     at = [("bn", lerp(bn.reshape(nj, ni, 3))), ("pt_a", np.stack([F["mud"], F["wash"], F["tread"]], 1)), ("pt_b", np.stack([F["damp"], pool, TR.smooth(F["d"], .10, .50)], 1)), ("pt_c", np.stack([mark, F["use"], F["rut"]], 1)), ("pt_tint", lerp(tint.reshape(nj, ni, 3)))]
     p = quads("fan_trail", np.stack([X2, -Z2, h], 1), Q2, [mat, material(L, K)], (d < edge).astype(int), at); objs[0] = new; print("trail:", len(J), "quads of the fan ->", len(Q2), "faces, path", int((d < edge).sum()), flush=True)
     if t.pool is not None:

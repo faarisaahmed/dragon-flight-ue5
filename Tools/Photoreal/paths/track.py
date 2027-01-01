@@ -178,7 +178,7 @@ class Track:
         if cart.any():
             rut = np.exp(-((np.abs(lat) - .95 + .05 * n1) / .085) ** 2) * cart; depth = depth * np.where(cart > 0, .55, 1.) + .085 * rut
         bas = smooth(noise(x, z, 2.9, 43) * .7 + noise(x, z, 1.15, 44) * .3, .50, .74) * smooth(W, .34, .66) * (1 - g); und = ((noise(x, z, 1.45, 45) - .5) * .032 + (noise(x, z, 4.3, 47) - .5) * .05 * (1 - g) + (noise(x, z, .62, 46) - .5) * .016 - .058 * bas * (1 - .4 * side)) * step; lip = .016 * np.exp(-((d - .05) / .07) ** 2) * (1 - .6 * quiet)
-        wet = np.clip(W + .30 * bas + .25 * n1 + .12 * n2, 0, 1); wash = smooth(sl + .10 * n1 + .05 * n2, .17, .27) * (1 - .55 * smooth(W, .5, .8)); mud = smooth(wet + .05 * use, .54, .70) * (1 - wash); tread = smooth(d + .03 * n3, -.012, .012); pool = smooth(bas * step * bowl ** .5, .66, .78) * smooth(W, .56, .70)
+        wet = np.clip(W + .30 * bas + .25 * n1 + .12 * n2, 0, 1); wash = smooth(sl + .10 * n1 + .05 * n2, .17, .27) * (1 - .55 * smooth(W, .5, .8)); mud = smooth(wet + .05 * use, .54, .70) * (1 - wash); tread = smooth(d + .03 * n3, -.012, .012); pool = smooth(bas * step * bowl ** .5, .44, .58) * smooth(W, .42, .55)
         damp = np.clip(.25 + .75 * smooth(wet, .25, .7) - .25 * wash + .25 * gul, 0, 1)
         return dict(d=d, depth=depth, und=und, lip=lip, mud=mud, wash=wash, tread=tread, damp=damp, pool=pool, use=use, dx=dx, dz=dz, side=side, rut=rut, lat=lat, half=hw)
 
@@ -205,7 +205,7 @@ class Track:
             if L < .3:
                 continue
             dx, dz = (bx - ax) / L, (bz - az) / L
-            for _ in range(rng.poisson(1.2 + 4.2 * use)):
+            for _ in range(rng.poisson(2.6 + 7.5 * use)):
                 k = rng.choice(list(gait), p=[.52, .13, .10, .03, .16, .06]); st, sw = gait[k]; back = rng.random() < .5; e, f = (-dx, -dz) if back else (dx, dz); off = rng.normal(0, .42) * min(wa, .8); t, age, foot = rng.uniform(0, st), rng.random() ** .7, 1; yaw0 = rng.normal(0, .07); c = cells[k]; c = c[min(int(age * len(c)), len(c) - 1)]
                 while t < L:
                     w = off + foot * sw * (1 if k in ("shoe", "bare") else 1); px, pz = ax + dx * t - dz * w + rng.normal(0, .015), az + dz * t + dx * w + rng.normal(0, .015); out.append((c, px, pz, math.atan2(-f, e) + yaw0 - foot * (.10 if back else -.10) * (k in ("shoe", "bare")) + rng.normal(0, .05), rng.normal(1, .04) * foot if k in ("shoe", "bare") else rng.normal(1, .05)))

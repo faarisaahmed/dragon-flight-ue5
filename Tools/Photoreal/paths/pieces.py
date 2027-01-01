@@ -5,7 +5,6 @@ Origin on the ground, Z up, +X across the edge towards the bare earth for the li
 import json
 import os
 import sys
-import time
 import zlib
 
 import numpy as np

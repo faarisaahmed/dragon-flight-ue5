@@ -14,5 +14,7 @@ q --cmd python3 $T/terrain/waters.py || exit 1
 q --cmd python3 $T/terrain/world.py masks || exit 1
 q --cmd python3 $T/scenes/plots.py            # leaves with 1 while some houses stand deeper than .95 m
 q --cmd python3 $T/scenes/paths.py --apply || exit 1
+q --cmd python3 $T/terrain/waters.py || exit 1    # once more: the pads of the houses changed the banks
+q --cmd python3 $T/terrain/reseat.py || exit 1    # the small stones back on the ground
 python3 $T/terrain/manifest.py; python3 $T/cliffs/manifest.py
 for c in buried checks tents slots; do q --cmd python3 $T/terrain/$c.py; done

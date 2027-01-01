@@ -121,6 +121,8 @@ class Site:
                 c += 60.
             if k == g[0] or d:
                 c += 40. * len(s.hits(k, dx, dz, g))
+            if s.W[k].get("by") == "scenes/plots.py":                                         # the houses of NEW have no old place to keep to: no pit in a steep brae for them, no bastion over an edge
+                c += .3 * max(float(np.ptp(s.m.under((*b[:3], b[3] - 7, b[4] + 7, b[5] - 7, b[6] + 7, 0.), 5))) - 6., 0)
             l_ = float(max(np.quantile(h, .42), 1.3)); q = needs(s.m, b); e = np.array([s.m.H[n] for n in q]); share = 0.
             for j in s.lev:
                 if j not in g and abs(s.P[j, 0] - b[0]) < 45 and abs(s.P[j, 1] - b[1]) < 45 and not q.isdisjoint(s.need[j]):

@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -35,6 +36,10 @@ SMALL = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE") < 30 * 2**30   
 SLOTS = {"gpu": 1, "cpu": 1} if SMALL else {"gpu": 2, "cpu": 3}
 MIN_FREE = 42 if SMALL else 22   # percent, from memory_pressure
 MIN_DISK = 30   # GB on the data volume: swap grows into it, so new jobs wait below this
+
+
+# what Cycles and Metal print when the chip was reset or its memory was full; macOS itself stops writing gpuEvent reports after about 25 a day
+GPU_ERRORS = (b"victim of GPU error", b"Command buffer not completed", b"kIOGPUCommandBufferCallbackError", b"System is out of GPU memory")
 
 
 def free_pct():
@@ -122,10 +127,19 @@ def main():
     if light:
         print("[bl] light mode (the owner is using the Mac): keep each job under 10 GB; leave bigger ones for later", flush=True)
     low = ["taskpolicy", "-b", "nice", "-n", "15"] if light else ["nice", "-n", "8"]
-    try:
-        r = subprocess.run(low + ["caffeinate", "-i"] + cmd, env=env, cwd=ROOT,
-                           timeout=int(os.environ.get("PR_TIMEOUT", "2700")) * (3 if light else 1)).returncode
-    except subprocess.TimeoutExpired:
+    job = subprocess.Popen(low + ["caffeinate", "-i"] + cmd, env=env, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    late = []
+    clock = threading.Timer(int(os.environ.get("PR_TIMEOUT", "2700")) * (3 if light else 1), lambda: (late.append(1), job.kill()))
+    clock.daemon = True
+    clock.start()
+    bad = 0
+    for line in job.stdout:
+        bad += any(w in line for w in GPU_ERRORS)
+        sys.stdout.buffer.write(line)
+        sys.stdout.buffer.flush()
+    r = job.wait()
+    clock.cancel()
+    if late:
         print("[bl] TIMEOUT: job killed", flush=True)
         r = 124
     for f in slot:
@@ -133,9 +147,10 @@ def main():
     if r in (-9, -15, 137, 143):
         print("[bl] the job was stopped from outside, most likely by guard.py for using too much memory: split it into smaller parts", flush=True)
     hit = gpu_resets(t) if kind == "gpu" else []
-    if hit:
-        print("[bl] WARNING: the graphics chip was reset while this job ran (" + ", ".join(hit[:6]) + "). Its pictures or baked maps may be pale, half erased or black, "
-              "also with exit 0: look at each one, and run the job again before you judge or keep it", flush=True)
+    if hit or bad:
+        why = ([f"{bad} error lines in this job's own output"] if bad else []) + (["reset at " + ", ".join(hit[:6])] if hit else [])
+        print("[bl] WARNING: the graphics chip failed while this job ran (" + "; ".join(why) + "). Its pictures or baked maps may be pale, half erased, black or without "
+              "some objects, also with exit 0: look at each one, and run the job again before you judge or keep it", flush=True)
     print(f"[bl] exit {r}  waited {waited:.0f} s  ran {time.time() - t:.0f} s", flush=True)
     return r
 

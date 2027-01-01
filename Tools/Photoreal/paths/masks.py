@@ -1,6 +1,6 @@
 """The rules of track.py as maps for the game, one pair for each settlement and camp.   python3 masks.py [ids ...]   (numpy, PIL; a few seconds each) -> Data/Photoreal/Materials/PT_masks/
   <id>_A.png  R mud (PT_Mud)   G washed (PT_Wash)   B edge: .5 on the line between turf and bare earth, 1 a metre inside, 0 a metre outside   A damp
-  <id>_B.png  R depth under the turf / 0.25 m   G pool   B how many walk here   A trampled grass (PT_Trample, no clumps of grass above .5)
+  <id>_B.png  R depth under the turf / 0.25 m   G pool: 1 water after common rain, .5 only after heavy rain   B how many walk here   A trampled grass (PT_Trample, no clumps of grass above .5)
 PT_Earth is what is left of the bare ground. North is up; masks.json has centre, size and metres per pixel. No sods, prints or stones: those come from decals and instances, by the same rules."""
 import json
 import math
@@ -12,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE)
+import tiles  # noqa: E402
 import track as T  # noqa: E402
 OUT = os.path.join(T.PR, "Materials", "PT_masks")
 
@@ -48,6 +49,21 @@ def yards(x, z, span, c=.5):
     return G
 
 
+def standing(t, B, x, z, span, px, bare, tile=120., c=.15):
+    """where water really stands (track.water): the finished ground filled to its rims, in squares that overlap"""
+    def ground(a, b):
+        a, b = np.ravel(a), np.ravel(b); F = t.at(a, b); return (B(a, b) - F["depth"] + F["und"] + F["lip"] + tiles.relief(F, a, b) * (1 - F["tread"])).astype("f4")
+    out = np.zeros((px, px), "u1"); m = span / px; k = int(tile / m); g = (np.arange(px) + .5) * m
+    for j in range(0, px, k):
+        for i in range(0, px, k):
+            if not bare[j:j + k, i:i + k].any():
+                continue
+            X, Z = np.meshgrid(x - span / 2 + g[i:i + k], z - span / 2 + g[j:j + k]); q = out[j:j + k, i:i + k]
+            for rain, v in ((.9, 128), (.5, 255)):
+                G = t.water(ground, X.mean(), Z.mean(), tile / 2 + 8, rain, c); G.a = np.isfinite(G.a).astype("f4"); q[G.at(X, Z) > .5] = v
+    return out
+
+
 def one(name, x, z, span, B, camp=None):
     t0 = time.time(); px = 2048 if span <= 560 else 4096; S, tags = T.ways(x, z, span); drag = T.drag_road(x, z, span); G = yards(x, z, span)
     if camp is not None:
@@ -55,9 +71,10 @@ def one(name, x, z, span, B, camp=None):
     t = T.Track(x, z, span, B, S, tags, lambda p, q: np.where((np.abs(p - x) < span / 2 - 1) & (np.abs(q - z) < span / 2 - 1), G.at(p, q), 0), drag); A, C = np.zeros((px, px, 4), "u1"), np.zeros((px, px, 4), "u1"); g = (np.arange(px) + .5) * span / px; u = lambda v: (np.clip(v, 0, 1) * 255 + .5).astype("u1")  # noqa: E731
     for k in range(0, px, 128):
         X, Z = np.meshgrid(x - span / 2 + g, z - span / 2 + g[k:k + 128]); F = {a: b.reshape(X.shape) for a, b in t.at(X, Z).items()}; on = T.smooth(-F["d"], -.25, .05); A[k:k + 128] = np.stack([u(F["mud"] * on), u(F["wash"] * on), u(.5 - F["d"] / 2), u(F["damp"] * on)], -1); C[k:k + 128] = np.stack([u(F["depth"] / .25), u(F["pool"]), u(F["use"] * (F["d"] < 1)), u(T.smooth(T.TRAMPLE + .25 - F["d"], 0, .4) * F["tread"])], -1)
+    C[..., 1] = standing(t, B, x, z, span, px, A[..., 2] > 120)
     for k, a in (("A", A), ("B", C)):
         Image.fromarray(a).save(os.path.join(OUT, f"{name}_{k}.png"), optimize=True)
-    b = A[..., 2] > 127; r = dict(x=round(x, 1), z=round(z, 1), span_m=round(span, 1), px=px, m_per_px=round(span / px, 3), bare_m2=int(b.sum() * (span / px) ** 2), mud_share=round(float((A[..., 0][b] > 127).mean()), 2), washed_share=round(float((A[..., 1][b] > 127).mean()), 2), pool_m2=int((C[..., 1] > 127).sum() * (span / px) ** 2)); print(name, r, round(time.time() - t0), "s", flush=True); return r
+    b = A[..., 2] > 127; r = dict(x=round(float(x), 1), z=round(float(z), 1), span_m=round(span, 1), px=px, m_per_px=round(span / px, 3), bare_m2=int(b.sum() * (span / px) ** 2), mud_share=round(float((A[..., 0][b] > 127).mean()), 2), washed_share=round(float((A[..., 1][b] > 127).mean()), 2), pool_m2=int((C[..., 1] > 200).sum() * (span / px) ** 2)); print(name, r, round(time.time() - t0), "s", flush=True); return r
 
 
 if __name__ == "__main__":

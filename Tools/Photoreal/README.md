@@ -48,9 +48,15 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   - If a job was cut off or says that a file is missing on 31 December, folders may still be on their way over: look at
     `python3 Tools/Photoreal/remote.py status`, then run it again. `[remote] the other Mac does not answer` means wait; it goes on by itself.
   - Keep jobs under 10 GB of memory; over 19 GB the guard stops them.
-  - **The graphics chip of that Mac has been resetting since 1 January, 01:33** (several times an hour; not clear which program causes it). A
-    picture or baked map made at such a moment can be pale, half erased or black although the job ends with exit 0. `bl.py` says so
-    at the end ("WARNING: the graphics chip was reset"): then run it again. Look at pictures from 01:33 to 02:20 once more.
+  - **The graphics chip of that Mac has been resetting since 1 January, 01:33**: it happens when several programs draw at once or its memory is
+    full. A picture drawn at that moment can be pale, half erased, or lack whole objects, also with exit 0. bl.py counts the errors in the job's own
+    output and says so at the end ("WARNING: the graphics chip failed"): then run the job again. The gpuEvent reports of macOS stop after about 25 a day
+    (on 1 January at 02:15), and jobs from before 04:30 that day only looked at those: judge pictures from 01:33 to 04:15 by eye, or draw them again.
+  - Some damage leaves no error at all (a pale part, a torn strip, jagged edges; seen by another project on the same Mac). So draw every picture that the
+    owner will see, and every baked map that is kept, twice with the same seed and compare the two: keep it only if they match, otherwise draw it again.
+    Test views need this only when something in them looks odd.
+  - Sometimes another project gets that Mac's graphics chip for a while. Our slots are then held, and bl.py keeps saying "waiting for a gpu slot".
+    That is on purpose: wait for it, do not start Blender another way, and do not stop hold_slots.py.
 - **If the other Mac cannot be reached:** nothing is broken and nobody has to do anything about it. Time without it does not count
   towards any waiting limit (also not the nine hours for `ground_ready`). Wait with one long background wait, not with many looks, and
   do not finish with "not rendered" because of it.

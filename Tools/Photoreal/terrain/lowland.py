@@ -86,8 +86,9 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False):
     step = ramp(wk, .0, .30) * ramp(wk, 1., .55)
     # hags, hummocks
     H = c.tex(os.path.join(GR, "Low", "T_LowHag.png"), x / 64. + h_(b[2]) * .05 + h_(m1) * .006, y / 64. + h_(b[1]) * .05 + h_(m2) * .006)
-    hag = ramp(M["peat"] + h_(m2) * .7 + h_(f1) * .25, .36, .50) * ramp(slope, .30, .18) * (1. - lip)
-    soft = ramp(M["peat"] + h_(m2) * .7, .32, .56) * ramp(slope, .30, .18) * (1. - lip)                       # the same without its ragged edge, for the relief
+    moor = ramp(slope, .30, .18) * ramp(z, 5., 8.5) * (1. - lip)                                       # no peat hags down on the shore: they were holes in the shingle between the boat sheds
+    hag = ramp(M["peat"] + h_(m2) * .7 + h_(f1) * .25, .36, .50) * moor
+    soft = ramp(M["peat"] + h_(m2) * .7, .32, .56) * moor                       # the same without its ragged edge, for the relief
     top, face, pool = H[1], H[2] * hag, H[3] * hag
     knob = H[4] * ramp(b[2] + h_(m3) * .5 + M["wet"] * .12, .42, .74) * gentle * (1. - hag) * (1. - lip) * (1. - home) * (1. - stony)
     # ---- the shore
