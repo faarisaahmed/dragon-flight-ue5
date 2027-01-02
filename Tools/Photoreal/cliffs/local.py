@@ -16,7 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [HERE, os.path
 # the camp's outcrop (pictures 6a, 6b): broken off at the land's own height everywhere it was a heap of blocks of one size. Here blocks stand up out of it by up to .7 of their bed, half of the joints never opened (columns of 1 to 7 m), all lean one way, and three times as many fallen blocks lie at the foot
 _CAMP = dict(size=1.5, step=2.8, loss=.16, fallen=3., tall=dict(up=.7, big=.5, lean=(.24, -.10)))
 TILES = {"crust_147_163": _CAMP, "crust_147_164": _CAMP,
-         "crust_146_163": dict(off=[(3859., 6954., 9.)])}                        # a ragged clump on the hill's outline (6a at 1390,495)
+         "crust_146_163": dict(off=[(3859., 6954., 9.)])}                        # a ragged clump on the outline of the hill (6a at 1390,495). The single tooth at 1447,545 (3891, 6941.5) stays: without it the fallen blocks came to lie on the crest
 ADD = [
     # picture 2, right edge: the square end of cliff_wall_b and of the lower wall before it, with a lid of turf over a black gap. Broken noses of rock close both, with a fan of fallen blocks on the grass
     dict(piece="buttress_a", x=248., z=-1479., base=37., yaw=20., scale=.52, set="nose"), dict(piece="buttress_b", x=246., z=-1497., base=46., yaw=50., scale=.3, set="nose"), dict(piece="buttress_a", x=224., z=-1478., base=33., yaw=-20., scale=.3, set="nose"),
@@ -44,7 +44,10 @@ def crest(A, H, C):
                 o &= h(x - r * c, z - r * s) < h0 + top + up * r / e
             ok |= o
         n += ok
-    return set(k[on & (n >= 2)].tolist())
+    import buried
+    from scipy.spatial import cKDTree
+    free = cKDTree(np.array([q[:2] for q in buried.spots()], float)).query(np.stack([x, z], 1))[0] > 4.                    # a place where something sits keeps its stone
+    return set(k[on & (n >= 2) & free].tolist())
 
 
 def check(H, C):

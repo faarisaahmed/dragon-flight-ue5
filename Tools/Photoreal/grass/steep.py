@@ -1,9 +1,10 @@
-"""Steep grassland within 300 m of the camera, as it is on the Faroes (reference: _refs/terrain/kallur2.jpg, _refs/plants/pasture_faroe_slope.jpg): small steps along the slope that fork, waver and die out, humps a stride
+"""Steep grassland within 300 m of the camera, as it is on the Faroes (reference: _refs/terrain/kallur2.jpg, _refs/plants/pasture_faroe_slope.jpg): single short steps in the turf, none on loose stones, humps a stride
 wide, scars of bare earth under some of the lips, stones one by one and in companies, and the tufts and nap of grass/cover.py hanging on all of it. Used by scenes/kit.py (Ground.relief, Ground.mesh, dress()).
 
   noises()   the noise that draws the borders of the covers, seen from the side the slope faces: kept per point of the ground's mesh ("nf", "ng"), because the shader has no room to work it out.
              In the game there is room: three lookups of T_RockNoise (one shared sampler), blended by the same weights
   shape()    the relief: metres to add to the height map (in the game: displacement of the landscape within 300 m, or its normal alone on the Mac mini)
+  scree(), tongue(), steps(), place()   its parts: where stones lie open, where they gather, the steps one by one, and what single places have of their own (PLACES)
   refine()   cuts the steep quads of the ground's fan up finely enough to carry it
   dress()    plants and stones
 Flat and gentle ground (slope under .42) gets nothing from here: it stays as it was."""

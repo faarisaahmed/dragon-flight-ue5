@@ -1267,7 +1267,7 @@ def coat():
     quietly(HS.unflip); tag_all()
 
 
-BIRDPOSE = dict(up=[(0, 38), (0, -10), (10, 9), (0, 10)], down=[(0, -34), (0, 9), (0, -9), (0, -9)], glide=[(0, 6), (0, 0), (16, 0), (0, 0)], hang=[(4, 14), (-6, -6), (14, -8), (4, -4)], bank=[(6, 16), (-10, 2), (18, 6), (4, 4)], half=[(0, 18), (0, -8), (12, -4), (0, -6)])       # as birds/posed.py: sweep and lift of humerus, forearm, hand, primaries
+BIRDPOSE = dict(up=[(0, 38), (0, -10), (10, 9), (0, 10)], down=[(0, -34), (0, 9), (0, -9), (0, -9)], glide=[(0, 6), (0, 0), (16, 0), (0, 0)], hang=[(4, 14), (-6, -6), (14, -8), (4, -4)], bank=[(6, 16), (-10, 2), (18, 6), (4, 4)], half=[(0, 18), (0, -8), (12, -4), (0, -6)], sail=[(6, 15), (-9, -7), (15, -9), (5, -5)], sail2=[(2, 11), (-6, -3), (16, -6), (6, -7)])       # as birds/posed.py: sweep and lift of humerus, forearm, hand, primaries; sail, sail2: a gannet's long wing bent at elbow and wrist, for the ones near the camera
 
 
 TUCK = dict(Puffin=(4, 10, .62), Gannet=(0, 6, .7), Kittiwake=(0, 6, .7))
@@ -1337,8 +1337,8 @@ def smoke(at, wind=(1, 0), h=9., run=26., r0=.25, dens=.6, col=(.62, .66, .72), 
 BRIGHT = float(os.environ.get("BRIGHT", 8.))
 
 
-def fire(at, r=.32, h=1.0, power=1., seed=0, lamp=260., n=14):
-    """flames over the embers of an exported hearth: tongues of their own height and lean, sharp at the rim, orange at the tips and in the thin places, yellow where they lie over each other; and a warm lamp in them. A volume: the game has particles"""
+def fire(at, r=.32, h=1.0, power=1., seed=0, lamp=260., n=18):
+    """flames over the embers of an exported hearth: each tongue stands on its own foot along one of three logs, narrow and nearly clear where it leaves the wood, widest and brightest a little above, pointed at the tip; dark gaps stay open between the feet. And a warm lamp in them. A volume: the game has particles"""
     rng = np.random.default_rng(int(seed * 13) + 5); bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.object; o.name = "fire"
     for v in o.data.vertices:
         v.co = (v.co.x * 3.2 * r, v.co.y * 3.2 * r, (v.co.z + .5) * h * 1.3)
@@ -1347,16 +1347,19 @@ def fire(at, r=.32, h=1.0, power=1., seed=0, lamp=260., n=14):
 
     def nz(wl, tall, det, off):
         mp = t.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / wl, 1 / wl, 1 / (wl * tall)); mp.inputs["Location"].default_value = (seed * 3.3 + off, seed + off, seed * 1.7); t.link(co, mp.inputs[0]); q = t.new("ShaderNodeTexNoise"); q.inputs["Scale"].default_value = 1.; q.inputs["Detail"].default_value = det; t.link(mp.outputs[0], q.inputs["Vector"]); c = t.new("ShaderNodeSeparateColor"); t.link(q.outputs["Color"], c.inputs[0]); return c.outputs
-    a, b = nz(r * 1.1, 1.5, 2., 0.), nz(r * .30, 2.6, 2., 7.); up = t.math("DIVIDE", z, h); k1 = t.math("MULTIPLY", t.math("ADD", .12, up), r * 1.15); k2 = t.math("MULTIPLY", t.math("ADD", .25, up), r * .42)
+    a, b = nz(r * 1.1, 1.5, 2., 0.), nz(r * .30, 2.2, 3., 7.); up = t.math("DIVIDE", z, h); k1 = t.math("MULTIPLY", t.math("ADD", .10, up), r * 1.25); k2 = t.math("MULTIPLY", t.math("ADD", .30, up), r * .55)
     X, Y = (t.math("ADD", q, t.math("ADD", t.math("MULTIPLY", t.math("SUBTRACT", a[i], .5), k1), t.math("MULTIPLY", t.math("SUBTRACT", b[i], .5), k2))) for i, q in enumerate((x, y))); glow = hot = None
+    logs = rng.uniform(0, 1.0) + np.arange(3) * 2.094 + rng.normal(0, .25, 3)
     for i in range(n):
-        d, g = (0. if i == 0 else r * rng.uniform(.25, .85)), i * 2.4 + rng.uniform(-.4, .4); hi = h * (1. if i == 0 else rng.uniform(.38, .95) * (1.08 - .42 * d / r)); ri = r * rng.uniform(.19, .33); bx, by = d * math.cos(g), d * math.sin(g); u = t.math("DIVIDE", z, hi); lean = t.math("SUBTRACT", 1., t.math("MULTIPLY", u, .55))
-        dx, dy = t.math("SUBTRACT", X, t.math("MULTIPLY", lean, bx)), t.math("SUBTRACT", Y, t.math("MULTIPLY", lean, by)); rr = t.math("SQRT", t.math("ADD", t.math("MULTIPLY", dx, dx), t.math("MULTIPLY", dy, dy)))
-        w = t.math("MULTIPLY", t.math("POWER", t.math("MAXIMUM", t.math("SUBTRACT", 1., u), .0), 1.15), t.math("MULTIPLY", t.math("ADD", .62, t.math("MULTIPLY", t.math("MINIMUM", t.math("MULTIPLY", u, 4.), 1.), .38)), ri)); q = t.math("DIVIDE", rr, t.math("MAXIMUM", w, .002)); f = t.math("SUBTRACT", 1., t.ramp(q, .90, 1.03)); f = t.math("MULTIPLY", f, t.math("ADD", .25, t.math("MULTIPLY", t.ramp(q, .35, .9), .75))); f = t.math("MULTIPLY", f, t.math("SUBTRACT", 1.1, t.math("MULTIPLY", u, .45)))
-        glow = f if glow is None else t.math("ADD", glow, f); hot = t.math("SUBTRACT", 1., u) if hot is None else t.math("MAXIMUM", hot, t.math("MULTIPLY", t.math("SUBTRACT", 1., u), t.ramp(f, .0, .2)))
-    ax = t.math("DIVIDE", t.math("SQRT", t.math("ADD", t.math("MULTIPLY", X, X), t.math("MULTIPLY", Y, Y))), r * .62)                                                  # the heart of the fire: low in the middle, so bright that nothing shows through
-    core = t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(t.math("ADD", ax, t.math("MULTIPLY", up, 1.5)), .25, 1.)), t.ramp(glow, .2, .8))
-    em = t.new("ShaderNodeEmission"); t.link(t.mix(core, t.mix(t.ramp(hot, .15, .80), (1., .17, .001, 1.), (1., .34, .012, 1.)), (1., .56, .11, 1.)), em.inputs[0]); t.link(t.math("MULTIPLY", t.math("MULTIPLY", glow, t.ramp(z, -.02, .05)), t.math("MULTIPLY", t.math("ADD", t.math("ADD", .35, t.math("MULTIPLY", hot, .9)), t.math("MULTIPLY", core, 3.5)), BRIGHT * power / max(r, .1))), em.inputs[1]); t.link(em.outputs[0], out.inputs["Volume"]); o.data.materials.clear(); o.data.materials.append(m)
+        d = (0. if i == 0 else r * rng.uniform(.30, 1.0)); g = logs[i % 3] + rng.normal(0, .22); far = d / r
+        hi = h * (1. if i == 0 else max(.13, rng.uniform(.34, 1.) * (1.0 - .50 * far))); ri = r * (rng.uniform(.20, .26) if i == 0 else rng.uniform(.10, .20)); bx, by = d * math.cos(g), d * math.sin(g); z0 = h * rng.uniform(-.02, .07); u = t.math("DIVIDE", t.math("SUBTRACT", z, z0), hi)
+        dx, dy = t.math("SUBTRACT", X, t.math("MULTIPLY", t.math("SUBTRACT", 1., t.math("MULTIPLY", u, .38)), bx)), t.math("SUBTRACT", Y, t.math("MULTIPLY", t.math("SUBTRACT", 1., t.math("MULTIPLY", u, .38)), by)); rr = t.math("SQRT", t.math("ADD", t.math("MULTIPLY", dx, dx), t.math("MULTIPLY", dy, dy)))
+        rise = t.ramp(u, .0, .34); w = t.math("MULTIPLY", t.math("POWER", t.math("MAXIMUM", t.math("SUBTRACT", 1., u), .0), 1.05), t.math("MULTIPLY", t.math("ADD", .30, t.math("MULTIPLY", rise, .95)), ri)); q = t.math("DIVIDE", rr, t.math("MAXIMUM", w, .002))
+        f = t.math("SUBTRACT", 1., t.ramp(q, .86, 1.03)); f = t.math("MULTIPLY", f, t.math("ADD", .16, t.math("MULTIPLY", t.ramp(q, .25, .9), .84)))                                          # brighter at the rim than inside: each tongue keeps its outline before the next
+        f = t.math("MULTIPLY", f, t.math("MULTIPLY", t.math("ADD", .02, t.math("MULTIPLY", rise, .98)), t.math("SUBTRACT", 1.1, t.math("MULTIPLY", u, .5)))); f = t.math("MULTIPLY", f, float(rng.uniform(.65, 1.2)))
+        glow = f if glow is None else t.math("MAXIMUM", glow, f); k = t.math("MULTIPLY", t.math("SUBTRACT", 1., u), t.ramp(f, .0, .2)); hot = k if hot is None else t.math("MAXIMUM", hot, k)
+    torn = t.math("SUBTRACT", 1., t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(t.math("SUBTRACT", b[2], t.math("MULTIPLY", up, .12)), .36, .52)), .75)); glow = t.math("MULTIPLY", glow, torn)                   # darker rents run up through the sheet
+    em = t.new("ShaderNodeEmission"); t.link(t.mix(t.ramp(hot, .20, .92), (1., .20, .002, 1.), (1., .40, .024, 1.)), em.inputs[0]); t.link(t.math("MULTIPLY", t.math("MULTIPLY", glow, t.ramp(z, -.02, .03)), t.math("MULTIPLY", t.math("ADD", .5, t.math("MULTIPLY", hot, 1.6)), BRIGHT * power / max(r, .1))), em.inputs[1]); t.link(em.outputs[0], out.inputs["Volume"]); o.data.materials.clear(); o.data.materials.append(m)
     q = bpy.data.objects.new("firelight", bpy.data.lights.new("firelight", "POINT")); q.data.energy, q.data.color, q.data.shadow_soft_size = lamp * power, (1., .42, .13), .16; q.location = (at[0], -at[1], at[2] + h * .45); bpy.context.scene.collection.objects.link(q)
     return o
 

@@ -12,6 +12,7 @@ import studio as S  # noqa: E402
 
 PR = os.path.join(S.ROOT, "Data", "Photoreal"); OUT = os.path.join(PR, "_cache", "scenes", "lite"); os.makedirs(OUT, exist_ok=True)
 a = sys.argv[sys.argv.index("--") + 1:]; share = .16
+WHOLE = dict(jetty_a=("PR_Driftwood", "PR_HB_LogEnd"))                      # parts that keep every triangle in the near copies: the mooring posts stand before the camera of picture 1
 FULL = "--full" in a
 if FULL:
     a.remove("--full"); OUT = os.path.join(PR, "_cache", "scenes", "full"); os.makedirs(OUT, exist_ok=True)
@@ -71,7 +72,7 @@ for name in a:
         if m.name.startswith("pl_"):
             if n > 4000:
                 thin(q, *((.55, 1.35) if MID else (.09, 3.2) if FAR else (.34, 1.7)))
-        elif n > 1500:
+        elif n > 1500 and not (name in WHOLE and not FAR and m.name.startswith(WHOLE[name])):
             bpy.context.view_layer.objects.active = q; d = q.modifiers.new("d", "DECIMATE"); d.ratio = max(share, 1200 / n); bpy.ops.object.select_all(action="DESELECT"); q.select_set(True); bpy.ops.object.modifier_apply(modifier="d")
         now += len(q.data.polygons); keep.append(q)
     bpy.ops.object.select_all(action="DESELECT")
