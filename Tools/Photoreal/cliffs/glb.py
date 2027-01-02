@@ -43,7 +43,7 @@ def write(path, prims, materials, images, samplers=None, name="piece"):
             at["TANGENT"] = accessor(np.concatenate([t, p["T"][:, 3:4].astype("<f4")], 1), "VEC4", 5126, 34962)
         if p.get("C") is not None:
             at["COLOR_0"] = accessor((np.clip(p["C"], 0, 1) * 255 + .5).astype("u1"), "VEC4", 5121, 34962, norm=True)
-        ps.append({"attributes": at, "indices": accessor(p["F"].astype("<u4").reshape(-1), "SCALAR", 5125, 34963), "material": p["mat"]})
+        ps.append({"attributes": at, "indices": accessor(p["F"].astype("<u2" if len(p["P"]) < 65535 else "<u4").reshape(-1), "SCALAR", 5123 if len(p["P"]) < 65535 else 5125, 34963), "material": p["mat"]})
     im = [{"name": q[0], "uri": q[1]} if len(q) == 2 else {"name": q[0], "mimeType": q[1], "bufferView": view(q[2])} for q in images]
     g = {"asset": {"version": "2.0", "generator": "cliffs kit"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": name}],
          "meshes": [{"name": name, "primitives": ps}], "materials": materials, "accessors": acc, "bufferViews": views, "buffers": [{"byteLength": len(blob)}],

@@ -30,7 +30,10 @@ def one(key, lod, out):
         g = o.vertex_groups.new(name=nm); a = np.round(w[:, i] * 250).astype(int); ix = np.nonzero(a)[0]; b = a[ix]
         for k in np.unique(b): g.add(ix[b == k].tolist(), float(k / 250), 'REPLACE')
     o.parent = r; am = o.modifiers.new('Armature', 'ARMATURE'); am.object = r; bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); r.select_set(True); bpy.context.view_layer.objects.active = r; p = os.path.join(out, f'{name}_LOD{lod}.fbx')
-    bpy.ops.export_scene.fbx(filepath=p, use_selection=True, add_leaf_bones=False, bake_anim=False, mesh_smooth_type='FACE', apply_scale_options='FBX_SCALE_UNITS', armature_nodetype='NULL', path_mode='RELATIVE', embed_textures=False, use_armature_deform_only=False); print('DATA', os.path.basename(p), 'tris', len(f), 'verts', len(v), flush=True)
+    bpy.ops.export_scene.fbx(filepath=p, use_selection=True, add_leaf_bones=False, bake_anim=False, mesh_smooth_type='FACE', apply_scale_options='FBX_SCALE_UNITS', armature_nodetype='NULL', path_mode='RELATIVE', embed_textures=False, use_armature_deform_only=False)
+    b = open(p, 'rb').read()                                               # no absolute path of this machine in a shipped file (same length, the format counts bytes)
+    for q in {(d + '/').encode() for d in (ROOT, os.path.realpath(ROOT))}: b = b.replace(q, b'./' * (len(q) // 2) + b'/' * (len(q) % 2))
+    open(p, 'wb').write(b); print('DATA', os.path.basename(p), 'tris', len(f), 'verts', len(v), flush=True)
 
 
 a = sys.argv[sys.argv.index('--') + 1:]; out = OUT

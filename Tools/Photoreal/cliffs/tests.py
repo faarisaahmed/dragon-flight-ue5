@@ -19,7 +19,7 @@ def read(p):
     n = struct.unpack("<I", b[12:16])[0]
     g = json.loads(b[20:20 + n])
     o = 28 + n
-    ty = {5126: "<f4", 5125: "<u4", 5121: "u1"}
+    ty = {5126: "<f4", 5125: "<u4", 5123: "<u2", 5121: "u1"}
     w = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 
     def acc(i):

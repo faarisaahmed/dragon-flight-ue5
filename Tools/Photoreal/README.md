@@ -77,6 +77,7 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   - Rock tiles are calculated on the graphics chip too (torch). On 1 January (13:43-13:53) another program drew at the same time: three builds of
     `skin.sh` stopped and 14 more tiles were doubtful; the coordinator made those 23 again at 14:18. After every `skin.sh`: if the log says "command
     buffer exited" or the exit code is not 0, see which tiles are missing or older than `crust.py` and build them, and those made in that stretch, again.
+- **Read `_review/pass6/CONTINUE.md` first**: the repair round below was cut off at 23:23 and goes on from there, nobody starts over.
 - **Last repairs (1 January, from 21:00).** All eight scenes were drawn again that evening (6.8 of 10, before 6.2): review in
   `_review/pass5/scenes_check_0101b.json`, pictures in `_review/scenes/round_0101b/` (never overwrite). This round is short and repairs only:
   natural rock that looks built (same-size upright blocks, free-standing columns, squared courses, an opening like a doorway, teeth and slabs on a

@@ -198,7 +198,7 @@ def shape(w, x, y):
     """height of the skin over the plan (x, y Blender axes), the land it stands on, its flows and their contacts"""
     from splat import noise
     X, Z = x.astype("f4"), (-y).astype("f4"); f = lambda wl, k, o=2: noise(X, Z, wl, 5100 + k, o)  # noqa: E731
-    base = w.cut(w.H, X, Z, 3); lin = w.cut(w.H, X, Z); R = w.cut(w.R, X, Z); fr = w.cut(w.free, X, Z); off = w.flows.offset(X, Z, w.cut(np.minimum(w.sea, 1200), X, Z)); gx, gy = np.gradient(G(base, 6), x[1, 0] - x[0, 0]); sl = np.hypot(gx, gy); import near; gap = near.room(X, Z, lin, sl)
+    base = w.cut(w.H, X, Z, 3); lin = w.cut(w.H, X, Z); R = w.cut(w.R, X, Z); fr = w.cut(w.free, X, Z); off = w.flows.offset(X, Z, w.cut(np.minimum(w.sea, 1200), X, Z)); gx, gy = np.gradient(G(base, 6), x[1, 0] - x[0, 0]); sl = np.hypot(gx, gy); import near; gap = np.minimum(near.room(X, Z, lin, sl), near.paths(X, Z) + 3.5 + 20. * sm(.70, .95, sl))          # no rock within 2 m of a path either, but where one is drawn across a steep face the face stays rock
     off = off - 15. * f(260, 21, 1) - 3. * f(85, 22, 1)                            # the pile is broken into parts that dip 4 to 12 degrees, each its own way
     R = np.maximum(R, sm(1., 1.3, sl) * sm(2.6, 4., gap) * (near.clear(X, Z) < 13) * (lin > 6))            # a steep face close over a house is rock too
     fl = pile(float((base + off).min()) - 26, float((base + off).max()) + 30); E = np.stack([q[1] - off + 2.2 * noise(X, Z + 71. * (q[0] // 8), 46, 5200 + q[0] % 97, 2) + .9 * noise(X, Z, 9, 5300 + q[0] % 97, 2) for q in fl])
@@ -224,7 +224,14 @@ def shape(w, x, y):
     t = ndi.minimum_filter(w.cut(np.where(w.top > w.H - .5, w.top, 9e3), X, Z), 5); T = np.where(t < 4e3, np.minimum(T, t - 1.2), T)
     # what stands out of the ground as a small group by itself goes: on a green slope it looks like standing stones
     out = T > low_of(w, X, Z) + .7; st = x[1, 0] - x[0, 0]; lb, n = ndi.label(ndi.binary_opening(out, iterations=2)); ar = np.bincount(lb.ravel()) * st * st; edge_ = np.unique(np.r_[lb[0], lb[-1], lb[:, 0], lb[:, -1]]); big = (lb > 0) & ((ar[lb] > 300) | np.isin(lb, edge_)); gone_ = out & (ndi.distance_transform_edt(~big) * st > 5.) & (r > 0); T = np.where(gone_ & (T < t), np.minimum(T, base - 2.5), T); r = np.where(gone_, 0, r) if gone_.any() else r
-    want = (r > .02) | (T > lin - 1.5); return T, base, lin, r, fl, E, want, np.where(t < 4e3, t - .9, 9e3), gap
+    want = (r > .02) | (T > lin - 1.5)
+    # no block stands up off a crest like a tooth or a turret: over the rounded form (what a disc of 4 m fits under) there is room for a step of rock, more on a steep face, hardly any where the hill turns level. In the home bay only: on the camp's low slopes, where the blocks are half as large again, it left shards
+    crest = np.full_like(T, 9e3)
+    if of(float(X.mean()), float(Z.mean()))[4] > 1:
+        for d in (3.5, 6.):                                                          # nor the form itself: a point higher than all eight places round it comes down to a step over the highest of them
+            k = int(round(d / st)); q = [(a * k, b * k) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]; e_ = np.pad(T, k, mode="edge"); T = np.minimum(T, np.max([e_[k + a:k + a + T.shape[0], k + b:k + b + T.shape[1]] for a, b in q], 0) + .6)
+        op = ndi.grey_opening(T, footprint=DISC(int(round(4. / st)))); so = ndi.minimum_filter(np.hypot(*np.gradient(G(op, 2), st)), int(round(3. / st)) | 1); crest = op + .75 + .35 * f(5, 9, 2) + .95 * np.clip(so, 0, 2.5) + 9. * sm(.95, 1.35, so)
+    return T, base, lin, r, fl, E, want, np.where(t < 4e3, np.minimum(t - .9, crest), crest), gap
 
 
 def low_of(w, x, z):
@@ -284,7 +291,7 @@ def build(w, name, dens, guano, log=print):
     import strata as X_
     from geo import ss
     from strata import T as t_
-    t0 = time.time(); cx, cz, rock, scarps = w.tiles[name]; o_ = json.loads(os.environ.get("CRUST_TRY", "{}")); st, m, wide = .5, 3., 27.; home = AREAS["bay"][4] == of(cx, cz)[4]; size = o_.get("size", 1. if home else 1.5); h = o_.get("h", .27 if dens > 4.5 else .32 if home else .40); n = int((TILE + 2 * (m + wide)) / st) + 1; c = int(wide / st); lo = np.array([cx - TILE / 2 - m - wide, -cz - TILE / 2 - m - wide]); x, y = np.meshgrid(lo[0] + np.arange(n) * st, lo[1] + np.arange(n) * st, indexing="ij")
+    t0 = time.time(); cx, cz, rock, scarps = w.tiles[name]; o_ = json.loads(os.environ.get("CRUST_TRY", "{}")); st, m, wide = .5, 3., 27.; home = AREAS["bay"][4] == of(cx, cz)[4]; size = o_.get("size", 1. if home else 1.5); h = o_.get("h", .27 if dens > 4.4 else .32 if home else .40); n = int((TILE + 2 * (m + wide)) / st) + 1; c = int(wide / st); lo = np.array([cx - TILE / 2 - m - wide, -cz - TILE / 2 - m - wide]); x, y = np.meshgrid(lo[0] + np.arange(n) * st, lo[1] + np.arange(n) * st, indexing="ij")
     T, base, lin, r, fl, E, want, roof, gap = shape(w, x, y); c = slice(c, n - c); gap = gap[c, c]; T, base, lin, r, E, want, roof, x, y = T[c, c], base[c, c], lin[c, c], r[c, c], E[:, c, c], want[c, c], roof[c, c], x[c, c], y[c, c]; lo = np.array([x[0, 0], y[0, 0]]); n = len(x); gone = ndi.distance_transform_edt(~want) * st
     if not want.any() or (T > lin - .3).sum() * st * st < 60:
         return None
@@ -307,7 +314,7 @@ def build(w, name, dens, guano, log=print):
     hid = hidden(P, F); p = P[F[~hid]]; area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum() / 2; n0 = len(F)
     if area < 60:
         return None
-    t1 = time.time(); goal = max(area * dens, 1500); want_ = goal / max(1 - hid.mean(), .15)
+    t1 = time.time(); goal = max(area * o_.get("dens", dens), 1500); want_ = goal / max(1 - hid.mean(), .15)
     if len(F) > want_:
         for g_ in (1, 2, 4, 6):
             if len(F) > 1.05 * want_:
@@ -368,7 +375,7 @@ def main():
             if size[a_] > most[a_] and not only:
                 continue
             if only or not (os.path.exists(f) and (n not in w.redo or os.path.getmtime(f) > os.path.getmtime(PLAN))):
-                d = np.hypot(w.tiles[n][0] - 200, w.tiles[n][1] + 2200); build(w, n, (7.2 * np.clip(900 / d, .55, 1.2) if q[4] > 1 else 3.8), q[6])          # finest round the harbour
+                d = np.hypot(w.tiles[n][0] - 200, w.tiles[n][1] + 2200); build(w, n, (6.4 * np.clip(900 / d, .62, 1.2) if q[4] > 1 else 2.0 if any(v[0] <= w.tiles[n][0] <= v[1] and v[2] <= w.tiles[n][1] <= v[3] for v in AREAS.values()) else 3.8), q[6])          # finest round the harbour, and where one stands beside it at the camp and in the lane
             size[a_] += os.path.getsize(f) / 1e6 if os.path.exists(f) else 0
         print({k: round(v) for k, v in size.items()}, "MB")
         print("built in", round(time.time() - t0), "s")

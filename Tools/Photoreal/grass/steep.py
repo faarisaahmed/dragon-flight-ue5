@@ -48,10 +48,11 @@ def shape(x, z, h, s, dist=0., parts=False):
     if not len(q[0]):
         return (out, K) if parts else out
     x, z, h, s, on = x[q], z[q], h[q], s[q], on[q]; warp = 2.6 * vn(x, z, 27., 1) + 2.6 * vn(x, z, 9.3, 2) + 1.35 * vn(x, z, 3.7, 3) + .30 * vn(x, z, 1.4, 15)
+    sheer = ss(s, .85, 1.35); X_, Z_ = x + 1.7 * h, z - 1.3 * h; warp = warp + sheer * (2.3 * vn(X_, Z_, 6., 20) + 1.1 * vn(X_, Z_, 2.3, 21))     # on sheer turf the height alone would rule them as evenly as a ladder: they crowd, spread and break off
     # the steps, .45 to .75 m high: flat where the sheep walk, steep in front. Two sets; one takes over from the other along the slope, and where they meet the steps fork
     a = np.modf(h / .66 + warp + 40.)[0]; b = np.modf(h / .47 + warp * 1.3 + 40.37)[0]; k = ss(.6 * vn(x, z, 9., 4) + .4 * vn(x, z, 3.1, 16), .46, .56); saw = lambda u: np.where(u < .70, .5 - u / .70, -.5 + (u - .70) / .30)  # noqa: E731
-    some = ss(.45 * vn(x, z, 34., 5) + .30 * vn(x, z, 10., 6) + .25 * vn(x, z, 3.4, 17), .42, .62); some = some + (1 - some) * .8 * ss(s, 1.35, 1.8); deep = some * ss(vn(x, z, 2.3, 7), .18, .62) * (.75 + .75 * vn(x, z, 6.1, 18)); step = (saw(a) * .30 * (1 - k) + saw(b) * .22 * k) * deep
-    step = step * (1 + .9 * ss(s, 1.35, 1.9)); front = (ss(a, .68, .78) * (1 - ss(a, .93, 1.)) * (1 - k) + ss(b, .68, .78) * (1 - ss(b, .93, 1.)) * k) * deep
+    some = ss(.45 * vn(x, z, 34., 5) + .30 * vn(x, z, 10., 6) + .25 * vn(x, z, 3.4, 17), .42, .62); some = some + (1 - some) * .3 * ss(s, 1.35, 1.8); deep = some * ss(vn(x, z, 2.3, 7), .18, .62) * (.75 + .75 * vn(x, z, 6.1, 18)) * (1 - sheer * (1 - ss(vn(X_, Z_, 3.3, 22), .44, .68))); step = (saw(a) * .30 * (1 - k) + saw(b) * .22 * k) * deep
+    step = step * (1 + .4 * ss(s, 1.35, 1.9)); front = (ss(a, .68, .78) * (1 - ss(a, .93, 1.)) * (1 - k) + ss(b, .68, .78) * (1 - ss(b, .93, 1.)) * k) * deep
     # the turf between them is never even: humps of half a metre to three
     l1, l2, l3, l4 = vn(x, z, 3.1, 8) - .5, vn(x, z, 1.35, 9) - .5, vn(x, z, .62, 10) - .5, vn(x, z, 7., 14) - .5; hump = .42 * l4 + .36 * l1 + .25 * l2 + .12 * l3
     # scars: the lip has broken off and the earth shows, a hand deep

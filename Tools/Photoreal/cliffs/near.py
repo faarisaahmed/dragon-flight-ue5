@@ -6,6 +6,7 @@ import struct
 import sys
 
 import numpy as np
+from scipy import ndimage as ndi
 
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path[:0] = [os.path.join(os.path.dirname(HERE), "terrain"), HERE]
 import buried  # noqa: E402
@@ -61,12 +62,28 @@ def clear(X, Z, far=20.):
 
 def room(X, Z, land, slope):
     """`clear` as the rock reads it: on a steep face that rises over a house (more than 2 m above its floor, over 45 degrees) the distance counts 2.6 m more, so that the face behind a hut is rock and not a bare smooth patch; on the ground round the house the 5 m stay"""
-    out = clear(X, Z); steep = np.clip((slope - .95) / .2, 0, 1)
+    out = clear(X, Z); g = abs(float(X[1, 0] - X[0, 0])); own = ndi.minimum_filter(np.hypot(*np.gradient(land, g)), int(round(3. / g)) | 1); steep = np.minimum(np.clip((slope - .95) / .2, 0, 1), np.clip((own - .85) / .15, 0, 1))          # steep by the land's own form as well, not only by its smoothed one
     for h in houses():
         r = np.hypot(h[2], h[3]) + 9.
         if X.min() - r < h[0] < X.max() + r and Z.min() - r < h[1] < Z.max() + r:
-            d = np.hypot(X - h[0], Z - h[1]); floor = float(land.ravel()[np.argmin(d)]) if d.min() < 2 else float(np.median(land[d < d.min() + 3])); m = d < r; out = np.where(m, np.minimum(out + 2.6 * steep * np.clip((land - floor - 1.6) / 1., 0, 1), 20.), out)
+            d = np.hypot(X - h[0], Z - h[1]); floor = float(land.ravel()[np.argmin(d)]) if d.min() < 2 else float(np.median(land[d < d.min() + 3])); m = d < r; out = np.where(m, np.minimum(out + 2.6 * steep * np.clip((land - floor - 2.2) / 1., 0, 1), 20.), out)
     return out.astype("f4")
+
+
+_W = []
+
+
+def paths(X, Z, far=20.):
+    """metres from every place of a plan to the middle of the nearest path"""
+    from scipy.spatial import cKDTree
+    if not _W:
+        for s in json.load(open(os.path.join(C.OUT, "Settlements.json")))["settlements"]:
+            n = np.array([q[:2] for q in s["paths"]["nodes"]], float).reshape(-1, 2); _W.append(n)
+            for a, b in s["paths"]["links"]:
+                k = int(np.hypot(*(n[a] - n[b])) / 1.) + 1; _W.append(n[a] + (n[b] - n[a]) * (np.arange(k) / k)[:, None])
+        _W[:] = [np.concatenate(_W)]
+    W = _W[0]; W = W[(W[:, 0] > X.min() - far) & (W[:, 0] < X.max() + far) & (W[:, 1] > Z.min() - far) & (W[:, 1] < Z.max() + far)]
+    return np.minimum(cKDTree(W).query(np.stack([X.ravel(), Z.ravel()], 1))[0], far).reshape(X.shape).astype("f4") if len(W) else np.full(X.shape, far, "f4")
 
 
 def main(lim):
