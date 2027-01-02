@@ -30,7 +30,7 @@ class Clips(dict):
 def clips():
     global _CL
     if not _CL:
-        _CL = Clips(raw()); f = os.path.join(ROOT, "Data", "Photoreal", "People", "Anims", "stance.npz")
+        _CL = Clips(raw()); f = os.environ.get("PR_STANCE") or os.path.join(ROOT, "Data", "Photoreal", "People", "Anims", "stance.npz")          # PR_STANCE: a trial
         if os.path.exists(f) and os.environ.get("STANCE") != "0":
             z = np.load(f); new = {k: z[k] for k in z.files if k != "bones"}; _CL.update(new); _CL.held = tuple(new)
     return _CL

@@ -20,7 +20,7 @@ from body import Body, lbs, unlbs, vnormals  # noqa: E402
 
 ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
 # main: the sheets that get folds; pose: how the person stands while they form; grow: how much more stuff (sleeve, trunk, skirt or tails); bend: how stiff
-WHO = {"islander_woman": dict(main=("kirtle",), pose=("idle_f", 120), grow=(0.22, 0.17, 0.09), bend=1.2, ease=0.009),
+WHO = {"islander_woman": dict(main=("kirtle",), pose=("idle_f", 120), grow=(0.20, 0.19, 0.09), bend=1.6, ease=0.011, hang=0.016),
        "islander_gaelwoman": dict(main=("kirtle",), pose=("idle_f", 60), grow=(0.11, 0.08, 0.05), bend=2.0, ease=0.005), "islander_oldman": dict(main=("tunic",), pose=("idle", 200), grow=(0.14, 0.11, 0.06), bend=1.6),
        "tiund_lagleader": dict(main=("coat",), pose=("idle", 100), grow=(0.10, 0.06, 0.03), bend=3.0, keep=55), "tiund_netthrower": dict(main=("coat",), pose=("idle", 100), grow=(0.05, 0.03, 0.02), bend=7.0, keep=55),
        "tiund_thrownetter": dict(main=("coat",), pose=("idle", 30), grow=(0.13, 0.08, 0.05), bend=2.0, keep=55), "tiund_hornman": dict(main=("coat",), pose=("idle", 30), grow=(0.05, 0.035, 0.025), bend=7.0, keep=55),
@@ -51,7 +51,7 @@ def names(p):
 # nine people had one trunk: girth of belly, chest, hips, arms, legs, neck and lower face against the fourth round (share of the distance from the bone; heights and bones stay)
 BUILD = {"tiund_hornman": dict(belly=0.20, chest=0.04, hip=0.07, side=0.25, arm=0.07, leg=0.05, neck=0.08, jaw=0.055), "tiund_watch": dict(belly=-0.09, chest=-0.09, hip=-0.04, arm=-0.07, leg=-0.05, neck=-0.05, jaw=-0.035), "tiund_thrownetter": dict(belly=-0.06, chest=-0.03, arm=-0.04, leg=-0.03, jaw=-0.04),
          "tiund_lagleader": dict(belly=0.05, chest=0.05, arm=0.05, neck=0.05, jaw=0.02), "tiund_netthrower": dict(belly=-0.03, chest=0.04, arm=0.05), "tiund_smokeman": dict(belly=0.02, chest=-0.02), "islander_oldman": dict(belly=0.06, chest=-0.05, arm=-0.07, leg=-0.05, neck=-0.06),
-         "islander_woman": dict(belly=0.04, arm=0.02), "islander_gaelwoman": dict(belly=0.08, hip=0.05, chest=0.04, arm=0.05, neck=0.03, jaw=0.025)}
+         "islander_woman": dict(belly=0.05, chest=-0.03, arm=-0.05, bust=0.50, shoulder=(0.016, 0.013)), "islander_gaelwoman": dict(belly=0.08, hip=0.05, chest=0.04, arm=0.05, neck=0.03, jaw=0.025)}
 
 
 def girth(B, cid, x, W):
@@ -64,6 +64,11 @@ def girth(B, cid, x, W):
         for u, v in seg:
             for s in ("_l", "_r"):
                 p, q = H(u + s), H(v + s); a = (q - p) / np.linalg.norm(q - p); c = x - p; c = c - (c @ a)[:, None] * a; c *= np.minimum(1, 0.09 / np.maximum(np.linalg.norm(c, axis=1), 1e-9))[:, None]; taper = 1 - 0.6 * ss((c @ a) * 0 + ((x - p) @ a) / np.linalg.norm(q - p) - 0.2) if u == "lowerarm" else 1.0; d += c * (g(k) * W[:, B.bi[u + s]] * taper)[:, None]
+    if g("bust"):                                                                    # a modest front: what stands forward at the height of the breasts goes back a little, in all layers alike
+        d[:, 1] -= np.minimum(r[:, 1] + 0.055, 0) * g("bust") * w(0.60, 0.26) * np.exp(-(x[:, 0] / 0.17) ** 4) * np.minimum(tr, 1)
+    if "shoulder" in b:                                                              # (in, down), m: the outline runs off from the neck and the arm hangs closer, the joint stays
+        for s, k in (("_l", 1), ("_r", -1)):
+            p = H("upperarm" + s); q = (x - p) * [1, 1, 1]; near_ = np.exp(-(np.linalg.norm(q * [0.8, 0.8, 1.0], axis=1) / 0.085) ** 4) * (W[:, [B.bi[n + s] for n in ("clavicle", "upperarm")]].sum(1) + 0.5 * W[:, B.bi["spine_03"]]).clip(0, 1); d += near_[:, None] * np.array([-k * b["shoulder"][0], 0, -b["shoulder"][1]]) * ss((k * q[:, 0] + 0.05) / 0.07)[:, None]
     hd = H("head"); c = x - hd; d[:, :2] += (c[:, :2] * (g("neck") * W[:, B.bi["neck_01"]])[:, None]); d[:, 0] += np.clip(c[:, 0], -0.09, 0.09) * g("jaw") * W[:, B.bi["head"]] * ss((0.055 - c[:, 2]) / 0.05); return d
 
 
@@ -78,10 +83,11 @@ def base(cid):
             p["x"] = (p["x"] + girth(B, cid, p["x"], p["W"].astype(float))).astype("f4")
     if cid in ("islander_woman", "islander_gaelwoman"):
         try:
+            import face
             import strands
         except ImportError:                                                          # drop.py in Blender, which has no scipy: it does not look at the hair
             return P
-        strands.loose(cid, P, B)
+        face.enliven(cid, P, B); strands.loose(cid, P, B)
     return P
 
 
@@ -102,7 +108,37 @@ def eased(B, co, F, W, p):
     r = p.get("ease", 0.0); tr = ss(W[:, [B.bi[q] for q in ("spine_02", "spine_03")]].sum(1) * 1.5); x = co.copy(); n = len(x); e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); dg = np.bincount(e.ravel(), minlength=n)[:, None]
     for _ in range(60 if r else 0):
         s_ = np.zeros_like(x); np.add.at(s_, e[:, 0], x[e[:, 1]]); np.add.at(s_, e[:, 1], x[e[:, 0]]); x = x + (s_ / np.maximum(dg, 1) - x) * 0.5 * tr[:, None]
-    return x + vnormals(x, F) * (r * tr)[:, None]
+    x = x + vnormals(x, F) * (r * tr)[:, None]
+    return bridged(B, x, W, p["hang"], F) if p.get("hang") else x
+
+
+def bridged(B, x, W, fall, F):
+    """what a wide gown hangs on: from the highest line of the chest the front goes straight down to the belt and straight across from side to side, it does not follow the body back in.
+    fall: how far the front comes back towards the belt on 10 cm of height"""
+    ts = W[:, [B.bi[q] for q in ("pelvis", "spine_01", "spine_02", "spine_03")]].sum(1); tr = ts > 0.55; h = 0.01; c = x[tr]; cx = np.median(c[:, 0]); cy = np.median(c[:, 1]); z0 = np.percentile(c[:, 2], 1); nx, nz = 41, int((c[:, 2].max() - z0) / h) + 2; out = x.copy()
+    for sg in (-1, 1):                                                               # front (looks along -y) and, half as much, the hollow of the back
+        g = np.full((nz, nx), np.nan); f = (c[:, 1] - cy) * sg > 0; i = np.clip(((c[f, 2] - z0) / h).astype(int), 0, nz - 1); j = np.clip(np.round((c[f, 0] - cx) / h + nx // 2).astype(int), 0, nx - 1); v = sg * (c[f, 1] - cy); o = np.argsort(v); g[i[o], j[o]] = v[o]
+        for a in range(nz):                                                          # the upper hull of each height
+            k = np.nonzero(np.isfinite(g[a]))[0]
+            if len(k) < 4:
+                g[a] = -9 if a == 0 else g[a - 1]; continue
+            hull = []
+            for q in k:
+                while len(hull) > 1 and (g[a, hull[-1]] - g[a, hull[-2]]) * (q - hull[-2]) <= (g[a, q] - g[a, hull[-2]]) * (hull[-1] - hull[-2]):
+                    hull.pop()
+                hull.append(q)
+            g[a] = np.interp(np.arange(nx), hull, g[a, hull]); g[a, :k[0]] = -9; g[a, k[-1] + 1:] = -9
+        for a in range(nz - 2, -1, -1):
+            g[a] = np.maximum(g[a], g[a + 1] - fall / 0.10 * h)
+        ker = np.exp(-0.5 * (np.arange(-9, 10) / 3.4) ** 2); ok = (g > -1).astype(float); q = np.where(ok > 0, g, 0)          # no ridge and no points: evened over a hand's breadth
+        for _ in (0, 1):
+            q, ok = (np.apply_along_axis(np.convolve, 0, v_, ker, "same") for v_ in (q, ok)); q, ok = q.T, ok.T
+        g = np.where(g > -1, q / np.maximum(ok, 1e-6), g); k = tr & ((x[:, 1] - cy) * sg > 0); ii = np.clip((x[k, 2] - z0) / h, 0, nz - 1.001); jj = np.clip((x[k, 0] - cx) / h + nx // 2, 0, nx - 1.001); i0, j0 = ii.astype(int), jj.astype(int); u, t = ii - i0, jj - j0; G = np.where(g < -1, np.nan, g)
+        val = G[i0, j0] * (1 - u) * (1 - t) + G[i0 + 1, j0] * u * (1 - t) + G[i0, j0 + 1] * (1 - u) * t + G[i0 + 1, j0 + 1] * u * t; now = sg * (x[k, 1] - cy); zt = (x[k, 2] - B.H("spine_01")[2]) / (B.H("neck_01")[2] - B.H("spine_01")[2]); w = ss((zt + 0.05) / 0.25) * (1 if sg < 0 else 0.6); new = now + np.where(np.isfinite(val), np.clip(val - now, -0.035, 0.07), 0) * w * ss((now - 0.03) / 0.06) * ss((ts[k] - 0.58) / 0.35); out[k, 1] = cy + sg * new
+    d = out - x; n = len(x); e = np.concatenate([F[:, [0, 1]], F[:, [1, 2]], F[:, [2, 0]]]); dg = np.maximum(np.bincount(e.ravel(), minlength=n), 1)[:, None]          # towards the armpits it runs out softly
+    for _ in range(40):
+        s_ = np.zeros_like(d); np.add.at(s_, e[:, 0], d[e[:, 1]]); np.add.at(s_, e[:, 1], d[e[:, 0]]); d = 0.5 * d + 0.5 * s_ / dg
+    return x + d
 
 
 def part(P, S, *w):
@@ -285,6 +321,8 @@ def run(cid, paint=True):
     bc, orm = PT.cloth(cid, T["BaseColor"].copy(), T["ORM"].copy(), dict(q, x=was), n, on, pos, fold, S, B); out = C.TEX; os.makedirs(out, exist_ok=True)
     for name, v in (("Normal", N8), ("BaseColor", bc), ("ORM", orm)):
         Image.fromarray(v).save(os.path.join(out, f"{cid}_outfit_{name}.png"), compress_level=6)
+    if cid in PT.SECOND:
+        Image.fromarray(PT.cloth(cid, T["BaseColor"].copy(), T["ORM"].copy(), dict(q, x=was), n, on, pos, fold, S, B, **PT.SECOND[cid])[0]).save(os.path.join(out, f"{cid}_outfit_b_BaseColor.png"), compress_level=6)
     print("[wool] maps", cid, flush=True)
 
 

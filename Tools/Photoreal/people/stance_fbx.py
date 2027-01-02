@@ -7,7 +7,7 @@ import sys
 import bpy
 import numpy as np
 
-ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))); OUT = os.path.join(ROOT, "Data", "Photoreal", "People", "Anims")
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))); OUT = os.environ.get("PR_ANIMS") or os.path.join(ROOT, "Data", "Photoreal", "People", "Anims")
 os.environ["RT_NOMAIN"] = "1"; sys.argv = sys.argv[:1]; sys.path[:0] = [os.path.join(ROOT, "Tools", "People")]; sys.dont_write_bytecode = True
 import retarget as R  # noqa: E402
 sys.path[:0] = [os.path.join(ROOT, "Tools", "Photoreal", "outfits")]

@@ -60,10 +60,10 @@ def moves(c, S):
     return u
 
 
-def express(cid, P):
+def express(cid, P, S=None, far=1e-3):
     """Changes P (pieces of cull.py) in place."""
-    S = dict(WHO[cid], skew=SKEW[cid]); D = np.load(os.path.join(C.ROOT, "Data/Photoreal/_cache/heads/out", cid + ".npz")); b = P["body"]; x0 = b["x"].astype(float); x = x0.copy()
-    d, i = cKDTree(D["V"]).query(x0); c = D["C"][i].astype(float); head = (c[:, 2] > 1.55) & (d < 1e-3)
+    S = S or dict(WHO[cid], skew=SKEW[cid]); D = np.load(os.path.join(C.ROOT, "Data/Photoreal/_cache/heads/out", cid + ".npz")); b = P["body"]; x0 = b["x"].astype(float); x = x0.copy()
+    d, i = cKDTree(D["V"]).query(x0); c = D["C"][i].astype(float); head = (c[:, 2] > 1.55) & (d < far)
     x[head] += moves(c[head], S)
     for e, s in enumerate((1, -1)):                                         # the lids slide on the ball, round its middle
         ec, r = D["eyec"][e], float(D["eyer"][e]); q = x0 - ec; rim = D["P"][D[f"rim{e}"]] - ec; up = D[f"up{e}"]; xs = np.clip(q[:, 0], -0.0142, 0.0142)
@@ -86,6 +86,23 @@ def express(cid, P):
         for c_ in ("F", "N", "uv", "uv2", "col"):                             # and all of them face outwards
             p[c_] = p[c_].copy(); p[c_][f] = p[c_][f][:, ::-1]
         w = w[p["F"]][..., None]; p["N"] = unit(w * v[p["F"]] + (1 - w) * p["N"]).astype(np.float32)
+
+
+# what wool.base() lays over the kept person later on: the same words as WHO, as a change. She looked sad and at nothing: brows level and not alike, lids at rest, a mouth about to speak, eyes on something
+LIFE = {"islander_woman": dict(lid=(0.5, 0.9), low=(0.7, 0.4), brow=((-2.1, -1.2), (0.0, 1.0), (1.0, 1.1)), knit=(-0.7, -0.5), mouth=((2.1, 1.2), (0.9, 0.5)), cheek=(1.1, 0.6), press=-0.3, gaze=(6.0, -1.5), skew=(0.3, -0.5, 0.3))}
+
+
+def enliven(cid, P, B):
+    """LIFE on a person whose bearing is already in the mesh: the head is taken back to where the heads were made, changed, and put where it was"""
+    if cid not in LIFE:
+        return
+    S = WHO[cid]; h, k = B.H("head"), B.H("neck_01"); R1 = rot((1, 0, 0), S["neck"]); nod, yaw, tilt = S["head"]; R2 = rot((0, 0, 1), yaw) @ rot((0, 1, 0), tilt) @ rot((1, 0, 0), nod - 0.8 * S["neck"]); M = np.eye(4); T1, T2 = np.eye(4), np.eye(4); T1[:3, :3] = R1; T1[:3, 3] = k - R1 @ k; T2[:3, :3] = R2; T2[:3, 3] = h - R2 @ h; M = T1 @ T2; I = np.linalg.inv(M)
+    for A in (I, M):
+        for n in ("body", "eyes", "lashes", "brows", "beard", "hair"):
+            if n in P and len(P[n]["x"]):
+                P[n]["x"] = (P[n]["x"].astype(float) @ A[:3, :3].T + A[:3, 3]).astype(np.float32); P[n]["N"] = (P[n]["N"].astype(float) @ A[:3, :3].T).astype(np.float32)
+        if A is I:
+            express(cid, P, LIFE[cid], 6e-3)
 
 
 def bearing(cid, P, B):

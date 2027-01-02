@@ -25,15 +25,17 @@ unit = lambda v: v / np.linalg.norm(v)
 
 # side: the leg that carries; shift: pelvis towards it, cm; fore: middle of the weight before the middle of the feet, cm; hip, tilt: degrees that hip is higher, that shoulder lower; lean: trunk
 # forward; yaw: (pelvis, chest, head) degrees to the left; sway: the slow turn of (chest, head) on top; free: the other foot (cm forward, degrees outward); elbow: (left, right) degrees more bend;
+# back: degrees each upper arm hangs behind the trunk's line; curl: how far the fingers of (left, right) hand close, 1 = a hand that hangs loose, None = as the clip has them; loose: (side, elbow) the
+# arm of a clip with set hands that hangs all the same
 # tip: head to the side; arms "hang" or "chest"; knee: bend of the carrying leg, rest pose = 7.8
 STAND = {
-    "idle": dict(side="l", shift=3.6, fore=-1.0, hip=3.6, tilt=2.4, lean=1.5, yaw=(4, -2, -7), sway=(2.0, 4), free=(4, 9), elbow=(13, 18), tip=-2, knee=9.5),
-    "idle_b": dict(side="r", shift=2.6, fore=-1.0, hip=3.2, tilt=2.2, lean=2.0, yaw=(-4, 1, 0), sway=(1.5, 0), free=(3, 10), elbow=(10, 5), tip=1, knee=9.5),
-    "idle_c": dict(off=(6, 4), side="r", shift=4.0, fore=-1.0, hip=4.2, tilt=2.8, lean=0.5, yaw=(-5, 3, 6), sway=(2.0, 5), free=(5, 12), elbow=(19, 11), tip=2, knee=9.0),
-    "idle_wait": dict(side="l", shift=3.8, fore=-0.5, hip=3.6, tilt=2.4, lean=2.5, yaw=(4, -1, 0), sway=(1.5, 0), free=(5, 11), elbow=(0, 0), tip=-1, arms="chest", knee=9.5),
-    "idle_f": dict(side="l", shift=3.6, fore=-1.0, hip=4.4, tilt=2.8, lean=1.0, yaw=(4, -3, -5), sway=(2.0, 4), free=(4, 8), elbow=(11, 13), off=(3, 6), tip=-3, knee=9.0),
+    "idle": dict(side="l", shift=3.0, fore=-1.0, hip=2.2, tilt=1.8, lean=1.5, yaw=(4, -2, -14), sway=(2.5, 9), free=(5, 12), elbow=(22, 30), tip=-2, knee=6.0, back=(4, 7), curl=(1.0, 0.75)),
+    "idle_b": dict(side="r", shift=2.4, fore=-1.0, hip=2.0, tilt=1.8, lean=2.0, yaw=(-4, 1, 10), sway=(2.0, 7), free=(4, 13), elbow=(19, 12), tip=1, knee=6.0, back=(6, 3), curl=(0.8, 1.05)),
+    "idle_c": dict(off=(5, 3), side="r", shift=3.0, fore=-1.0, hip=1.7, tilt=2.2, lean=0.5, yaw=(-5, 3, 16), sway=(2.5, 9), free=(6, 15), elbow=(22, 32), tip=2, knee=6.0, back=(7, 4), curl=(0.8, 1.1)),
+    "idle_wait": dict(side="l", shift=3.2, fore=-0.5, hip=2.2, tilt=1.8, lean=2.5, yaw=(4, -1, -3), sway=(1.5, 4), free=(6, 14), elbow=(0, 0), tip=-1, arms="chest", knee=6.0, loose=("l", 24), curl=(1.0, None)),
+    "idle_f": dict(side="l", shift=3.0, fore=-1.0, hip=2.2, tilt=2.0, lean=1.0, yaw=(4, -3, -11), sway=(2.5, 7), free=(5, 11), elbow=(16, 21), off=(2, 4), tip=-3, knee=6.0, back=(3, 5), curl=(0.8, 1.0)),
 }
-WALK = {k: dict(lean=1.5, roll=1.7, yaw=1.35, lift=0.8, chest=1.0, elbow=(12, 10), flex=0.42, head=2.0) for k in ("walk_f",)}
+WALK = {k: dict(lean=1.5, roll=1.7, yaw=1.35, lift=0.8, chest=1.0, elbow=(16, 13), flex=0.24, swing=0.72, head=2.0, curl=(0.9, 0.8)) for k in ("walk_f",)}
 
 
 def rot(v, a):
@@ -126,6 +128,25 @@ def palm(m, s, deg):
     sx = 1 if s == "l" else -1; ax = unit(m.P("hand_" + s) - m.P("lowerarm_" + s)); R = rot(ax, sx * deg * 0.5); m.turn("lowerarm_" + s, R); m.turn("hand_" + s, R)
 
 
+# a hanging hand: bend at the three joints of each finger, degrees; the little finger closes most
+CURL = {"index": (20, 26, 14), "middle": (27, 32, 18), "ring": (33, 36, 20), "pinky": (37, 36, 20)}
+
+
+def fingers(m, s, k, wrist=0.35):
+    """wrist and fingers let go: the hand falls a third of the way to the plumb line, the fingers close from the first to the little one"""
+    if k is None:
+        return
+    d = unit(m.P("middle_01_" + s) - m.P("hand_" + s)); g = between(d, unit(d * (1 - wrist) + np.array([0, 0, -1.0]) * wrist)); m.turn("hand_" + s, g)
+    R = m.B.rest; J = lambda b: R[m.B.bi[b]][:3, 3]; ax0 = sum(np.cross(unit(J(f"{f}_02_{s}") - J(f"{f}_01_{s}")), unit(J(f"{f}_03_{s}") - J(f"{f}_02_{s}"))) for f in CURL); kn = J("pinky_01_" + s) - J("index_01_" + s); sg = np.sign(kn @ ax0) or 1.0          # which way round the knuckles a finger closes, read off the rest pose
+    for f, a in CURL.items():
+        for j in (1, 2, 3):
+            b = f"{f}_0{j}_{s}"; up = unit(m.P("middle_01_" + s) - m.P("hand_" + s)) if j == 1 else unit(m.P(b) - m.P(f"{f}_0{j - 1}_{s}")); ax = sg * (m.P("pinky_01_" + s) - m.P("index_01_" + s)); ax = unit(ax - up * (ax @ up))
+            if j < 3:
+                v = unit(m.P(f"{f}_0{j + 1}_{s}") - m.P(b)); v = unit(v - ax * (v @ ax)); m.turn(b, rot(ax, a[j - 1] * k - np.degrees(np.arctan2(np.cross(up, v) @ ax, up @ v))))
+            else:                                                                    # no bone after the last one: as far on as the joint before it, from the rest pose
+                q = m.B.bi[f"{f}_02_{s}"]; i = m.B.bi[b]; m.turn(b, m.M[q][:3, :3] @ np.linalg.inv(R[q][:3, :3]) @ R[i][:3, :3] @ np.linalg.inv(m.M[i][:3, :3])); m.turn(b, rot(ax, a[2] * k * 0.6))
+
+
 def stand(B, L, p):
     n = len(L); q = p["side"]; o = "r" if q == "l" else "l"; sx = 1 if q == "l" else -1; t = np.arange(n) / n * 2 * np.pi
     ms = [Man(B, B.world(l)) for l in L]; old = [Man(B, m.M) for m in ms]
@@ -136,6 +157,8 @@ def stand(B, L, p):
         fo[f][:3, :3] = R @ fo[f][:3, :3]; fo[f][:3, 3] = R @ (fo[f][:3, 3] - piv) + piv + [0, -fw / 100, 0]
     foot[o] = fo; z = np.zeros(n); lean = np.zeros(n); roll0 = np.array([np.degrees(np.arcsin(m.D("pelvis")[2, 0])) for m in old]); roll0m = roll0.mean()
     slow = np.stack([np.sin(t + 0.7) + 0.35 * np.sin(2 * t + 2.1), np.sin(t + 1.9) + 0.45 * np.sin(2 * t)], 1); drift = np.zeros((n, 2))
+    if 'loose' in p:
+        have0 = float(np.mean([180 - np.degrees(np.arccos(np.clip(unit(m.P('upperarm_' + p['loose'][0]) - m.P('lowerarm_' + p['loose'][0])) @ unit(m.P('hand_' + p['loose'][0]) - m.P('lowerarm_' + p['loose'][0])), -1, 1))) for m in old]))
     for turn in range(4):                                                            # the height and the place over the feet are found in a few rounds
         for f in range(n):
             m = ms[f]; m.M[:] = old[f].M
@@ -150,7 +173,10 @@ def stand(B, L, p):
             m.turn("neck_01", Ro.from_rotvec(Ro.from_matrix(d).as_rotvec() * 0.45).as_matrix()); m.turn("head", hd @ m.D("head").T)
             if p.get("arms", "hang") == "hang":
                 for s, e in zip("lr", p["elbow"]):
-                    u = old[f].D("upperarm_" + s); yc = rot((0, 0, 1), 0.7 * (dy)); m.turn("upperarm_" + s, rot((0, 1, 0), (-1 if s == "l" else 1) * p.get("off", (3, 3))[s == "r"]) @ yc @ u @ m.D("upperarm_" + s).T); bend(m, s, e); palm(m, s, tw[s])
+                    u = old[f].D("upperarm_" + s); yc = rot((1, 0, 0), p.get('back', (0, 0))[s == 'r'] * (1 + 0.15 * slow[f, 0])) @ rot((0, 0, 1), 0.7 * (dy)); m.turn("upperarm_" + s, rot((0, 1, 0), (-1 if s == "l" else 1) * p.get("off", (3, 3))[s == "r"]) @ yc @ u @ m.D("upperarm_" + s).T); bend(m, s, e + 1.5 * slow[f, 1]); palm(m, s, tw[s]); fingers(m, s, p['curl'][s == 'r'] * (1 + 0.06 * slow[f, 0]))
+            elif 'loose' in p:
+                s, e = p['loose']; sx_ = 1 if s == 'l' else -1; u = unit(m.P('lowerarm_' + s) - m.P('upperarm_' + s)); m.turn('upperarm_' + s, between(u, unit(u * 0.25 + 0.75 * unit(np.array([0.17 * sx_, 0.06, -1.0])))))
+                u, v = unit(m.P('lowerarm_' + s) - m.P('upperarm_' + s)), unit(m.P('hand_' + s) - m.P('lowerarm_' + s)); have = np.degrees(np.arccos(np.clip(u @ v, -1, 1))); c_ = np.cross(u, v); m.turn('lowerarm_' + s, rot(c_, e + 0.25 * (have - have0) - have)); palm(m, s, float(np.clip(thumb(m, s) + 45, -160, 100))); fingers(m, s, p['curl'][s == 'r'])
             a = m.P("thigh_" + q); t_ = foot[q][f][:3, 3]; l1, l2 = np.linalg.norm(m.P("calf_" + q) - a), np.linalg.norm(m.P("foot_" + q) - m.P("calf_" + q)); g = np.radians(180 - p["knee"]); D = np.sqrt(l1 ** 2 + l2 ** 2 - 2 * l1 * l2 * np.cos(g))
             hz = np.hypot(*(a - t_)[:2]); z[f] += t_[2] + np.sqrt(max(D * D - hz * hz, 1e-6)) - a[2]
         mt = np.array([m.weight()[:2] for m in ms]); md = np.array([0.5 * (foot[q][f][:3, 3] + fo[f][:3, 3])[:2] + 0.5 * (old[f].mid(q) - old[f].P("foot_" + q))[:2] for f in range(n)]); ow = np.array([(old[f].weight() - 0.5 * (old[f].mid("l") + old[f].mid("r")))[:2] for f in range(n)])
@@ -170,6 +196,8 @@ def walk(B, L, p):
     pr = np.array([[ang(m, "pelvis", 2, 0), ang(m, "pelvis", 1, 0)] for m in old]); pm = pr.mean(0); cy = np.array([ang(m, "spine_03", 1, 0) for m in old]); cr = np.array([ang(m, "spine_03", 2, 0) for m in old])
     hy = np.array([ang(m, "head", 1, 0) for m in old]); sw = {s: np.array([(m.P("hand_" + s) - m.P("pelvis"))[1] * -100 for m in old]) for s in "lr"}
     tw = {s: float(np.clip(np.mean([thumb(m, s) for m in old]) + 20, -160, 100)) for s in "lr"}     # a hanging hand: thumb ahead and 20 degrees inward
+    from scipy.spatial.transform import Rotation as Ro
+    AR = {s: Ro.from_matrix(np.array([m.D("upperarm_" + s) for m in old])) for s in "lr"}; AR = {s: (q.mean() * Ro.from_rotvec((q.mean().inv() * q).as_rotvec() * p.get("swing", 1))).as_matrix() for s, q in AR.items()}          # arms swing less wide than they did
     up = np.zeros(n)                                                                 # as much higher as the longer leg allows, without a jerk
     for f in range(n):
         m = Man(B, old[f].M); dr, dy = (pr[f] - pm) * [p["roll"] - 1, p["yaw"] - 1] - [pm[0], 0]; m.turn("pelvis", rot((0, 0, 1), dy) @ rot((0, 1, 0), -dr)); r = []
@@ -187,7 +215,7 @@ def walk(B, L, p):
         from scipy.spatial.transform import Rotation as Ro
         hd = rot((0, 0, 1), p["head"] * np.sin(2 * np.pi * f / (n - 1) + 1) - hy.mean() * 0.6 + 0.2 * (ty - cy[f])) @ rot((1, 0, 0), 2.0) @ k.D("head"); d = hd @ m.D("head").T; m.turn("neck_01", Ro.from_rotvec(Ro.from_matrix(d).as_rotvec() * 0.45).as_matrix()); m.turn("head", hd @ m.D("head").T)
         for s, e in zip("lr", p["elbow"]):
-            g = (f - 2) % (n - 1); v = sw[s][g] - sw[s].mean(); m.turn("upperarm_" + s, rot((0, 0, 1), 0.5 * (ty - cy[f])) @ rot((1, 0, 0), 2.5) @ k.D("upperarm_" + s) @ m.D("upperarm_" + s).T); bend(m, s, e + p["flex"] * v); palm(m, s, tw[s])
+            g = (f - 2) % (n - 1); v = sw[s][g] - sw[s].mean(); m.turn("upperarm_" + s, rot((0, 0, 1), 0.5 * (ty - cy[f])) @ rot((1, 0, 0), 2.5) @ AR[s][f] @ m.D("upperarm_" + s).T); bend(m, s, e + p["flex"] * v); palm(m, s, tw[s]); fingers(m, s, p['curl'][s == 'r'], 0.15)
         for s in "lr":
             w = k.P("calf_" + s) - 0.5 * (k.P("thigh_" + s) + k.P("foot_" + s)); bad = max(bad, m.leg(s, k.M[B.bi["foot_" + s]], w if np.linalg.norm(w) > 0.01 else None))
     return ms, bad

@@ -26,6 +26,10 @@ def maps(c, x, y):
     return dict(heath=A[1], bog=A[2], stony=A[3], snow=A[4], peat=B[1], home=B[2], fresh=B[3], wet=B[4], side=L[1], run=L[2], half=L[3], track=L[4], coast=w("Coast_8192.png")[1])
 
 
+SIDE = False                                                                                         # True while scenes/kit.py builds the material of the steep mesh: no bog, hags, home field, shore or snow there (it has none), which leaves room in the shader for the attributes
+STEEP = False                                                                                        # True (scenes/kit.py): the steps on steep ground are real relief (grass/steep.py), and its mesh, which has a material of its own (SIDE), brings the noise seen from the side in the attributes nf, ng, st
+
+
 FLAT = False                                                                                         # True: everything from above only, as it was (scenes/kit.py where its own worn earth already fills the shader)
 
 
@@ -42,8 +46,9 @@ def sides(t, c, x, y, z, N):
     return x * (up + fy) + y * fx_, y * up + z * (fx_ + fy), lambda p, q_: (p * (up + fy) + q_ * (fx_ + fy) * ux, q_ * up + p * fx_ + q_ * (fx_ + fy) * uy)
 
 
-def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False, uv=None):
-    """-> dict(height metres, and with surface: color, nx, ny, rough, bump (height of the drawn lines only))   slope = rise over run of the height map itself"""
+def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False, uv=None, side=None):
+    """-> dict(height metres, and with surface: color, nx, ny, rough, bump (height of the drawn lines only))   slope = rise over run of the height map itself
+    side: numpy only, the five noises and their weight as grass/steep.py noises() gives them: on steep ground the borders are drawn from the side and not from above"""
     ramp, mix, mx, mn = c.ramp, c.mix, c.max, c.min
     N = os.path.join(GR, "Rock", "T_RockNoise.png")
     look = lambda m, o: c.tex(N, x / m + o, y / m + o * .37)  # noqa: E731
@@ -52,11 +57,19 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False, uv=None):
     h_ = lambda q: q - .5  # noqa: E731
     M = maps(c, x, y)
     m1, m2, m3, f1, f2, f3, g1, g2 = m[1], m[2], m[3], f[1], f[2], f[3], g[1], g[2]
+    scar = riser = hollow = c.X(0.)
+    slim = SIDE and c.nodes; off = (lambda q: c.X(0.)) if slim else (lambda q: q)  # noqa: E731
+    if slim:
+        at = lambda k: (lambda a, q: (setattr(a, "attribute_name", k), c.t.link(a.outputs["Vector"], q.inputs[0]), [type(x)(c, o) for o in q.outputs])[2])(c.t.new("ShaderNodeAttribute"), c.t.new("ShaderNodeSeparateXYZ"))  # noqa: E731
+        n1, n2 = at("nf"), at("ng"); f1, f2, f3 = (mix(n2[2], p, q) for p, q in zip((f1, f2, f3), n1)); g1, g2 = (mix(n2[2], p, q) for p, q in zip((g1, g2), n2)); riser, scar, hollow = at("st")
+    elif side is not None:
+        n_ = [type(x)(c, side[:, i]) for i in range(6)]; f1, f2, f3, g1, g2 = (mix(n_[5], p, q) for p, q in zip((f1, f2, f3, g1, g2), n_))
     # ---- which cover: the maps say how much, noise of 57, 9 and 2 m draws the borders
     heath = ramp(M["heath"] + h_(m2) * .95 + h_(f1) * .50 + h_(g1) * .22 + h_(b[1]) * .35, .39, .50) * ramp(slope, .95, .62)                                       # heather on steep ground is grass and rock: a bush of 30 m hung there, drawn out down the slope
     bog = ramp(M["bog"] + h_(m1) * .60 + h_(f3) * .55 + h_(g2) * .20, .36, .48)
+    bog = off(bog)
     stony = ramp(M["stony"] + h_(m3) * .85 + h_(f2) * .55 + h_(g1) * .20, .50, .66)
-    home = M["home"]
+    home = off(M["home"])
     graze = ramp(home * .8 + b[3] + h_(m1) * .8, .50, .62)                                            # close-cropped turf against rough tussock
     gentle = ramp(slope, .40, .20)
     # ---- the drone scans, each laid twice by patches, so that nothing repeats
@@ -101,19 +114,24 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False, uv=None):
     wk = c.frac(z / .62 + h_(b[2]) * 3. + h_(m1) * .6)                                                 # slow noise only: finer noise cut the steps up into green spikes
     brae = ramp(slope, .42, .56) * ramp(slope, 1.05, .80) * ramp(b[3] + h_(b[1]) * .5, .36, .60)
     step = ramp(wk, .0, .30) * ramp(wk, 1., .55)
+    if STEEP:                                                                                          # steps of .62 m all alike, drawn by faces wider than they are, were the fish scales of the hills
+        brae = c.X(0.) if c.nodes else brae * 0.
     # hags, hummocks
     H = c.tex(os.path.join(GR, "Low", "T_LowHag.png"), x / 64. + h_(b[2]) * .05 + h_(m1) * .006, y / 64. + h_(b[1]) * .05 + h_(m2) * .006)
     moor = ramp(slope, .30, .18) * ramp(z, 5., 8.5) * (1. - lip)                                       # no peat hags down on the shore: they were holes in the shingle between the boat sheds
     hag = ramp(M["peat"] + h_(m2) * .7 + h_(f1) * .25, .36, .50) * moor
     soft = ramp(M["peat"] + h_(m2) * .7, .32, .56) * moor                       # the same without its ragged edge, for the relief
     top, face, pool = H[1], H[2] * hag, H[3] * hag
+    hag, soft, pool, face = off(hag), off(soft), off(pool), off(face)
     knob = H[4] * ramp(b[2] + h_(m3) * .5 + M["wet"] * .12, .42, .74) * gentle * (1. - hag) * (1. - lip) * (1. - home) * (1. - stony)
+    knob = off(knob)
     # ---- the shore
     inl = 24. - M["coast"] * 255. / 2.                                                                  # metres inland, to 24
     zz = z + h_(f1) * 1.3 + h_(m1) * 1.4 + h_(g1) * .3
-    beach = ramp(zz, 4.4, 2.3) * ramp(inl, 23.5, 15.)
+    beach = off(ramp(zz, 4.4, 2.3) * ramp(inl, 23.5, 15.))
     # ---- snow
     sn = M["snow"] + h_(f1) * .13 + h_(g1) * .055 + h_(m3) * .12 - knob * .06 - .05 * ramp(slope, .5, .9)
+    sn = off(sn)
     cover = ramp(sn, .485, .545); deepsnow = ramp(sn, .48, .80)
     # ---- relief in metres: one unbroken field, two sizes of the same tussocks turned against each other. (Changing from patch to patch, as the colours do, would leave a step at every seam)
     def tussocks():
@@ -123,7 +141,7 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False, uv=None):
         return (s_[0] + s_[1]) * mix(stony, mix(heath, mix(graze, .55, .22), .60), .60)
     calm = (1. - beach) * (1. - .75 * home)
     lines = -cut * (1. - beach) - tr * .07 + brae * step * .16 * calm - soft * (1. - top) * .80 - pool * .15
-    out = dict(water=water, cover=cover, stony=stony, heath=heath, bog=bog, home=home, beach=beach, hag=hag, lip=lip, river=river, graze=graze, pool=pool)
+    out = dict(water=water, cover=cover, stony=stony, heath=heath, bog=bog, home=home, beach=beach, hag=hag, lip=lip, river=river, graze=graze, pool=pool, scar=scar, riser=riser, hollow=hollow)
     if not surface or bare:
         out["height"] = (tussocks() * (.14 + .86 * gentle) * calm * (1. - lip) * (1. - .8 * soft) + knob * .24 + lines) * (1. - .85 * cover) + deepsnow * .95 if not surface else None
         if not surface:
@@ -159,12 +177,13 @@ def low(c, x, y, z, slope, dist, surface=True, litter=0.0, bare=False, uv=None):
     col = mix(grit, col, P["gravel"]); det = mix(grit, det, norm("Scree"))
     # bare ground: hags, walks, banks, beds
     earth = mx(mx(face, tr * .75), brae * ramp(step, .55, .1) * ramp(g1, .47, .60) * .7)
+    earth = mx(earth, scar) if slim else earth
     earth = mx(earth, hag * (1. - top) * ramp(g2 + h_(f1) * .6, .60, .46) * .9)
     earth = mx(earth, lip * ramp(e, -.55, .10) * river * .85)
     col = mix(earth, col, mix(mx(hag, bog), P["soil"], P["peat"])); det = mix(earth, det, norm("Peat") * .6 + .4)
     bed = lip * river * ramp(e, .05, -.35)
-    col = mix(bed, col, P["gravel"]); det = mix(bed, det, norm("Shingle"))
-    damp = mx(mx(lip * ramp(d - half, .9, .0) * river, pool), ramp(M["wet"], .5, 1.) * .25)
+    col = mix(bed, col, P["gravel"] if not STEEP else mix(ramp(f2 + h_(m1) * 1.2 + h_(g2) * .4, .40, .62), (.040, .036, .030), mix(ramp(f3 + h_(g1) * .5, .52, .66) * .6, (.098, .093, .084), (.034, .040, .018)))); det = mix(bed, det, norm("Shingle"))       # banks of pale gravel, dark silt and moss by turns, not one grey
+    damp = mx(mx(lip * (ramp(d - half, .9, .0) if not STEEP else mx(ramp(d - half + h_(f1) * 1.6, 1.25, .35), ramp(d - half, .5, .1))) * river, pool), ramp(M["wet"], .5, 1.) * .25)
     # the shore: sand where it lies flat, shingle, boulders where it is steep; dark where the tide has been, weed along its line
     st = slope + h_(m2) * .10 + h_(f2) * .05
     sh_c = mix(ramp(st, .20, .30), mix(ramp(st, .055, .10), norm("Sand") * P["sand"], norm("Shingle") * tuple(LAY["Shingle"]["mean_linear"])), norm("Boulder") * tuple(LAY["Boulder"]["mean_linear"]))

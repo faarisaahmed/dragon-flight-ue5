@@ -37,7 +37,12 @@ def sward(t, bpy, col, rough, normal, sun=None, planted=56., P=P, apart=False, l
     bn = t.new("ShaderNodeAttribute"); bn.attribute_name = "bn"; N = t.vec("NORMALIZE", t.mix(bn.outputs["Alpha"], geo.outputs["Normal"], bn.outputs["Vector"])); q = t.new("ShaderNodeSeparateXYZ"); t.link(N, q.inputs[0]); ax, ay, nz = X(q.outputs[0]), X(q.outputs[1]), c.max(X(q.outputs[2]), .05)
     slope = c.sqrt(c.max(1. - nz * nz, 0.)) / nz; dist = X(t.new("ShaderNodeCameraData").outputs["View Distance"]); G = lowland.low(c, x, y, z, slope, dist, surface="tint"); one = lambda k: 1. - c.sat(G[k])  # noqa: E731
     k0 = c.ramp(dist, planted, planted * .5) if planted else c.X(0.); hea = c.sat(G["heath"]) * k0; slit = G["lip"] * (1. - G["river"])
-    w = c.max(one("heath") * (1. - G["bog"] * .75), hea * (1. - G["bog"] * .5)) * (1. - G["stony"] * .8) * one("beach") * one("cover") * one("hag") * (1. - G["lip"] * G["river"])
+    steep = lowland.SIDE and not lowland.FLAT
+    w = (1. - G["scar"] * .9) * c.max(one("heath") * (1. - G["bog"] * .75), hea * (1. - G["bog"] * .5)) * (1. - G["stony"] * .8) * one("beach") * one("cover") * one("hag") * (1. - G["lip"] * G["river"])
+    if steep:                                                                                            # the same maps, from the side the ground faces; flat ground takes them from above as before
+        u, v, unturn = lowland.sides(t, c, x, y, z, N)
+    else:
+        u, v, unturn = x, y, None
     f = lambda n, e: os.path.join(TEX, f"pl_sward_{n}_{e}_2k.jpg")  # noqa: E731
     K = os.path.join(lowland.GR, "Rock", "T_RockNoise.png"); look = lambda m, o: c.tex(K, x / m + o, y / m + o * .37)  # noqa: E731
     v1, v2, v3 = look(260., .21), look(41., .63), look(7.3, .35)
@@ -45,13 +50,13 @@ def sward(t, bpy, col, rough, normal, sun=None, planted=56., P=P, apart=False, l
     def lay(n, u, v, co=1., si=0.):
         a = c.tex(f(n, "diff"), u, v, True)[0] / SCALE; a = c.mix(.5, a, c.lum(a) * c.X((1., 1., 1.))); b = c.tex(f(n, "nor_gl"), u, v); nx, ny = b[1] * 2. - 1., b[2] * 2. - 1.; return a, nx * co - ny * si, nx * si + ny * co
     three = lambda k, a, b: tuple(c.mix(k, p, q) for p, q in zip(a, b))  # noqa: E731
-    T = tile("pl_sward_fine"); fine = lay("fine", x / T, y / T); T = tile("pl_sward_nap"); a1, a2 = .454, .891
-    nap = three(c.ramp(v2[4] + (v3[1] - .5) * .5, .44, .56), lay("nap", x / T, y / T), lay("nap", (x * a2 + y * a1) / T + .37, (y * a2 - x * a1) / T + .11, a2, a1))
+    T = tile("pl_sward_fine"); fine = lay("fine", u / T, v / T); T = tile("pl_sward_nap"); a1, a2 = .454, .891
+    nap = three(c.ramp(v2[4] + (v3[1] - .5) * .5, .44, .56), lay("nap", u / T, v / T), lay("nap", (u * a2 + v * a1) / T + .37, (v * a2 - u * a1) / T + .11, a2, a1))
     # ---- the brae: v runs up the slope. The turn goes by steps of 30 degrees, two neighbours mixed, so that nothing is stretched
     an = t.math("DIVIDE", t.math("ARCTAN2", ax.v, (0. - ay).v), math.pi / 6); i0 = t.math("FLOOR", an); fr = X(t.math("SUBTRACT", an, i0)); T = tile("pl_sward_brae"); B = []          # 0: the slope falls to the south
     for k in (0., 1.):
         g = t.math("MULTIPLY", t.math("ADD", i0, k), math.pi / 6); co, si = X(t.math("COSINE", g)), X(t.math("SINE", g)); r = X(t.math("FRACT", t.math("MULTIPLY", t.math("ADD", i0, k + 24.), .618))); B.append(lay("brae", (x * co + y * si) / T + r, (y * co - x * si) / T + r * 1.7, co, si))
-    brae = three(c.ramp(fr + (v3[2] - .5) * .7, .36, .64), B[0], B[1]); st = c.ramp(slope + (v2[1] - .5) * .35, .30, .55) * (.22 + .78 * c.ramp(v2[3] * .6 + v1[2] * .4, .45, .58)); T = tile("pl_sward_nap") * 3.6; wide = (c.X(1.), 0., 0.) if lean else lay("nap", (x * .788 - y * .616) / T + .13, (y * .788 + x * .616) / T + .71, .788, -.616); pat = .40 + 1.1 * c.ramp(v2[4] * .5 + v1[2] * .5, .36, .62)          # where the sward is lumpy and where it is even
+    brae = three(c.ramp(fr + (v3[2] - .5) * .7, .36, .64), B[0], B[1]); st = c.ramp(slope + (v2[1] - .5) * .35, .30, .55) * (.22 + .78 * c.ramp(v2[3] * .6 + v1[2] * .4, .45, .58)) * (c.ramp(slope, 1.05, .70) * c.ramp(dist, 250., 420.) if steep else 1.); T = tile("pl_sward_nap") * 3.6; wide = (c.X(1.), 0., 0.) if lean else lay("nap", (u * .788 - v * .616) / T + .13, (v * .788 + u * .616) / T + .71, .788, -.616); pat = .40 + 1.1 * c.ramp(v2[4] * .5 + v1[2] * .5, .36, .62)          # where the sward is lumpy and where it is even
     big = three(st, nap, brae); q = c.lum(big[0]) * (1. if lean else c.mix(.55, 1., c.lum(wide[0]))); big = (big[0] * c.min(c.pow(c.max(q, .02), P["deep"]) * 1.06, 1.8), big[1], big[2])
     # ---- colour: by distance the finest go first (they would only shimmer in a game)
     m1 = c.ramp(dist, 160., 40.) * P["fine"]; m2 = (1. - .45 * c.ramp(dist, 500., 3500.)) * P["nap"]; up = c.max(X(t.vec("DOT_PRODUCT", geo.outputs["Incoming"], N)), 0.); m2 = m2 * pat * (1. - P["steep"] * c.ramp(up, .55, .85) * c.ramp(dist, 70., 170.)); D = c.mix(m1, 1., fine[0]) * c.mix(c.min(m2, 1.3), 1., big[0])
@@ -65,5 +70,5 @@ def sward(t, bpy, col, rough, normal, sun=None, planted=56., P=P, apart=False, l
     base0 = G["base"]; own = X(col, True); lum0 = c.lum(own) / c.max(c.lum(base0), .004); keep = c.mix(P["rest"], 1., c.max(c.min(lum0, 1.6), .25)); new = base0 * H * D * keep * vf; new = c.mix(slit * (.35 + .5 * k0), new, PEAT)
     if planted:                                                                                          # what stands in the light above it is planted: here is only the floor
         T = tile("pl_sward_base"); k = k0; a, nx, ny = lay("base", x / T, y / T); floor = a * c.mix(slit * .9, c.mix(hea, c.mix(.5, 1., base0 / (.050, .056, .020)) * tuple(1.35 * q for q in BASE), HEATH), PEAT); new = c.mix(k, new, floor); big = tuple(c.mix(k * .6, p, q) for p, q in zip((new, big[1], big[2]), (new, nx, ny)))
-    k = 1. if apart else w; sl = [(fine[i] * m1 * .55 + (big[i] * (1. - .25 * st) + wide[i] * .8) * m2) * k * P["bump"] for i in (1, 2)]; no = t.vec("NORMALIZE", t.vec("ADD", normal, c.col(sl[0], sl[1], 0.).v)); new = c.max(new, .004)
+    k = 1. if apart else w; sl = [(fine[i] * m1 * .55 + (big[i] * (1. - .25 * st) + wide[i] * .8) * m2) * k * P["bump"] for i in (1, 2)]; sl = unturn(*sl) if unturn else sl; no = t.vec("NORMALIZE", t.vec("ADD", normal, c.col(sl[0], sl[1], 0.).v)); new = new * (1. - .30 * G["riser"]) * (1. + .55 * G["hollow"]) if steep else new; new = c.max(new, .004)
     return (w.v, new.v, .93, no) if apart else (c.mix(w, own, new).v, c.mix(w, X(rough), .93).v, no)

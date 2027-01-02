@@ -28,7 +28,7 @@ CELL, S, N, sm, G = C.CELL, C.S, C.N, C.smooth, ndi.gaussian_filter
 TILE, LOW, THICK, PLAN, UNDO = 180., 2.6, 7.0, os.path.join(C.CACHE, "crust_plan.npz"), os.path.join(C.CACHE, "crust_undo.npz")
 # where: x0, x1, z0, z1, triangles a square metre, scarps on the green hills too, droppings of birds
 AREAS = {"bay": (-1500., 1900., -3900., -700., 1.5, 1., .06), "bay round": (-3500., 3900., -5900., 1300., .6, .8, .06), "Fuglabjarg": (-9500., -3600., -20500., -15600., .5, .3, .34)}
-KIT = os.path.join(C.ROOT, "Data", "Photoreal", "Cliffs")
+KIT = os.path.join(C.ROOT, "Data", "Photoreal", "Cliffs"); OUT = os.environ.get("CRUST_OUT")                # OUT: a folder for trial tiles (scene.py --crust looks at them)
 W_ = lambda f: os.path.join(C.OUT, f)  # noqa: E731
 
 
@@ -171,6 +171,10 @@ def pile(lo, hi):
     return out
 
 
+def DISC(k):
+    g = np.arange(-k, k + 1); return g[:, None] ** 2 + g ** 2 <= k * k + 1
+
+
 def whole(r, st, hole=420., isle=130.):
     """the skin's own outline: no holes of turf in it smaller than `hole` m2 (a ring of rock with a pit in the middle is nothing that nature makes), no rags of it smaller than `isle` m2"""
     on = r > .35; lb, n = ndi.label(~on); a = np.bincount(lb.ravel()) * st * st; edge = np.unique(np.r_[lb[0], lb[-1], lb[:, 0], lb[:, -1]]); fill = ~on & (a[lb] < hole) & ~np.isin(lb, edge)
@@ -194,19 +198,22 @@ def shape(w, x, y):
     """height of the skin over the plan (x, y Blender axes), the land it stands on, its flows and their contacts"""
     from splat import noise
     X, Z = x.astype("f4"), (-y).astype("f4"); f = lambda wl, k, o=2: noise(X, Z, wl, 5100 + k, o)  # noqa: E731
-    base = w.cut(w.H, X, Z, 3); lin = w.cut(w.H, X, Z); R = w.cut(w.R, X, Z); fr = w.cut(w.free, X, Z); off = w.flows.offset(X, Z, w.cut(np.minimum(w.sea, 1200), X, Z)); gx, gy = np.gradient(G(base, 6), x[1, 0] - x[0, 0]); sl = np.hypot(gx, gy)
+    base = w.cut(w.H, X, Z, 3); lin = w.cut(w.H, X, Z); R = w.cut(w.R, X, Z); fr = w.cut(w.free, X, Z); off = w.flows.offset(X, Z, w.cut(np.minimum(w.sea, 1200), X, Z)); gx, gy = np.gradient(G(base, 6), x[1, 0] - x[0, 0]); sl = np.hypot(gx, gy); import near; gap = near.room(X, Z, lin, sl)
+    off = off - 15. * f(260, 21, 1) - 3. * f(85, 22, 1)                            # the pile is broken into parts that dip 4 to 12 degrees, each its own way
+    R = np.maximum(R, sm(1., 1.3, sl) * sm(2.6, 4., gap) * (near.clear(X, Z) < 13) * (lin > 6))            # a steep face close over a house is rock too
     fl = pile(float((base + off).min()) - 26, float((base + off).max()) + 30); E = np.stack([q[1] - off + 2.2 * noise(X, Z + 71. * (q[0] // 8), 46, 5200 + q[0] % 97, 2) + .9 * noise(X, Z, 9, 5300 + q[0] % 97, 2) for q in fl])
     for k in range(1, len(E)):
         E[k] = np.maximum(E[k], E[k - 1] + 1.2)
-    # every bed a riser and a ledge that comes and goes
+    # every bed a riser and a ledge that comes and goes; where there is little rock it stays low and broken (`much`): a small outcrop 8 m high looked like a tower
     E_ = np.concatenate([np.full((1, *base.shape), -60., "f4"), E]); k = np.clip((base[None] >= E_).sum(0) - 1, 0, len(E_) - 2); a = np.take_along_axis(E_, k[None], 0)[0]; h = np.take_along_axis(E_, k[None] + 1, 0)[0] - a; u = np.clip((base - a) / h, 0, 1); idx = np.array([-1] + [q[0] for q in fl])[k]
-    q1, q2 = noise(X + 41. * idx, Z - 23. * idx, 38, 5401, 2), noise(X - 17. * idx, Z + 61. * idx, 62, 5402, 2); b = np.clip(.60 + .16 * q1, .3, .85); g = np.where(u < b, .20 * u / b, .20 + .80 * (u - b) / (1 - b)); o_ = json.loads(os.environ.get("CRUST_TRY", "{}")); k_ = o_.get("step", 2.0); T = base + np.clip((g - u) * h * np.clip(.80 + .6 * q2, 0, 1.1) * k_, -3.2 * k_, 3.2 * k_)
+    q1, q2 = noise(X + 41. * idx, Z - 23. * idx, 38, 5401, 2), noise(X - 17. * idx, Z + 61. * idx, 62, 5402, 2); b = np.clip(.60 + .16 * q1, .3, .85); g = np.where(u < b, .20 * u / b, .20 + .80 * (u - b) / (1 - b)); o_ = json.loads(os.environ.get("CRUST_TRY", "{}")); st_ = x[1, 0] - x[0, 0]; much = .18 + .82 * sm(.42, .80, G((R > .4).astype("f4"), 7. / st_)); k_ = o_.get("step", 2.0) * much; T = base + np.clip((g - u) * h * np.clip(.80 + .6 * q2, 0, 1.1) * k_, -3.2 * k_, 3.2 * k_)
     # gullies down it and noses between them
-    T = T + sm(.7, 1.3, sl) * (2.2 * f(34, 1, 2) + .8 * f(12, 2, 2) - 2.6 * np.clip(1 - np.abs(f(58, 3, 2)) / .16, 0, 1) * sm(-.2, .3, f(120, 4, 1)))
+    T = T + much * sm(.7, 1.3, sl) * (2.2 * f(34, 1, 2) + .8 * f(12, 2, 2) - 2.6 * np.clip(1 - np.abs(f(58, 3, 2)) / .16, 0, 1) * sm(-.2, .3, f(120, 4, 1)))
     # buttresses and bays between master joints 7 to 14 m apart: each part of the face stands a little before or behind its neighbour
-    T = T + sm(.6, 1.1, sl) * (panels(X, Z, 13., 8., .5, 5501) * o_.get("bay", 2.6) + panels(X, Z, 6.5, 4.5, 1.1, 5502) * o_.get("bay", 2.6) * .45) * np.clip(sl, 1, 2.2)
+    T = T + much * sm(.6, 1.1, sl) * (panels(X, Z, 13., 8., .5, 5501) * o_.get("bay", 2.6) + panels(X, Z, 6.5, 4.5, 1.1, 5502) * o_.get("bay", 2.6) * .45) * np.clip(sl, 1, 2.2)
     # its edge against the turf: tongues of grass run up into it, ribs of rock come out below
-    v = .28 * f(26, 5, 2) + .20 * f(8, 6, 2) + .10 * f(2.6, 7, 2) + .10 * (q1 > .1) * (u > b); v = np.where(v > 0, v * np.maximum(fr, sm(.1, .5, R)), v * (1 - .75 * sm(.8, 1., R))); e = R + v; r = whole(sm(.34, .62, e), x[1, 0] - x[0, 0]); import near; r = r * sm(4.6, 6.6, near.clear(X, Z)); nn = np.minimum(np.sqrt(1 + G(sl, 4) ** 2), 4.); T = np.maximum(T, base - .5 * nn) + r * 1.3 * nn - 6.2 * (1 - r)
+    v = .28 * f(26, 5, 2) + .20 * f(8, 6, 2) + .10 * f(2.6, 7, 2) + .10 * (q1 > .1) * (u > b); v = np.where(v > 0, v * np.maximum(fr, sm(.1, .5, R)), v * (1 - .75 * sm(.8, 1., R))); e = np.maximum(R + v, .66 * sm(1.1, 1.45, sl) * sm(.25, .5, R)); r = whole(sm(.34, .62, e), x[1, 0] - x[0, 0], isle=380.); r = np.minimum(r, G(ndi.grey_opening(r, footprint=DISC(5)), 1.)); r = r * sm(4.6, 6.6, gap); nn = np.minimum(np.sqrt(1 + G(sl, 4) ** 2), 4.)
+    rise = 1.1 * sm(.60, 1.0, sl) - 1.1 * (1 - sm(.42, .78, sl)); T = np.maximum(T, base - .5 * nn) + r * rise * nn - 6.2 * (1 - r); T = np.minimum(T, ndi.grey_opening(T, footprint=DISC(5)) + .35)            # it dives under the turf where the hill rounds off to its crest; nothing of it is narrower than 5 m
     # the bed of a fall or a stream
     q = w.seg; o = (q[:, 0] > X.min() - 12) & (q[:, 0] < X.max() + 12) & (q[:, 1] > Z.min() - 12) & (q[:, 1] < Z.max() + 12)
     if o.any():
@@ -215,7 +222,9 @@ def shape(w, x, y):
         T = T - np.where(fa > .5, 2.4, .9) * (1 - sm(hw * .7, hw * 1.5 + 2.6, d))
     # inside a neighbouring piece it stays under that piece's turf
     t = ndi.minimum_filter(w.cut(np.where(w.top > w.H - .5, w.top, 9e3), X, Z), 5); T = np.where(t < 4e3, np.minimum(T, t - 1.2), T)
-    want = (r > .02) | (T > lin - 1.5); return T, base, lin, r, fl, E, want, np.where(t < 4e3, t - .9, 9e3)
+    # what stands out of the ground as a small group by itself goes: on a green slope it looks like standing stones
+    out = T > low_of(w, X, Z) + .7; st = x[1, 0] - x[0, 0]; lb, n = ndi.label(ndi.binary_opening(out, iterations=2)); ar = np.bincount(lb.ravel()) * st * st; edge_ = np.unique(np.r_[lb[0], lb[-1], lb[:, 0], lb[:, -1]]); big = (lb > 0) & ((ar[lb] > 300) | np.isin(lb, edge_)); gone_ = out & (ndi.distance_transform_edt(~big) * st > 5.) & (r > 0); T = np.where(gone_ & (T < t), np.minimum(T, base - 2.5), T); r = np.where(gone_, 0, r) if gone_.any() else r
+    want = (r > .02) | (T > lin - 1.5); return T, base, lin, r, fl, E, want, np.where(t < 4e3, t - .9, 9e3), gap
 
 
 def low_of(w, x, z):
@@ -238,17 +247,17 @@ def sod(K, P, lo, n, g, ground, cover, thick=1.7, lean=.70, steep=.95, rough=1.5
     """where turf lies on the finished rock: height and signed distance to its border, as plan maps. It leans on the riser behind, 35 degrees at the most, and leaves bare what is too steep, too rough or too small"""
     import massif as M
     from strata import T as t_
-    H = M.tops(P, lo, n, g); no = H < -50; H = ndi.grey_closing(np.where(no, -99, H), 3); x, y = np.meshgrid(lo[0] + np.arange(n[0]) * g, lo[1] + np.arange(n[1]) * g, indexing="ij")
+    H = M.tops(P, lo, n, g); no = H < -50; H = ndi.grey_closing(np.where(no, -99, H), 3); x, y = np.meshgrid(lo[0] + np.arange(n[0]) * g, lo[1] + np.arange(n[1]) * g, indexing="ij"); gH = ground(x.ravel(), y.ravel()).reshape(x.shape); bare = H > gH + .05; no |= ndi.distance_transform_edt(~ndi.binary_opening(H > gH + .6, iterations=1)) * g > 2.4; H = np.maximum(H, gH)            # the land at its foot belongs to it: earth and turf bank up against the rock
     fb = lambda sc, o, k: K.N.fbm(t_(np.stack([x.ravel() / sc, y.ravel() / sc, np.full(x.size, k * 1.)], 1)), o, 120 + k).cpu().numpy().reshape(x.shape) * 2  # noqa: E731
     env = H.copy()
     for _ in range(int(4.5 / g)):
         for dx, dy, r in ((1, 0, 1), (-1, 0, 1), (0, 1, 1), (0, -1, 1), (1, 1, 1.41), (1, -1, 1.41), (-1, 1, 1.41), (-1, -1, 1.41)):
             env = np.maximum(env, np.roll(env, (dx, dy), (0, 1)) - lean * (.9 + .25 * 0) * g * r)
     low = G(ndi.grey_opening(H, 5), 1.); F = np.minimum(env, low + np.clip(thick * (.75 + .8 * fb(8., 3, 1)), .1, None)); F = np.maximum(G(F, 1.2), np.minimum(H + .05, F)); s = np.hypot(*np.gradient(G(F, 1.2), g))
-    on = (F > H - .15) & (H - low < rough) & (s < steep) & (cover + .36 * fb(13., 3, 2) + .2 * fb(3., 2, 3) > .28) & ~no & (F > ground(x, y) - .6); on = ndi.binary_closing(ndi.binary_opening(on, iterations=1), iterations=1); lb, k = ndi.label(on); on &= (np.bincount(lb.ravel()) * g * g)[lb] > 7.
+    on = (F > H - .15) & (H - low < rough) & (s < steep) & (cover + .36 * fb(13., 3, 2) + .2 * fb(3., 2, 3) > .28) & ~no & (bare | ((F > gH + .15) & (ndi.maximum_filter(np.hypot(*np.gradient(G(gH, 3), g)), 5) < .75))); on = ndi.binary_closing(ndi.binary_opening(on, iterations=1), iterations=1); lb, k = ndi.label(on); on &= (np.bincount(lb.ravel()) * g * g)[lb] > 7.
     if not on.any():
         return None
-    d, i = ndi.distance_transform_edt(~on, return_indices=True); e = (ndi.distance_transform_edt(on) - d) * g; B = np.where(on, H - .5, 0.); F = np.maximum(np.minimum(F, H + .12 + .75 * np.maximum(e, 0)), H + .12); F = np.where(on, F, F[tuple(i)]); B = np.where(on, np.minimum(B, F - .55), np.maximum(F - .55, H - .5))             # soil fills all between the sod and the rock: no hollow under it, and past a lip it hangs half a metre at the most
+    d, i = ndi.distance_transform_edt(~on, return_indices=True); e = (ndi.distance_transform_edt(on) - d) * g; B = np.where(on, H - 1.6, 0.); F = np.maximum(np.minimum(F, H + .12 + .75 * np.maximum(e, 0)), H + .12); F = np.where(on, F, F[tuple(i)]); B = np.where(on, np.minimum(B, F - 1.6), np.maximum(F - .55, H - .5))             # soil fills all between the sod and the rock: no hollow under it, and past a lip it hangs half a metre at the most
     return F, e, B
 
 
@@ -256,12 +265,12 @@ def fallen(b, r, gl, free, x, y, st, home):
     """blocks that came off: thick under the face, then fewer and larger ones further down, half sunk in the turf; none near houses and paths"""
     import make
     rock = r > .6; d, i = ndi.distance_transform_edt(~rock, return_indices=True); d *= st; up = gl[tuple(i)] - gl; s = np.hypot(*np.gradient(G(gl, 4), st)); reach = 26. if home else 34.
-    p = ((r < .2) & (d > .6) & (d < reach) & (up > .25 * d) & (s > .22) & (s < 1.) & (free > .85) & (gl > 3)) * np.exp(-d / 8.); p[:8] = p[-8:] = 0; p[:, :8] = p[:, -8:] = 0; n = b.rng.poisson(min(p.sum() * st * st * (.075 if home else .035), 110))
+    p = ((r < .2) & (d > .6) & (d < reach) & (up > .25 * d) & (s > .22) & (s < 1.) & (free > .85) & (gl > 3)) * np.exp(-d / 8.); p[:8] = p[-8:] = 0; p[:, :8] = p[:, -8:] = 0; n = b.rng.poisson(min(p.sum() * st * st * (.16 if home else .06), 230))
     if not n or p.sum() <= 0:
         return 0
     q = b.rng.choice(p.size, n, p=(p / p.sum()).ravel()); it = []
     for k in q:
-        j, l_ = divmod(int(k), p.shape[1]); size = float(np.clip(b.rng.lognormal(-.15, .5), .4, 2.9)) * (1 + .5 * (d[j, l_] > 12)) * (1. if home else 1.4); it.append(("K", int(b.rng.integers(6)), 260, (x[j, l_] + b.rng.uniform(-.2, .2), y[j, l_] + b.rng.uniform(-.2, .2), gl[j, l_]), size, make.rotm(b.rng, .28), np.array([1., b.rng.uniform(.75, 1.1), b.rng.uniform(.7, 1.15)]), b.rng.uniform(.25, .45)))
+        j, l_ = divmod(int(k), p.shape[1]); size = float(np.clip(b.rng.lognormal(-.35, .75), .25, 3.6)) * (1 + .5 * (d[j, l_] > 12)) * (1. if home else 1.4); it.append(("K", int(b.rng.integers(6)), 260, (x[j, l_] + b.rng.uniform(-.2, .2), y[j, l_] + b.rng.uniform(-.2, .2), gl[j, l_]), size, make.rotm(b.rng, .28), np.array([1., b.rng.uniform(.75, 1.1), b.rng.uniform(.7, 1.15)]), b.rng.uniform(.25, .45)))
     b.stones(it, dict(green=.45, pale=.55, tone=.80)); return n
 
 
@@ -275,14 +284,13 @@ def build(w, name, dens, guano, log=print):
     import strata as X_
     from geo import ss
     from strata import T as t_
-    t0 = time.time(); cx, cz, rock, scarps = w.tiles[name]; o_ = json.loads(os.environ.get("CRUST_TRY", "{}")); st, m, wide = .5, 3., 27.; home = AREAS["bay"][4] == of(cx, cz)[4]; size = o_.get("size", 1. if home else 1.5); h = o_.get("h", .30 if dens > 2.6 else .36 if home else .45); n = int((TILE + 2 * (m + wide)) / st) + 1; c = int(wide / st); lo = np.array([cx - TILE / 2 - m - wide, -cz - TILE / 2 - m - wide]); x, y = np.meshgrid(lo[0] + np.arange(n) * st, lo[1] + np.arange(n) * st, indexing="ij")
-    T, base, lin, r, fl, E, want, roof = shape(w, x, y); c = slice(c, n - c); T, base, lin, r, E, want, roof, x, y = T[c, c], base[c, c], lin[c, c], r[c, c], E[:, c, c], want[c, c], roof[c, c], x[c, c], y[c, c]; lo = np.array([x[0, 0], y[0, 0]]); n = len(x); gone = ndi.distance_transform_edt(~want) * st
+    t0 = time.time(); cx, cz, rock, scarps = w.tiles[name]; o_ = json.loads(os.environ.get("CRUST_TRY", "{}")); st, m, wide = .5, 3., 27.; home = AREAS["bay"][4] == of(cx, cz)[4]; size = o_.get("size", 1. if home else 1.5); h = o_.get("h", .27 if dens > 4.5 else .32 if home else .40); n = int((TILE + 2 * (m + wide)) / st) + 1; c = int(wide / st); lo = np.array([cx - TILE / 2 - m - wide, -cz - TILE / 2 - m - wide]); x, y = np.meshgrid(lo[0] + np.arange(n) * st, lo[1] + np.arange(n) * st, indexing="ij")
+    T, base, lin, r, fl, E, want, roof, gap = shape(w, x, y); c = slice(c, n - c); gap = gap[c, c]; T, base, lin, r, E, want, roof, x, y = T[c, c], base[c, c], lin[c, c], r[c, c], E[:, c, c], want[c, c], roof[c, c], x[c, c], y[c, c]; lo = np.array([x[0, 0], y[0, 0]]); n = len(x); gone = ndi.distance_transform_edt(~want) * st
     if not want.any() or (T > lin - .3).sum() * st * st < 60:
         return None
-    ground = lambda x_, y_: low_of(w, np.asarray(x_), -np.asarray(y_)); gl = ground(x.ravel(), y.ravel()).reshape(x.shape); use = gone < 6; nn = np.minimum(np.sqrt(1 + np.square(np.gradient(G(base, 4), st)).sum(0)), 3.); T = T + sm(.55, .9, r) * np.maximum(gl + np.where(lin - gl > .5, 1.2 * nn + 1.2, 2. * nn + 1.5) - T, 0); z0, z1 = float(min(T[use].min(), gl[use].min())) - 9, float(T[use].max()) + 7  # noqa: E731
+    ground = lambda x_, y_: low_of(w, np.asarray(x_), -np.asarray(y_)); gl = ground(x.ravel(), y.ravel()).reshape(x.shape); use = gone < 6; nn = np.minimum(np.sqrt(1 + np.square(np.gradient(G(base, 4), st)).sum(0)), 3.); T = T + sm(.55, .9, r) * np.maximum(gl + np.where(lin - gl > .5, 1.2 * nn + 1.2, sm(.5, .9, np.hypot(*np.gradient(G(base, 4), st))) * (2. * nn + 1.8) - .3) - T, 0); z0, z1 = float(min(T[use].min(), gl[use].min())) - 9, float(T[use].max()) + 7  # noqa: E731
     K = beds.Beds(np.where(gone < 12, T, T.min() - 30).astype("f4"), E, lo, st, [(q[1], *q[2:]) for q in fl], [q[0] for q in fl], 4141, z0, size=size, noise=o_.get("noise", 1.), loss=o_.get("loss", .24), roof=roof, floor=np.minimum(gl, T) - 7.); K.crease = o_.get("crease", .86); b = make.Build(name, 4141); b.ground = None; hi = np.array([lo[0] + TILE + 2 * m, lo[1] + TILE + 2 * m, z1]); lo3 = np.array([*lo, z0])
-    import near
-    gap = near.clear(x, -y); away = beds.Flat(gap.astype("f4")); wall = (lambda p: torch.maximum(torch.maximum((p[:, 0] - cx).abs(), (p[:, 1] + cz).abs()) - (TILE / 2 + 1.5), 5.6 + .5 * K.N.fbm(p * t_([.5, .5, .5]), 2, 98).abs() - away((p[:, :2] - t_(lo)) / st))) if gap.min() < 9 else (lambda p: torch.maximum((p[:, 0] - cx).abs(), (p[:, 1] + cz).abs()) - (TILE / 2 + 1.5))          # the end of the tile, and no block within 5 m of a house, whatever stands round it
+    away = beds.Flat(gap.astype("f4")); wall = (lambda p: torch.maximum(torch.maximum((p[:, 0] - cx).abs(), (p[:, 1] + cz).abs()) - (TILE / 2 + 1.5), 5.6 + .5 * K.N.fbm(p * t_([.5, .5, .5]), 2, 98).abs() - away((p[:, :2] - t_(lo)) / st))) if gap.min() < 9 else (lambda p: torch.maximum((p[:, 0] - cx).abs(), (p[:, 1] + cz).abs()) - (TILE / 2 + 1.5))          # the end of the tile, and no block within 5 m of a house, whatever stands round it
     K.S = lambda p: torch.maximum(K.S0(p), wall(p))
     P, Q = X_.contour(K.S, lo3, hi, h, log=lambda *a: None); g = .4; k = np.ceil((hi[:2] - lo) / g).astype(int) + 1; q = o_.get("cover", .92 if home else .62); q = sod(K, P, lo, k, g, ground, q) if q else None
     if q:
@@ -290,7 +298,7 @@ def build(w, name, dens, guano, log=print):
     F = X_.tris(P, Q); P, F, _ = X_.biggest(P, F, 400)
 
     def hidden(P, F):
-        lowest = np.concatenate([ground(q[:, 0], q[:, 1]) for q in np.array_split(P, max(1, len(P) // 400000))]); o = P[:, 2] < lowest - .8; e = np.abs(P[:, :2] - np.array([cx, -cz])).max(1) > TILE / 2 + 1.0; return o[F].all(1) | e[F].all(1)
+        lowest = np.concatenate([ground(q[:, 0], q[:, 1]) for q in np.array_split(P, max(1, len(P) // 400000))]); o = P[:, 2] < lowest - .4; e = np.abs(P[:, :2] - np.array([cx, -cz])).max(1) > TILE / 2 + 1.0; return o[F].all(1) | e[F].all(1)
 
     def isles(P, F, least=4.5):
         """no crumbs: what is left alone by the cut at the ground and is smaller than `least` metres goes"""
@@ -322,7 +330,7 @@ def build(w, name, dens, guano, log=print):
     M.dress(K, b, P, F, dict(dict(guano=guano, green=.55, gold=.22, pale=.16, mauve=.12, ochre=.14, wet=.62, tone=.66, tide=True), **o_.get("look", {})), ground)
     q = b.parts[-1]; p, nv = q["P"], q["N"]; ao = sum(torch.cat([K.S(v) for v in (p + nv * d).split(1_500_000)]).clamp(0, d) / d for d in (.35, 1.1, 2.6)) / 3; u = crag._run("cells", p / t_([2.6, 2.6, 2.6]), 555, .9, 0.)[:, 2:3]          # cracks and corners hold dirt, damp and algae; no two faces have weathered alike
     f3 = lambda x, k: K.N.fbm(p * t_(x), 3, k) * 2; run = ss(.05, .75, f3([.55, .55, .035], 561) + .5 * f3([.12, .12, .06], 562)) * (nv[:, 2] < .6); pale = ss(.10, .8, f3([.30, .30, .22], 563) + .35 * f3([1.3, 1.3, 1.1], 564) + .25 * nv[:, 2]) * (1 - run)          # dark where water runs down, grey lichen where it is dry
-    tint = q["tint"] * (1 - .48 * run)[:, None]; tint = tint + (t_([.155, .150, .128]) - tint) * (.42 * pale)[:, None]; q["tint"] = (tint * (.34 + .78 * ao.clamp(0, 1)[:, None] ** 1.3) * (.74 + .5 * u)).clamp(min=.018); q["wet"] = torch.maximum(q["wet"], .5 * run)
+    tint = q["tint"] * (1 - .58 * run)[:, None]; tint = tint + (t_([.155, .150, .128]) - tint) * (.26 * pale)[:, None]; q["tint"] = (tint * (.34 + .78 * ao.clamp(0, 1)[:, None] ** 1.3) * (.58 + .62 * u)).clamp(min=.018); q["wet"] = torch.maximum(q["wet"], .5 * run)
     fr = w.cut(w.free, x.astype("f4"), -y.astype("f4")); nf = fallen(b, r, gl, np.where(gap > 9, fr, 0), x, y, st, home)
     for q in b.parts:
         q["P"] = q["P"] - t_(np.array([cx, -cz, 0.])); bad = ~torch.isfinite(q["N"]).all(1); q["N"][bad] = t_([0., 0., 1.]); q["tint"][~torch.isfinite(q["tint"]).all(1)] = .08; q["wet"] = torch.nan_to_num(q["wet"])
@@ -335,7 +343,7 @@ def build(w, name, dens, guano, log=print):
         if o_.get("cams"):                                                       # [eye x, z, height, aim x, z, height, lens] in the world's own metres
             cams = [((e[0] - cx, cz - e[1], e[2]), (e[3] - cx, cz - e[4], e[5]), e[6]) for e in o_["cams"]]
         print(f"{name}: {area:.0f} m2, {n0 / 1e6:.2f} M -> {sum(len(q['F']) for q in b.parts) / 1e3:.0f} k triangles, {t1 - t0:.0f} + {time.time() - t1:.0f} s", flush=True); M.look(b, cams, g_, sun=o_.get("sun", (-.55, -.6, .62))); return area
-    b.plants = [(v[0], round(v[1] - cx, 2), round(v[2] + cz, 2), round(v[3], 2), *v[4:]) for v in b.plants]; b.write(); torch.mps.empty_cache(); log(f"{name} at {cx:.0f}, {cz:.0f}: {area:.0f} m2, {n0 / 1e6:.2f} M -> {sum(len(q['F']) for q in b.parts) / 1e3:.0f} k triangles, {nf} fallen blocks, {t1 - t0:.0f} + {time.time() - t1:.0f} s", flush=True)
+    b.plants = [(v[0], round(v[1] - cx, 2), round(v[2] + cz, 2), round(v[3], 2), *v[4:]) for v in b.plants]; make.KIT = OUT or make.KIT; os.makedirs(make.KIT, exist_ok=True); b.write(); torch.mps.empty_cache(); log(f"{name} at {cx:.0f}, {cz:.0f}: {area:.0f} m2, {n0 / 1e6:.2f} M -> {sum(len(q['F']) for q in b.parts) / 1e3:.0f} k triangles, {nf} fallen blocks, {t1 - t0:.0f} + {time.time() - t1:.0f} s", flush=True)
     return area
 
 
@@ -360,7 +368,7 @@ def main():
             if size[a_] > most[a_] and not only:
                 continue
             if only or not (os.path.exists(f) and (n not in w.redo or os.path.getmtime(f) > os.path.getmtime(PLAN))):
-                d = np.hypot(w.tiles[n][0] - 200, w.tiles[n][1] + 2200); build(w, n, (3.3 * np.clip(900 / d, .55, 1.2) if q[4] > 1 else 1.7), q[6])          # finest round the harbour
+                d = np.hypot(w.tiles[n][0] - 200, w.tiles[n][1] + 2200); build(w, n, (7.2 * np.clip(900 / d, .55, 1.2) if q[4] > 1 else 3.8), q[6])          # finest round the harbour
             size[a_] += os.path.getsize(f) / 1e6 if os.path.exists(f) else 0
         print({k: round(v) for k, v in size.items()}, "MB")
         print("built in", round(time.time() - t0), "s")
@@ -383,10 +391,14 @@ def spikes(H, free, by=1.):
     return H - h
 
 
+# pieces of the kit set by hand in front of a fault: the square recess in cliff_wall_k above Ketilshofn looked like a doorway (scene 3, top right). A small nose of rock and its rubble close it
+COVER = [dict(piece="buttress_a", x=13107., z=17560., base=39., yaw=7., scale=.22, sink=0., set="nose"), dict(piece="talus_fan_a", x=13107., z=17564., base=38.5, yaw=7., scale=.4, sink=0., set="talus")]
+
+
 def rows():
     """only the list of pieces: tiles that are new, tiles that are gone. The height maps and all that is fitted to them stay as they are (a tile keeps its place whatever its shape)"""
     f = W_("cliff_placements.json"); J = json.load(open(f)); T = json.loads(str(np.load(PLAN)["tiles"])); A = [p for p in J["placements"] if p["set"] != "crust"]; got = [n for n in T if os.path.exists(os.path.join(KIT, n + ".glb"))]; was = {p["piece"]: p for p in J["placements"] if p["set"] == "crust"}
-    A += [was.get(n) or dict(piece=n, x=T[n][0], z=T[n][1], base=0., yaw=0., scale=1., sink=0., set="crust") for n in got]; J["placements"] = A; J["counts"] = {}
+    A += [was.get(n) or dict(piece=n, x=T[n][0], z=T[n][1], base=0., yaw=0., scale=1., sink=0., set="crust") for n in got]; A += [q for q in COVER if not any(p["piece"] == q["piece"] and abs(p["x"] - q["x"]) < .5 and abs(p["z"] - q["z"]) < .5 for p in A)]; J["placements"] = A; J["counts"] = {}
     for p in A:
         J["counts"][p["piece"]] = J["counts"].get(p["piece"], 0) + 1
     json.dump(J, open(f + ".tmp", "w"), separators=(",", ":")); os.replace(f + ".tmp", f); print(len(got), "pieces of skin in the list,", len(set(got) - set(was)), "new,", len(set(was) - set(got)), "gone")

@@ -46,6 +46,7 @@ import lowland  # noqa: E402
 SW = _mod("sward_cover", "grass", "cover.py")                                    # the grass itself: standing clumps near by ...
 DRAINS = _mod("sward_drains", "grass", "drains.py"); DRAINS.tame(lowland)           # the drains wander, half of them are silted up
 FARG = _mod("sward_far", "grass", "far.py")                                      # ... and what the ground's material shows of it further off. OLDGRASS=1 in the environment: as it was before
+STEEP = _mod("steep_ground", "grass", "steep.py"); lowland.STEEP = not STEEP.OFF   # steps, humps, scars, stones and tufts on slopes over 23 degrees within 300 m of the camera. OLDSTEEP=1: as it was before
 PATHS = _mod("paths_lay", "paths", "lay.py", first=["paths"])                    # trodden ground: its own faces, material, pools, edge and litter by the rules of paths/track.py. OLDPATH=1: as it was before
 
 SC.V.MACRO = 0.0
@@ -211,9 +212,12 @@ def noise(x, z, wl, seed=0):
     return ((h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v).astype("f4")
 
 
+LAND = None                                                                                     # the ground of the picture, for STEEP.dress()
+
+
 class Ground(TV.Land):
     """terrain/view.py's land, plus what people wear into it: earth where the paths and the doors of the settlement are (kit_stone_turf_wear.json), nothing growing inside the houses"""
-    wear = floor = calm = wall = path = track = graze = None; rain = .5; mild = 0.                                              # mild: metres over which the turf rounds off the small relief (steep little banks stay bare of plants otherwise)
+    wear = floor = calm = wall = path = track = graze = None; rain = .5; mild = 0.; eye_ = steep = seen_ = None                                              # mild: metres over which the turf rounds off the small relief (steep little banks stay bare of plants otherwise)
 
     def worn(s, x, z):
         if s.wear is None:
@@ -226,6 +230,8 @@ class Ground(TV.Land):
     def relief(s, x, z, dist):
         """hummocks lie down over a metre or two beside a path (no step at its edge); the path itself is trodden a little into the ground"""
         r, b = super().relief(x, z, dist)
+        if lowland.STEEP:
+            r = r + STEEP.shape(x, z, b, np.hypot(s.at(s.gx, x, z), s.at(s.gz, x, z)), dist)
         if s.mild:
             r = r * .28 + sum(super(Ground, s).relief(np.asarray(x) + a * s.mild, np.asarray(z) + c * s.mild, dist)[0] for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1), (.5, .5), (-.5, .5), (.5, -.5), (-.5, -.5))) * .09
         if PATHS.ready(s):
@@ -236,7 +242,11 @@ class Ground(TV.Land):
         return r, b
 
     def mesh(s, cam, eye, fov, mat, fine=.0026):
-        return PATHS.mesh(s, sys.modules[__name__], cam, eye, fov, mat, fine) if PATHS.ready(s) else super().mesh(cam, eye, fov, mat, fine)
+        global LAND
+        o = PATHS.mesh(s, sys.modules[__name__], cam, eye, fov, mat, fine) if PATHS.ready(s) else super().mesh(cam, eye, fov, mat, fine)
+        if lowland.STEEP:
+            s.eye_ = (cam[0], cam[1], eye); s.seen_ = (cam, fov); STEEP.refine(s, sys.modules[__name__], cam, eye, fov, fine, steep_material(s)); LAND = s
+        return o
 
     def z(s, x, z):
         return float(s.height(np.array([float(x)]), np.array([float(z)]))[0])
@@ -324,6 +334,18 @@ def land_material(L=None, wet=0., tide=False):
             else:
                 t.link(v, eb.inputs[k])
         over(t, top, w, eb)
+    return m
+
+
+def steep_material(L):
+    """M_Land on the slopes near by, where grass/steep.py has cut the ground up finely: the same recipe without what never lies on a slope, and with every pattern laid on it from the side. In the game both are one material"""
+    if L.wear is not None and not PATHS.ready(L):
+        return None
+    lowland.SIDE = True
+    try:
+        m = land_material(L, L.rain); m.name = "land_steep"
+    finally:
+        lowland.SIDE = False
     return m
 
 
@@ -652,7 +674,7 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
 
     def ask(x, z, what="tint"):
         x, z = np.asarray(x, "f8"), np.asarray(z, "f8"); b = L.base(x, z); sl = np.hypot(L.at(L.gx, x, z), L.at(L.gz, x, z))
-        G = lowland.low(c, fx.X(c, x), fx.X(c, -z), fx.X(c, b), fx.X(c, sl), fx.X(c, np.zeros(x.shape, "f4")), surface=what); G["slope"] = fx.X(c, sl)
+        G = lowland.low(c, fx.X(c, x), fx.X(c, -z), fx.X(c, b), fx.X(c, sl), fx.X(c, np.zeros(x.shape, "f4")), surface=what, side=STEEP.noises(fx, lowland, x, z, b, L.at(L.gx, x, z), L.at(L.gz, x, z)) if lowland.STEEP else None); G["slope"] = fx.X(c, sl)
         for k_, f_ in (more or {}).items():
             G[k_] = G[k_] + fx.X(c, np.asarray(f_(x, z), "f4"))
         return G
@@ -771,11 +793,12 @@ def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, ta
             if q:
                 o |= np.array([(math.floor(a / w), math.floor(b_ / w)) in q for a, b_ in zip(x, z)], bool)
         return o
+    L.sown = max(reach, 260.) if reach > 60 else reach                                         # STEEP.dress() takes the slopes beyond it, and those too steep for it
     if not old:
         SW.lay(TV.NT, L, SW.eye(cam), head, ask, (im, x0 - span / 2, -z0 - span / 2, span), reach=max(reach, 260.) if reach > 60 else reach, wide=min(wide, 180.), bare=bare, walls=walls, soft=lambda x, z: np.maximum(eaten(x, z), np.maximum(field(L.calm, x, z), PATHS.soft(L, x, z)) if PATHS.ready(L) else field(L.calm, x, z)), keep=keep, long=long, rank=rank, other=SC.lib, lost=gone if lost else None)
         if PATHS.ready(L) and up < 30:                                                         # small tufts hang over the turf's edge where the clumps end
             PATHS.edge(L, sys.modules[__name__], SW, SW.eye(cam), head, (im, x0 - span / 2, -z0 - span / 2, span))
-    TV.tinted(im, x0 - span / 2, -z0 - span / 2, span); bpy.data.orphans_purge(do_recursive=True); print("plants:", got, flush=True)
+    L.tint = (im, x0 - span / 2, -z0 - span / 2, span); TV.tinted(*L.tint); bpy.data.orphans_purge(do_recursive=True); print("plants:", got, flush=True)
 
 
 # --------------------------------------------------------------------------------------------------------------------------------- people
@@ -1031,13 +1054,57 @@ def strand(L, cam, head, reach=140., half=50., n=60000, seed=2, big=1.):
 
 
 def stream_material():
-    """running water a hand deep: fine ripples, broken white only where the bed is steep or a stone stands in it, the brown bed showing through"""
-    m = bpy.data.materials.new("stream"); m.use_nodes = True; t = TV.NT(m); b = m.node_tree.nodes["Principled BSDF"]; b.inputs["IOR"].default_value = 1.33; pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; a = t.new("ShaderNodeVertexColor"); s = t.new("ShaderNodeSeparateColor"); t.link(a.outputs[0], s.inputs[0]); dist = t.new("ShaderNodeCameraData").outputs["View Distance"]
-    vo = t.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; vo.inputs["Scale"].default_value = 5.; t.link(t.vec("ADD", pos, t.vec("SCALE", t.vec("SUBTRACT", _col(t, pos, .6), (.5, .5, .5)), scale=.35)), vo.inputs["Vector"]); lace = t.math("SUBTRACT", 1., t.ramp(vo.outputs[0], .02, .22))
-    f = t.math("MULTIPLY", t.ramp(t.math("ADD", t.math("MULTIPLY", s.outputs[0], .55), noise_node(t, pos, .9, 7)), .74, 1.0), t.math("ADD", .35, t.math("MULTIPLY", lace, .65))); near = t.ramp(dist, 25., 160.)
-    bed = t.mix(t.ramp(noise_node(t, pos, .35), .42, .62), (.012, .011, .007, 1.), (.050, .040, .024, 1.)); t.link(t.mix(t.math("MULTIPLY", f, .85), bed, (.58, .62, .62, 1.)), b.inputs["Base Color"]); t.link(t.math("ADD", t.math("ADD", .04, t.math("MULTIPLY", near, .16)), t.math("MULTIPLY", f, .5)), b.inputs["Roughness"])
-    h = t.math("ADD", t.math("ADD", t.math("MULTIPLY", noise_node(t, pos, .8, 3), .055), t.math("MULTIPLY", noise_node(t, pos, .22, 3), .022)), t.math("ADD", t.math("MULTIPLY", noise_node(t, pos, .07, 2), .005), t.math("MULTIPLY", f, .03)))
+    """running water a hand deep. Along the stream (UV: metres across and along) it changes every few strides: pools, dark and smooth, where the sky lies in it; runs with long ripples; riffles that stand up rough and break white.
+    White where the mesh says it is steep (COLOR_0.R), at the steps of a riffle and behind stones (wakes()). In the shallows by the bank the brown bed shows. In the game: the same, with the distance field for the stones"""
+    m = bpy.data.materials.new("stream"); m.use_nodes = True; t = TV.NT(m); b = m.node_tree.nodes["Principled BSDF"]; b.inputs["IOR"].default_value = 1.33; pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; a = t.new("ShaderNodeVertexColor"); s = t.new("ShaderNodeSeparateColor"); t.link(a.outputs[0], s.inputs[0]); steep = s.outputs[0]; dist = t.new("ShaderNodeCameraData").outputs["View Distance"]; uv = t.new("ShaderNodeUVMap").outputs[0]; M_ = lambda a_, b_: t.math("MULTIPLY", a_, b_); A_ = lambda a_, b_: t.math("ADD", a_, b_); inv = lambda a_: t.math("SUBTRACT", 1., a_)  # noqa: E731
+
+    def flow(across, along, det=4, at=0., rough=.6):
+        """noise drawn out along the water"""
+        q = t.new("ShaderNodeMapping"); q.inputs["Scale"].default_value = (1 / across, 1 / along, 1); q.inputs["Location"].default_value = (at, at * .7, 0); t.link(uv, q.inputs[0]); n = t.new("ShaderNodeTexNoise"); n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = rough; n.inputs["Scale"].default_value = 1.; t.link(q.outputs[0], n.inputs["Vector"]); return n.outputs[0]
+    reach = A_(M_(flow(60., 15., 2, 3.), .7), M_(flow(9., 5., 3, 8.), .3)); rif = t.ramp(A_(reach, M_(steep, .5)), .49, .60); pool = inv(t.ramp(reach, .38, .48))                       # 1 in a riffle, 1 in a pool, neither in a run
+    line = flow(.16, 1.5, 5, 5.); drop = flow(1.1, .42, 4, 12.)                                                                                # threads along the water, and little steps across it
+    vo = t.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; vo.inputs["Scale"].default_value = 7.; t.link(t.vec("ADD", pos, t.vec("SCALE", t.vec("SUBTRACT", _col(t, pos, .5), (.5, .5, .5)), scale=.3)), vo.inputs["Vector"]); lace = inv(t.ramp(vo.outputs[0], .02, .24))
+    f = t.ramp(A_(A_(M_(steep, .62), M_(rif, .34)), A_(M_(line, .42), M_(drop, .46))), .655, .885); wake = t.new("ShaderNodeValue"); wake.name = "wake"; wake.outputs[0].default_value = 0.; f = t.math("MAXIMUM", f, M_(t.ramp(A_(M_(wake.outputs[0], .55), M_(A_(line, drop), .50)), .62, .90), A_(.60, M_(rif, .40)))); f = M_(f, A_(.45, M_(lace, .55)))
+    bed = t.mix(t.ramp(noise_node(t, pos, .35), .42, .62), (.010, .009, .006, 1.), (.052, .041, .024, 1.)); bed = t.mix(pool, bed, (.0045, .0055, .0045, 1.)); bed = t.mix(M_(rif, .45), bed, (.060, .058, .046, 1.)); t.link(t.mix(M_(f, .92), bed, (.66, .70, .70, 1.)), b.inputs["Base Color"])
+    near = t.ramp(dist, 25., 200.); t.link(A_(A_(A_(.03, M_(near, .07)), M_(rif, A_(.05, M_(near, .28)))), M_(f, .5)), b.inputs["Roughness"])                     # far off a pixel holds many ripples: a riffle is dull, a pool still a mirror
+    wave = A_(A_(M_(flow(.9, .55, 3, 21.), .060), M_(flow(.26, .17, 3, 31.), .026)), M_(noise_node(t, pos, .07, 2), .004)); t.link(A_(.5, M_(pool, -.34)), b.inputs["Specular IOR Level"]); h = A_(M_(wave, A_(A_(.10, M_(rif, 1.9)), M_(inv(pool), .42))), M_(f, .035))
     bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1.; bp.inputs["Distance"].default_value = 1.; t.link(h, bp.inputs["Height"]); t.link(bp.outputs[0], b.inputs["Normal"]); hazed(t, m, b); return m
+
+
+def wakes(L, cam, span=110., n=2200):
+    """white water round every stone that stands in a stream near the camera: a collar on the upper side, two tails below it. Drawn into a map for stream_material()"""
+    m = bpy.data.materials.get("stream"); P = []
+    if m is None:
+        return
+    for o in [o for o in bpy.context.scene.objects if o.type == "MESH" and any(q.material == m for q in o.material_slots)]:
+        me = o.data; v = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", v); v = v.reshape(-1, 3) @ np.array(o.matrix_world.to_3x3()).T + np.array(o.matrix_world.translation); l_ = np.empty(len(me.loops), "i4"); me.loops.foreach_get("vertex_index", l_); u = np.empty(len(l_) * 2, "f4"); me.uv_layers[0].data.foreach_get("uv", u); w = np.zeros((len(v), 2)); w[l_] = u.reshape(-1, 2); k = np.hypot(v[:, 0] - cam[0], v[:, 1] + cam[1]) < span; P.append(np.concatenate([v[k], w[k]], 1))
+    P = np.concatenate(P) if P else np.zeros((0, 5))
+    if len(P) < 8:
+        return
+    from mathutils import kdtree
+    T_ = kdtree.KDTree(len(P)); [T_.insert((p[0], p[1], 0), i) for i, p in enumerate(P)]; T_.balance(); hd = rad(cam[3]); R = Raster(cam[0] + .42 * span * math.sin(hd), cam[1] - .42 * span * math.cos(hd), span, n); c = span / n; got = 0; rng = np.random.default_rng(3)
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH" or not (o.name.startswith("bank") or o.name.split(".")[0] == "b") or len(o.data.polygons) < 20:
+            continue
+        p = o.matrix_world.translation
+        if math.hypot(p.x - cam[0], p.y + cam[1]) > span:
+            continue
+        r = max(o.dimensions.x, o.dimensions.y) / 2; much = rng.uniform(.35, 1.) * (rng.random() < .7); q = T_.find_n((p.x, p.y, 0), 10)
+        if not much or r > 2.5 or r < .05 or q[0][2] > 1.3:
+            continue
+        Q = P[[i for _, i, _ in q]]; w = float(Q[0, 2]); top_ = max((o.matrix_world @ Vector(b_)).z for b_ in o.bound_box)
+        if top_ < w - .03 or p.z > w + .35 * r + .05:
+            continue
+        dv = Q[:, 4] - Q[:, 4].mean(); d_ = np.array([(Q[:, 0] * dv).sum(), -(Q[:, 1] * dv).sum()]); d_ = d_ - 0; d_ = np.array([((Q[:, 0] - Q[:, 0].mean()) * dv).sum(), -((Q[:, 1] - Q[:, 1].mean()) * dv).sum()]); l2 = np.hypot(*d_)
+        if l2 < 1e-6:
+            continue
+        d_ /= l2; long_ = r * rng.uniform(1.8, 4.5) + .15; s_, X, Z = R.grid(p.x, -p.y, r + long_ + .2)
+        if X.size:
+            a_, e = (X - p.x) * d_[0] + (Z + p.y) * d_[1], np.abs(-(X - p.x) * d_[1] + (Z + p.y) * d_[0]); rr = np.hypot(a_, e); col = np.clip(1 - np.abs(rr - r * .95) / (.05 + .22 * r), 0, 1) * np.clip(.75 - .5 * a_ / max(r, .05), .25, 1); tail = np.clip(1 - np.abs(e - r * (.80 + .15 * a_ / long_)) / (.04 + .22 * r + .10 * a_ / long_), 0, 1) * np.clip(1 - a_ / long_, 0, 1) * (a_ > 0); R.a[s_] = np.maximum(R.a[s_], much * np.maximum(col, tail * .85)); got += 1
+    t = TV.NT(m); pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-R.x0 / span, 1 + R.z0 / span, 0); mp.inputs["Scale"].default_value = (1 / span,) * 3; t.link(pos, mp.inputs[0]); x = t.new("ShaderNodeTexImage"); x.image = R.image("wakes"); x.extension = "CLIP"; t.link(mp.outputs[0], x.inputs[0]); q = t.new("ShaderNodeSeparateColor"); t.link(x.outputs[0], q.inputs[0]); old = m.node_tree.nodes["wake"].outputs[0]
+    for l_ in list(old.links):
+        t.link(q.outputs[0], l_.to_socket)
+    print("white water round", got, "stones", flush=True)
 
 
 TV.stream_material = stream_material
@@ -1293,10 +1360,18 @@ def shed(wide=1920, per=2.2, least=30000):
     bpy.data.scenes.remove(side); print(f"shed: {t0 / 1e6:.1f} -> {t1 / 1e6:.1f} M triangles, {n_gone} things out of sight, {time.time() - T0_:.0f} s", flush=True)
 
 
+def dress():
+    """grass, stones and tufts on the steep ground round the camera (grass/steep.py); nothing with --bare"""
+    if LAND is not None and LAND.seen_ is not None:
+        wakes(LAND, LAND.seen_[0])
+    if LAND is not None and "--bare" not in sys.argv:
+        STEEP.dress(LAND, sys.modules[__name__]); mem("steep ground dressed")
+
+
 def shoot(out):
     if PREP:
         print("figures ready"); return
-    haze_all(); lean(); shed(); tests(); fx._IMG.clear(); WJ.clear(); CLIPS and CLIPS.clear(); bpy.data.orphans_purge(do_recursive=True); gc.collect(); mem("before the picture")
+    dress(); haze_all(); lean(); shed(); tests(); fx._IMG.clear(); WJ.clear(); CLIPS and CLIPS.clear(); bpy.data.orphans_purge(do_recursive=True); gc.collect(); mem("before the picture")
     for im in bpy.data.images:                                                                 # the masks made here go into the file
         if im.source == "GENERATED" and im.users and not im.packed_file:
             im.update(); im.pack()

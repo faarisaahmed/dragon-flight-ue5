@@ -69,7 +69,7 @@ def main():
         if k in a: i=a.index(k); v=a[i+1]; del a[i:i+2]; return v
         return d
     tb=int(opt('--tb','24')); res=tuple(map(int,opt('--res','1000x700').split('x'))); smp=int(opt('--samples','40')); poses=opt('--pose','rest').split(','); gr=opt('--ground','turf'); f,out,lights,shots=a[:4]
-    S.reset(); S.cycles(res,smp).cycles.transparent_max_bounces=tb; objs=S.load(f); wire(objs,os.path.dirname(f)); unflip(); arm=[o for o in objs if o.type=='ARMATURE'][0]; g=None
+    S.reset(); sc=S.cycles(res,smp); sc.cycles.transparent_max_bounces=tb; sc.cycles.device=os.environ.get('DEV','GPU'); objs=S.load(f); wire(objs,os.path.dirname(f)); unflip(); arm=[o for o in objs if o.type=='ARMATURE'][0]; g=None
     for ps in poses:
         for pb in arm.pose.bones: pb.matrix_basis=Matrix()
         bpy.context.view_layer.update(); pose(arm,ps); lo,hi=S.bounds([o for o in objs if o.type=='MESH']); print('DATA pose',ps,'z',round(lo.z,3),round(hi.z,3))

@@ -121,10 +121,10 @@ def hair(cid, name, k, rough=.13):
 OD = (("Wadmal", 0.094), ("Linen", 0.1), ("Hide", 0.25))
 
 
-def outfit(cid, name, masked):
+def outfit(cid, name, masked, tone=""):
     """The atlas, thread-scale tiling maps on the uv set 'metric' picked by the vertex colour 'detail', and a haze of loose fibres on wool and linen."""
     q = NT(name); b, L = q.b, q.l
-    c = q.tex(f"{cid}_outfit_BaseColor.png", packed=masked); o = q.sep(q.tex(f"{cid}_outfit_ORM.png", True).outputs[0])
+    c = q.tex(f"{cid}_outfit{tone}_BaseColor.png", packed=masked); o = q.sep(q.tex(f"{cid}_outfit_ORM.png", True).outputs[0])
     nm = q.n("NormalMap", uv_map="UVMap"); L(q.tex(f"{cid}_outfit_Normal.png", True).outputs[0], nm.inputs[1])
     no, col, ro = nm.outputs[0], c.outputs[0], o[1]
     L(o[2], b.inputs["Metallic"]); b.inputs["Specular IOR Level"].default_value = .4
@@ -149,12 +149,13 @@ def outfit(cid, name, masked):
     return q.m
 
 
-def dress(cid, ob):
+def dress(cid, ob, tone=""):
+    """tone "_b": the second man of his kind (paint.SECOND); his outfit gets a material name of its own"""
     for s in ob.material_slots:
         n = s.material.name.split(".")[0]
         k = n[len(cid) + 1:]
         s.material = (skin(cid, n + "_v") if k == "skin" else eyes(cid, n + "_v") if k == "eyes" else cornea(cid, n + "_v") if k == "cornea"
-                      else outfit(cid, n + "_v", k == "outfit_masked") if k.startswith("outfit") else brow(cid, n + "_v") if k == "brows" else hair(cid, n + "_v", k, .30 if k in ("brows", "lashes") else .16))
+                      else outfit(cid, n + tone + "_v", k == "outfit_masked", tone) if k.startswith("outfit") else brow(cid, n + "_v") if k == "brows" else hair(cid, n + "_v", k, .30 if k in ("brows", "lashes") else .16))
 
 
 def pose(rig, B, clip, f):
@@ -177,10 +178,10 @@ def pose(rig, B, clip, f):
                 k.value = w.get(k.name, 0.0) if os.environ.get("SHAPES") != "0" else 0.0
 
 
-def put(cid, lod=0):
+def put(cid, lod=0, tone=""):
     new = S.load(os.path.join(C.OUT, f"{cid}_LOD{lod}.fbx"))
     rig = next(o for o in new if o.type == "ARMATURE"); ob = next(o for o in new if o.type == "MESH")
-    dress(cid, ob)
+    dress(cid, ob, tone)
     return rig, ob
 
 
@@ -237,7 +238,7 @@ def main(a):
         cid, clip, light, name, where, dist, az, el = r[:8]; lens = float(r[8]) if len(r) > 8 else 60; lod = r[9] if len(r) > 9 else "0"
         if (cid, lod) != tuple(last[:2]):
             S.reset(); sc = S.cycles(res, smp); S.ground("turf"); sc.cycles.transparent_max_bounces = 64; sc.cycles.device = os.environ.get("DEV", "GPU")
-            KEEP.clear(); rig, ob = put(cid, int(lod)); B = Body(cid); last = [cid, lod, None, None]
+            KEEP.clear(); rig, ob = put(cid, int(lod[0]), "_b" if lod.endswith("b") else ""); B = Body(cid); last = [cid, lod, None, None]
         c, _, f = clip.partition(":")
         if clip != last[2]:
             pose(rig, B, c, int(f or 0)); bpy.context.view_layer.update(); bake(rig, ob, B, c, int(f or 0))

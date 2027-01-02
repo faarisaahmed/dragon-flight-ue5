@@ -4,6 +4,8 @@ import argparse
 import os
 import sys
 
+os.environ.setdefault("HERO", "1024"); os.environ.setdefault("SMALL", "512")
+
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scenes"))
 import math  # noqa: E402
 
@@ -19,7 +21,7 @@ elif a.pic == "3":
 elif a.pic == "1":
     cx, cz, head, h, lens, pit = 57., -2284., 341., 2.5, 29, 1.; K.sky("low", heading=224., sun=7., el=12., strength=.85, exposure=.80, haze=3200., H=110., eye=1.5, glow=.30, lamp=(1., .68, .40), angle=1.1, sat=.75); L = K.Ground(HM, cx - 1100, cz - 1500, 2200); wet, tide, far = .2, True, 1500.
 elif a.pic == "6":
-    cx, cz, head, lens, pit = 4241.5, 6946.8, 200., 28, -3.5; K.sky("dusk", heading=292., strength=.5, exposure=.45, haze=14000., H=500., eye=102.); L = K.Ground(HM, 4230 - 1100, 6962 - 1100, 2200); h = L.z(cx, cz) + 1.6; wet = .25
+    cx, cz, head, lens, pit = 4236.6, 6958.2, 254., 27, -3.5; K.sky("dusk", heading=292., strength=.5, exposure=.45, haze=14000., H=500., eye=102.); L = K.Ground(HM, 4230 - 1100, 6962 - 1100, 2200); h = L.z(cx, cz) + 1.45; wet = .25
 elif a.pic == "2":
     cx, cz, head, h, lens, pit = -45., -1335., 27., 126., 24, -8.; K.sky("sun", heading=172., sun=3.4, el=36., strength=1., exposure=.68, haze=15000., H=500., eye=h, glow=.12, look="AgX - Medium High Contrast"); L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); far = 2300.
 else:
@@ -38,7 +40,7 @@ if a.grass:
 K.camera(cx, cz, h, head, pit, lens)
 if hasattr(K, "dress") and not a.nodress:
     K.dress()
-K.haze_all(); K.lean(); sc = bpy.context.scene; K.tests()
+K.haze_all(); K.lean(); K.shed(960); sc = bpy.context.scene; K.tests()
 if a.crop:
     sc.render.use_border = sc.render.use_crop_to_border = True; sc.render.border_min_x, sc.render.border_max_x, sc.render.border_min_y, sc.render.border_max_y = map(float, a.crop.split(","))
 p_ = bpy.context.preferences.addons["cycles"].preferences; p_.compute_device_type = "METAL"; p_.get_devices()

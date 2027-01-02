@@ -9,11 +9,13 @@ ss = lambda t: np.clip(t, 0, 1) ** 2 * (3 - 2 * np.clip(t, 0, 1))
 MUD = np.array([0.265, 0.200, 0.132])                                                  # sRGB, wet peat and clay; dry it is paler
 # fade: how much the dye has gone; var: how uneven; mud: how high it goes (m above the ground) ; tint: (colour, how much) laid into the dye
 WEAR = {"islander_woman": dict(fade=0.22, var=1.0, mud=0.34), "islander_gaelwoman": dict(fade=0.16, var=0.9, mud=0.30), "islander_oldman": dict(fade=0.20, var=1.0, mud=0.55), "tiund_lagleader": dict(fade=0.10, var=0.8, mud=0.42, fold=0.7),
-        "tiund_netthrower": dict(fade=0.10, var=0.6, mud=0.44, fold=0.45), "tiund_thrownetter": dict(fade=0.18, var=1.0, mud=0.46, fold=0.7), "tiund_hornman": dict(fade=0.12, var=0.7, mud=0.40, fold=0.5), "tiund_smokeman": dict(fade=0.20, var=1.0, mud=0.48, fold=0.7), "tiund_watch": dict(fade=0.10, var=0.8, mud=0.50, fold=0.7)}
+        "tiund_netthrower": dict(fade=0.16, var=0.9, mud=0.44, fold=0.5), "tiund_thrownetter": dict(fade=0.18, var=1.0, mud=0.46, fold=0.7), "tiund_hornman": dict(fade=0.12, var=0.7, mud=0.40, fold=0.5), "tiund_smokeman": dict(fade=0.20, var=1.0, mud=0.48, fold=0.7), "tiund_watch": dict(fade=0.10, var=0.8, mud=0.50, fold=0.7)}
 # other cloth in a new colour: part -> (sRGB mean, how much of the old pattern stays). Her head-cloth was the brown of hair and read as a smooth cap of it; the hunters' breeches and jerkins were all alike
 _K = ((0.43, 0.435, 0.37), 0.8)
-DYE = {"islander_woman": {"kerchief": _K, "kertail": _K}, "tiund_lagleader": {"breeks": ((0.265, 0.245, 0.20), 1)}, "tiund_netthrower": {"breeks": ((0.45, 0.405, 0.335), 1)}, "tiund_hornman": {"breeks": ((0.335, 0.275, 0.215), 1), "jerkin": ((0.285, 0.175, 0.115), 1)},
-       "tiund_thrownetter": {"jerkin": ((0.185, 0.17, 0.155), 1)}, "tiund_watch": {"jerkin": ((0.355, 0.265, 0.18), 1)}}
+DYE = {"islander_woman": {"kerchief": _K, "kertail": _K}, "tiund_lagleader": {"breeks": ((0.265, 0.245, 0.20), 1)}, "tiund_netthrower": {"breeks": ((0.45, 0.405, 0.335), 1), "coat": ((0.440, 0.350, 0.250), 1)}, "tiund_hornman": {"breeks": ((0.335, 0.275, 0.215), 1), "jerkin": ((0.285, 0.175, 0.115), 1)},
+       "tiund_thrownetter": {"jerkin": ((0.185, 0.17, 0.155), 1)}, "tiund_watch": {"jerkin": ((0.355, 0.265, 0.18), 1), "coat": ((0.355, 0.360, 0.325), 1)}}
+# a second man of the same kind in the same picture: <id>_outfit_b_BaseColor.png, the other maps are shared. His coat is undyed, greasy and muddier, his hood of brown sheep
+SECOND = {"tiund_netthrower": dict(dye={"breeks": ((0.300, 0.265, 0.215), 1), "coat": ((0.545, 0.500, 0.425), 1.25), "hood": ((0.250, 0.195, 0.150), 1), "cape": ((0.255, 0.200, 0.155), 1), "sash": ((0.400, 0.245, 0.170), 1)}, wear=dict(fade=0.24, var=1.25, mud=0.62, fold=0.6), seed=500)}
 
 
 def noise(p, scale, seed):
@@ -26,11 +28,11 @@ def cloud(p, s, seed):
     return (noise(p, s, seed) + 0.55 * noise(p, s * 0.47, seed + 1) + 0.3 * noise(p, s * 0.21, seed + 2)) / 1.18
 
 
-def cloth(cid, bc, orm, q, n, on, pos, fold, S, B):
+def cloth(cid, bc, orm, q, n, on, pos, fold, S, B, dye=None, wear=None, seed=0):
     from wool import WHO, atlas
-    w = WEAR.get(cid, {}); t, b = atlas(None, q["uv"].astype(float), S); m = t >= 0; x = q["x"].astype(float)
+    cloud = lambda p, s, k: globals()["cloud"](p, s, k + seed); w = wear or WEAR.get(cid, {}); t, b = atlas(None, q["uv"].astype(float), S); m = t >= 0; x = q["x"].astype(float)
     a = bc[..., :3].astype("f4") / 255; lay = np.full((S, S), -1); lay[m] = q["part"][t[m]]; P = np.zeros((S, S, 3), "f4"); P[m] = np.einsum("nk,nkj->nj", b[m], x[q["F"][t[m]]]); P[on] = pos; isin = lambda *w_: np.isin(lay, [i for i, k in enumerate(n) if k.startswith(w_)])
-    for k, (c, keep) in DYE.get(cid, {}).items():
+    for k, (c, keep) in (dye or DYE.get(cid, {})).items():
         r = isin(k) & m
         if r.any():
             o = a[r]; L = o @ np.array([.3, .55, .15]); a[r] = np.clip(np.array(c) * (1 + keep * (L / L.mean() - 1))[:, None], 0, 1)

@@ -45,11 +45,8 @@ def houses():
 
 
 def gap(h, x, z):
-    """metres from places to the walls of one house. A yaw is written down in two ways: the nearer one counts"""
-    dx, dz = x - h[0], z - h[1]; co, si = np.cos(h[4]), np.sin(h[4]); best = np.full(np.shape(x), 1e9)
-    for s in (1, -1):
-        u, v = np.abs(dx * co + s * dz * si) - h[2], np.abs(-s * dx * si + dz * co) - h[3]; best = np.minimum(best, np.hypot(np.maximum(u, 0), np.maximum(v, 0)))
-    return best
+    """metres from places to the walls of one house: its glb x axis lies along (sin yaw, cos yaw) in the world's x, z, as scenes/kit.py sets it (turn = yaw - 90 degrees). Checked on 315 long houses: that way they lie along the levelled ground (until 1 January the footprints here were a quarter turn out)"""
+    dx, dz = x - h[0], z - h[1]; si, co = np.sin(h[4]), np.cos(h[4]); return np.hypot(np.maximum(np.abs(dx * si + dz * co) - h[2], 0), np.maximum(np.abs(dx * co - dz * si) - h[3], 0))
 
 
 def clear(X, Z, far=20.):
@@ -62,6 +59,16 @@ def clear(X, Z, far=20.):
     return out
 
 
+def room(X, Z, land, slope):
+    """`clear` as the rock reads it: on a steep face that rises over a house (more than 2 m above its floor, over 45 degrees) the distance counts 2.6 m more, so that the face behind a hut is rock and not a bare smooth patch; on the ground round the house the 5 m stay"""
+    out = clear(X, Z); steep = np.clip((slope - .95) / .2, 0, 1)
+    for h in houses():
+        r = np.hypot(h[2], h[3]) + 9.
+        if X.min() - r < h[0] < X.max() + r and Z.min() - r < h[1] < Z.max() + r:
+            d = np.hypot(X - h[0], Z - h[1]); floor = float(land.ravel()[np.argmin(d)]) if d.min() < 2 else float(np.median(land[d < d.min() + 3])); m = d < r; out = np.where(m, np.minimum(out + 2.6 * steep * np.clip((land - floor - 1.6) / 1., 0, 1), 20.), out)
+    return out.astype("f4")
+
+
 def main(lim):
     from scipy.spatial import cKDTree
     H = C.read_r16(os.path.join(C.OUT, "Heightmap_8129.r16")); J = json.load(open(os.path.join(C.OUT, "cliff_placements.json")))["placements"]; K = []
@@ -69,12 +76,14 @@ def main(lim):
         if p["set"] == "crust":
             P = np.concatenate(list(points(os.path.join(PR, "Cliffs", p["piece"] + ".glb")))); x, z = P[:, 0] + p["x"], P[:, 2] + p["z"]; c = C.S / (C.N - 1); u, v = (x + C.S / 2) / c, (z + C.S / 2) / c; i, j = u.astype(int), v.astype(int); u, v = u - i, v - j
             g = (H[j, i] * (1 - u) + H[j, i + 1] * u) * (1 - v) + (H[j + 1, i] * (1 - u) + H[j + 1, i + 1] * u) * v; m = P[:, 1] > g + .4; K.append(np.stack([x[m], z[m]], 1))
-    K = np.concatenate(K); K = K[np.unique(np.round(K / .25).astype("i8"), axis=0, return_index=True)[1]]; T = cKDTree(K); print(len(K), "points of skin over the land"); bad = []
+    K = np.concatenate(K); K = K[np.unique(np.round(K / .25).astype("i8"), axis=0, return_index=True)[1]]; T = cKDTree(K); print(len(K), "points of skin over the land"); bad = []; over = 0
     for h in houses():
         q = T.query_ball_point(h[:2], np.hypot(h[2], h[3]) + lim); d = float(gap(h, *K[q].T).min()) if q else 1e9
+        if 2.4 < d < lim:                                                         # nearer only on a steep face over the house: see room()
+            p = K[q]; e = gap(h, *p.T) < lim; u, v = (p[e, 0] + C.S / 2) / (C.S / (C.N - 1)), (p[e, 1] + C.S / 2) / (C.S / (C.N - 1)); j, i = np.round(v).astype(int), np.round(u).astype(int); hj, hi = (int(round((c + C.S / 2) / (C.S / (C.N - 1)))) for c in (h[1], h[0])); g = C.S / (C.N - 1); s = np.hypot(H[j, i + 1] - H[j, i - 1], H[j + 1, i] - H[j - 1, i]) / (2 * g); ok = (s > .8) & (H[j, i] > H[hj, hi] + 1.); over += bool(ok.all()); d = lim if ok.all() else d
         if d < lim:
             bad.append((round(d, 1), h[5]["kind"], h[5].get("mesh"), h[0], h[1]))
-    print("houses with rock nearer than", lim, "m:", len(bad), "of", len(houses())); [print("  ", *b) for b in sorted(bad, key=str)[:30]]
+    print("houses with rock nearer than", lim, "m:", len(bad), "of", len(houses()), "; with a steep rock face 2.4 to 5 m behind them:", over); [print("  ", *b) for b in sorted(bad, key=str)[:30]]
     N_ = np.array([n[:2] for s in json.load(open(os.path.join(C.OUT, "Settlements.json")))["settlements"] for n in s["paths"]["nodes"]], float); d = T.query(N_)[0]; print("nodes of paths with rock nearer than 2 m:", int((d < 2).sum()), "of", len(N_), N_[d < 2][:12].round().tolist())
     Z = np.array([q[:2] for q in buried.spots()], float); d = T.query(Z)[0]; print("places (camps, spots) with rock nearer than 2 m:", int((d < 2).sum()), "of", len(Z)); return 1 if bad else 0
 
