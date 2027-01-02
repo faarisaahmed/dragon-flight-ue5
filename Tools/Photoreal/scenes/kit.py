@@ -822,8 +822,6 @@ def clips():
         import body
         CLIPS = body.clips(); z = np.load(os.path.join(CACHE, "clips.npz")); assert [str(q) for q in z["bones"]] == [str(q) for q in CLIPS["bones"]]
         CLIPS.update({k: z[k] for k in z.files if k not in ("bones", "ref_pelvis")})
-        arm = [i for i, b in enumerate(CLIPS["bones"]) if str(b).startswith(("clavicle", "upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky"))]          # a man warming his hands: the legs and back of idle_b, the arms of eat. Only for these pictures
-        w = np.array(CLIPS["idle_b"]).copy(); e = np.asarray(CLIPS["eat"]); w[:, arm] = e[np.minimum(np.arange(len(w)), len(e) - 1)][:, arm]; CLIPS["warm"] = w
     return CLIPS
 
 
@@ -1267,7 +1265,7 @@ def coat():
     quietly(HS.unflip); tag_all()
 
 
-BIRDPOSE = dict(up=[(0, 38), (0, -10), (10, 9), (0, 10)], down=[(0, -34), (0, 9), (0, -9), (0, -9)], glide=[(0, 6), (0, 0), (16, 0), (0, 0)], hang=[(4, 14), (-6, -6), (14, -8), (4, -4)], bank=[(6, 16), (-10, 2), (18, 6), (4, 4)], half=[(0, 18), (0, -8), (12, -4), (0, -6)], sail=[(6, 15), (-9, -7), (15, -9), (5, -5)], sail2=[(2, 11), (-6, -3), (16, -6), (6, -7)])       # as birds/posed.py: sweep and lift of humerus, forearm, hand, primaries; sail, sail2: a gannet's long wing bent at elbow and wrist, for the ones near the camera
+BIRDPOSE = dict(up=[(0, 38), (0, -10), (10, 9), (0, 10)], down=[(0, -34), (0, 9), (0, -9), (0, -9)], glide=[(0, 6), (0, 0), (16, 0), (0, 0)], hang=[(4, 14), (-6, -6), (14, -8), (4, -4)], bank=[(6, 16), (-10, 2), (18, 6), (4, 4)], half=[(0, 18), (0, -8), (12, -4), (0, -6)], sail=[(2, 11), (-6, -3), (16, -6), (6, -7)])       # as birds/posed.py: sweep and lift of humerus, forearm, hand, primaries; sail: a gannet's long wing bent at elbow and wrist, for the ones near the camera
 
 
 TUCK = dict(Puffin=(4, 10, .62), Gannet=(0, 6, .7), Kittiwake=(0, 6, .7))

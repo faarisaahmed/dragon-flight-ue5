@@ -36,7 +36,7 @@ class Sheep(Animal):
         if kind == 'ram': V, F = s.horns(V, F)
         s.V, s.F = V, F; s.N = U.vnormals(V, F); s.A = {}; s.skel(); s.fields(); nose = s.hx(np.array([[.070, 0, -.012]]))[0]; s.spots = [(q.c + q.n * q.r, .017 * s.s ** .7, 3.0) for q in s.eyes] + [(nose, .022 * s.s ** .7, 2.2)]
         s.sizes = dict(tris=60000, tex=4096)
-        s.patch = dict(tooth=(.42, .35, .23) if kind != 'ram' else (.05, .04, .03), horn=(.030, .023, .017), black=(.05, .04, .032)); s.card_kw = dict(fly=.05, nmix=.06, round_=.08); s.lock = dict(clump=.045 * s.s, gather=.55, wild=17., wave=.42, waves=1.9, bow=.30, twist=36., root=.75, tip=.85) if kind != 'lamb' else dict(clump=.0125, gather=.80, wild=70., wave=1.45, waves=1.10, bow=.40, twist=8., root=.85, tip=.75, geo=.35); s.lockmin = .018 if kind != 'lamb' else .009
+        s.patch = dict(tooth=(.42, .35, .23) if kind != 'ram' else (.05, .04, .03), horn=(.030, .023, .017), black=(.05, .04, .032)); s.card_kw = dict(fly=.05, nmix=.06, round_=.08); s.lock = dict(clump=.045 * s.s, gather=.55, wild=17., wave=.42, waves=1.9, bow=.30, twist=36., root=.75, tip=.85) if kind != 'lamb' else dict(clump=.0140, gather=.85, wild=70., wave=1.45, waves=1.10, bow=.40, twist=8., root=.85, tip=.50, geo=.22, mound=.0035, deep=(1, 2)); s.lockmin = .018 if kind != 'lamb' else .009
         if kind == 'lamb': s.lockshare = .60; s.sizes['static'] = 36000; s.lockq = {'static': (3, 3), 0: (3, 3), 1: (2, 2), 2: (1, 2)}
 
     def knobs(s, V):

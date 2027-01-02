@@ -8,7 +8,8 @@
 
 lane: Ketilshofn between the turf houses   camp: the hunters' camp on Lundr at dusk (cam 2 the fire, cam 0 the nets)   harbour, flight: Vardvik   birds: Fuglabjarg   moor: sheep by a stream on Vardey
 Memory (2 January): the guard stops a picture when it takes 19 GB, and shot.py takes about 4 GB more than the number Cycles prints: keep that under 15 GB. Only 2b and 6b come near it; they have
-K.HOUSE, K.PER, K.STEEPCUT, K.THIN, HERO, SMALL and NEAR1K for it. Collapsing heather tiles makes them pinker: thin them out instead (K.THIN), and only there. FRESH=1 with --prep after a figure or the hound changed.
+K.HOUSE, K.PER, K.STEEPCUT, K.THIN, HERO, SMALL and NEAR1K for it. Collapsing heather tiles makes them pinker: thin them out instead (K.THIN), and only there. FRESH=1 with --prep after a figure or the hound changed, or after an entry of K.BIRDPOSE changed (2 and 4).
+Picture 1 stands before the mooring posts of jetty_a.glb: posts.py makes their surface, lite.py keeps them whole in the light copy.
 --bare: without the plants, for quick looks at the placing. It renders on the CPU (DEV=GPU for the graphics card, which needs 5-10 GB more).
 Clips: Data/People (clips.py). Skies: Poly Haven, CC0. Nothing is retouched after the render."""
 import argparse
@@ -241,7 +242,7 @@ def flight(a):
         boat("faering_afloat_a", x, z, t, .28)
     for k, (x, z) in enumerate(((255, -1850), (300, -1770), (330, -1960), (150, -1530), (250, -1600))):
         flock(L, 20 + k, (x + 18, z + 20), 34, 9, SHEEP)
-    c = (cx, cz, h, head); R = [(*k, *rel(c, *q), *w) for k, q, w in ((("Gannet", "sail2"), (-7., 19., -5.5), (40, -2, 12)), (("Gannet", "up"), (9.5, 34., -7.), (60, 3, -6)), (("Kittiwake", "bank"), (3., 27., -10.), (300, 0, 28)), (("Kittiwake", "glide"), (-16., 44., -9.), (330, 2, -10)))]
+    c = (cx, cz, h, head); R = [(*k, *rel(c, *q), *w) for k, q, w in ((("Gannet", "sail"), (-7., 19., -5.5), (40, -2, 12)), (("Gannet", "up"), (9.5, 34., -7.), (60, 3, -6)), (("Kittiwake", "bank"), (3., 27., -10.), (300, 0, 28)), (("Kittiwake", "glide"), (-16., 44., -9.), (330, 2, -10)))]
     air(R); woolly()
     unlike("house", ("pl_", "Sod"), (.66, .62, .42), (1.0, .84, .70), old=((1.10, .90, .66), (.46, .52, .44))); unlike("house", ("Gneiss", "Basalt"), (.50, .51, .50), (.86, .83, .78)); unlike("house", ("Straw", "Earth", "Peat"), (.55, .55, .54), (.98, .92, .84), old=((.52, .50, .46), (.78, .92, .52)))
     for p in [p for p in P if p["kind"] in ("turfhouse", "blackhouse")]:
@@ -297,9 +298,9 @@ def birds(a):
     cx, cz, head, h, lens, pit = [(-6150., -16172., 326., 92., 28, -5.), (-6180., -16080., 122., 110., 28, -3.), (-6330., -16280., 330., 135., 28, -5.)][a.cam]
     K.sky("sun", heading=238., sun=4.0, el=33., strength=1., exposure=.62, haze=11000., H=420., eye=h, glow=.15)
     L = K.Ground(HM, cx - 1300, cz - 1500, 2600); mat = K.land_material(L); c = (cx, cz, h, head)
-    R = [(*k, *rel(c, *q), *w) for k, q, w in ((("Gannet", "sail"), (-3.7, 8.0, 1.15), (62, 1, 14)), (("Gannet", "bank"), (6.5, 17., 3.2), (330, 0, 34)), (("Gannet", "up"), (-9., 24., -3.5), (95, 4, -5)), (("Gannet", "glide"), (3., 38., -8.), (25, -3, -16)), (("Gannet", "down"), (-15., 46., 6.), (200, 2, 8)),
+    R = [(*k, *rel(c, *q), *w) for k, q, w in ((("Gannet", "sail"), (-3.7, 8.0, 1.15), (74, 1, 24)), (("Gannet", "bank"), (6.5, 17., 3.2), (330, 0, 34)), (("Gannet", "up"), (-9., 24., -3.5), (95, 4, -5)), (("Gannet", "glide"), (3., 38., -8.), (25, -3, -16)), (("Gannet", "down"), (-15., 46., 6.), (200, 2, 8)),
          (("Puffin", "up"), (-1.1, 4.0, -.75), (352, 2, 6)), (("Puffin", "down"), (-.25, 5.6, -1.35), (345, 0, -8)), (("Puffin", "glide"), (.7, 7.6, -.9), (350, 0, 14)), (("Puffin", "bank"), (-2.6, 9.5, -2.3), (20, 0, 20)), (("Kittiwake", "glide"), (-5., 27., 4.), (300, 0, 20)), (("Kittiwake", "up"), (10., 33., -6.), (20, 5, -10)))]
-    rng = np.random.default_rng(5); kinds = [(q[0], "glide" if q[1] == "sail" else q[1]) for q in R]
+    rng = np.random.default_rng(5); kinds = [(q[0], "glide" if q[1].startswith("sail") else q[1]) for q in R]
     for _ in range(90):
         k = kinds[rng.integers(len(kinds))]; v = rng.uniform(55, 420); R.append((*k, *rel(c, rng.uniform(-.7, .7) * v, v, rng.uniform(-.35, .28) * v), rng.uniform(0, 360), rng.uniform(-4, 6), rng.uniform(-30, 30)))
     air(R)

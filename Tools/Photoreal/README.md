@@ -89,7 +89,11 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
     faults elsewhere (even steps on steep ground, the camp outcrop). A rule for one place goes into a table of places, not into the general code.
   - Look at every other picture that shows a file you changed before you hand it over.
   - New pictures of the repairs go to `_review/pass7/<area>/`.
-- **This Mac's disk: about 50 GB free, other programs use it too: look with `df -h` before you fetch more than 1 GB.** Delete your own test renders and temporary files as soon as you have looked at
+- **Last round (2 January, from 12:45).** The small repairs gave 7.3 of 10 (before 7.1): reports in `_review/pass7/round_0102b_reports.json`,
+  pictures in `_review/scenes/round_0102b/` (never overwrite). The rules of the small repairs above still hold. After this round the work in Blender ends.
+  - `cliffs/crust.py` is newer than the tiles, though they are right: never run `skin.sh` now, it would build all 86 again. Single tiles: `crust.py build --only`.
+  - New pictures of the repairs go to `_review/pass8/<area>/`.
+- **This Mac's disk: about 43 GB free, other programs use it too: look with `df -h` before you fetch more than 1 GB.** Delete your own test renders and temporary files as soon as you have looked at
   them (that also removes them on the other Mac). Never delete anything you did not make.
 - **A scan missing from `_cache/polyhaven/tex` or `_cache/ambientcg`?** On 31 December the ones no script needed were cleared to save space (materials/build.py and cliffs/lib.py still name some). Get one again with `Tools/Photoreal/fetch.py`; the licence lines are still in `_cache/CREDITS.txt`. Old review PNGs are JPGs now.
 
