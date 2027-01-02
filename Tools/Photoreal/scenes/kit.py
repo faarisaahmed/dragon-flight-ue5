@@ -221,6 +221,7 @@ def noise(x, z, wl, seed=0):
     return ((h(i, j) * (1 - u) + h(i + 1, j) * u) * (1 - v) + (h(i, j + 1) * (1 - u) + h(i + 1, j + 1) * u) * v).astype("f4")
 
 
+STEEPCUT = (6, 3)                                                                               # how finely the steep quads of the ground are cut; a picture from the air needs less
 LAND = None                                                                                     # the ground of the picture, for STEEP.dress()
 
 
@@ -254,7 +255,7 @@ class Ground(TV.Land):
         global LAND
         o = PATHS.mesh(s, sys.modules[__name__], cam, eye, fov, mat, fine) if PATHS.ready(s) else super().mesh(cam, eye, fov, mat, fine)
         if lowland.STEEP:
-            s.eye_ = (cam[0], cam[1], eye); s.seen_ = (cam, fov); STEEP.refine(s, sys.modules[__name__], cam, eye, fov, fine, steep_material(s)); LAND = s
+            s.eye_ = (cam[0], cam[1], eye); s.seen_ = (cam, fov); STEEP.refine(s, sys.modules[__name__], cam, eye, fov, fine, steep_material(s), ku=STEEPCUT[0], kv=STEEPCUT[1]); LAND = s
         return o
 
     def z(s, x, z):
@@ -1404,8 +1405,13 @@ def tests():
 HOUSE = 150000                                                                                 # triangles a house always keeps in shed(); a scene that looks down on roofs asks for more: cut down that far, sod and thatch look like wet clay
 
 
-def shed(wide=1920, per=2.2, least=30000):
+PER = 2.2
+THIN = False                                                                                   # True: heather from 3 m on loses leaves (only where the picture would not fit into memory: 6b)
+
+
+def shed(wide=1920, per=None, least=30000):
     """no mesh keeps more triangles than the picture can show (per = triangles for each pixel its box covers from its nearest user), and what lies out of sight behind the camera goes: the memory of the picture halves. The game does this with Nanite"""
+    per = per or PER
     from mathutils import Vector
     T0_ = time.time(); sc = bpy.context.scene; bpy.context.view_layer.update(); cam = sc.camera; C = cam.matrix_world.translation; look = -(cam.matrix_world.to_3x3() @ Vector((0, 0, 1))); f = wide / (2 * math.tan(cam.data.angle_x / 2)); half = cam.data.angle_x / 2; use = {}; gone = []; t0 = t1 = 0
     for o in list(sc.objects):
@@ -1432,8 +1438,13 @@ def shed(wide=1920, per=2.2, least=30000):
     for n, (px, obs) in use.items():
         me = bpy.data.meshes[n]; k = len(me.polygons); t0 += k; least_ = HOUSE if obs[0].name.startswith("house") else 150000 if obs[0].name.startswith(("boat", "bird", "animal")) else least                                  # thatch and turf are skins of loose leaves: they tear when they are cut too far down
         want = k
-        if n.startswith(("PL_heather", "PL_crowberry")) and "_1m_" in n and k > 100000:                # many of these tiles are draped over their own bit of ground and lie in memory one by one: from 2 m on a pixel holds several leaves
-            want = k * min(1., max(.22, 2. * px / 1600.))
+        if THIN and n.startswith(("PL_heather", "PL_crowberry")) and "_1m_" in n and k > 100000:                # many of these tiles are draped over their own bit of ground and lie in memory one by one: from 3 m on a pixel holds several leaves
+            part = min(1., max(.3, 3. * px / 1600.))
+            if part < .85:                                                                       # fewer leaves, each wider, not the same ones cut down: that mixed flowers and leaves into one pink
+                new = thinned(me, part, part ** -.5)
+                for o in obs:
+                    o.data = new
+                bpy.data.meshes.remove(me); new.name = n; t1 += len(new.polygons); continue
         elif k > least_ and not n.startswith("PL_"):
             co = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", co); e = np.sort(np.ptp(co.reshape(-1, 3), 0)); want = max(least_, per * float(e[1] * e[2]) * px * px)
         if want < .8 * k:

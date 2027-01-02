@@ -7,6 +7,8 @@
   DEV=CPU python3 Tools/Photoreal/bl.py --cpu Tools/Photoreal/scenes/shot.py -- <name> [--tex 2048]      the same without the graphics chip: no damage, needs to be drawn once, 4 to 9 minutes at 1920x1080 and 128 samples. All eight final pictures of 1 January were taken so
 
 lane: Ketilshofn between the turf houses   camp: the hunters' camp on Lundr at dusk (cam 2 the fire, cam 0 the nets)   harbour, flight: Vardvik   birds: Fuglabjarg   moor: sheep by a stream on Vardey
+Memory (2 January): the guard stops a picture when it takes 19 GB, and shot.py takes about 4 GB more than the number Cycles prints: keep that under 15 GB. Only 2b and 6b come near it; they have
+K.HOUSE, K.PER, K.STEEPCUT, K.THIN, HERO, SMALL and NEAR1K for it. Collapsing heather tiles makes them pinker: thin them out instead (K.THIN), and only there. FRESH=1 with --prep after a figure or the hound changed.
 --bare: without the plants, for quick looks at the placing. It renders on the CPU (DEV=GPU for the graphics card, which needs 5-10 GB more).
 Clips: Data/People (clips.py). Skies: Poly Haven, CC0. Nothing is retouched after the render."""
 import argparse
@@ -72,7 +74,7 @@ def camp(a):
     H = json.load(open(os.path.join(K.WORLD, "Hunt.json"))); C = next(c for c in H["camps"] if c["id"] == "camp_lundr"); fx, fz = 4228.7, 6962.
     cx, cz, head, eye, lens = [(4252.4, 6957.2, 266., 1.85, 30), (4241.5, 6946.8, 200., 1.6, 28), (4236.6, 6958.2, 254., 1.45, 27)][a.cam]
     if a.cam == 0:                                                                            # two dozen tiles of heather round the camera: what is further off takes smaller pictures, or the guard stops the job
-        os.environ.setdefault("SMALL", "512"); os.environ.setdefault("NEAR1K", "22")
+        os.environ.setdefault("SMALL", "512"); os.environ.setdefault("NEAR1K", "14"); os.environ.setdefault("HERO", "1024"); K.STEEPCUT = (5, 2); K.THIN = True
     K.sky("dusk", heading=292., strength=.5, exposure=.45, haze=14000., H=500., eye=102.)
     L = K.Ground(HM, 4230 - 1100, 6962 - 1100, 2200); L.wear, L.floor = K.Raster(4230, 6962, 160., 1024), K.Raster(4230, 6962, 160., 1024)
     im = bpy.data.images.load(os.path.join(K.S.ROOT, "Data", "World", "CampWear_camp_lundr.png")); im.colorspace_settings.name = "Non-Color"; n = im.size[0]; px = np.empty(n * n * 4, "f4"); im.pixels.foreach_get(px); px = px.reshape(n, n, 4)[::-1]
@@ -229,8 +231,9 @@ def rel(cam, u, v, w):
 
 def flight(a):
     """Vardvik as the rider sees it at about 100 m: the bay, the farms with their smoke, the jarl's garth"""
-    os.environ.setdefault("HERO", "2048" if a.cam else "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, h, lens, pit = [(-45., -1335., 27., 126., 24, -8.), (600., -1800., 235., 158., 30, -13.), (330., -1490., 36., 158., 30, -14.)][a.cam]
+    os.environ.setdefault("HERO", "1024"); os.environ.setdefault("SMALL", "512"); cx, cz, head, h, lens, pit = [(-45., -1335., 27., 126., 24, -8.), (600., -1800., 235., 158., 30, -13.), (330., -1490., 36., 158., 30, -14.)][a.cam]
     K.sky("sun", heading=(172., 305., 300.)[a.cam], sun=3.4 if a.cam == 0 else 4.8, el=36. if a.cam == 0 else 24., strength=1. if a.cam == 0 else .8, exposure=.68 if a.cam == 0 else .85, haze=15000. if a.cam == 0 else 13000., H=500., eye=h, glow=.12, look="AgX - Medium High Contrast" if a.cam == 0 else "AgX - High Contrast")
+    K.STEEPCUT = (4, 2) if a.cam else (6, 3)
     L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); P = K.village(L, 60, -1950, 1050, span=2100., n=4096, view=(cx, cz, head, 41), full=330. if a.cam else 1., lod="~far", wide=.8)
     boat = lambda n, x, z, t, d: K.put(n, K.T(x, z, -d, t, 1.), "boat")  # noqa: E731
     boat("knarr_a~lite", 82., -1560., 150., .5); boat("knarr_a~far", 60., -2240., 60., .5)
@@ -247,7 +250,7 @@ def flight(a):
         q = np.random.default_rng(int(abs(p["x"] * 31 + p["z"] * 17))); u = q.random()
         if u < .62:
             g = 1. if u < .12 else .45 if u < .34 else .2; w = rad(-17 + q.normal(0, 13)); K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(math.cos(w), math.sin(w)), h=q.uniform(4, 9) + 9 * g * q.random(), run=q.uniform(14, 26) + 46 * g * q.random(), r0=q.uniform(.15, .28) + .2 * g, dens=q.uniform(.10, .22) + .15 * g, spread=q.uniform(.14, .30), soft=q.uniform(.2, 1.2), col=tuple(np.array((.62, .66, .72)) * q.uniform(.8, 1.1)), seed=q.uniform(0, 40))
-    K.HOUSE = 1400000 if a.cam else 150000
+    K.HOUSE = 500000 if a.cam else 150000; K.PER = 1.8 if a.cam else 2.2
     mat = K.land_material(L)
     if not a.prep:
         L.mesh((cx, cz, h, head), h, K.fov(lens), mat); rocks(L, (cx, cz, h, head), mat, 2300.); K.water(L, (cx, cz, h, head), amp=.085, wave=9., wind=165., small=.5, lanes=.85); K.TV.cloud_shadows(.22)
@@ -259,7 +262,7 @@ def flight(a):
 def ledges(cam, n=2600, seed=3, wide=.85, tall=.6, far=230., close=75.):
     """places on the cliffs where a bird can stand, found by looking from the camera: (point, distance, name). Near by, each shelf that was found is walked along, so that it fills up"""
     from mathutils import Vector
-    sc = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get(); c = sc.camera; M = c.matrix_world; rng = np.random.default_rng(seed); out = []; up = Vector((0, 0, 1)); grid = {}; no = ("water", "PL_", "bird", "animal", "sea", "smoke"); ok_ = lambda o: not o.name.startswith(no)  # noqa: E731
+    sc = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get(); c = sc.camera; M = c.matrix_world; rng = np.random.default_rng(seed); out = []; up = Vector((0, 0, 1)); grid = {}; no = ("water", "PL_", "bird", "animal", "sea", "smoke"); ok_ = lambda o: not o.name.startswith(no) or o.name.startswith("PL_ground_steep")  # noqa: E731
 
     def add(r, gap):
         k = tuple(int(math.floor(v / .8)) for v in r)
@@ -302,8 +305,17 @@ def birds(a):
     air(R)
     if not a.prep:
         L.mesh(c, h, K.fov(lens), mat); rocks(L, c, mat, 1500.); K.guano(c); K.water(L, c, amp=.22, wave=16., wind=120., small=.8); K.camera(cx, cz, h, head, pit, lens); bpy.context.view_layer.update(); n = {}
+        dg = bpy.context.evaluated_depsgraph_get()
+
+        def level(p):
+            z = []
+            for u, v in ((1.2, 0), (-1.2, 0), (0, 1.2), (0, -1.2)):
+                ok, q, *_ = bpy.context.scene.ray_cast(dg, p + Vector((u, v, 1.6)), (0, 0, -1), distance=3.2); z.append(q.z - p.z if ok else 9.)
+            return max(map(abs, z)) < .85
         if not a.bare:
             for p, d, nm in ledges(c, 14000, far=420., close=190.):
+                if nm.startswith("PL_ground_steep") and not level(p):                            # the level strip under the slope is a place for birds, the steps in its turf are not
+                    continue
                 turf = L.at(L.gx, p.x, -p.y) ** 2 + L.at(L.gz, p.x, -p.y) ** 2 < .7 and not nm.startswith(("b", "cliff", "column", "flow")); r = rng.random(); t = float(K.noise(p.x, p.y, 34., 2)) + .5 * float(K.noise(p.z, p.x, 13., 5)) - .25              # each kind keeps to its own shelves
                 if turf or nm.endswith("|turf") and t >= .47:                                   # puffins stand about their burrows in companies, most of the slope is empty; no kittiwake or guillemot on turf
                     if d > 85 or float(K.noise(p.x, p.y, 15., 12)) * .7 + float(K.noise(p.x, p.y, 4., 13)) * .3 < .60:
