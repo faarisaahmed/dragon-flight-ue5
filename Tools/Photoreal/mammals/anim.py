@@ -209,7 +209,7 @@ class Animal:
     # ---- files
     def static(s, path, name, tex, budget, pose=None, seed=3, flat=None, extra=None):
         """one posed glb: skin, parts, coat"""
-        z = np.load(os.path.join(C, tex + '_skin.npz')); sk = {k: z[k] for k in z.files}; w = s.spec(sk); rig = None
+        z = np.load(os.path.join(C, tex + '_skin.npz')); sk = {k: z[k] for k in z.files}; sk = lod_mesh(sk, s.sizes['static'], s.spots) if 'static' in s.sizes else sk; w = s.spec(sk); rig = None
         if pose: rig = Rig(s.bones); pose(rig)
         c = s.groom(sk, budget, 0, seed, rig, w, check=False); L = [dict(sk)]; pv, pn = (sk['v'], sk['n']) if rig is None else dqs(rig, s.names, w, sk['v'], sk['n']); L[0].update(v=pv, n=nrm(pn))
         for (v, n, f, u), bone in s.parts(np.random.default_rng(11), 0):

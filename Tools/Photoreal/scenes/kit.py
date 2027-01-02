@@ -241,7 +241,7 @@ class Ground(TV.Land):
         """hummocks lie down over a metre or two beside a path (no step at its edge); the path itself is trodden a little into the ground"""
         r, b = super().relief(x, z, dist)
         if lowland.STEEP:
-            r = r + STEEP.shape(x, z, b, np.hypot(s.at(s.gx, x, z), s.at(s.gz, x, z)), dist)
+            gx, gz = s.at(s.gx, x, z), s.at(s.gz, x, z); r = r + STEEP.shape(x, z, b, np.hypot(gx, gz), dist, g=(gx, gz))
         if s.mild:
             r = r * .28 + sum(super(Ground, s).relief(np.asarray(x) + a * s.mild, np.asarray(z) + c * s.mild, dist)[0] for a, c in ((1, 0), (-1, 0), (0, 1), (0, -1), (.5, .5), (-.5, .5), (.5, -.5), (-.5, -.5))) * .09
         if PATHS.ready(s):
@@ -1067,7 +1067,7 @@ def strand(L, cam, head, reach=140., half=50., n=60000, seed=2, big=1.):
 
 def stream_material():
     """running water a hand deep. Along the stream (UV: metres across and along) it changes every few strides: pools, dark and smooth, where the sky lies in it; runs with long ripples; riffles that stand up rough and break white.
-    White where the mesh says it is steep (COLOR_0.R), at the steps of a riffle and behind stones (wakes()). In the shallows by the bank the brown bed shows. In the game: the same, with the distance field for the stones"""
+    White where the mesh says it is steep (COLOR_0.R), but only where a step or a stone breaks it (drop, wakes()): a third of a rapid at most, dark water between. In the shallows by the bank the brown bed shows. In the game: the same, with the distance field for the stones"""
     m = bpy.data.materials.new("stream"); m.use_nodes = True; t = TV.NT(m); b = m.node_tree.nodes["Principled BSDF"]; b.inputs["IOR"].default_value = 1.33; pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; a = t.new("ShaderNodeVertexColor"); s = t.new("ShaderNodeSeparateColor"); t.link(a.outputs[0], s.inputs[0]); steep = s.outputs[0]; dist = t.new("ShaderNodeCameraData").outputs["View Distance"]; uv = t.new("ShaderNodeUVMap").outputs[0]; M_ = lambda a_, b_: t.math("MULTIPLY", a_, b_); A_ = lambda a_, b_: t.math("ADD", a_, b_); inv = lambda a_: t.math("SUBTRACT", 1., a_)  # noqa: E731
 
     def flow(across, along, det=4, at=0., rough=.6):
@@ -1076,10 +1076,10 @@ def stream_material():
     reach = A_(M_(flow(60., 15., 2, 3.), .7), M_(flow(9., 5., 3, 8.), .3)); rif = t.ramp(A_(reach, M_(steep, .5)), .49, .60); pool = inv(t.ramp(reach, .38, .48))                       # 1 in a riffle, 1 in a pool, neither in a run
     line = flow(.16, 1.5, 5, 5.); drop = flow(1.1, .42, 4, 12.)                                                                                # threads along the water, and little steps across it
     vo = t.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; vo.inputs["Scale"].default_value = 7.; t.link(t.vec("ADD", pos, t.vec("SCALE", t.vec("SUBTRACT", _col(t, pos, .5), (.5, .5, .5)), scale=.3)), vo.inputs["Vector"]); lace = inv(t.ramp(vo.outputs[0], .02, .24))
-    f = t.ramp(A_(A_(M_(steep, .62), M_(rif, .34)), A_(M_(line, .42), M_(drop, .46))), .675, .90); f = M_(f, A_(.12, M_(t.ramp(A_(flow(1.5, .8, 3, 41.), M_(steep, .22)), .44, .60), .88))); wake = t.new("ShaderNodeValue"); wake.name = "wake"; wake.outputs[0].default_value = 0.; f = t.math("MAXIMUM", f, M_(t.ramp(A_(M_(wake.outputs[0], .55), M_(A_(line, drop), .50)), .62, .90), A_(.60, M_(rif, .40)))); near = t.ramp(dist, 25., 200.); f = M_(M_(f, A_(.45, M_(lace, .55))), A_(1., M_(near, -.38)))                       # far off the holes in the foam are smaller than a pixel: it is paler grey, not a white sheet
-    bed = t.mix(t.ramp(noise_node(t, pos, .35), .42, .62), (.010, .009, .006, 1.), (.052, .041, .024, 1.)); bed = t.mix(pool, bed, (.0045, .0055, .0045, 1.)); bed = t.mix(M_(rif, .45), bed, (.060, .058, .046, 1.)); t.link(t.mix(M_(f, .92), bed, (.66, .70, .70, 1.)), b.inputs["Base Color"])
+    f = t.ramp(A_(A_(M_(steep, .45), M_(rif, .07)), A_(M_(line, .36), M_(drop, .68))), .73, .89); f = M_(f, A_(.12, M_(t.ramp(A_(flow(1.5, .8, 3, 41.), M_(steep, .22)), .44, .60), .88))); wake = t.new("ShaderNodeValue"); wake.name = "wake"; wake.outputs[0].default_value = 0.; f = t.math("MAXIMUM", f, M_(t.ramp(A_(wake.outputs[0], M_(A_(line, drop), .90)), 1.20, 1.72), A_(.60, M_(rif, .40)))); near = t.ramp(dist, 25., 200.); f = M_(M_(f, A_(.45, M_(lace, .55))), A_(1., M_(near, -.38)))                       # far off the holes in the foam are smaller than a pixel: it is paler grey, not a white sheet
+    bed = t.mix(t.ramp(noise_node(t, pos, .35), .42, .62), (.010, .009, .006, 1.), (.052, .041, .024, 1.)); bed = t.mix(pool, bed, (.0045, .0055, .0045, 1.)); bed = t.mix(M_(rif, .22), bed, (.060, .058, .046, 1.)); t.link(t.mix(M_(f, .92), bed, (.66, .70, .70, 1.)), b.inputs["Base Color"])
     t.link(A_(A_(A_(.03, M_(near, .07)), M_(rif, A_(.05, M_(near, .28)))), M_(f, .5)), b.inputs["Roughness"])                     # far off a pixel holds many ripples: a riffle is dull, a pool still a mirror
-    wave = A_(A_(M_(flow(.9, .55, 3, 21.), .060), M_(flow(.26, .17, 3, 31.), .026)), M_(noise_node(t, pos, .07, 2), .004)); t.link(A_(.5, M_(pool, -.34)), b.inputs["Specular IOR Level"]); h = A_(M_(wave, A_(A_(.10, M_(rif, 1.9)), M_(inv(pool), .42))), M_(f, .035))
+    wave = A_(A_(M_(flow(.9, .55, 3, 21.), .060), M_(flow(.26, .17, 3, 31.), .026)), M_(noise_node(t, pos, .07, 2), .004)); t.link(A_(.5, A_(M_(pool, -.34), M_(rif, -.20))), b.inputs["Specular IOR Level"]); h = A_(M_(wave, A_(A_(.10, M_(rif, 1.9)), M_(inv(pool), .42))), M_(f, .035))
     bp = t.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 1.; bp.inputs["Distance"].default_value = 1.; t.link(h, bp.inputs["Height"]); t.link(bp.outputs[0], b.inputs["Normal"]); hazed(t, m, b); return m
 
 
@@ -1113,7 +1113,8 @@ def wakes(L, cam, span=110., n=2200):
         d_ /= l2; long_ = r * rng.uniform(1.8, 4.5) + .15; s_, X, Z = R.grid(p.x, -p.y, r + long_ + .2)
         if X.size:
             a_, e = (X - p.x) * d_[0] + (Z + p.y) * d_[1], np.abs(-(X - p.x) * d_[1] + (Z + p.y) * d_[0]); rr = np.hypot(a_, e); col = np.clip(1 - np.abs(rr - r * .95) / (.05 + .22 * r), 0, 1) * np.clip(.75 - .5 * a_ / max(r, .05), .25, 1); tail = np.clip(1 - np.abs(e - r * (.80 + .15 * a_ / long_)) / (.04 + .22 * r + .10 * a_ / long_), 0, 1) * np.clip(1 - a_ / long_, 0, 1) * (a_ > 0); R.a[s_] = np.maximum(R.a[s_], much * np.maximum(col, tail * .85)); got += 1
-    t = TV.NT(m); pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-R.x0 / span, 1 + R.z0 / span, 0); mp.inputs["Scale"].default_value = (1 / span,) * 3; t.link(pos, mp.inputs[0]); x = t.new("ShaderNodeTexImage"); x.image = R.image("wakes"); x.extension = "CLIP"; t.link(mp.outputs[0], x.inputs[0]); q = t.new("ShaderNodeSeparateColor"); t.link(x.outputs[0], q.inputs[0]); old = m.node_tree.nodes["wake"].outputs[0]
+    t = TV.NT(m); pos = t.new("ShaderNodeNewGeometry").outputs["Position"]; mp = t.new("ShaderNodeMapping"); mp.inputs["Location"].default_value = (-R.x0 / span, 1 + R.z0 / span, 0); mp.inputs["Scale"].default_value = (1 / span,) * 3; t.link(t.vec("ADD", pos, t.vec("SCALE", t.vec("SUBTRACT", _col(t, pos, .30), (.5, .5, .5)), scale=.50)), mp.inputs[0]);          # a ragged line, not a ring drawn round the stone
+    x = t.new("ShaderNodeTexImage"); x.image = R.image("wakes"); x.extension = "CLIP"; t.link(mp.outputs[0], x.inputs[0]); q = t.new("ShaderNodeSeparateColor"); t.link(x.outputs[0], q.inputs[0]); old = m.node_tree.nodes["wake"].outputs[0]
     for l_ in list(old.links):
         t.link(q.outputs[0], l_.to_socket)
     print("white water round", got, "stones", flush=True)

@@ -1,5 +1,5 @@
 """The steep ground and the streams of the full scenes without people, houses or boats, to judge the ground alone.
-bl.py grass/steep_test.py -- <4|3|1|6|2|5> <out.png> [--crop x0,x1,y0,y1 (0..1, from the left and from below)] [--res 1920x1080] [--samples 32] [--rocks] [--grass] [--nodress]"""
+bl.py grass/steep_test.py -- <4|3|1|6|2|2b|5> <out.png> [--crop x0,x1,y0,y1 (0..1, from the left and from below)] [--res 1920x1080] [--samples 32] [--rocks] [--grass] [--nodress]"""
 import argparse
 import os
 import sys
@@ -12,7 +12,7 @@ import math  # noqa: E402
 import bpy  # noqa: E402
 import kit as K  # noqa: E402
 
-ap = argparse.ArgumentParser(); ap.add_argument("pic"); ap.add_argument("out"); ap.add_argument("--crop"); ap.add_argument("--res", default="1920x1080"); ap.add_argument("--samples", type=int, default=32); ap.add_argument("--rocks", action="store_true"); ap.add_argument("--grass", action="store_true"); ap.add_argument("--nodress", action="store_true"); a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
+ap = argparse.ArgumentParser(); ap.add_argument("pic"); ap.add_argument("out"); ap.add_argument("--crop"); ap.add_argument("--res", default="1920x1080"); ap.add_argument("--samples", type=int, default=32); ap.add_argument("--rocks", action="store_true"); ap.add_argument("--grass", action="store_true"); ap.add_argument("--nodress", action="store_true"); ap.add_argument("--where", help="px,py;px,py of a 1920x1080 picture: prints what ground lies there"); ap.add_argument("--look", action="store_true", help="only --where, no picture"); a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
 HM = os.path.join(K.WORLD, "Heightmap_8129.r16"); PLACE = os.path.join(K.WORLD, "cliff_placements.json"); K.begin(tuple(map(int, a.res.split("x"))), a.samples); wet = 0.; tide = False; far = 900.
 if a.pic == "4":
     cx, cz, head, h, lens, pit = -6150., -16172., 326., 92., 28, -5.; K.sky("sun", heading=238., sun=4.0, el=33., strength=1., exposure=.62, haze=11000., H=420., eye=h, glow=.15); L = K.Ground(HM, cx - 1300, cz - 1500, 2600); far = 1500.
@@ -24,6 +24,8 @@ elif a.pic == "6":
     cx, cz, head, lens, pit = 4236.6, 6958.2, 254., 27, -3.5; K.sky("dusk", heading=292., strength=.5, exposure=.45, haze=14000., H=500., eye=102.); L = K.Ground(HM, 4230 - 1100, 6962 - 1100, 2200); h = L.z(cx, cz) + 1.45; wet = .25
 elif a.pic == "2":
     cx, cz, head, h, lens, pit = -45., -1335., 27., 126., 24, -8.; K.sky("sun", heading=172., sun=3.4, el=36., strength=1., exposure=.68, haze=15000., H=500., eye=h, glow=.12, look="AgX - Medium High Contrast"); L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); far = 2300.
+elif a.pic in ("2b", "2c"):
+    cx, cz, head, h, lens, pit = (600., -1800., 235., 158., 30, -13.) if a.pic == "2b" else (330., -1490., 36., 158., 30, -14.); K.sky("sun", heading=305. if a.pic == "2b" else 300., sun=4.8, el=24., strength=.8, exposure=.85, haze=13000., H=500., eye=h, glow=.12, look="AgX - High Contrast"); K.STEEPCUT = (4, 2); L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); K.village(L, 60, -1950, 1050, span=2100., n=4096, view=(cx, cz, head, 41), full=330., lod="~far", wide=.8) if a.grass else None; far = 2300.
 else:
     d = math.radians(162.); cx, cz, head, lens, pit = -1668.6 - 24 * math.sin(d) + 4 * math.cos(d), -5183.5 + 24 * math.cos(d) + 4 * math.sin(d), 162., 26, -4.; L = K.Ground(HM, cx - 1100, cz - 1100, 2200); L.mild = .55; h = L.z(cx, cz) + 1.9; K.sky("overcast", heading=head + 70, strength=1., exposure=.85, haze=8500., H=500., eye=h); far = 1600.
 cam = (cx, cz, h, head); mat = K.land_material(L, wet=wet, tide=tide); L.mesh(cam, h, K.fov(lens), mat); d = math.radians(head)
@@ -35,9 +37,17 @@ if a.pic == "5" and a.rocks:
     K.banks(L, cam); K.bedstones(L, cam)
 K.TV.sea(L.H4)
 if a.grass:
-    kw = {"4": dict(near=0., reach=90., bend=0., cut=0., wide=180., long=.8), "3": dict(near=28., reach=120., cut=13., long=.26), "1": dict(near=0., reach=150., cut=0., wide=85., long=.3), "6": dict(near=22., reach=80., long=.6, cut=9.), "5": dict(near=30., reach=150., cut=11., tall=.12)}.get(a.pic)
-    kw and K.grass(L, (cx + 40 * math.sin(d), cz - 40 * math.cos(d), h) if a.pic == "4" else (cx - 14., cz - 50., 4.) if a.pic == "1" else (cx, cz, h), head, **kw)
+    kw = {"4": dict(near=0., reach=90., bend=0., cut=0., wide=180., long=.8), "3": dict(near=28., reach=120., cut=13., long=.26), "1": dict(near=0., reach=150., cut=0., wide=85., long=.3), "6": dict(near=22., reach=80., long=.6, cut=9.), "5": dict(near=30., reach=150., cut=11., tall=.12), "2b": dict(near=0., reach=420., cut=0., wide=50.), "2c": dict(near=0., reach=420., cut=0., wide=50.)}.get(a.pic)
+    kw and K.grass(L, (cx + 40 * math.sin(d), cz - 40 * math.cos(d), h) if a.pic == "4" else (cx + 70 * math.sin(d), cz - 70 * math.cos(d), h) if a.pic in ("2b", "2c") else (cx - 14., cz - 50., 4.) if a.pic == "1" else (cx, cz, h), head, **kw)
 K.camera(cx, cz, h, head, pit, lens)
+if a.where:
+    from mathutils import Vector
+    import numpy as np
+    sc = bpy.context.scene; dg = bpy.context.evaluated_depsgraph_get(); C = sc.camera; fr = C.data.view_frame(scene=sc); R_ = C.matrix_world.to_3x3()
+    for q in a.where.split(";"):
+        u, v = (float(k) for k in q.split(",")); p = Vector((fr[2].x + (fr[0].x - fr[2].x) * u / 1920, fr[0].y + (fr[2].y - fr[0].y) * v / 1080, fr[0].z)); ok, hit, n, _, o, _ = sc.ray_cast(dg, C.matrix_world.translation, (R_ @ p).normalized()); x, z = np.array([hit.x]), np.array([-hit.y]); gx, gz = float(L.at(L.gx, x, z)[0]), float(L.at(L.gz, x, z)[0]); M = K.lowland.maps(K.fx.Arrays(), K.fx.X(K.fx.Arrays(), x), K.fx.X(K.fx.Arrays(), -z)); print("WHERE", q, o and o.name, "x %.1f z %.1f h %.1f" % (hit.x, -hit.y, hit.z), "dist %.0f" % (hit - C.matrix_world.translation).length, "slope %.2f" % math.hypot(gx, gz), "falls", round(math.degrees(math.atan2(-gx, gz))), {k: round(float(np.ravel(M[k].v)[0]), 2) for k in ("heath", "stony", "fresh", "wet", "bog")}, flush=True)
+    if a.look:
+        sys.exit()
 if hasattr(K, "dress") and not a.nodress:
     K.dress()
 K.haze_all(); K.lean(); K.shed(960); sc = bpy.context.scene; K.tests()

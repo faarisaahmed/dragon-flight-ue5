@@ -11,7 +11,7 @@ import rock as R
 from geo import DEV, ss
 from strata import T
 
-_K = torch.mps.compile_shader("""
+_SRC = """
 #include <metal_stdlib>
 using namespace metal;
 inline uint hs(int3 c, int s) { uint h = uint(c.x) * 73856093u ^ uint(c.y) * 19349663u ^ uint(c.z) * 83492791u ^ uint(s) * 2654435761u; h ^= h >> 15; h *= 2246822519u; h ^= h >> 13; h *= 3266489917u; h ^= h >> 16; return h; }
@@ -64,7 +64,16 @@ kernel void blocks(device float* o [[buffer(0)]], device const float* P [[buffer
     if (d > 0) { float e = 1e9; if (a > 0) e = min(e, bed(a - 1, p, H, L, B, g, false)); if (a < g.K - 1) e = min(e, bed(a + 1, p, H, L, B, g, false)); d = min(d, max(e, .002f)); }
     o[t] = d;
 }
-""")
+"""
+_K = torch.mps.compile_shader(_SRC)
+_TALL = []
+
+
+def _tall():
+    """the same, but more than half of the blocks stand higher than where the land would break them off, each by its own share of the bed (b[6] at the most): tall columns beside small ones. Only for places that ask for it (local.py)"""
+    if not _TALL:
+        a = "C[i].hf.y)), zb + .25f)"; assert _SRC.count(a) == 1; _TALL.append(torch.mps.compile_shader(_SRC.replace(a, "C[i].hf.y)) + b[6] * th * max(0.f, h1(h, 36) - .42f) * 1.72f, zb + .25f)")))
+    return _TALL[0]
 
 KIND = {  # a block's length, its width as a share of that, jitter, how straight the long joints are (1: not), how much the corners have lost, how deep joints gape, how uneven the face is, share of joints that never opened, metres weathered back
     "massive": dict(a=(2.0, 3.6), b=(.55, .95), jit=.95, along=.8, chop=.34, groove=.22, inset=.20, big=.80, back=(0., 0.)), "columns": dict(a=(.95, 1.7), b=(.8, 1.), jit=.66, along=1., chop=.22, groove=.28, inset=.10, big=.38, back=(0., .3)),
@@ -84,15 +93,20 @@ def parting(kind, r):
 
 class Beds(crag.Crag):
     """land: height of the skin's form over the plan; E: top of every flow over the plan (bottom up), both on a grid of `st` metres from `lo`; flows as in crag.Crag; size: everything larger by this; roof: nothing stands higher"""
-    def __init__(s, land, E, lo, st, flows, ids, seed, z0, size=1., noise=1., loss=.24, roof=None, floor=None):
+    def __init__(s, land, E, lo, st, flows, ids, seed, z0, size=1., noise=1., loss=.24, roof=None, floor=None, tall=None):
         n = np.array(land.shape); far = (np.array([lo[0], lo[1], z0]), np.full((2, 2, 2), 1., "f4")); super().__init__((far[1], far[0], 1.), flows, seed, zmin=z0 - 50, scale=.6, col=.85)
         s.C = s.Cm = None; full = np.concatenate([np.full((1, *E.shape[1:]), z0 - 40, "f4"), E.astype("f4")]); ls = 2; sub = lambda a: a[::ls, ::ls]; L, B = [sub(full[0])], []; pq = None  # noqa: E731
         gx, gy = np.meshgrid(lo[0] + np.arange(n[0])[::ls] * st, lo[1] + np.arange(n[1])[::ls] * st, indexing="ij"); pq = lambda w, o, k: s.N.fbm(T(np.stack([gx.ravel() / w, gy.ravel() / w, np.full(gx.size, k * 3.7)], 1)), o, 700 + k % 61).cpu().numpy().reshape(gx.shape) * 2; s.bedof = []  # noqa: E731
         for f, (top, kind, *_) in enumerate(flows):
-            r = np.random.default_rng(77000 + ids[f]); a, b = sub(full[f]), sub(full[f + 1]); th = r.uniform(0, np.pi); ln = r.uniform(0, 2 * np.pi); v = parting(kind, r) if f else [(kind, 1.)]; cut = np.cumsum([w for _, w in v]); h = float(np.median(b - a)) if f else 9.
+            r = np.random.default_rng(77000 + ids[f]); a, b = sub(full[f]), sub(full[f + 1]); th = r.uniform(0, np.pi); ln = r.uniform(0, 2 * np.pi); v = parting(kind, r) if f else [(kind, 1.)]; v = [(tall.get("kind", kind), .84), ("crumbly", .16)] if tall and f else v; cut = np.cumsum([w for _, w in v]); h = float(np.median(b - a)) if f else 9.
             for j, (kd, w) in enumerate(v):
                 k = KIND[kd]; L.append(a + (b - a) * np.clip(cut[j] + (.10 * pq(38., 2, ids[f] * 9 + j) + .05 * pq(9., 2, ids[f] * 9 + j + 4) if j < len(v) - 1 else 0), .03, 1.)); al = r.uniform(*k["a"]) * size; be = al * r.uniform(*k["b"]); t_ = th + r.normal(0, .35); tn = np.tan(np.radians(r.uniform(5., 15.))); d_ = ln + r.normal(0, .6)
                 B.append([al, be, np.cos(t_), np.sin(t_), np.cos(d_) * tn, np.sin(d_) * tn, 0., r.integers(1, 9999), k["jit"], k["chop"], k["groove"] * size ** .5, loss * (.5 if kd == "crumbly" else 1.), k["along"], k["inset"] * size, k["big"], r.uniform(*k["back"])]); s.bedof.append(f)
+        s.K_ = _K
+        if tall:                                                                 # dict(up: how far a block may stand over the land, in shares of its bed; big: share of joints that never opened; lean: metres east and north on every metre up, much the same for all beds)
+            s.K_ = _tall()
+            for b in B:
+                b[6], b[14] = tall.get("up", .6), tall.get("big", b[14]); b[4], b[5] = (b[4] * .25 + tall["lean"][0], b[5] * .25 + tall["lean"][1]) if "lean" in tall else (b[4], b[5])
         for i in range(1, len(L)):
             L[i] = np.maximum(L[i], L[i - 1] + .45)
         L.append(L[-1] + 400.); B.append(B[-1]); s.bedof.append(len(flows) - 1); s.L, s.B = T(np.stack(L)).contiguous().reshape(-1), T(np.array(B, "f4")).contiguous().reshape(-1); s.H = T(land.astype("f4")).contiguous().reshape(-1); s.nl = len(L) - 1
@@ -111,7 +125,7 @@ class Beds(crag.Crag):
         o = torch.empty(len(p), device=DEV)
         if len(p):
             w = torch.stack([s.N.fbm(p * T([.16, .16, .05]) + 5. * i, 2, 300 + i) for i in range(2)], 1) * .55 * s.size; v = crag._run("cells", torch.cat([(p[:, :1] * .8 + p[:, 1:2] * .6 + w[:, :1]) / (6.5 * s.size), (p[:, 1:2] * .8 - p[:, :1] * .6 + w[:, 1:]) / (4. * s.size), 0 * p[:, :1] + .5], 1), 431, .9, 0.)[:, 2:3]
-            q = torch.cat([p[:, :2] + w, p[:, 2:3] + .5 * w[:, :1] + (v - .5) * 2.4 * s.size], 1).contiguous(); _K.blocks(o, q, s.H, s.L, s.B, s.gi, s.gf, threads=len(p))
+            q = torch.cat([p[:, :2] + w, p[:, 2:3] + .5 * w[:, :1] + (v - .5) * 2.4 * s.size], 1).contiguous(); s.K_.blocks(o, q, s.H, s.L, s.B, s.gi, s.gf, threads=len(p))
         return o
 
     def S0(s, p, info=False):

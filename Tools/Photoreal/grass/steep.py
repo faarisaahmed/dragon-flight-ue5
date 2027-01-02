@@ -42,21 +42,69 @@ def noises(fx, lowland, x, z, h, gx, gz):
     out[:, 5] = w; return out
 
 
-def shape(x, z, h, s, dist=0., parts=False):
-    """metres to add to the height map h (slope s) at x, z; parts: and (how much the front of a step shows, bare earth, hollow - .. + hump)"""
+# single places that need something of their own (x, z, radius in metres): "broken" the turf has slid and hangs in clods on sheer ground, with stones and earth between; "fine" the grass is short and thin, as it is where the wind and the sheep keep it down; "bushy" heather stands up as bushes on gentle ground too
+PLACES = (dict(at=(70., -2398., 16.), broken=1.),                                                # right of the crag at Vardvik harbour: a bare, streaked strip at 60 degrees
+          dict(at=(346., -1640., 22.), fine=1.),                                                # the dark bank below the farms of Vardvik
+          dict(at=(462., -1546., 15.), bushy=1.))                                                # heath by the path there, seen almost along the ground from the air: standing bushes break its long strokes
+
+
+def place(k, x, z):
+    """0..1: how much of k a point gets from PLACES, with an uneven rim"""
+    v = np.zeros(np.shape(x), "f4")
+    for p in PLACES:
+        if k in p:
+            d = np.hypot(x - p["at"][0], z - p["at"][1]) / p["at"][2]
+            if d.size and d.min() < 1.2:
+                v = np.maximum(v, p[k] * (1 - ss(d + .5 * (vn(x, z, 5., 81) - .5), .8, 1.05)))
+    return v
+
+
+def scree(x, z, h, gx, gz):
+    """1 where stones or bare rock lie open (the same borders as terrain/lowland.py draws, a little wider), 0 on turf. No sheep ever trod a step there"""
+    import fx
+    import lowland
+    x, z = np.asarray(x, "f8"), np.asarray(z, "f8"); c = fx.Arrays(); X = lambda v: fx.X(c, v); M = lowland.maps(c, X(x), X(-z)); n = noises(fx, lowland, x, z, h, gx, gz); N = os.path.join(lowland.GR, "Rock", "T_RockNoise.png"); w = n[:, 5]  # noqa: E731
+    m, f, g = (c.tex(N, x / k + o, -z / k + o * .37) for k, o in zip(lowland.P["noise"][1:], (.57, .29, .71))); mix = lambda p, q: p.v * (1 - w) + q * w  # noqa: E731
+    f2, f3, g1 = mix(f[2], n[:, 1]), mix(f[3], n[:, 2]), mix(g[1], n[:, 3]); st = np.asarray(M["stony"].v)
+    return np.maximum(ss(st + (m[3].v - .5) * .85 + (f2 - .5) * .55 + (g1 - .5) * .20, .34, .50), ss(st + (f3 - .5) * .5 + (m[1].v - .5) * .4, .55, .72))
+
+
+def tongue(x, z, gx, gz):
+    """0..1: where loose stones gather, in strips two or three metres wide that run down the slope for a dozen"""
+    q = np.maximum(np.hypot(gx, gz), 1e-3); return np.clip(.5 + 1.9 * (sum(vn(x + k * gx / q, z + k * gz / q, 2.7, 71) for k in (-6.4, -3.2, 0., 3.2, 6.4)) / 5 - .5) + .5 * (vn(x, z, .8, 72) - .5), 0, 1)
+
+
+def steps(x, z, gx, gz):
+    """-> metres, and how much the front shows. Steps one by one, each where the draw put it: 1 to 4 m long, 6 to 16 cm high, bent with the slope (up and along are those of the point itself), never in rows. Patches of 10 to 60 m have them, others none"""
+    q = np.maximum(np.hypot(gx, gz), 1e-3); ux, uz = gx / q, gz / q; d, front = np.zeros(x.shape, "f4"), np.zeros(x.shape, "f4"); wob = .55 * (vn(x, z, 1.5, 61) - .5) + .20 * (vn(x, z, .5, 62) - .5)
+    for n, (cell, turn) in enumerate(((4.4, .5), (6.3, 1.5), (8.7, 2.6))):
+        a, b = math.cos(turn), math.sin(turn); i, j = np.floor((x * a + z * b) / cell), np.floor((z * a - x * b) / cell)
+        for p in (-1, 0, 1):
+            for r in (-1, 0, 1):
+                I, J = i + p, j + r; rnd = lambda k, o=slice(None): np.modf(np.abs(np.sin(I[o] * 127.1 + J[o] * 311.7 + k * 74.7 + n * 19.3) * 43758.5453))[0]  # noqa: E731,B023
+                o = np.nonzero(rnd(1) < .62)[0]
+                if not len(o):
+                    continue
+                U, V = (I[o] + .5 + .9 * (rnd(2, o) - .5)) * cell, (J[o] + .5 + .9 * (rnd(3, o) - .5)) * cell; xc, zc = U * a - V * b, U * b + V * a; dx, dz = x[o] - xc, z[o] - zc; L = .5 + 1.5 * rnd(4, o) ** 1.5; t = dx * -uz[o] + dz * ux[o]; k = (np.abs(t) < L) & (np.abs(dx * ux[o] + dz * uz[o]) < 2.2)
+                if not k.any():
+                    continue
+                o, xc, zc, dx, dz, L, t = o[k], xc[k], zc[k], dx[k], dz[k], L[k], t[k]; some = ss(.42 * vn(xc, zc, 61., 23) + .33 * vn(xc, zc, 27., 5) + .25 * vn(xc, zc, 9., 6), .47, .60); u = dx * ux[o] + dz * uz[o] + wob[o] + (rnd(5, o) - .5) * .5 * t + (rnd(6, o) - .5) * .34 * t * t / L
+                H = (.06 + .10 * rnd(7, o)) * some * (1 - ss(np.abs(t) / L, .35, 1.)); F, T = .12 + .10 * rnd(8, o), .40 + .55 * rnd(9, o); v = np.where(u < 0, u / F, u / T); w = H * np.interp(v, (-3.5, -1., 0., 1., 1.8), (0., -.25, .5, -.5, 0.)); d[o] += w; front[o] = np.maximum(front[o], ss(v, -1.7, -.9) * (1 - ss(v, -.1, .12)) * H / .11)
+    return d, np.minimum(front, 1.)
+
+
+def shape(x, z, h, s, dist=0., parts=False, g=None):
+    """metres to add to the height map h (slope s, its two parts g = dh/dx, dh/dz) at x, z; parts: and (how much the front of a step shows, bare earth, hollow - .. + hump)"""
     x, z = np.asarray(x, "f8"), np.asarray(z, "f8"); h, s = np.asarray(h, "f8"), np.asarray(s, "f4"); near = 1 - ss(dist, FAR - 60, FAR); on = ss(s, .42, .62) * (1 - ss(s, 2.5, 3.3)) * near; out = np.zeros(x.shape, "f4"); K = np.zeros((*x.shape, 3), "f4"); q = np.nonzero(on > 0)
     if not len(q[0]):
         return (out, K) if parts else out
-    x, z, h, s, on = x[q], z[q], h[q], s[q], on[q]; warp = 2.6 * vn(x, z, 27., 1) + 2.6 * vn(x, z, 9.3, 2) + 1.35 * vn(x, z, 3.7, 3) + .30 * vn(x, z, 1.4, 15)
-    sheer = ss(s, .85, 1.35); X_, Z_ = x + 1.7 * h, z - 1.3 * h; warp = warp + sheer * (2.3 * vn(X_, Z_, 6., 20) + 1.1 * vn(X_, Z_, 2.3, 21))     # on sheer turf the height alone would rule them as evenly as a ladder: they crowd, spread and break off
-    # the steps, .45 to .75 m high: flat where the sheep walk, steep in front. Two sets; one takes over from the other along the slope, and where they meet the steps fork
-    a = np.modf(h / .66 + warp + 40.)[0]; b = np.modf(h / .47 + warp * 1.3 + 40.37)[0]; k = ss(.6 * vn(x, z, 9., 4) + .4 * vn(x, z, 3.1, 16), .46, .56); saw = lambda u: np.where(u < .70, .5 - u / .70, -.5 + (u - .70) / .30)  # noqa: E731
-    some = ss(.45 * vn(x, z, 34., 5) + .30 * vn(x, z, 10., 6) + .25 * vn(x, z, 3.4, 17), .42, .62); some = some + (1 - some) * .3 * ss(s, 1.35, 1.8); deep = some * ss(vn(x, z, 2.3, 7), .18, .62) * (.75 + .75 * vn(x, z, 6.1, 18)) * (1 - sheer * (1 - ss(vn(X_, Z_, 3.3, 22), .44, .68))); step = (saw(a) * .30 * (1 - k) + saw(b) * .22 * k) * deep
-    step = step * (1 + .4 * ss(s, 1.35, 1.9)); front = (ss(a, .68, .78) * (1 - ss(a, .93, 1.)) * (1 - k) + ss(b, .68, .78) * (1 - ss(b, .93, 1.)) * k) * deep
-    # the turf between them is never even: humps of half a metre to three
-    l1, l2, l3, l4 = vn(x, z, 3.1, 8) - .5, vn(x, z, 1.35, 9) - .5, vn(x, z, .62, 10) - .5, vn(x, z, 7., 14) - .5; hump = .42 * l4 + .36 * l1 + .25 * l2 + .12 * l3
+    x, z, h, s, on, gx, gz = x[q], z[q], h[q], s[q], on[q], np.asarray(g[0], "f8")[q], np.asarray(g[1], "f8")[q]; bk = place("broken", x, z); loose = scree(x, z, h, gx, gz) * (1 - .8 * bk); turf = (1 - loose) * (1 - ss(s, 1.05 + .9 * bk, 1.35 + .9 * bk)); step, front = np.zeros(x.shape, "f4"), np.zeros(x.shape, "f4"); k = np.nonzero(turf > .02)[0]
+    if len(k):
+        step[k], front[k] = steps(x[k], z[k], gx[k], gz[k]); step, front = step * turf, front * turf
+    # the turf between them is never even: humps of half a metre to three. Loose stones lie smoother, in low tongues down the slope
+    l1, l2, l3, l4 = vn(x, z, 3.1, 8) - .5, vn(x, z, 1.35, 9) - .5, vn(x, z, .62, 10) - .5, vn(x, z, 7., 14) - .5; hump = (.42 * l4 + .36 * l1 + .25 * l2 + .12 * l3) * (1 + .7 * bk); k = np.nonzero(loose > .02)[0]; hump[k] += loose[k] * (.16 * (tongue(x[k], z[k], gx[k], gz[k]) - .5) - .35 * hump[k])
     # scars: the lip has broken off and the earth shows, a hand deep
-    lip = ss(a, .60, .74) * (1 - ss(a, .90, 1.)); sc = ss(.42 * vn(x, z, 3.3, 11) + .26 * vn(x, z, 1.05, 12) + .12 * vn(x, z, .4, 19) + .30 * lip, .715, .775) * ss(vn(x, z, 19., 13), .38, .58); out[q] = on * (step + hump * ss(s, .45, .8) - .16 * sc)
+    sc = ss(.42 * vn(x, z, 3.3, 11) + .26 * vn(x, z, 1.05, 12) + .12 * vn(x, z, .4, 19) + .30 * (.28 + .72 * front) + .09 * bk, .715, .775) * np.maximum(ss(vn(x, z, 19., 13), .38, .58), bk) * (1 - loose); out[q] = on * (step + hump * ss(s, .45, .8) - .16 * sc)
     K[..., 0][q] = front * on; K[..., 1][q] = sc * on; K[..., 2][q] = on * (1.1 * l1 + .9 * l2 + .5 * l3) * .8; return (out, K) if parts else out
 
 
@@ -98,7 +146,7 @@ def mark(L, o):
     import lowland
     me = o.data; n = len(me.vertices); co = np.empty(n * 3, "f4"); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3); x, z = co[:, 0].astype("f8"), -co[:, 1].astype("f8"); gx, gz = L.at(L.gx, x, z), L.at(L.gz, x, z); s = np.hypot(gx, gz); q = np.nonzero(s > .40)[0]; A = np.zeros((n, 3), "f4"); B = np.zeros((n, 3), "f4"); S = np.zeros((n, 3), "f4"); c = L.eye_ or (0, 0, 0)
     for k in range(0, len(q), 400000):
-        e = q[k:k + 400000]; b = L.base(x[e], z[e]); N = noises(fx, lowland, x[e], z[e], b, gx[e], gz[e]); A[e], B[e] = N[:, :3], N[:, 3:]; S[e] = shape(x[e], z[e], b, s[e], np.hypot(np.hypot(x[e] - c[0], z[e] - c[1]), c[2] - b) if L.eye_ else 0., True)[1]
+        e = q[k:k + 400000]; b = L.base(x[e], z[e]); N = noises(fx, lowland, x[e], z[e], b, gx[e], gz[e]); A[e], B[e] = N[:, :3], N[:, 3:]; S[e] = shape(x[e], z[e], b, s[e], np.hypot(np.hypot(x[e] - c[0], z[e] - c[1]), c[2] - b) if L.eye_ else 0., True, (gx[e], gz[e]))[1]
     for k, v in (("nf", A), ("ng", B), ("st", S)):
         me.attributes.new(k, "FLOAT_VECTOR", "POINT").data.foreach_set("vector", v.ravel())
 
@@ -153,7 +201,7 @@ def dress(L, K, seed=21, most=70000):
 
     def grows(x, z, clumps):
         """kind (-1: none), height, distance; where K.grass has sown already nothing is sown twice"""
-        G, s, b, gx, gz = ask(x, z); G["slope"] = fx.X(c, np.minimum(s, .9)); k, hi = SW.choose(x, z, G, rng); d = np.sqrt((x - cx) ** 2 + (z - cz) ** 2 + (b - ey) ** 2); P = shape(x, z, b, s, 0., True)[1]; k = np.where(P[:, 1] > .4, -1, k); k = np.where(s > 1.30 + 1.5 * (.6 * vn(x, z, 3.4, 31) + .4 * vn(x, z, 1.2, 34)) ** 1.5, -1, k)
+        G, s, b, gx, gz = ask(x, z); G["slope"] = fx.X(c, np.minimum(s, .9)); bk, fi = place("broken", x, z), place("fine", x, z); G["stony"] = fx.X(c, np.asarray(G["stony"].v, "f4") * (1 - .9 * bk)); k, hi = SW.choose(x, z, G, rng); d = np.sqrt((x - cx) ** 2 + (z - cz) ** 2 + (b - ey) ** 2); P = shape(x, z, b, s, 0., True, (gx, gz))[1]; k = np.where(P[:, 1] > .4, -1, k); k = np.where(s > 1.30 + 1.5 * (.6 * vn(x, z, 3.4, 31) + .4 * vn(x, z, 1.2, 34)) ** 1.5 + .95 * bk, -1, k); k = np.where((fi > 0) & (rng.random(len(x)) < .55 * fi), -1, k) if fi.any() else k; hi = hi * (1 - .35 * fi)
         return np.where((s < .98) & (d < (min(sown, 56.) if clumps else sown)), -1, k), hi, d, P, s
     idx = names.index; L2 = lambda d: np.where(d < 7, 0, np.where(d < 16, 1, np.where(d < 34, 2, 3)))  # noqa: E731
     x, z = sow(5.5, 4., 56., .9)                                                                  # by the camera: the clumps of the pasture, which grass/cover.py ends at a slope of .98
@@ -161,15 +209,18 @@ def dress(L, K, seed=21, most=70000):
         k, hi, d, P, s = grows(x, z, True); o = k >= 0; x, z, k, hi, d = x[o], z[o], k[o], hi[o], d[o]; plant(x, z, k, hi, L2(d), rng.uniform(1., 1.25, len(x)), -.01, .2, .35)
     x, z = sow(3.6, 30., FAR - 15, .5)                                                           # tufts on the lips of the steps and on the humps: they stand out against the light
     if len(x):
-        k, hi, d, P, s = grows(x, z, True); lush = vn(x, z, 9., 32); o = (k >= 0) & (rng.random(len(x)) < np.clip(.46 + 1.1 * P[:, 0] + .9 * P[:, 2], .05, 1) * np.clip(1.7 * vn(x, z, 4., 33) + .05, 0, 1) * np.clip(1.25 - d / 400, .3, 1)); x, z, k, d, lush = x[o], z[o], k[o], d[o], lush[o]
-        r = rng.random(len(x)); dry = k == idx("old"); k = np.where(dry, np.where(r < .7, idx("old"), idx("rough")), np.where(r < .55, idx("tuft"), np.where(r < .85, idx("meadow"), idx("rough")))); q = rng.permutation(len(x))[:most]; plant(x[q], z[q], k[q], (rng.uniform(.75, 1.35, len(x)) * (.8 + .5 * lush))[q], L2(d)[q], (np.exp(rng.normal(.32, .34, len(x))) * (1 + d / 330))[q], -.02, .3, .45)
+        k, hi, d, P, s = grows(x, z, True); lush = vn(x, z, 9., 32); o = (k >= 0) & (rng.random(len(x)) < np.clip(.46 + 1.1 * P[:, 0] + .9 * P[:, 2], .05, 1) * np.maximum(np.clip(1.7 * vn(x, z, 4., 33) + .05, 0, 1), 2.2 * place("broken", x, z) * ss(vn(x, z, 2.1, 35), .30, .55)) * np.clip(1.25 - d / 400, .3, 1)); x, z, k, d, lush = x[o], z[o], k[o], d[o], lush[o]
+        r = rng.random(len(x)); dry = k == idx("old"); k = np.where(dry, np.where(r < .7, idx("old"), idx("rough")), np.where(r < .55, idx("tuft"), np.where(r < .85, idx("meadow"), idx("rough")))); q = rng.permutation(len(x))[:most]; plant(x[q], z[q], k[q], (rng.uniform(.75, 1.35, len(x)) * (.8 + .5 * lush))[q], L2(d)[q], (np.exp(rng.normal(.32, .34, len(x))) * (1 + d / 330) * (1 - .5 * place("fine", x, z)))[q], -.02, .3, .45)
     x, z = sow(.24, 42., FAR - 20, .5)                                                            # the nap between them
     if len(x):
         k, hi, d, P, s = grows(x, z, False); o = k >= 0; x, z, k, hi, d = x[o], z[o], k[o], hi[o], d[o]; to = np.array([idx(q) for q in ("napshort", "napshort", "naplong", "naplong", "napold", "napshort")] + list(range(6, 9))); plant(x, z, to[k], hi, np.where(d < 90, 0, np.where(d < 160, 1, 2)), rng.uniform(.85, 1.25, len(x)), -.03, 1.1, .1)
     x, z = sow(1.3, 24., 190., .42, 1.2)                                                            # heather as bushes: from the side its skin of tiles is a smear
     if len(x):
         G, s, b, gx, gz = ask(x, z); v = lambda q: np.asarray(G[q].v, "f4") * np.ones(len(x), "f4")  # noqa: E731
-        o = (v("heath") > .35 + .5 * vn(x, z, 1.3, 51)) & (rng.random(len(x)) < .25 + .9 * vn(x, z, 2.1, 52)); x, z, fl = x[o], z[o], v("flower")[o]; H = L.height(x, z); gx, gz = gx[o], gz[o]; r = rng.random(len(x))
+        o = (v("heath") > .35 + .5 * vn(x, z, 1.3, 51)) & (rng.random(len(x)) < .25 + .9 * vn(x, z, 2.1, 52)); x, z, fl, gx, gz = x[o], z[o], v("flower")[o], gx[o], gz[o]
+        if any("bushy" in p and math.hypot(p["at"][0] - cx, p["at"][1] - cz) < 260 for p in PLACES):
+            a_, b_ = sow(2.2, 24., 260., .10, 1.2); o = np.nonzero(rng.random(len(a_)) < place("bushy", a_, b_) * (.15 + .85 * ss(vn(a_, b_, 1.9, 74), .36, .62)))[0]; a_, b_ = a_[o], b_[o]; x, z, fl, gx, gz = (np.concatenate(q) for q in ((x, a_), (z, b_), (fl, .2 + .8 * vn(a_, b_, 3.3, 75)), (gx, L.at(L.gx, a_, b_)), (gz, L.at(L.gz, a_, b_)))); got["bushy"] = len(o)
+        H = L.height(x, z); r = rng.random(len(x))
         for i in range(len(x)):
             nm = ("heather_flower_" + "abc"[rng.integers(3)]) if fl[i] > .25 + .6 * r[i] else "heather_green_" + "ab"[rng.integers(2)]; me = K.SC.lib("PL_" + nm); o = bpy.data.objects.new("PL_" + nm, me); sc.objects.link(o); q = Vector((-gx[i], gz[i], 1)).normalized().lerp(up, .5).normalized(); s_ = float(np.exp(rng.normal(.38, .28))); k = TV.K.get((TV.kind_of("PL_" + nm) or "none") + "1")
             o.matrix_world = Matrix.Translation((x[i], -z[i], float(H[i]) - .05)) @ up.rotation_difference(q).to_matrix().to_4x4() @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Diagonal((s_, s_, s_ * rng.uniform(.7, 1.1), 1)); o.color = (*(1 / max(w_, 1e-3) for w_ in k), 1) if k else (0, 0, 0, 1)
@@ -181,10 +232,15 @@ def dress(L, K, seed=21, most=70000):
     if len(x):
         G, s, b, gx, gz = ask(x, z); v = lambda q: np.asarray(G[q].v, "f4") * np.ones(len(x), "f4")  # noqa: E731
         f = .55 * vn(x, z, 23., 41) + .45 * vn(x, z, 6., 42); p = .05 + .85 * ss(f, .56, .74) + .30 * np.clip(v("stony"), 0, 1); o = (rng.random(len(x)) < p) & (v("cover") < .3) & (v("beach") < .3) & (v("lip") * v("river") < .3); x, z, gx, gz = x[o], z[o], gx[o], gz[o]; d = np.hypot(x - cx, z - cz); size = np.clip(rng.lognormal(-1.12, .72, len(x)), .10, 2.4); o = size > d / 1100.; x, z, gx, gz, size = x[o], z[o], gx[o], gz[o], size[o]; H = L.height(x, z); dim = {n: float(np.max(K.box(n)[1] - K.box(n)[0])) for n in STONES}
-        light = {n: pale(K, n) for n in STONES}
+        light = {n: pale(K, n) for n in STONES}; got["stones"] = len(x)
+        # where stones lie open: many more, from a fist to a sack, packed in tongues down the slope and thin between them
+        a_, b_ = sow(1.5, 12., 230., .36, 1.9)
+        if len(a_):
+            e, f_ = L.at(L.gx, a_, b_), L.at(L.gz, a_, b_); l_ = scree(a_, b_, L.base(a_, b_), e, f_); g_ = tongue(a_, b_, e, f_); z_ = np.clip(rng.lognormal(-1.75, .62, len(a_)) * (.75 + .6 * g_), .07, 1.1); o = (rng.random(len(a_)) < l_ * (.05 + .95 * ss(g_, .46, .74))) & (z_ > np.hypot(a_ - cx, b_ - cz) / 1000.); o = np.nonzero(o)[0][:26000]; x, z, gx, gz, size = (np.concatenate(q) for q in ((x, a_[o]), (z, b_[o]), (gx, e[o]), (gz, f_[o]), (size, z_[o]))); H = L.height(x, z); got["scree"] = len(o)
+        if any("broken" in p and math.hypot(p["at"][0] - cx, p["at"][1] - cz) < 300 for p in PLACES):
+            a_, b_ = sow(1.1, 12., 300., .9, 2.3); o = np.nonzero(rng.random(len(a_)) < place("broken", a_, b_) * (.1 + .9 * ss(vn(a_, b_, 3.1, 73), .45, .7)))[0]; x, z, gx, gz, size = (np.concatenate(q) for q in ((x, a_[o]), (z, b_[o]), (gx, L.at(L.gx, a_[o], b_[o])), (gz, L.at(L.gz, a_[o], b_[o])), (size, np.clip(rng.lognormal(-1.2, .6, len(o)), .1, 1.2)))); H = L.height(x, z); got["broken"] = len(o)
         for i in range(len(x)):
             n = STONES[rng.integers(3) if size[i] < .8 else rng.integers(6)]; s_ = size[i] / dim[n]; q = Vector((-gx[i], gz[i], 1)).normalized().lerp(up, .4).normalized(); M = Matrix.Translation((x[i], -z[i], float(H[i]) - .26 * size[i])) @ up.rotation_difference(q).to_matrix().to_4x4() @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(rng.normal(0, .35), 4, "X") @ Matrix.Diagonal((s_, s_ * rng.uniform(.7, 1.), s_ * rng.uniform(.6, 1.), 1))
             for me, mw in light[n]:
                 o = bpy.data.objects.new("steepstone", me); o.matrix_world = M @ mw; sc.objects.link(o)
-        got["stones"] = len(x)
     print("steep ground, planted:", got, flush=True)

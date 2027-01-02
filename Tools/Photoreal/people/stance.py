@@ -33,9 +33,12 @@ STAND = {
     "idle_b": dict(side="r", shift=2.4, fore=-1.0, hip=2.0, tilt=1.8, lean=2.0, yaw=(-4, 1, 10), sway=(2.0, 7), free=(4, 13), elbow=(19, 12), tip=1, knee=6.0, back=(6, 3), curl=(0.8, 1.05)),
     "idle_c": dict(off=(5, 3), side="r", shift=3.0, fore=-1.0, hip=1.7, tilt=2.2, lean=0.5, yaw=(-5, 3, 16), sway=(2.5, 9), free=(6, 15), elbow=(22, 32), tip=2, knee=6.0, back=(7, 4), curl=(0.8, 1.1)),
     "idle_wait": dict(side="l", shift=3.2, fore=-0.5, hip=2.2, tilt=1.8, lean=2.5, yaw=(4, -1, -3), sway=(1.5, 4), free=(6, 14), elbow=(0, 0), tip=-1, arms="chest", knee=6.0, loose=("l", 24), curl=(1.0, None)),
+    # a man warming his hands at a fire before him: legs and back of idle_b (src), elbows at the ribs, forearms raised, palms open to the flames, head bent to them. fire: per arm (upper arm forward, outward; forearm
+    # up, inward; hand up from level, palm turned down from facing ahead; finger bend) in degrees. The game has no such clip: a new name beside the others
+    "warm_hands": dict(src="idle_b", side="r", shift=3.6, fore=-0.5, hip=2.8, tilt=2.4, lean=5.0, yaw=(-5, 2, 3), sway=(2.0, 3), free=(8, 18), elbow=(0, 0), tip=2, nod=18, arms="fire", knee=6.0, fire=dict(l=(10, 8, 16, 7, 40, 34, 0.75), r=(5, 10, 7, 12, 30, 44, 0.95))),
     "idle_f": dict(side="l", shift=3.0, fore=-1.0, hip=2.2, tilt=2.0, lean=1.0, yaw=(4, -3, -11), sway=(2.5, 7), free=(5, 11), elbow=(16, 21), off=(2, 4), tip=-3, knee=6.0, back=(3, 5), curl=(0.8, 1.0)),
 }
-WALK = {k: dict(lean=1.5, roll=1.7, yaw=1.35, lift=0.8, chest=1.0, elbow=(16, 13), flex=0.24, swing=0.72, head=2.0, curl=(0.9, 0.8)) for k in ("walk_f",)}
+WALK = {k: dict(lean=1.5, roll=1.7, yaw=1.5, lift=0.8, chest=1.4, counter=0.5, elbow=(12, 10), flex=0.10, swing=1.0, close=4.5, girdle=0.14, head=3.0, look=5.0, nod=-1.5, curl=(0.75, 0.65)) for k in ("walk_f",)}
 
 
 def rot(v, a):
@@ -128,6 +131,19 @@ def palm(m, s, deg):
     sx = 1 if s == "l" else -1; ax = unit(m.P("hand_" + s) - m.P("lowerarm_" + s)); R = rot(ax, sx * deg * 0.5); m.turn("lowerarm_" + s, R); m.turn("hand_" + s, R)
 
 
+def warm(m, s, q, sl):
+    """one arm held to a fire; q as in STAND["warm_hands"], sl: two slow waves in -1..1. The trunk's heading is ahead; the palm is where the fingers close to"""
+    sx = 1 if s == "l" else -1; d = m.D("spine_03") @ np.array([0, -1.0, 0]); C = rot((0, 0, 1), np.degrees(np.arctan2(d[0], -d[1]))); r = np.radians; uf, uo, fu, fi, hu, pd, cu = q; uf, fu, hu = uf + 1.5 * sl[0], fu + 3 * sl[1], hu + 5 * sl[0]
+    a = C @ np.array([sx * np.sin(r(uo)), -np.sin(r(uf)), -np.cos(r(uf))]); f = C @ rot((0, 0, 1), -sx * fi) @ np.array([0, -np.cos(r(fu)), np.sin(r(fu))]); h = C @ rot((0, 0, 1), -sx * fi * 0.3) @ np.array([0, -np.cos(r(hu)), np.sin(r(hu))])
+    m.turn("upperarm_" + s, between(m.P("lowerarm_" + s) - m.P("upperarm_" + s), a)); m.turn("lowerarm_" + s, between(m.P("hand_" + s) - m.P("lowerarm_" + s), f))
+    J = lambda b: m.B.rest[m.B.bi[b]][:3, 3]; ax0 = sum(np.cross(unit(J(f"{x}_02_{s}") - J(f"{x}_01_{s}")), unit(J(f"{x}_03_{s}") - J(f"{x}_02_{s}"))) for x in CURL); sg = np.sign((J("pinky_01_" + s) - J("index_01_" + s)) @ ax0) or 1.0
+    def frame():
+        u = unit(m.P("middle_01_" + s) - m.P("hand_" + s)); k = sg * (m.P("pinky_01_" + s) - m.P("index_01_" + s)); k = unit(k - u * (k @ u)); return np.stack([u, np.cross(k, u)], 1)          # along the hand, out of the palm
+    n = C @ np.array([0, -np.cos(r(pd)), -np.sin(r(pd))]); n = unit(n - h * (n @ h)); g = frame(); R = np.c_[h, n, np.cross(h, n)] @ np.c_[g, np.cross(g[:, 0], g[:, 1])].T
+    x = np.array([R[2, 1] - R[1, 2], R[0, 2] - R[2, 0], R[1, 0] - R[0, 1]]); tw = 2 * np.degrees(np.arctan2(x @ f, 1 + np.trace(R)))          # the part of the turn that is about the forearm: two thirds of it are made there, as a real forearm does
+    m.turn("lowerarm_" + s, rot(f, 0.65 * tw)); g = frame(); m.turn("hand_" + s, np.c_[h, n, np.cross(h, n)] @ np.c_[g, np.cross(g[:, 0], g[:, 1])].T); fingers(m, s, cu * (1 + 0.15 * sl[1]), 0.0)
+
+
 # a hanging hand: bend at the three joints of each finger, degrees; the little finger closes most
 CURL = {"index": (20, 26, 14), "middle": (27, 32, 18), "ring": (33, 36, 20), "pinky": (37, 36, 20)}
 
@@ -168,12 +184,15 @@ def stand(B, L, p):
             dr, dl = tl - rl, p["lean"] + own * 0.6 - ln; yw = p["yaw"][1] + p["sway"][0] * slow[f, 0]; cy = np.degrees(np.arctan2(m.D("spine_03")[1, 0], m.D("spine_03")[0, 0])); c0 = np.degrees(np.arctan2(old[f].D("spine_03")[1, 0], old[f].D("spine_03")[0, 0])); dy = c0 * 0.6 + yw - cy
             for b, w in (("spine_01", .3), ("spine_02", .4), ("spine_03", .3)):
                 m.turn(b, rot((0, 0, 1), dy * w) @ rot((0, 1, 0), -dr * w) @ rot((1, 0, 0), dl * w * 1.25))
-            hd = rot((0, 0, 1), p["yaw"][2] + p["sway"][1] * slow[f, 1]) @ rot(old[f].D("head")[:, 1], p["tip"]) @ old[f].D("head"); d = hd @ m.D("head").T
+            hd = rot((0, 0, 1), p["yaw"][2] + p["sway"][1] * slow[f, 1]) @ rot(old[f].D("head")[:, 1], p["tip"]) @ old[f].D("head"); hd = rot(np.cross(hd @ [0, -1.0, 0], [0, 0, 1.0]), -p.get("nod", 0) * (1 + 0.12 * slow[f, 0])) @ hd; d = hd @ m.D("head").T
             from scipy.spatial.transform import Rotation as Ro
             m.turn("neck_01", Ro.from_rotvec(Ro.from_matrix(d).as_rotvec() * 0.45).as_matrix()); m.turn("head", hd @ m.D("head").T)
             if p.get("arms", "hang") == "hang":
                 for s, e in zip("lr", p["elbow"]):
                     u = old[f].D("upperarm_" + s); yc = rot((1, 0, 0), p.get('back', (0, 0))[s == 'r'] * (1 + 0.15 * slow[f, 0])) @ rot((0, 0, 1), 0.7 * (dy)); m.turn("upperarm_" + s, rot((0, 1, 0), (-1 if s == "l" else 1) * p.get("off", (3, 3))[s == "r"]) @ yc @ u @ m.D("upperarm_" + s).T); bend(m, s, e + 1.5 * slow[f, 1]); palm(m, s, tw[s]); fingers(m, s, p['curl'][s == 'r'] * (1 + 0.06 * slow[f, 0]))
+            elif p["arms"] == "fire":
+                for s in "lr":
+                    warm(m, s, p["fire"][s], slow[f] / 1.45 if s == "l" else slow[(f + n // 3) % n] / 1.45)
             elif 'loose' in p:
                 s, e = p['loose']; sx_ = 1 if s == 'l' else -1; u = unit(m.P('lowerarm_' + s) - m.P('upperarm_' + s)); m.turn('upperarm_' + s, between(u, unit(u * 0.25 + 0.75 * unit(np.array([0.17 * sx_, 0.06, -1.0])))))
                 u, v = unit(m.P('lowerarm_' + s) - m.P('upperarm_' + s)), unit(m.P('hand_' + s) - m.P('lowerarm_' + s)); have = np.degrees(np.arccos(np.clip(u @ v, -1, 1))); c_ = np.cross(u, v); m.turn('lowerarm_' + s, rot(c_, e + 0.25 * (have - have0) - have)); palm(m, s, float(np.clip(thumb(m, s) + 45, -160, 100))); fingers(m, s, p['curl'][s == 'r'])
@@ -209,13 +228,13 @@ def walk(B, L, p):
     for f in range(n):
         m, k = ms[f], old[f]; m.move([0, 0, up[f]]); dr, dy = (pr[f] - pm) * [p["roll"] - 1, p["yaw"] - 1] - [pm[0], 0]
         m.turn("pelvis", rot((0, 0, 1), dy) @ rot((0, 1, 0), -dr)); rl, yn = ang(m, "spine_03", 2, 0), ang(m, "spine_03", 1, 0); sp = m.P("neck_01") - m.P("pelvis"); ln = np.degrees(np.arctan2(-sp[1], sp[2])); k0 = k.P("neck_01") - k.P("pelvis"); own = np.degrees(np.arctan2(-k0[1], k0[2])) - OWN["lean"]
-        tr, ty = (cr[f] - cr.mean()) * 0.8 - 0.35 * (pr[f, 0] - pm[0]), (cy[f] - cy.mean()) * p["chest"] + cy.mean() * 0.25; dr, dy, dl = tr - rl, ty - yn, p["lean"] + own - ln
+        tr, ty = (cr[f] - cr.mean()) * 0.8 - p.get("counter", 0.35) * (pr[f, 0] - pm[0]), (cy[f] - cy.mean()) * p["chest"] + cy.mean() * 0.25; dr, dy, dl = tr - rl, ty - yn, p["lean"] + own - ln
         for b, w in (("spine_01", .3), ("spine_02", .4), ("spine_03", .3)):
             m.turn(b, rot((0, 0, 1), dy * w) @ rot((0, 1, 0), -dr * w) @ rot((1, 0, 0), dl * w * 1.25))
         from scipy.spatial.transform import Rotation as Ro
-        hd = rot((0, 0, 1), p["head"] * np.sin(2 * np.pi * f / (n - 1) + 1) - hy.mean() * 0.6 + 0.2 * (ty - cy[f])) @ rot((1, 0, 0), 2.0) @ k.D("head"); d = hd @ m.D("head").T; m.turn("neck_01", Ro.from_rotvec(Ro.from_matrix(d).as_rotvec() * 0.45).as_matrix()); m.turn("head", hd @ m.D("head").T)
+        hd = rot((0, 0, 1), p["head"] * np.sin(2 * np.pi * f / (n - 1) + 1) + p.get("look", 0) - hy.mean() * 0.6 + 0.2 * (ty - cy[f])) @ rot((1, 0, 0), p.get("nod", 2.0)) @ k.D("head"); d = hd @ m.D("head").T; m.turn("neck_01", Ro.from_rotvec(Ro.from_matrix(d).as_rotvec() * 0.45).as_matrix()); m.turn("head", hd @ m.D("head").T)
         for s, e in zip("lr", p["elbow"]):
-            g = (f - 2) % (n - 1); v = sw[s][g] - sw[s].mean(); m.turn("upperarm_" + s, rot((0, 0, 1), 0.5 * (ty - cy[f])) @ rot((1, 0, 0), 2.5) @ AR[s][f] @ m.D("upperarm_" + s).T); bend(m, s, e + p["flex"] * v); palm(m, s, tw[s]); fingers(m, s, p['curl'][s == 'r'], 0.15)
+            g = (f - 2) % (n - 1); v = sw[s][g] - sw[s].mean(); sx = 1 if s == "l" else -1; m.turn("clavicle_" + s, rot((0, 0, 1), -sx * p.get("girdle", 0) * v) @ rot((0, 1, 0), sx * 1.5)); m.turn("upperarm_" + s, rot((0, 1, 0), sx * p.get("close", 0)) @ rot((0, 0, 1), 0.5 * (ty - cy[f])) @ rot((1, 0, 0), 2.5) @ AR[s][f] @ m.D("upperarm_" + s).T); bend(m, s, e + p["flex"] * v); palm(m, s, tw[s]); fingers(m, s, p['curl'][s == 'r'], 0.15)
         for s in "lr":
             w = k.P("calf_" + s) - 0.5 * (k.P("thigh_" + s) + k.P("foot_" + s)); bad = max(bad, m.leg(s, k.M[B.bi["foot_" + s]], w if np.linalg.norm(w) > 0.01 else None))
     return ms, bad
@@ -247,21 +266,22 @@ def main():
     c = BO.raw(); names = [str(b) for b in c["bones"]]; B = Ref(); d = dict(bones=c["bones"])
     print("              kneeL kneeR  fore  side  lean   hip shldr elbwL elbwR chest  head   (mean over the clip; degrees and cm)")
     for k, p in {**STAND, **WALK}.items():
-        if k not in c:
-            print("no", k); continue
-        L = frames(B, c[k], names); ms0 = [Man(B, B.world(l)) for l in L]; a = facts(B, ms0); OWN["lean"] = a[:, 4].mean(); ms, bad = (stand if k in STAND else walk)(B, L, p); b = facts(B, ms); A = c[k].astype(float).copy()
+        src = p.get("src", k)
+        if src not in c:
+            print("no", src); continue
+        L = frames(B, c[src], names); ms0 = [Man(B, B.world(l)) for l in L]; a = facts(B, ms0); OWN["lean"] = a[:, 4].mean(); ms, bad = (stand if k in STAND else walk)(B, L, p); b = facts(B, ms); A = c[src].astype(float).copy()
         for f, m in enumerate(ms):
             for j, n in enumerate(names):
                 i = B.bi[n]; q = B.parent[i]; l = np.linalg.inv(m.M[q]) @ m.M[i] if q >= 0 else m.M[i]; A[f, j, :3, :3] = l[:3, :3]
                 if n == "pelvis":
                     A[f, j, :3, 3] = l[:3, 3]
         TH = [tuple(round(float(np.mean([thumb(m, s) for m in q]))) for s in "lr") for q in (ms0, ms)]
-        seam = np.abs(A[0, :, :3, :3] - A[-1, :, :3, :3]).max(), np.abs(np.diff(A[:, :, :3, :3], axis=0)).max(), np.abs(np.diff(c[k][:, :, :3, :3], axis=0)).max()
+        seam = np.abs(A[0, :, :3, :3] - A[-1, :, :3, :3]).max(), np.abs(np.diff(A[:, :, :3, :3], axis=0)).max(), np.abs(np.diff(c[src][:, :, :3, :3], axis=0)).max()
         mv = max(np.ptp([m.M[B.bi[f"{b_}_{s}"]][:3, 3] - o.M[B.bi[f"{b_}_{s}"]][:3, 3] for m, o in zip(ms, ms0)], axis=0).max() for b_ in ("foot", "ball") for s in "lr")
         print(f"{k:13s}", " ".join(f"{v:5.1f}" for v in a.mean(0)), "\n           -> ", " ".join(f"{v:5.1f}" for v in b.mean(0)), f"| thumbs {TH} | feet moved against the clip {mv*1000:.1f} mm, missed {bad*1000:.1f} mm, first to last frame {seam[0]:.3f}, biggest step {seam[1]:.3f} (was {seam[2]:.3f})"); d[k] = A.astype("f4")
         if k == "walk_f":                                                            # the other foot first: its mirror image, as in the game
             d["walk_f_m"] = mirror(B, ms, A, names).astype("f4")
-    os.makedirs(OUT, exist_ok=True); np.savez_compressed(os.path.join(OUT, "stance.npz"), **d)
+    f = os.environ.get("PR_STANCE_OUT") or os.path.join(OUT, "stance.npz"); os.makedirs(os.path.dirname(f), exist_ok=True); np.savez_compressed(f, **d)          # PR_STANCE_OUT: a trial
 
 
 if __name__ == "__main__":
