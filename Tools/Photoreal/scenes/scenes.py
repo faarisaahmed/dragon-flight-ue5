@@ -52,7 +52,8 @@ def lane(a):
         dict(who="oldman", clip="kneel_tend", f=10, at=at(N, 6.7, -4.2), to=at(N, 5.4, -4.6), gaze=(*at(N, 5.4, -4.6), .5), s=1.01)])
     K.hound(L, (13149.3, 17705.9), (13151.6, 17711.5), "trot")
     for p, k in [(p, .5) for p in P if p["kind"] in ("turfhouse", "blackhouse")][:5]:
-        K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(-.8, -.6), h=5.5, run=24, dens=k * 1.1, seed=p["x"] % 7)
+        mine = p is N                                                                          # over the near hall a thin, torn plume: from here one looks along it, and it gathered into a cloud
+        K.smoke((*at(p, 0, 1.), p["z0"] + dict(turfhouse_a=4.2, turfhouse_b=4.5).get(p["mesh"], 3.3)), wind=(-.8, -.6), h=5.5, run=24, dens=k * (.55 if mine else 1.1), spread=.13 if mine else .20, seed=p["x"] % 7)
     mat = K.land_material(L, wet=.5); h = L.z(cx, cz) + eye; L.mesh((cx, cz, h, head), h, K.fov(28), mat); K.TV.sea(L.H4); hills((cx, cz, h, head), mat, L)
     if not a.bare:
         K.grass(L, (cx, cz, h), head, near=28., reach=120., cut=13., long=.26)
@@ -70,6 +71,8 @@ def camp(a):
     """the hunters' camp on Lundr at dusk: fire, two braziers, the lean-tos, the net rack and the hound, all where Hunt.json has them; the ground worn as CampWear_camp_lundr.png says"""
     H = json.load(open(os.path.join(K.WORLD, "Hunt.json"))); C = next(c for c in H["camps"] if c["id"] == "camp_lundr"); fx, fz = 4228.7, 6962.
     cx, cz, head, eye, lens = [(4252.4, 6957.2, 266., 1.85, 30), (4241.5, 6946.8, 200., 1.6, 28), (4236.6, 6958.2, 254., 1.45, 27)][a.cam]
+    if a.cam == 0:                                                                            # two dozen tiles of heather round the camera: what is further off takes smaller pictures, or the guard stops the job
+        os.environ.setdefault("SMALL", "512"); os.environ.setdefault("NEAR1K", "22")
     K.sky("dusk", heading=292., strength=.5, exposure=.45, haze=14000., H=500., eye=102.)
     L = K.Ground(HM, 4230 - 1100, 6962 - 1100, 2200); L.wear, L.floor = K.Raster(4230, 6962, 160., 1024), K.Raster(4230, 6962, 160., 1024)
     im = bpy.data.images.load(os.path.join(K.S.ROOT, "Data", "World", "CampWear_camp_lundr.png")); im.colorspace_settings.name = "Non-Color"; n = im.size[0]; px = np.empty(n * n * 4, "f4"); im.pixels.foreach_get(px); px = px.reshape(n, n, 4)[::-1]
@@ -87,9 +90,9 @@ def camp(a):
         P(who="lagleader", clip="sit", f=20, at=seat(300), to=F, gaze=(*seat(20), 1.0), seat=True),
         P(who="smokeman", clip="kneel_tend", f=22, at=seat(20, 1.25), to=F, gaze=(*F, .2)),
         P(who="thrownetter", clip="sit", f=88, at=seat(222, 1.9), to=F, gaze=(*F, .4), seat=True, s=.98),
-        P(who="hornman", clip="idle_c", f=140, at=seat(334, 3.0), to=F, gaze=(*F, .5)),
+        P(who="hornman", clip="warm", f=150, at=seat(334, 2.6), to=F, gaze=(*F, .5)),
         P(who="netthrower", clip="work_coil", f=120, at=(4242.0, 6954.2), to=(4243.2, 6953.9), gaze=(4243.0, 6953.9, 1.0)),
-        P(who="netthrower", clip="idle_wait", f=60, at=(4239.9, 6956.6), to=(4242.6, 6955.), gaze=(4242.0, 6954.2, 1.3), s=1.02),
+        P(who="netthrower", clip="idle_wait", f=60, at=(4239.9, 6956.6), to=(4242.6, 6955.), gaze=(4242.0, 6954.2, 1.3), s=1.02, tone="_b"),
         P(who="watch", clip="walk_m", f=20, at=(4235.4, 6950.6), to=(4230., 6943.), gaze=(4222., 6934., 1.6))])
     K.hound(L, seat(120, 2.5), F, "lie")
     if not a.prep:
@@ -183,7 +186,7 @@ def hills(cam, mat, L, far=900.):
 
 def rocks(L, cam, mat, far=1500.):
     """the exported cliff pieces, stones, streams and falls round the view"""
-    d = math.radians(cam[3]); K.TV.FAR["pieces"] = far + 900; K.TV.blocks(PLACE, (cam[0] + math.sin(d) * far * .6, cam[1] - math.cos(d) * far * .6), mat, L, eye=cam); K.TV.waters(L, cam); K.mem("rocks")
+    d = math.radians(cam[3]); K.TV.FAR["pieces"] = far + 900; K.TV.blocks(PLACE, (cam[0] + math.sin(d) * far * .6, cam[1] - math.cos(d) * far * .6), mat, L, eye=cam); K.TV.waters(L, cam); K.curtain(cam); K.mem("rocks")
 
 
 def harbour(a):

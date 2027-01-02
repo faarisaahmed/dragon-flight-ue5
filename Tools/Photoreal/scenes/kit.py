@@ -105,7 +105,16 @@ def small(g, n=1024):
 
 def lean():
     """pictures that lie on the disk are read by Cycles itself, not held in Blender as well; embers deep inside the houses are not searched for as lamps"""
-    n = 0
+    n = 0; keep_ = set()
+    if os.environ.get("NEAR1K"):                                                     # what stands within so many metres of the camera keeps its 1K pictures when SMALL is less
+        C = bpy.context.scene.camera.matrix_world.translation; M = {q.material for o in bpy.context.scene.objects if o.type == "MESH" and (o.matrix_world.translation - C).length < float(os.environ["NEAR1K"]) for q in o.material_slots if q.material}; todo = [m.node_tree for m in M if m.use_nodes]
+        while todo:
+            for q in todo.pop().nodes:
+                if q.type == "GROUP" and q.node_tree:
+                    todo.append(q.node_tree)
+                elif q.type == "TEX_IMAGE" and q.image:
+                    keep_.add(q.image.name)
+        print("pictures near the camera:", len(keep_), flush=True)
     for im in list(bpy.data.images):
         if im.source != "FILE" or not im.filepath or not im.users:
             continue
@@ -114,7 +123,7 @@ def lean():
             continue
         if im.packed_file:
             im.unpack(method="REMOVE")
-        n += 1; im.filepath = g if g.endswith(".hdr") else small(g, 4096 if any(q in g for q in MAPS) else int(os.environ.get("HERO", 2048)) if any(q in g for q in HERO) else int(os.environ.get("SMALL", 1024))); im.buffers_free()
+        n += 1; im.filepath = g if g.endswith(".hdr") else small(g, 4096 if any(q in g for q in MAPS) else int(os.environ.get("HERO", 2048)) if any(q in g for q in HERO) else max(1024 if im.name in keep_ else 0, int(os.environ.get("SMALL", 1024)))); im.buffers_free()
     for m in bpy.data.materials:
         if not m.get("lit"):                                                         # the haze is an emission: without this every triangle of the picture is a lamp in Cycles' light tree (14 GB)
             m.cycles.emission_sampling = "NONE"
@@ -812,6 +821,8 @@ def clips():
         import body
         CLIPS = body.clips(); z = np.load(os.path.join(CACHE, "clips.npz")); assert [str(q) for q in z["bones"]] == [str(q) for q in CLIPS["bones"]]
         CLIPS.update({k: z[k] for k in z.files if k not in ("bones", "ref_pelvis")})
+        arm = [i for i, b in enumerate(CLIPS["bones"]) if str(b).startswith(("clavicle", "upperarm", "lowerarm", "hand", "thumb", "index", "middle", "ring", "pinky"))]          # a man warming his hands: the legs and back of idle_b, the arms of eat. Only for these pictures
+        w = np.array(CLIPS["idle_b"]).copy(); e = np.asarray(CLIPS["eat"]); w[:, arm] = e[np.minimum(np.arange(len(w)), len(e) - 1)][:, arm]; CLIPS["warm"] = w
     return CLIPS
 
 
@@ -924,9 +935,9 @@ def people(L, rows, lod=0):
     if all(kept(r["key"], files_of(r["who"])) for r in rows) and not os.environ.get("FRESH"):
         print("people: made before", flush=True); return []
     rows = [dict(r, who=(r["who"] if "_" in r["who"] else ("islander_" if r["who"] in ("woman", "oldman", "gaelwoman") else "tiund_") + r["who"])) for r in rows]; seen = set(); out = []
-    for key in sorted({(r["who"], r.get("lod", lod)) for r in rows}):
-        cid, ld = key; B = Body(cid); PV.KEEP.clear(); rig, ob = PV.put(cid, ld)
-        for r in [q for q in rows if (q["who"], q.get("lod", lod)) == key]:
+    for key in sorted({(r["who"], r.get("lod", lod), r.get("tone", "")) for r in rows}):                # tone "_b": the second man of his kind, in another coat
+        cid, ld, tone = key; B = Body(cid); PV.KEEP.clear(); rig, ob = PV.put(cid, ld, tone)
+        for r in [q for q in rows if (q["who"], q.get("lod", lod), q.get("tone", "")) == key]:
             assert (cid, r["clip"], r["f"]) not in seen, "the same figure in the same pose twice"; seen.add((cid, r["clip"], r["f"]))
             x, z = r["at"]; h0 = r["h"] if "h" in r else L.z(x, z); a = rad(r["turn"] if "turn" in r else facing(x, z, *r["to"])) + math.pi / 2; sc = r.get("s", 1.); ca, sa = math.cos(a), math.sin(a)
             gr = None if "h" in r else (lambda u, v: (L.z(x + sc * (ca * u - sa * v), z - sc * (sa * u + ca * v)) - h0) / sc)
@@ -1163,10 +1174,63 @@ def fall_material(src):
         q = t.new("ShaderNodeMapping"); q.inputs["Scale"].default_value = (sx, sy, 1); q.inputs["Location"].default_value = (at, at * .7, 0); t.link(uv, q.inputs[0]); n = t.new("ShaderNodeTexNoise"); n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = .6; n.inputs["Scale"].default_value = 1.; t.link(q.outputs[0], n.inputs["Vector"]); return n.outputs[0]
     th = t.math("SUBTRACT", x.outputs["Alpha"], t.math("ADD", .20, t.math("MULTIPLY", thin, .55))); line = t.math("MULTIPLY", t.ramp(th, -.03, .30), .74)
     veil = t.math("ADD", t.math("MULTIPLY", nz(1.1, .10, 5, 3.), .6), t.math("MULTIPLY", nz(3.6, .30, 4, 9.), .4)); veil = t.math("MULTIPLY", t.ramp(t.math("SUBTRACT", veil, t.math("MULTIPLY", thin, .16)), .33, .66), .40)
+    far_ = t.ramp(t.new("ShaderNodeCameraData").outputs["View Distance"], 500., 1300.)                   # from far off the threads run together in one pixel: there the torn stretches and the rock between them have to carry it
+    torn = t.math("ADD", t.math("MULTIPLY", nz(.55, .085, 3, 5.), .6), t.math("MULTIPLY", nz(.16, .04, 2, 2.), .4)); torn = t.math("SUBTRACT", 1., t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(torn, .40, .58)), t.math("ADD", .25, t.math("MULTIPLY", far_, .60)))); line, veil = t.math("MULTIPLY", line, torn), t.math("MULTIPLY", veil, t.math("SUBTRACT", torn, t.math("MULTIPLY", far_, .15)))
     b.inputs["Base Color"].default_value = (.70, .74, .76, 1); b.inputs["Roughness"].default_value = .6; t.link(t.math("SUBTRACT", 1., t.math("MULTIPLY", t.math("SUBTRACT", 1., line), t.math("SUBTRACT", 1., veil))), b.inputs["Alpha"]); hazed(t, m, b); return m
 
 
 TV.fall_material = fall_material
+
+
+def curtain(cam, reach=1700., step=1.2, m=18):
+    """between the threads of a fall hangs fine water: one sheet for each fall near the camera, from its outermost thread on the left to the one on the right, just behind them, torn into drifts that the rock shows through. (For the game: the same as a second masked sheet, or the spray of the falls)"""
+    P = []
+    for o in bpy.context.scene.objects:
+        if o.type != "MESH" or not o.name.startswith("Water"):
+            continue
+        sl = [i for i, q in enumerate(o.material_slots) if q.material and q.material.name.split(".")[0] == "fall"]; me = o.data
+        if not sl:
+            continue
+        mi = np.empty(len(me.polygons), "i4"); me.polygons.foreach_get("material_index", mi); c = np.empty(len(me.polygons) * 3, "f4"); me.polygons.foreach_get("center", c); c = c.reshape(-1, 3)[np.isin(mi, sl)]; W = np.array(o.matrix_world); c = c @ W[:3, :3].T + W[:3, 3]; P.append(c[np.hypot(c[:, 0] - cam[0], c[:, 1] + cam[1]) < reach])
+    P = np.concatenate(P) if P else np.zeros((0, 3)); made = 0
+    if not len(P):
+        return
+    cell = np.floor(P[:, :2] / 8.).astype(int); uq, inv = np.unique(cell, axis=0, return_inverse=True); inv = inv.reshape(-1); ix = {tuple(q): i for i, q in enumerate(uq)}; g = -np.ones(len(uq), int); k = 0
+    for i in range(len(uq)):                                                                     # threads within 8 to 16 m of each other are one fall
+        if g[i] < 0:
+            todo = [i]; g[i] = k
+            while todo:
+                x, y = uq[todo.pop()]
+                for n in (ix.get((x + a, y + b)) for a in (-1, 0, 1) for b in (-1, 0, 1)):
+                    if n is not None and g[n] < 0:
+                        g[n] = k; todo.append(n)
+            k += 1
+    lab = g[inv]; mat = None
+    for f in range(k):
+        q = P[lab == f]; z0, z1 = q[:, 2].min(), q[:, 2].max()
+        if z1 - z0 < 12. or len(q) < 60:
+            continue
+        v = q.mean(0)[:2] - np.array((cam[0], -cam[1])); v = v / np.linalg.norm(v); t = np.array((v[1], -v[0])); u, d = q[:, :2] @ t, q[:, :2] @ v; Z = np.arange(z0, z1, step); E = []
+        for z in Z:
+            w = np.abs(q[:, 2] - z) < 2.2
+            E.append((np.percentile(u[w], 3), np.percentile(u[w], 97)) if w.sum() > 3 else E[-1] if E else (u.min(), u.max()))
+        E = np.array(E); r = np.pad(E, ((3, 3), (0, 0)), "edge"); E = np.mean([r[i:i + len(E)] for i in range(7)], 0); V = []
+        for z, (a, b) in zip(Z, E):
+            for uu in np.linspace(a - .3, b + .3, m):
+                w = np.exp(-((u - uu) / 1.2) ** 2 - ((q[:, 2] - z) / 1.6) ** 2) + 1e-9 * np.exp(-((q[:, 2] - z) / 3.) ** 2) + 1e-30; dd = float((d * w).sum() / w.sum()) + .12; V.append((*(t * uu + v * dd), z))
+        n = len(Z); F = [(i * m + j, i * m + j + 1, (i + 1) * m + j + 1, (i + 1) * m + j) for i in range(n - 1) for j in range(m - 1)]; me = bpy.data.meshes.new("water_curtain"); me.from_pydata(V, [], F); uv = me.uv_layers.new(name="UVMap"); W = np.linspace(0, 1, m); co = np.array([(W[j] * 2 - 1, (z1 - Z[i]) / (z1 - z0)) for i in range(n) for j in range(m)]); vi = np.empty(len(me.loops), "i4"); me.loops.foreach_get("vertex_index", vi); uv.data.foreach_set("uv", co[vi].ravel().astype("f4"))
+        if mat is None:
+            mat = bpy.data.materials.new("curtain"); mat.use_nodes = True; T_ = TV.NT(mat); b = mat.node_tree.nodes["Principled BSDF"]; ge = T_.new("ShaderNodeNewGeometry").outputs["Position"]; sp = T_.new("ShaderNodeSeparateXYZ"); T_.link(T_.new("ShaderNodeUVMap").outputs[0], sp.inputs[0])
+
+            def nz(wl, tall, det, at):
+                mp = T_.new("ShaderNodeMapping"); mp.inputs["Scale"].default_value = (1 / wl, 1 / wl, 1 / (wl * tall)); mp.inputs["Location"].default_value = (at, at * .6, at * .3); T_.link(ge, mp.inputs[0]); n_ = T_.new("ShaderNodeTexNoise"); n_.inputs["Scale"].default_value = 1.; n_.inputs["Detail"].default_value = det; n_.inputs["Roughness"].default_value = .62; T_.link(mp.outputs[0], n_.inputs["Vector"]); return n_.outputs[0]
+            e_ = T_.math("SUBTRACT", 1., T_.ramp(T_.math("ADD", T_.math("ABSOLUTE", sp.outputs[0]), T_.math("MULTIPLY", T_.math("SUBTRACT", nz(3., 3., 3, 5.), .5), 1.2)), .55, 1.05))
+            fine = T_.math("ADD", T_.math("MULTIPLY", nz(.55, 14., 4, 1.), .55), T_.math("MULTIPLY", nz(2.2, 5., 3, 9.), .45)); al = T_.math("MULTIPLY", T_.math("MULTIPLY", T_.ramp(fine, .36, .66), e_), T_.math("SUBTRACT", CURTAIN, T_.math("MULTIPLY", T_.ramp(T_.new("ShaderNodeCameraData").outputs["View Distance"], 500., 1300.), CURTAIN * .62))); b.inputs["Base Color"].default_value = (.66, .70, .72, 1); b.inputs["Roughness"].default_value = .7; T_.link(al, b.inputs["Alpha"]); hazed(T_, mat, b)
+        me.materials.append(mat); [setattr(p_, "use_smooth", True) for p_ in me.polygons]; o = bpy.data.objects.new("water_curtain", me); bpy.context.scene.collection.objects.link(o); made += 1
+    print("curtains of falls:", made, flush=True)
+
+
+CURTAIN = float(os.environ.get("CURTAIN", .62))
 
 
 def guano(cam, r=420.):
@@ -1268,7 +1332,10 @@ def smoke(at, wind=(1, 0), h=9., run=26., r0=.25, dens=.6, col=(.62, .66, .72), 
     return o
 
 
-def fire(at, r=.32, h=1.0, power=1., seed=0, lamp=260., n=12):
+BRIGHT = float(os.environ.get("BRIGHT", 8.))
+
+
+def fire(at, r=.32, h=1.0, power=1., seed=0, lamp=260., n=14):
     """flames over the embers of an exported hearth: tongues of their own height and lean, sharp at the rim, orange at the tips and in the thin places, yellow where they lie over each other; and a warm lamp in them. A volume: the game has particles"""
     rng = np.random.default_rng(int(seed * 13) + 5); bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.object; o.name = "fire"
     for v in o.data.vertices:
@@ -1281,11 +1348,13 @@ def fire(at, r=.32, h=1.0, power=1., seed=0, lamp=260., n=12):
     a, b = nz(r * 1.1, 1.5, 2., 0.), nz(r * .30, 2.6, 2., 7.); up = t.math("DIVIDE", z, h); k1 = t.math("MULTIPLY", t.math("ADD", .12, up), r * 1.15); k2 = t.math("MULTIPLY", t.math("ADD", .25, up), r * .42)
     X, Y = (t.math("ADD", q, t.math("ADD", t.math("MULTIPLY", t.math("SUBTRACT", a[i], .5), k1), t.math("MULTIPLY", t.math("SUBTRACT", b[i], .5), k2))) for i, q in enumerate((x, y))); glow = hot = None
     for i in range(n):
-        d, g = (0. if i == 0 else r * rng.uniform(.25, .85)), i * 2.4 + rng.uniform(-.4, .4); hi = h * (1. if i == 0 else rng.uniform(.38, .95) * (1.08 - .42 * d / r)); ri = r * rng.uniform(.26, .40); bx, by = d * math.cos(g), d * math.sin(g); u = t.math("DIVIDE", z, hi); lean = t.math("SUBTRACT", 1., t.math("MULTIPLY", u, .55))
+        d, g = (0. if i == 0 else r * rng.uniform(.25, .85)), i * 2.4 + rng.uniform(-.4, .4); hi = h * (1. if i == 0 else rng.uniform(.38, .95) * (1.08 - .42 * d / r)); ri = r * rng.uniform(.19, .33); bx, by = d * math.cos(g), d * math.sin(g); u = t.math("DIVIDE", z, hi); lean = t.math("SUBTRACT", 1., t.math("MULTIPLY", u, .55))
         dx, dy = t.math("SUBTRACT", X, t.math("MULTIPLY", lean, bx)), t.math("SUBTRACT", Y, t.math("MULTIPLY", lean, by)); rr = t.math("SQRT", t.math("ADD", t.math("MULTIPLY", dx, dx), t.math("MULTIPLY", dy, dy)))
-        w = t.math("MULTIPLY", t.math("POWER", t.math("MAXIMUM", t.math("SUBTRACT", 1., u), .0), .85), t.math("MULTIPLY", t.math("ADD", .62, t.math("MULTIPLY", t.math("MINIMUM", t.math("MULTIPLY", u, 4.), 1.), .38)), ri)); q = t.math("DIVIDE", rr, t.math("MAXIMUM", w, .002)); f = t.math("SUBTRACT", 1., t.ramp(q, .80, 1.06)); f = t.math("MULTIPLY", f, t.math("ADD", .30, t.math("MULTIPLY", t.ramp(q, .35, .9), .70))); f = t.math("MULTIPLY", f, t.math("SUBTRACT", 1.1, t.math("MULTIPLY", u, .45)))
+        w = t.math("MULTIPLY", t.math("POWER", t.math("MAXIMUM", t.math("SUBTRACT", 1., u), .0), 1.15), t.math("MULTIPLY", t.math("ADD", .62, t.math("MULTIPLY", t.math("MINIMUM", t.math("MULTIPLY", u, 4.), 1.), .38)), ri)); q = t.math("DIVIDE", rr, t.math("MAXIMUM", w, .002)); f = t.math("SUBTRACT", 1., t.ramp(q, .90, 1.03)); f = t.math("MULTIPLY", f, t.math("ADD", .25, t.math("MULTIPLY", t.ramp(q, .35, .9), .75))); f = t.math("MULTIPLY", f, t.math("SUBTRACT", 1.1, t.math("MULTIPLY", u, .45)))
         glow = f if glow is None else t.math("ADD", glow, f); hot = t.math("SUBTRACT", 1., u) if hot is None else t.math("MAXIMUM", hot, t.math("MULTIPLY", t.math("SUBTRACT", 1., u), t.ramp(f, .0, .2)))
-    em = t.new("ShaderNodeEmission"); t.link(t.mix(t.ramp(hot, .10, .85), (1., .235, .002, 1.), (1., .43, .020, 1.)), em.inputs[0]); t.link(t.math("MULTIPLY", t.math("MULTIPLY", glow, t.ramp(z, -.02, .05)), 3.2 * power / max(r, .1)), em.inputs[1]); t.link(em.outputs[0], out.inputs["Volume"]); o.data.materials.clear(); o.data.materials.append(m)
+    ax = t.math("DIVIDE", t.math("SQRT", t.math("ADD", t.math("MULTIPLY", X, X), t.math("MULTIPLY", Y, Y))), r * .62)                                                  # the heart of the fire: low in the middle, so bright that nothing shows through
+    core = t.math("MULTIPLY", t.math("SUBTRACT", 1., t.ramp(t.math("ADD", ax, t.math("MULTIPLY", up, 1.5)), .25, 1.)), t.ramp(glow, .2, .8))
+    em = t.new("ShaderNodeEmission"); t.link(t.mix(core, t.mix(t.ramp(hot, .15, .80), (1., .17, .001, 1.), (1., .34, .012, 1.)), (1., .56, .11, 1.)), em.inputs[0]); t.link(t.math("MULTIPLY", t.math("MULTIPLY", glow, t.ramp(z, -.02, .05)), t.math("MULTIPLY", t.math("ADD", t.math("ADD", .35, t.math("MULTIPLY", hot, .9)), t.math("MULTIPLY", core, 3.5)), BRIGHT * power / max(r, .1))), em.inputs[1]); t.link(em.outputs[0], out.inputs["Volume"]); o.data.materials.clear(); o.data.materials.append(m)
     q = bpy.data.objects.new("firelight", bpy.data.lights.new("firelight", "POINT")); q.data.energy, q.data.color, q.data.shadow_soft_size = lamp * power, (1., .42, .13), .16; q.location = (at[0], -at[1], at[2] + h * .45); bpy.context.scene.collection.objects.link(q)
     return o
 
@@ -1343,19 +1412,35 @@ def shed(wide=1920, per=2.2, least=30000):
         if o.type != "MESH" or o.name.startswith(("water", "Water", "fan", "near", "far", "smoke")) or o.data.shape_keys or o.modifiers or o.parent:
             continue
         B = [o.matrix_world @ Vector(b) for b in o.bound_box]; m = sum(B, Vector()) / 8; r = max((b - m).length for b in B); v = m - C; d = v.length
+        if o.name.startswith("PL_") and o.data.users <= 2 and len(o.data.polygons) > 100000 and d - r > 2.5 and v.angle(look) - math.asin(min(1., r / d)) > half + .12:            # a draped tile of heather beside or behind the camera
+            gone.append(o); continue
         if d - r > 60. and v.angle(look) - math.asin(min(1., r / d)) > half + .45 and d > 12 * r:
             gone.append(o); continue
         d = max(d - r, .5); q = use.setdefault(o.data.name, [0., []]); q[0] = max(q[0], f / d * o.matrix_world.to_scale().x); q[1].append(o)
+    import hashlib
+    same = {}; twin = {}                                                                         # the same tile loaded twice
+    for n in [n for n in use if n.startswith("PL_")]:
+        me = bpy.data.meshes[n]; q = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", q); h = (n.split(".")[0], len(me.polygons), hashlib.md5(q.tobytes()).digest(), tuple(m.name if m else "" for m in me.materials)); one = same.setdefault(h, n)
+        if one != n:
+            twin[n] = one
+    for n, one in twin.items():
+        for o in use[n][1]:
+            o.data = bpy.data.meshes[one]
+        use[one][0] = max(use[one][0], use[n][0]); use[one][1] += use.pop(n)[1]
+    print("tiles loaded twice:", len(twin), flush=True)
     n_gone = len(gone); bpy.data.batch_remove(gone); side = bpy.data.scenes.new("side")                     # a scene of its own, or every piece would wait for the whole world
     for n, (px, obs) in use.items():
         me = bpy.data.meshes[n]; k = len(me.polygons); t0 += k; least_ = HOUSE if obs[0].name.startswith("house") else 150000 if obs[0].name.startswith(("boat", "bird", "animal")) else least                                  # thatch and turf are skins of loose leaves: they tear when they are cut too far down
-        if k > least_ and not n.startswith("PL_"):
+        want = k
+        if n.startswith(("PL_heather", "PL_crowberry")) and "_1m_" in n and k > 100000:                # many of these tiles are draped over their own bit of ground and lie in memory one by one: from 2 m on a pixel holds several leaves
+            want = k * min(1., max(.22, 2. * px / 1600.))
+        elif k > least_ and not n.startswith("PL_"):
             co = np.empty(len(me.vertices) * 3, "f4"); me.vertices.foreach_get("co", co); e = np.sort(np.ptp(co.reshape(-1, 3), 0)); want = max(least_, per * float(e[1] * e[2]) * px * px)
-            if want < .8 * k:
-                o = bpy.data.objects.new("slim", me); side.collection.objects.link(o); md = o.modifiers.new("d", "DECIMATE"); md.ratio = want / k; md.use_collapse_triangulate = True; vl = side.view_layers[0]; vl.update(); dg = vl.depsgraph; new = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg); bpy.data.objects.remove(o)
-                for o in obs:
-                    o.data = new
-                bpy.data.meshes.remove(me); new.name = n; k = len(new.polygons)
+        if want < .8 * k:
+            o = bpy.data.objects.new("slim", me); side.collection.objects.link(o); md = o.modifiers.new("d", "DECIMATE"); md.ratio = want / k; md.use_collapse_triangulate = True; vl = side.view_layers[0]; vl.update(); dg = vl.depsgraph; new = bpy.data.meshes.new_from_object(o.evaluated_get(dg), preserve_all_data_layers=True, depsgraph=dg); bpy.data.objects.remove(o)
+            for o in obs:
+                o.data = new
+            bpy.data.meshes.remove(me); new.name = n; k = len(new.polygons)
         t1 += k
     bpy.data.scenes.remove(side); print(f"shed: {t0 / 1e6:.1f} -> {t1 / 1e6:.1f} M triangles, {n_gone} things out of sight, {time.time() - T0_:.0f} s", flush=True)
 
@@ -1371,6 +1456,7 @@ def dress():
 def shoot(out):
     if PREP:
         print("figures ready"); return
+    bpy.context.scene["air"] = json.dumps(AIR, default=lambda q: [float(v) for v in q])                # for tests that open the kept scene again
     dress(); haze_all(); lean(); shed(); tests(); fx._IMG.clear(); WJ.clear(); CLIPS and CLIPS.clear(); bpy.data.orphans_purge(do_recursive=True); gc.collect(); mem("before the picture")
     for im in bpy.data.images:                                                                 # the masks made here go into the file
         if im.source == "GENERATED" and im.users and not im.packed_file:
