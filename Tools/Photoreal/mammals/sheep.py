@@ -36,7 +36,7 @@ class Sheep(Animal):
         if kind == 'ram': V, F = s.horns(V, F)
         s.V, s.F = V, F; s.N = U.vnormals(V, F); s.A = {}; s.skel(); s.fields(); nose = s.hx(np.array([[.070, 0, -.012]]))[0]; s.spots = [(q.c + q.n * q.r, .017 * s.s ** .7, 3.0) for q in s.eyes] + [(nose, .022 * s.s ** .7, 2.2)]
         s.sizes = dict(tris=60000, tex=4096)
-        s.patch = dict(tooth=(.42, .35, .23) if kind != 'ram' else (.05, .04, .03), horn=(.030, .023, .017), black=(.05, .04, .032)); s.card_kw = dict(fly=.05, nmix=.06, round_=.08); s.lock = dict(clump=.045 * s.s, gather=.55, wild=17., wave=.42, waves=1.9, bow=.30, twist=36., root=.75, tip=.85) if kind != 'lamb' else dict(clump=.0140, gather=.85, wild=70., wave=1.45, waves=1.10, bow=.40, twist=8., root=.85, tip=.50, geo=.22, mound=.0035, deep=(1, 2)); s.lockmin = .018 if kind != 'lamb' else .009
+        s.patch = dict(tooth=(.42, .35, .23) if kind != 'ram' else (.05, .04, .03), horn=(.030, .023, .017), black=(.05, .04, .032)); s.card_kw = dict(fly=.05, nmix=.06, round_=.08); s.lock = dict(clump=.045 * s.s, gather=.55, wild=17., wave=.42, waves=1.9, bow=.30, twist=36., root=.75, tip=.85) if kind != 'lamb' else dict(clump=.0125, gather=.85, wild=70., wave=1.45, waves=1.10, bow=.40, twist=8., root=.85, tip=.35, geo=.12, mound=.0035, deep=(2, 3)); s.lockmin = .018 if kind != 'lamb' else .009
         if kind == 'lamb': s.lockshare = .60; s.sizes['static'] = 36000; s.lockq = {'static': (3, 3), 0: (3, 3), 1: (2, 2), 2: (1, 2)}
 
     def knobs(s, V):
@@ -115,7 +115,7 @@ class Sheep(Animal):
         else:
             # short tight curls, 1 to 3 cm, drawn together in tufts of a finger's breadth; longest on neck, shoulder and rump, closest on the back; the brow carries a cap of them
             und = S(-.35, -.85, N[:, 2]); long = S(.30, .75, wool) * (1 - S(.1, .3, ear)); LL = .0185 * (1 - .18 * topn) * (1 + .30 * n1 + .15 * n3) * (1 - .25 * hdt) * (1 + .15 * neck); A['LL'] = np.clip(LL, .010, .026) * (long > .35) * np.clip(long * 1.25, .5, 1); A['LD'] = nrm(nrm(D) + 1.1 * pn); A['LW'] = np.interp(A['LL'], [.010, .025], [.0056, .0088]); A['Lcov'] = np.full(n, 4.6); A['Llift'] = np.full(n, 20.); A['Lgrav'] = np.where(topn > .5, .15, .35); A['Llay'] = np.full(n, .0045); A['Lhmax'] = .0045 + .002 * n1          # the curls lie down: whoever sees a curl from below sees a side that turns from the light, and that was the black in the lambs' wool
-            mk = s.dirt(X, N, n1, n2, n3, q); Lr = np.zeros((n, 16)); Lr[:, 5] = .55 * (1 - mk); Lr[:, 0] = .75 * (1 - .8 * mk); Lr[:, 1] = .06 + .55 * mk; Lr[:, 2] = .9 * mk ** 1.5; Lr[:, 3] = .25 * mk ** 3; A['Lrow'] = Lr
+            mk = s.dirt(X, N, n1, n2, n3, q); Lr = np.zeros((n, 16)); Lr[:, 5] = .85 * (1 - mk); Lr[:, 0] = .75 * (1 - .8 * mk); Lr[:, 1] = .06 + .55 * mk; Lr[:, 2] = .9 * mk ** 1.5; Lr[:, 3] = .25 * mk ** 3; A['Lrow'] = Lr
         s.paint(n1, n2, face, leg, soft, inn, ear, eo, nd)
 
     def soil(s, X, N, hx, hz, hd, leg, n1, n2):
@@ -124,7 +124,7 @@ class Sheep(Animal):
 
     def dirt(s, X, N, n1, n2, n3, q):
         """where a lamb gets dirty: belly, knees and hocks, breech, one flank it lay on"""
-        j = s.bones; kz = j['hand_l'][0][2] / s.s; hz = j['foot_l'][0][2] / s.s; fore = X[:, 0] > .10; be = S(-.25, -.85, N[:, 2]) * (X[:, 2] > .28); leg = (X[:, 2] < .33) * np.where(fore, np.exp(-((X[:, 2] - kz) / .045) ** 2) * S(-.3, .5, N[:, 0]), np.exp(-((X[:, 2] - hz) / .05) ** 2) * S(.3, -.5, N[:, 0])); br = S(-.24, -.33, X[:, 0]) * S(.52, .40, X[:, 2]); fl = S(.50, .40, X[:, 2]) * S(.0, .5, n3 + .4 * q) * .6; return np.clip(.02 + .25 * np.maximum(q, 0) + (.75 * be + .85 * leg + .5 * br + fl) * (.75 + .6 * n2), 0, 1)
+        j = s.bones; kz = j['hand_l'][0][2] / s.s; hz = j['foot_l'][0][2] / s.s; fore = X[:, 0] > .10; be = S(-.25, -.85, N[:, 2]) * (X[:, 2] > .28); leg = (X[:, 2] < .33) * np.where(fore, np.exp(-((X[:, 2] - kz) / .045) ** 2) * S(-.3, .5, N[:, 0]), np.exp(-((X[:, 2] - hz) / .05) ** 2) * S(.3, -.5, N[:, 0])); br = S(-.24, -.33, X[:, 0]) * S(.52, .40, X[:, 2]); fl = S(.50, .40, X[:, 2]) * S(.0, .5, n3 + .4 * q) * .6; return np.clip(.02 + .25 * np.maximum(q, 0) + (1. * be + 1.1 * leg + .5 * br + fl) * (.75 + .6 * n2), 0, 1)
 
     def hN(s):
         if not hasattr(s, '_hn'): s._hn = U.vnormals(s.h, s.F)

@@ -27,5 +27,14 @@ for s in a[1].split(","):
         sys.argv = ["blender", "--", ",".join(ids), *lods]; runpy.run_path(os.path.join(HERE, "export.py"), run_name="__main__")
     elif s == "camp":
         sys.argv = ["blender", "--", *a[2:]]; runpy.run_path(os.path.join(HERE, "camp.py"), run_name="__main__")
+    elif s == "ship":                                                                # a trial that was looked at goes in place, all at once
+        new = [f for f in os.listdir(C.OUT) if f.startswith(tuple(ids)) and f.endswith((".fbx", ".glb"))]; tx = [f for f in os.listdir(C.TEX) if f.startswith(tuple(ids)) and ("_outfit_" in f or "_skin_" in f)]
+        for a_, b_, l_ in ((C.OUT, C.SHIPPED, new), (C.TEX, os.path.join(C.SHIPPED, "textures"), tx)):
+            for f in l_:
+                shutil.copyfile(os.path.join(a_, f), os.path.join(b_, ".new_" + f))
+        for b_, l_ in ((os.path.join(C.SHIPPED, "textures"), tx), (C.SHIPPED, new)):
+            for f in l_:
+                os.replace(os.path.join(b_, ".new_" + f), os.path.join(b_, f))
+        print("[ship]", len(new), "files and", len(tx), "maps", flush=True)
     print(f"[round8] {s} done, {time.time() - t:.0f} s", flush=True)
 print("ROUND8-DONE", flush=True)

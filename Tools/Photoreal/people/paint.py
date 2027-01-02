@@ -60,6 +60,10 @@ SKIN = {"tiund_lagleader": dict(red=0.55, tan=0.10, frec=0.0, sal=0.5, cap=0.7),
         "islander_woman": dict(red=0.8, tan=0.06, frec=0.8, sal=0.3, cap=0.5), "islander_gaelwoman": dict(red=0.60, tan=0.12, frec=0.15, sal=0.4, cap=0.3), "islander_oldman": dict(red=0.7, tan=0.10, frec=0.0, sal=0.6, cap=1.0)}
 
 
+# how much shorn beard shows on cheek, jaw and throat
+STUBBLE = {"tiund_lagleader": 0.55, "tiund_netthrower": 0.45, "tiund_thrownetter": 0.95, "tiund_hornman": 0.55, "tiund_smokeman": 0.8, "tiund_watch": 0.22}
+
+
 def skin(cid, a, P):
     """a: BaseColor of the head map (S, S, 3), uint8. Weather, as people have it who are out all day: patches with a broken edge, never a soft round blush."""
     from wool import atlas
@@ -78,4 +82,9 @@ def skin(cid, a, P):
     if len(inner):
         from scipy.spatial import cKDTree
         d = cKDTree(x[inner]).query(p)[0]; l = ss((0.0060 - d) / 0.003) * face; L = (A @ np.array([.3, .55, .15]))[:, None]; A = A * (1 - 0.38 * l[:, None]) + (L * np.array([1.22, 0.94, 0.87])) * 0.38 * l[:, None]; A = A * (1 + 0.04 * l * noise(p, 0.0016, 97))[:, None]
+        mc = x[inner].mean(0); A = A * (1 - 0.20 * (G([mc[0], mc[1], mc[2] - 0.0135], (0.015, 0.03, 0.0048)) * (1 - l))[:, None] * np.array([0.85, 1.0, 1.0]))          # under the lower lip
+        if STUBBLE.get(cid):
+            jaw = ss((tip[2] - 0.006 + 0.25 * np.maximum(np.abs(p[:, 0] - mid[0]) - 0.03, 0) + 0.004 * sml - p[:, 2]) / 0.016) * ss((p[:, 2] - chin[2] + 0.055 + 0.01 * big) / 0.03) * ss((mid[1] + 0.085 - p[:, 1]) / 0.03) * (1 - l) * (1 - 0.8 * G(tip + [0, 0.004, -0.008], (0.011, 0.03, 0.007))); dot = ss((noise(p, 0.00075, 101) + 0.25 * sml - 0.15) / 0.9); A = A * (1 - STUBBLE[cid] * (jaw * (0.13 + 0.30 * dot))[:, None] * np.array([1.0, 0.93, 0.80]))
+    A = A * (1 - sum(0.24 * G(y + [0, 0, 0.0115], (0.017, 0.03, 0.0052)) + 0.16 * G(y + [-s * 0.016, 0.004, 0.006], (0.007, 0.03, 0.010)) for y, s in zip(ey, (1, -1)))[:, None] * np.array([0.85, 1.0, 1.05]))          # the hollow between brow and lid, and beside the root of the nose
+    A = A * (1 - w["red"] * 0.25 * np.clip(G(tip, (0.010, 0.016, 0.010)) + 0.6 * ch, 0, 1)[:, None] * np.clip(0.75 + 0.3 * sml, 0.2, 1.3)[:, None] * np.array([0.02, 0.13, 0.11]))
     out = a.copy(); out[m] = np.clip(A * 255, 0, 255).round().astype(np.uint8); return out

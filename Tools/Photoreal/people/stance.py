@@ -148,17 +148,27 @@ def warm(m, s, q, sl):
 CURL = {"index": (20, 26, 14), "middle": (27, 32, 18), "ring": (33, 36, 20), "pinky": (37, 36, 20)}
 
 
+# no two fingers of a hand at rest bend alike: how much more or less than CURL (index to little finger), and degrees by which they part. By clip, (left, right)
+REST = {"idle": ((0.55, 0.85, 1.10, 1.25), (1.15, 1.00, 0.80, 0.60)), "idle_b": ((0.70, 1.15, 1.10, 0.75), (0.45, 0.85, 1.10, 1.25)), "idle_c": ((1.10, 0.90, 0.75, 0.90), (0.50, 0.95, 1.20, 1.15)), "idle_wait": ((0.50, 0.90, 1.10, 1.30), (1, 1, 1, 1)),
+        "idle_f": ((0.60, 0.95, 1.10, 1.05), (0.50, 0.80, 1.05, 1.30)), "warm_hands": ((0.25, 0.70, 1.10, 1.45), (0.60, 0.45, 0.95, 1.50)), "walk_f": ((0.70, 0.95, 1.10, 1.15), (0.60, 0.90, 1.15, 1.25)), "sit": ((0.55, 0.95, 1.20, 1.10), (1, 1, 1, 1))}
+PART = {"index": -5.0, "middle": -1.0, "ring": 1.5, "pinky": 6.0}
+NOW = [None]                                                                      # the clip that is being made
+SIT = dict(side="l", k=0.95)                                                      # "sit" keeps every other bone of the game's clip: only the fingers of the hand that hangs over the knee let go
+
+
 def fingers(m, s, k, wrist=0.35):
     """wrist and fingers let go: the hand falls a third of the way to the plumb line, the fingers close from the first to the little one"""
     if k is None:
         return
     d = unit(m.P("middle_01_" + s) - m.P("hand_" + s)); g = between(d, unit(d * (1 - wrist) + np.array([0, 0, -1.0]) * wrist)); m.turn("hand_" + s, g)
     R = m.B.rest; J = lambda b: R[m.B.bi[b]][:3, 3]; ax0 = sum(np.cross(unit(J(f"{f}_02_{s}") - J(f"{f}_01_{s}")), unit(J(f"{f}_03_{s}") - J(f"{f}_02_{s}"))) for f in CURL); kn = J("pinky_01_" + s) - J("index_01_" + s); sg = np.sign(kn @ ax0) or 1.0          # which way round the knuckles a finger closes, read off the rest pose
-    for f, a in CURL.items():
+    own = REST.get(NOW[0], ((1, 1, 1, 1),) * 2)[s == "r"]; side = 1 if s == "l" else -1
+    for (f, a), w_ in zip(CURL.items(), own):
+        a = (a[0] * w_, a[1] * (0.35 + 0.65 * w_) + (4 if w_ > 1 else 0), a[2] * (0.5 + 0.5 * w_))
         for j in (1, 2, 3):
             b = f"{f}_0{j}_{s}"; up = unit(m.P("middle_01_" + s) - m.P("hand_" + s)) if j == 1 else unit(m.P(b) - m.P(f"{f}_0{j - 1}_{s}")); ax = sg * (m.P("pinky_01_" + s) - m.P("index_01_" + s)); ax = unit(ax - up * (ax @ up))
             if j < 3:
-                v = unit(m.P(f"{f}_0{j + 1}_{s}") - m.P(b)); v = unit(v - ax * (v @ ax)); m.turn(b, rot(ax, a[j - 1] * k - np.degrees(np.arctan2(np.cross(up, v) @ ax, up @ v))))
+                v = unit(m.P(f"{f}_0{j + 1}_{s}") - m.P(b)); v = unit(v - ax * (v @ ax)); m.turn(b, rot(ax, a[j - 1] * k - np.degrees(np.arctan2(np.cross(up, v) @ ax, up @ v)))); m.turn(b, rot(np.cross(ax, up), -side * PART[f] * (j == 1) * (NOW[0] in REST)))
             else:                                                                    # no bone after the last one: as far on as the joint before it, from the rest pose
                 q = m.B.bi[f"{f}_02_{s}"]; i = m.B.bi[b]; m.turn(b, m.M[q][:3, :3] @ np.linalg.inv(R[q][:3, :3]) @ R[i][:3, :3] @ np.linalg.inv(m.M[i][:3, :3])); m.turn(b, rot(ax, a[2] * k * 0.6))
 
@@ -240,6 +250,13 @@ def walk(B, L, p):
     return ms, bad
 
 
+def seated(B, L, p):
+    ms = [Man(B, B.world(l)) for l in L]
+    for m in ms:
+        fingers(m, p["side"], p["k"], 0.0)
+    return ms, 0.0
+
+
 def mirror(B, ms, A, names):
     S = np.diag([-1.0, 1, 1]); A = A.copy(); sw = lambda b: b[:-1] + {"l": "r", "r": "l"}[b[-1]] if b.endswith(("_l", "_r")) else b
     for f, m in enumerate(ms):
@@ -265,11 +282,11 @@ def facts(B, ms):
 def main():
     c = BO.raw(); names = [str(b) for b in c["bones"]]; B = Ref(); d = dict(bones=c["bones"])
     print("              kneeL kneeR  fore  side  lean   hip shldr elbwL elbwR chest  head   (mean over the clip; degrees and cm)")
-    for k, p in {**STAND, **WALK}.items():
-        src = p.get("src", k)
+    for k, p in {**STAND, **WALK, "sit": SIT}.items():
+        src = p.get("src", k); NOW[0] = k
         if src not in c:
             print("no", src); continue
-        L = frames(B, c[src], names); ms0 = [Man(B, B.world(l)) for l in L]; a = facts(B, ms0); OWN["lean"] = a[:, 4].mean(); ms, bad = (stand if k in STAND else walk)(B, L, p); b = facts(B, ms); A = c[src].astype(float).copy()
+        L = frames(B, c[src], names); ms0 = [Man(B, B.world(l)) for l in L]; a = facts(B, ms0); OWN["lean"] = a[:, 4].mean(); ms, bad = (stand if k in STAND else walk if k in WALK else seated)(B, L, p); b = facts(B, ms); A = c[src].astype(float).copy()
         for f, m in enumerate(ms):
             for j, n in enumerate(names):
                 i = B.bi[n]; q = B.parent[i]; l = np.linalg.inv(m.M[q]) @ m.M[i] if q >= 0 else m.M[i]; A[f, j, :3, :3] = l[:3, :3]

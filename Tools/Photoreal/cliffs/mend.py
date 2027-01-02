@@ -3,6 +3,7 @@
     python3 cliffs/mend.py caps cliff_wall_l cliff_wall_i --from FOLDER [--out FOLDER]      the turf on top: uneven tussocks, a torn edge with earth, roots and hanging grass, burrows, bare trodden places with droppings; no gap under it
     python3 cliffs/mend.py thin buttress_a --from FOLDER                                    the same for thin sheets that stood off crumpled rock: they come down onto it and tear where it is too rough
     python3 cliffs/mend.py face cliff_wall_j crust_125_111 --from FOLDER                    the faces with the ridged scan (Jointed: fine upright ridges like a thumbprint) get the plain weathered one (Sheet), with damp streaks and lichen
+    python3 cliffs/mend.py under cliff_wall_j --from FOLDER                                 rock that lies under whole turf goes, so that the files do not grow
     python3 cliffs/mend.py camp --from F --old F2                                            crust_147_163: the outcrop by the fire as it is, everything else of the tile from the older build; CUT takes the thin fingers off its top
  --from   the folder with the files as they were before (a file that was mended once is refused: the work would be done twice). Several steps for one piece: the next one reads what the last one wrote
 Plants that stood on the old turf are set on the new one. Axes here: x, z as in the file (plan), y up."""
@@ -91,11 +92,11 @@ def locks(P, O, L, W, rng, sag, up=0.):
     N = normals(V, F); N[N[:, 1] < 0] *= -1; return V, N, uv, np.concatenate([F, F[:, ::-1] + 5 * k]), v / np.tile(L, 5)
 
 
-def turf(name, src, out, thin=False, g=.14, seed=7):
+def turf(name, src, out, thin=False, g=.17, seed=7):
     G, U = trim.read(os.path.join(src, name + ".glb"))
     if "mend" in G["asset"].get("extras", {}) and "turf" in G["asset"]["extras"]["mend"]:
         raise SystemExit(name + " has its new turf already: give the old file with --from")
-    rng = np.random.default_rng(seed); nm = lambda m: G["materials"][m]["name"]; is_t = lambda m: nm(m) in ("M_CliffTurf", "M_CliffPeat"); g = .26 if thin else g  # noqa: E731
+    rng = np.random.default_rng(seed); nm = lambda m: G["materials"][m]["name"]; is_t = lambda m: nm(m) in ("M_CliffTurf", "M_CliffPeat"); g = .31 if thin else g  # noqa: E731
     old = [(A, F) for A, F, m in U if is_t(m)]; rock = [[A, F, m] for A, F, m in U if not is_t(m)]; T = np.concatenate([A["POSITION"][F] for A, F in old]).astype("f8"); n0 = sum(len(F) for _, F, _ in U)
     lo = T.reshape(-1, 3).min(0)[[0, 2]] - 2.5; hi = T.reshape(-1, 3).max(0)[[0, 2]] + 2.5; n = np.ceil((hi - lo) / g).astype(int) + 1; x, z = np.meshgrid(lo[0] + np.arange(n[0]) * g, lo[1] + np.arange(n[1]) * g, indexing="ij")
     R = np.concatenate([A["POSITION"][F] for A, F, _ in rock]).astype("f8"); c = R.mean(1); R = R[(c[:, 0] > lo[0]) & (c[:, 0] < hi[0]) & (c[:, 2] > lo[1]) & (c[:, 2] < hi[1])]; H = top(R, lo, n, g, rng); q = ndi.maximum_filter(H, 3); H = np.where(H < -50, q, H); F0 = top(T, lo, n, g, rng); on0 = ndi.binary_closing(F0 > -50, iterations=1) & (F0 > H - (.5 if thin else .35))
@@ -109,7 +110,7 @@ def turf(name, src, out, thin=False, g=.14, seed=7):
     sd = (ndi.distance_transform_edt(on0) - ndi.distance_transform_edt(~on0)) * g; rag = .95 * f(3.4, 3, 2) + .50 * f(1.2, 4, 2) + .28 * f(.45, 5, 2); torn = sm(.5, .95, firm); on = (sd - torn * (.30 if thin else .55) + (.75 if thin else 1.) * torn * rag * sm(-.2, .5, sd + .5) > 0) & (sd > -.25) & have
     on = ndi.binary_opening(on, iterations=1); lb, k = ndi.label(on); ar = np.bincount(lb.ravel()) * g * g; on &= ar[lb] > (1.2 if thin else .5); d = ndi.distance_transform_edt(on) * g
     # thickness: thin and uneven at the rim, soil only where the old sheet had it
-    t = np.clip(sheet - Hs, .02, .9 if thin else 1.1); t = t * (.35 + .65 * sm(.1, 2.4, d + .5 * f(1.8, 6))) * (.45 if thin else 1.); graz = sm(-.35, .5, f(5.5, 7, 2)); tus = domes(x, z, .58, (.20, .46), (.05, .36), seed) * (.35 + .65 * graz) + domes(x + 7.3, z + 2.1, .31, (.10, .22), (.02, .12), seed + 1)
+    t = np.clip(sheet - Hs, .02, .9 if thin else 1.1); t = t * (.35 + .65 * sm(.1, 2.4, d + .5 * f(1.8, 6))) * (.45 if thin else 1.); graz = sm(-.35, .5, f(5.5, 7, 2)); tus = domes(x, z, .58, (.20, .46), (.05, .44), seed) * (.35 + .65 * graz) + domes(x + 7.3, z + 2.1, .31, (.10, .22), (.02, .12), seed + 1)
     F = Hs + t + (.10 * f(2.3, 8) + tus * sm(.0, .45, d) * (.75 if thin else 1.) + .05) * (.25 + .75 * torn); F = np.maximum(F, np.where(d < .5, Hs + .06, -99)); earth = np.zeros(on.shape, bool); dung = np.zeros(on.shape)
     gx, gz = np.gradient(near(F, on, .5), g); sl = np.hypot(gx, gz)
     # puffins' burrows: a dark hole under a tussock, its spoil trodden down the slope below
@@ -156,18 +157,18 @@ def turf(name, src, out, thin=False, g=.14, seed=7):
     # colours. The land's own ground lies on the turf's slot in the pictures; in the game these are its shades
     f1 = lambda wl, k: fb(V[:, 0], V[:, 2], wl, seed * 100 + k); u_ = lambda v: (np.clip(v, 0, 1) * 255 + .5).astype("u1"); rgba = lambda c: np.c_[u_(c), np.full(len(c), 255, "u1")]  # noqa: E731
     m_ = np.concatenate([A["COLOR_0"][:, :3] for (A, F_), (_, _, m) in zip(old, [q for q in U if is_t(q[2])]) if nm(m) == "M_CliffTurf"]).mean(0) / 255; hol = sm(.02, .22, tus[ii, jj])[:, None]; C = m_ * (1 + .28 * f1(2.5, 20) + .18 * f1(.5, 21))[:, None] * (.62 + .5 * hol); dry = (sm(.0, .9, f1(4., 22)) * .55)[:, None]; C = C + (np.array([.085, .070, .026]) / .4 * (.7 + .5 * hol) - C) * dry; rimb = sm(.45, .0, d[ii, jj])[:, None] * .45; C = C + (np.array([.060, .046, .022]) / .4 - C) * rimb
-    ec = lambda p, k: np.array([.074, .053, .036]) / .4 * (1 + .30 * fb(p[:, 0] + .7 * p[:, 1], p[:, 2], .8, k) + .25 * fb(p[:, 0], p[:, 2] + p[:, 1], .25, k + 1, 2))[:, None]; EC = ec(V, 30); EC = EC + (np.array([.20, .193, .165]) / .4 - EC) * (np.clip(dung[ii, jj], 0, 1) * .8)[:, None]; gone = (dn[ii, jj] / np.maximum(wide[ii, jj], .2))[:, None] * band[ii, jj][:, None]; EC = EC + (np.array([.105, .094, .076]) / .4 - EC) * np.clip(gone, 0, 1) * .8; hole = (on & earth)[ii, jj] & (Y[ii, jj] < near(Y, live, .3)[ii, jj] - .12); EC[hole] *= .3; SC = ec(SV, 33) * np.r_[np.full(k, .95), np.full(k, .75), np.full(k, .55)][:, None]
+    ec = lambda p, k: np.array([.074, .053, .036]) / .4 * (1 + .30 * fb(p[:, 0] + .7 * p[:, 1], p[:, 2], .8, k) + .25 * fb(p[:, 0], p[:, 2] + p[:, 1], .25, k + 1, 2))[:, None]; EC = ec(V, 30); EC = EC + (np.array([.20, .193, .165]) / .4 - EC) * (np.clip(dung[ii, jj], 0, 1) * .8)[:, None]; gone = (dn[ii, jj] / np.maximum(wide[ii, jj], .2))[:, None] * band[ii, jj][:, None]; EC = EC + (np.array([.105, .094, .076]) / .4 - EC) * np.clip(gone, 0, 1) * .55; hole = (on & earth)[ii, jj] & (Y[ii, jj] < near(Y, live, .3)[ii, jj] - .12); EC[hole] *= .3; SC = ec(SV, 33) * np.r_[np.full(k, .95), np.full(k, .75), np.full(k, .55)][:, None]
     ti, pi = slot(G, "CliffTurf"), slot(G, "CliffPeat"); mk = lambda P, N_, uv, c, s: dict(POSITION=P.astype("f4"), NORMAL=N_.astype("f4"), TEXCOORD_0=(uv / s).astype("f4"), COLOR_0=rgba(c)); join = lambda Q: (dict((k, np.concatenate([q[0][k] for q in Q])) for k in Q[0][0]), np.concatenate([q[1] + o for q, o in zip(Q, np.cumsum([0] + [len(q[0]["POSITION"]) for q in Q]))]))  # noqa: E731
     Tq, Eq = [(mk(V, N, uvp, C, 4.), Fq[green])], [(mk(V, N, uvp, EC, 3.), Fq[~green]), (mk(SV, SN, SU, SC, 3.), SF)]
     for BV, BN, BU, BF, tip, i in L_:
-        c = np.tile(C[i], (5, 1)) * (.75 + .55 * tip)[:, None]; c = c + (np.array([.11, .092, .040]) / .4 - c) * (.45 * tip)[:, None]; BN = BN + [0, .6, 0]; BN /= np.linalg.norm(BN, axis=1)[:, None]; A = mk(BV, BN, BU, c, 4.); A2 = {k: np.concatenate([v, v]) for k, v in A.items()}; Tq.append((A2, BF))
+        c = np.tile(C[i], (5, 1)) * (.75 + .55 * tip)[:, None]; c = c + (np.array([.090, .080, .034]) / .4 - c) * (.30 * tip)[:, None]; BN = BN + [0, .6, 0]; BN /= np.linalg.norm(BN, axis=1)[:, None]; A = mk(BV, BN, BU, c, 4.); A2 = {k: np.concatenate([v, v]) for k, v in A.items()}; Tq.append((A2, BF))
     if RT:
         c = np.tile([.050, .036, .024], (len(RT[0]), 1)) / .4; A = mk(RT[0], RT[1], RT[2], c, 3.); Eq.append(({k: np.concatenate([v, v]) for k, v in A.items()}, RT[3]))
     new = [(*join(Tq), ti), (*join(Eq), pi)]
     # the rock: what lies well under the new turf goes, what lies beside it takes some of its earth and moss
-    low_ = ndi.minimum_filter(np.where(on, F, -99), 5); inn = ndi.binary_erosion(on, iterations=int(.6 / g)); cell = lambda p: tuple(np.clip(np.floor((p[:, [0, 2]] - lo) / g + .5).astype(int), 0, n - 1).T); bt = np.where(live, Y, Y[tuple(ndi.distance_transform_edt(~live, return_indices=True)[1])]); dl = ndi.distance_transform_edt(~live) * g; cut = 0  # noqa: E731
+    low_ = ndi.minimum_filter(np.where(on, F, -99), 5); inn = ndi.binary_erosion(on, iterations=int(.45 / g)); cell = lambda p: tuple(np.clip(np.floor((p[:, [0, 2]] - lo) / g + .5).astype(int), 0, n - 1).T); bt = np.where(live, Y, Y[tuple(ndi.distance_transform_edt(~live, return_indices=True)[1])]); dl = ndi.distance_transform_edt(~live) * g; cut = 0  # noqa: E731
     for r in rock:
-        A, F_, m = r; P = A["POSITION"]; c = cell(P); inside = ((P[:, [0, 2]] > lo) & (P[:, [0, 2]] < hi)).all(1); hid = inside & inn[c] & (P[:, 1] < low_[c] - .25) & (P[:, 1] > low_[c] - 6.); k = hid[F_].all(1); cut += int(k.sum()); r[1] = F_[~k]; w = inside * sm(1.1, .0, dl[c] + .5 * fb(P[:, 0] + P[:, 1], P[:, 2], .9, 41) * 1.) * sm(1.3, .2, np.abs(P[:, 1] - bt[c])) * .62
+        A, F_, m = r; P = A["POSITION"]; c = cell(P); inside = ((P[:, [0, 2]] > lo) & (P[:, [0, 2]] < hi)).all(1); hid = inside & inn[c] & (P[:, 1] < low_[c] - .04) & (P[:, 1] > low_[c] - 6.); k = hid[F_].all(1); cut += int(k.sum()); r[1] = F_[~k]; w = inside * sm(1.1, .0, dl[c] + .5 * fb(P[:, 0] + P[:, 1], P[:, 2], .9, 41) * 1.) * sm(1.3, .2, np.abs(P[:, 1] - bt[c])) * .62
         C_ = A["COLOR_0"].astype("f4"); tone = np.array([.066, .058, .034]) / .4 * 255 * (1 + .4 * fb(P[:, 0], P[:, 2] + P[:, 1], .5, 42))[:, None] * (.392 / .696 if nm(m) == "M_BasaltCrag" else 1.); C_[:, :3] += (tone - C_[:, :3]) * w[:, None]; r[0] = dict(A, COLOR_0=np.clip(C_ + .5, 0, 255).astype("u1"))
     G["asset"].setdefault("extras", {}).setdefault("mend", []).append("turf"); f_ = os.path.join(out, name + ".glb"); nt = save(f_, G, [tuple(r) for r in rock] + new)
     # plants: on the new grass, or not at all
@@ -201,6 +202,16 @@ def face(name, src, out, seed=3):
     if len(k) > 1:                                                               # one part for one material
         A = {q: np.concatenate([u[0][q] for u in k]) for q in k[0][0]}; F = np.concatenate([u[1] + o for u, o in zip(k, np.cumsum([0] + [len(u[0]["POSITION"]) for u in k]))]); U = [u for u in U if u[2] != to] + [[A, F, to]]
     nt = save(os.path.join(out, name + ".glb"), G, [tuple(u) for u in U]); print(f"{name}: {n} triangles of {nt} from Jointed to Sheet; {os.path.getsize(os.path.join(src, name + '.glb')) / 1e6:.1f} -> {os.path.getsize(os.path.join(out, name + '.glb')) / 1e6:.1f} MB")
+
+
+def under(name, src, out, g=.15):
+    """takes out the rock that lies under a whole sheet of turf: nobody sees it, and it pays for what the other steps add. The sheet itself stays as it is"""
+    G, U = trim.read(os.path.join(src, name + ".glb")); rng = np.random.default_rng(1); is_t = lambda m: G["materials"][m]["name"] in ("M_CliffTurf", "M_CliffPeat"); T = np.concatenate([A["POSITION"][F] for A, F, m in U if is_t(m)]).astype("f8"); lo = T.reshape(-1, 3).min(0)[[0, 2]] - 1; n = np.ceil((T.reshape(-1, 3).max(0)[[0, 2]] + 1 - lo) / g).astype(int) + 1; Y = top(T, lo, n, g, rng); on = ndi.binary_closing(Y > -50, iterations=1) & (ndi.maximum_filter(Y, 3) > -50); low = ndi.minimum_filter(np.where(Y > -50, Y, 1e3), 5); inn = ndi.binary_erosion(on, iterations=int(.75 / g)); cut = 0; V = []  # noqa: E731
+    for A, F, m in U:
+        if not is_t(m):
+            P = A["POSITION"]; c = np.floor((P[:, [0, 2]] - lo) / g + .5).astype(int); ok = ((c >= 0) & (c < n)).all(1); c = np.clip(c, 0, n - 1); h = low[c[:, 0], c[:, 1]]; k = (ok & inn[c[:, 0], c[:, 1]] & (P[:, 1] < h - .05) & (P[:, 1] > h - 6))[F].all(1); cut += int(k.sum()); F = F[~k]
+        V.append((A, F, m))
+    save(os.path.join(out, name + ".glb"), G, V); print(f"{name}: {cut} triangles under its turf taken out; {os.path.getsize(os.path.join(out, name + '.glb')) / 1e6:.1f} MB")
 
 
 # crust_147_163: the outcrop by the fire (pictures 6a, 6b) stands north of this line (z of the world), the headland south of it. CUT: fingers on the outcrop's top, broken off: x, z, radius, height left, and how the break leans (metres up for each metre east, south)
@@ -250,5 +261,7 @@ if __name__ == "__main__":
     for q in names:
         if a[0] in ("caps", "thin"):
             turf(q, src, out, a[0] == "thin")
+        elif a[0] == "under":
+            under(q, src, out)
         elif a[0] == "face":
             face(q, src, out)

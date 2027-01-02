@@ -1,5 +1,5 @@
 """The steep ground and the streams of the full scenes without people, houses or boats, to judge the ground alone.
-bl.py grass/steep_test.py -- <4|3|1|6|2|2b|5> <out.png> [--crop x0,x1,y0,y1 (0..1, from the left and from below)] [--res 1920x1080] [--samples 32] [--rocks] [--grass] [--nodress]"""
+bl.py grass/steep_test.py -- <4|3|1|6|2|2b|5> <out.png> [--crop x0,x1,y0,y1 (0..1, from the left and from below; more than one with ;)] [--res 1920x1080] [--samples 32] [--rocks] [--grass] [--nodress]"""
 import argparse
 import os
 import sys
@@ -12,7 +12,10 @@ import math  # noqa: E402
 import bpy  # noqa: E402
 import kit as K  # noqa: E402
 
-ap = argparse.ArgumentParser(); ap.add_argument("pic"); ap.add_argument("out"); ap.add_argument("--crop"); ap.add_argument("--res", default="1920x1080"); ap.add_argument("--samples", type=int, default=32); ap.add_argument("--rocks", action="store_true"); ap.add_argument("--grass", action="store_true"); ap.add_argument("--nodress", action="store_true"); ap.add_argument("--where", help="px,py;px,py of a 1920x1080 picture: prints what ground lies there"); ap.add_argument("--look", action="store_true", help="only --where, no picture"); a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
+ap = argparse.ArgumentParser(); ap.add_argument("pic"); ap.add_argument("out"); ap.add_argument("--crop"); ap.add_argument("--res", default="1920x1080"); ap.add_argument("--samples", type=int, default=32); ap.add_argument("--rocks", action="store_true"); ap.add_argument("--grass", action="store_true"); ap.add_argument("--nodress", action="store_true"); ap.add_argument("--where", help="px,py;px,py of a 1920x1080 picture: prints what ground lies there"); ap.add_argument("--look", action="store_true", help="only --where, no picture"); ap.add_argument("--hash", action="store_true", help="no picture: a checksum of the ground's points and of every plant and stone, to compare two states of steep.py"); ap.add_argument("--steep", help="another steep.py to use, for instance the one before"); a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
+if a.steep:
+    import importlib.util
+    q = importlib.util.spec_from_file_location("steep_ground", a.steep); K.STEEP = importlib.util.module_from_spec(q); q.loader.exec_module(K.STEEP)
 HM = os.path.join(K.WORLD, "Heightmap_8129.r16"); PLACE = os.path.join(K.WORLD, "cliff_placements.json"); K.begin(tuple(map(int, a.res.split("x"))), a.samples); wet = 0.; tide = False; far = 900.
 if a.pic == "4":
     cx, cz, head, h, lens, pit = -6150., -16172., 326., 92., 28, -5.; K.sky("sun", heading=238., sun=4.0, el=33., strength=1., exposure=.62, haze=11000., H=420., eye=h, glow=.15); L = K.Ground(HM, cx - 1300, cz - 1500, 2600); far = 1500.
@@ -50,10 +53,32 @@ if a.where:
         sys.exit()
 if hasattr(K, "dress") and not a.nodress:
     K.dress()
+if a.hash:
+    import hashlib
+
+    import numpy as np
+    for tag in ("fan", "PL_ground_steep", "rest"):
+        h_ = hashlib.sha256(); n = 0
+        for o in sorted(bpy.context.scene.objects, key=lambda q: q.name):
+            g_ = o.name.split(".")[0]
+            if (g_ if g_ in ("fan", "PL_ground_steep") else "rest") != tag:
+                continue
+            n += 1; h_.update(np.array([*(v for w in o.matrix_world for v in w), *o.color], "f4").tobytes() + (o.data.name if o.data else "").encode())
+            if tag != "rest":
+                v = np.empty(len(o.data.vertices) * 3, "f4"); o.data.vertices.foreach_get("co", v); h_.update(v.tobytes()); n = len(v) // 3
+                for k in ("bn", "nf", "ng", "st"):
+                    if k in o.data.attributes:
+                        q = np.empty(len(v), "f4"); o.data.attributes[k].data.foreach_get("vector", q); h_.update(q.tobytes())
+        print("HASH", a.pic, "old" if a.steep else "new", tag, n, h_.hexdigest()[:20], flush=True)
+    sys.exit()
 K.haze_all(); K.lean(); K.shed(960); sc = bpy.context.scene; K.tests()
-if a.crop:
+if a.crop and ";" not in a.crop:
     sc.render.use_border = sc.render.use_crop_to_border = True; sc.render.border_min_x, sc.render.border_max_x, sc.render.border_min_y, sc.render.border_max_y = map(float, a.crop.split(","))
 p_ = bpy.context.preferences.addons["cycles"].preferences; p_.compute_device_type = "METAL"; p_.get_devices()
 for q in p_.devices:
     q.use = q.type == "METAL"
-sc.cycles.device = os.environ.get("DEV", "GPU"); K.S.render(os.path.abspath(a.out))
+sc.cycles.device = os.environ.get("DEV", "GPU")
+for i, q in enumerate(a.crop.split(";") if a.crop and ";" in a.crop else ()):                 # several cut-outs of one picture: out_0.png, out_1.png ...
+    sc.render.use_border = sc.render.use_crop_to_border = True; sc.render.border_min_x, sc.render.border_max_x, sc.render.border_min_y, sc.render.border_max_y = map(float, q.split(",")); K.S.render(os.path.abspath(a.out)[:-4] + f"_{i}.png")
+if not (a.crop and ";" in a.crop):
+    K.S.render(os.path.abspath(a.out))

@@ -29,7 +29,7 @@ MUD = PT.MUD
 WHO = {"tiund_hornman": dict(blouse=0.013, dip=0.014, trunk=1.0, arm=1.0, leg=1.1, wrap=1.0, hem=0.010, dirt=1.0), "tiund_netthrower": dict(blouse=0.012, dip=0.012, trunk=0.9, arm=0.9, leg=1.2, wrap=1.0, hem=0.010, dirt=1.0),
        "tiund_thrownetter": dict(blouse=0.010, dip=0.012, trunk=0.8, arm=0.8, leg=1.2, wrap=1.0, hem=0.008, dirt=1.0), "tiund_smokeman": dict(blouse=0.011, dip=0.012, trunk=0.9, arm=0.8, leg=1.2, wrap=1.0, hem=0.008, dirt=1.0),
        "tiund_lagleader": dict(blouse=0.006, dip=0.010, trunk=0.5, arm=0.5, leg=1.2, wrap=1.0, hem=0.006, dirt=1.0), "tiund_watch": dict(blouse=0.010, dip=0.012, trunk=0.8, arm=0.8, leg=1.2, wrap=1.0, hem=0.008, dirt=1.0),
-       "islander_woman": dict(blouse=0.016, dip=0.010, trunk=1.0, arm=1.0, leg=0.0, wrap=0.0, hem=0.0, dirt=0.7)}
+       "islander_woman": dict(blouse=0.016, dip=0.010, trunk=0.8, arm=1.0, leg=0.0, wrap=0.0, hem=0.0, dirt=0.7)}
 TIED = ("belt", "garter_l", "garter_r", "cord_", "guard_", "float_lash")          # what presses the cloth down
 TRUNK = ("coat", "tunic", "kirtle", "jerkin", "mail")
 _G = {}
@@ -87,7 +87,7 @@ class Shape:
         D = lambda *v: np.array(v) / np.linalg.norm(v)
         if kind == "breeks" and q["leg"]:
             zk = H("calf_l")[2]; z = p[:, 2]; g = z - s.zg; A = q["leg"]; sx = np.sign(p[:, 0]); bag = near(g, 0.045, 0.045); m = p.copy(); m[:, 0] = np.abs(m[:, 0]); back = ss((p[:, 1] - H("calf_l")[1] + 0.03) / 0.07)
-            add(0.0075 * A, bag * (0.75 + 0.5 * back), row(m + [0, 0, 1] * (sx * 0.013)[:, None], D(0.25, 0.30, 1), 0.036, 0.34, k + 1, 0.9)); add(0.0070 * A, near(z, zk + 0.10, 0.09), row(p, D(0.5, -0.35, 1), 0.058, 0.42, k + 3, 0.5)); add(0.0060 * A, ss((z - zk - 0.10) / 0.10), row(p, D(0.7, 0.3, 0.75), 0.070, 0.45, k + 5)); h = h + 0.006 * A * near(g, 0.030, 0.022) * free
+            add(0.0095 * A, bag * (0.75 + 0.5 * back), row(m + [0, 0, 1] * (sx * 0.013)[:, None], D(0.25, 0.30, 1), 0.036, 0.34, k + 1, 0.9)); add(0.0085 * A, near(z, zk + 0.10, 0.09), row(p, D(0.5, -0.35, 1), 0.058, 0.42, k + 3, 0.5)); add(0.0072 * A, ss((z - zk - 0.10) / 0.10), row(p, D(0.7, 0.3, 0.75), 0.070, 0.45, k + 5)); h = h + 0.006 * A * near(g, 0.030, 0.022) * free
         elif kind in ("wrap", "hose") and q["wrap"]:
             A = q["wrap"]; z = p[:, 2]; c = p[:, :2] - np.where(p[:, :1] > 0, 1, -1) * [H("calf_l")[0] * 0.5 + H("foot_l")[0] * 0.5, 0] - [0, H("calf_l")[1] * 0.5 + H("foot_l")[1] * 0.5]; th = np.arctan2(c[:, 1], c[:, 0]) / (2 * np.pi) * np.where(p[:, 0] > 0, 1, -1)
             t = z / 0.050 + th + 0.16 * cn(p, 0.06, k + 11); fr = t % 1.0; st = np.where(fr < 0.88, 0.35 + 0.65 * fr / 0.88, 0.35 + 0.65 * (1 - fr) / 0.12); loose = 0.55 + 0.45 * np.clip(cn(p, 0.075, k + 12), -1, 1.4)          # a strip wound round the leg: every turn lies over the last one, its edge stands off
@@ -96,20 +96,20 @@ class Shape:
             z = p[:, 2]; add(0.0034, near(z, 0.125, 0.045), row(p, D(0.15, 0.35, 1), 0.020, 0.35, k + 21, 0.7)); add(0.0022, near(z, 0.05, 0.03) * ss((H("foot_l")[1] - 0.03 - p[:, 1]) / 0.05), row(p, D(0.1, 1, 0.3), 0.021, 0.35, k + 23, 0.4)); add(0.0030, near(z, s.zs - 0.02, 0.03), row(p, D(1, 0.6, 0.35), 0.034, 0.3, k + 25, 0.6))
         elif kind in TRUNK:
             z = p[:, 2] - s.zb; zs = H("upperarm_l")[2] - s.zb; tr = 1 - ss((arm - 0.15) / 0.45); A = q["trunk"] * (0.8 if kind == "jerkin" else 1.0); sx = np.sign(p[:, 0]) + (p[:, 0] == 0); m = p.copy(); m[:, 0] = np.abs(m[:, 0]); m = m + np.array([0.0, 0.011, 0.017]) * sx[:, None]; r = p[:, :2] - [0, s.by]; side = np.clip(np.abs(r[:, 0]) / np.maximum(np.linalg.norm(r, axis=1), 1e-6), 0, 1)
-            add(0.0070 * A, tr * near(z, 0.055, 0.050), row(p, D(0.45, 0.45, 1.0), 0.046, 0.5, k + 31, 0.55)); add(0.0062 * A, tr * ss((z - 0.04) / 0.06) * ss((zs - 0.02 - z) / 0.10) * (0.35 + 0.65 * side), row(m, D(-0.62, 0.25, 1.0), 0.062, 0.5, k + 33, 0.3))          # out of the gathering over the belt, and up to the armpit
+            add(0.0070 * A, tr * near(z, 0.055, 0.050), row(p, D(0.45, 0.45, 1.0), 0.046, 0.5, k + 31, 0.55)); add(0.0075 * A, tr * ss((z - 0.04) / 0.06) * ss((zs - 0.02 - z) / 0.10) * ((0.35 + 0.65 * side) if kind != "kirtle" else 0.85), row(m, D(-0.62, 0.25, 1.0), 0.062, 0.5, k + 33, 0.3))          # out of the gathering over the belt, and up to the armpit
             add(0.0065 * A, tr * near(z, zs - 0.07, 0.07) * ss((np.abs(p[:, 0]) - 0.07) / 0.07), row(m, D(0.9, 0.3, 0.75), 0.040, 0.35, k + 35, 0.6)); flute = np.stack([np.arctan2(p[:, 0], -p[:, 1] + s.by) * 0.17, np.zeros(len(p)), p[:, 2] * 0.22], 1)
             add(0.0070 * A, tr * near(z, -0.055, 0.055) * (kind != "kirtle"), (lambda m: (crest(flute[:, 0] / 0.056 + 0.6 * cn(p * [1, 1, 0.3], 0.08, k + 37)) * m, m))(ss((cn(p * [1, 1, 0.4], 0.08, k + 38) + 0.6) / 1.2)))
             if (arm > 0.02).any():
                 wa = ss((arm - 0.25) / 0.5) * q["arm"]
                 for e, sg in (("_l", 1), ("_r", -1)):
                     a, b, c = H("upperarm" + e), H("lowerarm" + e), H("hand" + e); on = (p[:, 0] * sg > 0) * wa; u, v = nz(b - a), nz(c - b); l1, l2 = np.linalg.norm(b - a), np.linalg.norm(c - b); up = (p - b) @ u; lo = (p - b) @ v; t = np.where(lo > 0, lo, np.minimum(up, 0)); f = nz(u + v); inner = nz(np.cross(u, np.cross(v, u)) + 1e-9); bend = np.clip((p - b) @ inner / 0.045, -1, 1)          # inner: the side towards which the elbow closes
-                    add(0.0080, on * near(t, 0.005, 0.060) * (0.60 + 0.40 * bend), row(p, nz(f + 0.28 * inner), 0.036, 0.50, k + 41 + sg, 0.6)); add(0.0050, on * near(t, l2 * 0.62, 0.075), row(p, nz(v + 0.75 * inner), 0.040, 0.60, k + 45 + sg, 0.15)); add(0.0062, on * near(t, -l1 * 0.60, 0.085), row(p, nz(u + np.array([0.0, 0.55, 0.25])), 0.050, 0.42, k + 49 + sg, 0.45))
+                    add(0.0095, on * near(t, 0.005, 0.060) * (0.60 + 0.40 * bend), row(p, nz(f + 0.28 * inner), 0.036, 0.50, k + 41 + sg, 0.6)); add(0.0060, on * near(t, l2 * 0.62, 0.075), row(p, nz(v + 0.75 * inner), 0.040, 0.60, k + 45 + sg, 0.15)); add(0.0062, on * near(t, -l1 * 0.60, 0.085), row(p, nz(u + np.array([0.0, 0.55, 0.25])), 0.050, 0.42, k + 49 + sg, 0.45))
         elif kind == "cape":
-            r = np.arctan2(p[:, 0], -p[:, 1] + H("neck_01")[1]) * 0.22; low = ss((H("neck_01")[2] - 0.02 - p[:, 2]) / 0.12); add(0.0085, low, (lambda m: (crest(r / 0.085 + 0.7 * cn(p * [1, 1, 0.4], 0.11, k + 51)) * m, m))(ss((cn(p, 0.11, k + 52) + 0.5) / 1.3)))
+            r = np.arctan2(p[:, 0], -p[:, 1] + H("neck_01")[1]) * 0.22; low = ss((H("neck_01")[2] - 0.02 - p[:, 2]) / 0.12); add(0.0055, low, (lambda m: (crest(r / 0.060 + 0.31 + 0.7 * cn(p * [1, 1, 0.4], 0.11, k + 51)) * m, m))(ss((cn(p, 0.11, k + 52) + 0.5) / 1.3)))
         elif kind == "hood":
             add(0.0030, near(p[:, 2], H("neck_01")[2] + 0.02, 0.05), row(p, D(0.3, 0.4, 1), 0.050, 0.6, k + 55, 0.0))
         elif kind == "sash":
-            add(0.0030, np.ones(len(p)) * (p[:, 2] > s.zb + 0.03), row(p, D(0.75, 0.1, 0.75), 0.040, 0.6, k + 57, -0.1))
+            add(0.0016, np.ones(len(p)) * (p[:, 2] > s.zb + 0.03), row(p, D(0.75, 0.1, 0.75), 0.040, 0.6, k + 57, -0.1))
         return h, np.clip(t_, -1, 0.6)
 
 
@@ -158,7 +158,7 @@ def shaped(S, o, hold_tree, lod):
     d = np.where(main[:, None], n0 * (m / c)[w][:, None], 0); slack = S.slack(x, arm); y = x + d + slack
     for i, k in enumerate(kinds):                                                     # hems hang unevenly
         if k in ("coat", "cape", "jerkin", "tunic") and S.q["hem"]:
-            r = rim_dist(x, F, o["part"] == i); v = np.nonzero(r < 1)[0]; lim = 0.10; low = ss((lim - r[v]) / lim) * (x[v, 2] < (S.zb if k != "cape" else 9)) * (arm[v] < 0.4); y[v, 2] += S.q["hem"] * low * np.clip(cn(x[v] * [1, 1, 0.2], 0.075, S.seed + 91), -1.5, 1.5) * (0.6 if k == "cape" else 1)
+            r = rim_dist(x, F, o["part"] == i); v = np.nonzero(r < 1)[0]; lim = 0.10; low = ss((lim - r[v]) / lim) * (x[v, 2] < (S.zb if k != "cape" else 9)) * (arm[v] < 0.4); y[v, 2] += S.q["hem"] * low * np.clip(cn(x[v] * [1, 1, 0.2], 0.075, S.seed + 91), -1.5, 1.5) * (0.6 if k == "cape" else 0.3 if k == "jerkin" else 1)
     go = ~main                                                                        # what lies on the cloth goes along
     if go.any():
         for i, k in enumerate(n):
@@ -172,6 +172,29 @@ def shaped(S, o, hold_tree, lod):
         if fs.any():
             f = F[fs]; N[fs] = nz(N[fs] + normals(y, f, w)[f] - normals(x, f, w)[f])
     q["N"] = N.astype("f4"); return q, arm, hold
+
+
+def under(B, o, old, rounds=3):
+    """cloth that now comes through what is worn over it is laid in under it there, as cull.py does it: measured in the frames of cull.py, for every level of its own"""
+    import cull as CU
+    import fitw
+    from scipy.spatial import cKDTree
+    o = dict(o); F = o["F"].astype(np.int64); w = weld(old["x"]); m = w.max() + 1; T = w[F]; T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]; A = fitw.adj(T, m); co = np.asarray(B.co, float); bt = cKDTree(co); was = sum(sum(v) for v in CU.layers(B, {"outfit": old})[2].values()); best = None; said = []
+    for k in range(rounds + 1):
+        ok, ko, per, _ = CU.layers(B, {"outfit": o}); s_ = sum(sum(v) for v in per.values()); said.append(round(s_)); best = (s_, o["x"].copy()) if best is None or s_ < best[0] else best
+        if k == rounds or s_ < was * 0.97:
+            break
+        x = o["x"].astype(float); a = np.zeros(m); c = np.zeros(m); q = ko / np.maximum(ok + ko, 1)
+        for j in range(3):
+            np.add.at(a, w[F[:, j]], q); np.add.at(c, w[F[:, j]], 1)
+        v = np.minimum(1, 2 * a / np.maximum(c, 1))[:, None]; u = v.copy()
+        for _ in range(4):
+            u = np.maximum(0.85 * A(u), v)
+        d, i = bt.query(x); n = (x - co[i]) / np.maximum(d, 1e-6)[:, None]; far = np.clip((d - 0.004) / 0.008, 0, 1); o["x"] = (x - n * (far * u[w, 0] * 0.008)[:, None]).astype("f4")
+    o["x"] = best[1]; x0, x1 = old["x"].astype(float), o["x"].astype(float); N = old["N"].astype(float)
+    for i in np.unique(o["part"]):
+        fs = o["part"] == i; f = F[fs]; N[fs] = nz(N[fs] + normals(x1, f, w)[f] - normals(x0, f, w)[f])
+    o["N"] = N.astype("f4"); print(f"   cloth through cloth, cm2 over all clips: before this step {was:.0f}, after the creases {said}", flush=True); return o
 
 
 def frames_of(x, F, uv):
@@ -197,8 +220,8 @@ def run(cid, paint=True):
     Image.MAX_IMAGE_PIXELS = None
     src = keep_old(cid); z = np.load(os.path.join(src, cid + "_c.npz"), allow_pickle=True); P = z["P"].item(); o = P["outfit"]; n = W.names(o); B = Body(cid); S = Shape(cid, B, o, n); tree = cKDTree(S.tied) if len(S.tied) else None; q, arm, hold = shaped(S, o, tree, 0)
     for l, k in ((1, "outfit1"), (2, "outfit2")):
-        P[k] = shaped(S, P[k], tree, l)[0]
-    P["outfit"] = q; np.savez_compressed(os.path.join(C.CACHE, cid + "_c.npz"), P=np.array(P, dtype=object), bones=z["bones"]); d = np.linalg.norm(q["x"] - o["x"], axis=1) * 1000; print(f"[worn] {cid} belt {S.zb:.3f} garter {S.zg:.3f}; moved, mm: mean {d.mean():.1f}, 95% {np.percentile(d, 95):.1f}, most {d.max():.1f}", flush=True)
+        P[k] = under(B, shaped(S, P[k], tree, l)[0], P[k])
+    q = under(B, q, o); P["outfit"] = q; np.savez_compressed(os.path.join(C.CACHE, cid + "_c.npz"), P=np.array(P, dtype=object), bones=z["bones"]); d = np.linalg.norm(q["x"] - o["x"], axis=1) * 1000; print(f"[worn] {cid} belt {S.zb:.3f} garter {S.zg:.3f}; moved, mm: mean {d.mean():.1f}, 95% {np.percentile(d, 95):.1f}, most {d.max():.1f}", flush=True)
     if not paint:
         return
     I = {k: np.asarray(Image.open(os.path.join(src, f"{cid}_outfit_{k}.png"))) for k in ("BaseColor", "Normal", "ORM")}; R = I["Normal"].shape[0]; F, uv = o["F"], o["uv"].astype(float); x0, x1 = o["x"].astype(float), q["x"].astype(float); tid, bar = W.atlas(None, uv, R); kinds = [kind_of(k) for k in n]
@@ -212,12 +235,12 @@ def run(cid, paint=True):
             H = lambda v: S.height(v, k, a, hd); h0, dark = H(p); gt, gb = (H(p + e * ta)[0] - h0) / e, (H(p + e * ba)[0] - h0) / e; old = ta * m[:, :1] + ba * m[:, 1:2] + nn * np.maximum(m[:, 2:], 0.2); g = np.stack([gt, gb], 1); g *= (1 / np.sqrt(1 + (np.linalg.norm(g, axis=1) / 1.1) ** 2))[:, None]; new = nz(old - ta * g[:, :1] - ba * g[:, 1:])
             n1 = nz(np.einsum("nk,nkj->nj", w, q["N"][t].astype(float))); tb, bb = basis(n1, tg1[t], bt1[t]); v = np.stack([(new * tb).sum(1), (new * bb).sum(1), np.maximum((new * n1).sum(1), 0.15)], 1); Nm[r, s] = np.clip((nz(v) + 1) * 127.5, 0, 255).round().astype(np.uint8)
             dark = -dark; cm = PT.cloud(p, 0.05, S.seed + 61); cs = PT.cloud(p, 0.014, S.seed + 63); u2 = np.einsum("nk,nkj->nj", w, o["uv2"][t].astype(float)); slub = PT.noise(np.c_[u2[:, 0] / 0.0026, u2[:, 1] / 0.045, 0 * a], 1.0, 71) + PT.noise(np.c_[u2[:, 0] / 0.045, u2[:, 1] / 0.0026, 0 * a + 5], 1.0, 73); wool_ = k not in ("jerkin", "shoe", "hood", "cape") or cid == "islander_woman"
-            sh = 1 - 0.20 * np.clip(dark, 0, 1) + 0.09 * np.clip(-dark, 0, 1); lo = p[:, 2]; leg = k in ("breeks", "wrap", "hose", "shoe"); D_ = S.q["dirt"]
+            sh = 1 - 0.27 * np.clip(dark, 0, 1) + 0.09 * np.clip(-dark, 0, 1); lo = p[:, 2]; leg = k in ("breeks", "wrap", "hose", "shoe"); D_ = S.q["dirt"]
             hem = ss((0.035 * (1 + 0.5 * cm + 0.3 * cs) - rm) / 0.030) * (lo < S.zb - 0.05) if k in ("coat", "tunic", "kirtle") else ss((0.018 * (1 + 0.5 * cm) - rm) / 0.016) * 0.7 if k in ("cape", "jerkin", "sash") else 0 * lo; cuff = ss((0.05 * (1 + 0.5 * cm) - rm) / 0.04) * (a > 0.6) * (k in TRUNK)
             knee = np.exp(-((lo - S.H("calf_l")[2] - 0.015) / 0.06) ** 2) * ss((S.H("calf_l")[1] + 0.01 - p[:, 1]) / 0.05) * np.clip(0.75 + 0.5 * cm, 0, 1.2) * (k == "breeks"); seat = np.exp(-((lo - S.zb + 0.20) / 0.09) ** 2) * ss((p[:, 1] - S.by - 0.03) / 0.06) * np.clip(0.55 + 0.5 * cm, 0, 1) * (k in ("coat", "tunic")); foot = ss((0.24 + 0.07 * cm + 0.03 * cs - lo) / 0.16) * leg
             grime = np.clip(D_ * (0.62 * hem + 0.50 * cuff + 0.45 * knee + 0.30 * seat + 0.42 * foot + 0.18 * np.clip(dark, 0, 1) * ss((0.75 - lo) / 0.4)), 0, 0.72)
             for b in BC:
-                col = b[r, s, :3] / 255.0; col = col * (sh * (1 + (0.050 if wool_ else 0.018) * slub + 0.035 * cs))[:, None]; tint = MUD * (0.78 + 0.16 * cm + 0.10 * cs)[:, None]; col = col * (1 - grime[:, None]) + (0.55 * tint + 0.45 * col * tint / 0.24) * grime[:, None]
+                col = b[r, s, :3] / 255.0; col = col * (sh * (1 + (0.030 if wool_ else 0.014) * slub + 0.035 * cs))[:, None]; tint = MUD * (0.78 + 0.16 * cm + 0.10 * cs)[:, None]; col = col * (1 - grime[:, None]) + (0.55 * tint + 0.45 * col * tint / 0.24) * grime[:, None]
                 if k in ("jerkin", "shoe"):                                           # leather rubs pale on the crests
                     rub = np.clip(-dark * 1.8, 0, 1) * np.clip(0.5 + 0.6 * cs, 0, 1) * 0.16; col = col + rub[:, None] * (np.array([0.50, 0.40, 0.30]) - col)
                 b[r, s, :3] = np.clip(col * 255, 0, 255).round().astype(np.uint8)

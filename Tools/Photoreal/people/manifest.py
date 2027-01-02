@@ -52,6 +52,10 @@ M = {
         "warm_hands": "new clip, People/Anims/A_warm_hands.fbx, 271 frames, loop, made from idle_b: a man at a fire, elbows at the ribs, forearms up, palms to the flames, weight on one leg, head bent (stance.py). The old clip warm stays as it was",
         "walk_f, walk_f_m": "shoulders turn against the hips, a little sway, arms from the shoulder, head up. Same length, bones and feet",
         "islander_woman": "other shares of left and right leg in skirt and apron below the knee, LOD0 to 2 (hem.py, between cull.py and export.py): the tears in the front of walk_f are gone. In run the leading knee shows a little more than before"},
+    "changed in the eighth round": {
+        "six hunters and islander_woman": "creases at elbow, armpit, waist, knee and ankle, a trunk garment that hangs over a belt which sags a little, calves and ankles instead of pipes, uneven lower hems, dirt at hems, cuffs, knees and shins, in the mesh of LOD0 to 2 and in the outfit maps (worn.py, after wool.py and hem.py, before export.py; round8.py runs the steps). Faces, uv, weights and pose shapes are unchanged",
+        "skin": "shade between brow and lid and under the lower lip, shorn beard on the men, a little more red on nose and cheeks (paint.py)",
+        "hands": "no two fingers bend alike in idle, idle_b, idle_c, idle_wait, idle_f, warm_hands, walk_f, walk_f_m; A_sit.fbx is new in People/Anims: the game's clip with a loose left hand, every other bone as it was (stance.py)"},
     "slots": {"known to the importer": ["<id>_skin", "<id>_eyes", "<id>_lashes", "<id>_brows", "<id>_beard", "<id>_hair", "<id>_outfit", "<id>_outfit_masked"], "new, LOD0 only": ["<id>_cornea"]},
     "vertex data": {"UVMap": "atlas", "metric": "second uv set in metres, for the tiling thread maps (wool: times 1.7, a finer thread, so the tile sizes below stay as they are)", "detail": "vertex colour: R wool, G linen, B hide"},
     "textures": "PNG, metal-rough, OpenGL normals (the importer flips green). ORM = occlusion, roughness, metal. skin atlas: left half head, right half body. skin_Scatter R = how far light goes in. Hair alpha is ready for a clip at 0.35 or a dither.",

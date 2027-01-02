@@ -43,10 +43,19 @@ def noises(fx, lowland, x, z, h, gx, gz):
     out[:, 5] = w; return out
 
 
-# single places that need something of their own (x, z, radius in metres): "broken" the turf has slid and hangs in clods on sheer ground, with stones and earth between; "fine" the grass is short and thin, as it is where the wind and the sheep keep it down; "bushy" heather stands up as bushes on gentle ground too
-PLACES = (dict(at=(70., -2398., 16.), broken=1.),                                                # right of the crag at Vardvik harbour: a bare, streaked strip at 60 degrees
+# single places that need something of their own (x, z, radius in metres):
+#   broken  the turf has slid and hangs in clods on sheer ground, with stones and earth between     fine   the grass is short and thin, as it is where the wind and the sheep keep it down
+#   bushy   heather stands up as bushes on gentle ground too                                        brown  of all bushes of heather there a third stays, browner and pinker, of mixed size
+#   green   the painted rock and grey between the clods is turf and earth, all but a few ribs (the colour of the ground alone, not its shape)
+#   earth   more scars of bare earth     small  small tufts close together, dark and straw by turns (lum: how pale; straw: last year's grass alone)     stones  more of them     ling  low drifts and bushes of heather, brown and in flower, with straw between
+# The last four are sown by own(), with dice of their own: nothing else in the picture moves, and a picture without these places is the same as before
+PLACES = (dict(at=(70., -2398., 16.), broken=1., green=1., small=.9),                          # right of the crag at Vardvik harbour: a bare, streaked strip at 60 degrees
           dict(at=(346., -1640., 22.), fine=1.),                                                # the dark bank below the farms of Vardvik
-          dict(at=(462., -1546., 15.), bushy=1.))                                                # heath by the path there, seen almost along the ground from the air: standing bushes break its long strokes
+          dict(at=(350., -1638., 23.), earth=1., small=1., stones=1.),                           # the same, as far as it lies in the shade
+          dict(at=(357., -1642., 9.), small=1., lum=2.7, straw=1., stones=.8),                  # its deepest hollow: only pale straw, or nothing shows in the shade
+          dict(at=(462., -1546., 15.), bushy=1.),                                                # heath by the path there, seen almost along the ground from the air: standing bushes break its long strokes
+          dict(at=(468., -1549., 23.), brown=1., ling=.85),
+          dict(at=(430., -1541., 18.), ling=1.))                                                 # heath below that path
 
 
 def place(k, x, z):
@@ -94,18 +103,18 @@ def steps(x, z, gx, gz):
     return d, np.minimum(front, 1.)
 
 
-def shape(x, z, h, s, dist=0., parts=False, g=None):
-    """metres to add to the height map h (slope s, its two parts g = dh/dx, dh/dz) at x, z; parts: and (how much the front of a step shows, bare earth, hollow - .. + hump)"""
+def shape(x, z, h, s, dist=0., parts=False, g=None, own=True):
+    """metres to add to the height map h (slope s, its two parts g = dh/dx, dh/dz) at x, z; parts: and (how much the front of a step shows, bare earth, hollow - .. + hump). own=False: without the earth of PLACES, for what was sown before it was there"""
     x, z = np.asarray(x, "f8"), np.asarray(z, "f8"); h, s = np.asarray(h, "f8"), np.asarray(s, "f4"); near = 1 - ss(dist, FAR - 60, FAR); on = ss(s, .42, .62) * (1 - ss(s, 2.5, 3.3)) * near; out = np.zeros(x.shape, "f4"); K = np.zeros((*x.shape, 3), "f4"); q = np.nonzero(on > 0)
     if not len(q[0]):
         return (out, K) if parts else out
-    x, z, h, s, on, gx, gz = x[q], z[q], h[q], s[q], on[q], np.asarray(g[0], "f8")[q], np.asarray(g[1], "f8")[q]; bk = place("broken", x, z); loose = scree(x, z, h, gx, gz) * (1 - .8 * bk); turf = (1 - loose) * (1 - ss(s, 1.05 + .9 * bk, 1.35 + .9 * bk)); step, front = np.zeros(x.shape, "f4"), np.zeros(x.shape, "f4"); k = np.nonzero(turf > .02)[0]
+    x, z, h, s, on, gx, gz = x[q], z[q], h[q], s[q], on[q], np.asarray(g[0], "f8")[q], np.asarray(g[1], "f8")[q]; bk, ea = place("broken", x, z), place("earth", x, z) if own else 0.; loose = scree(x, z, h, gx, gz) * (1 - .8 * bk); turf = (1 - loose) * (1 - ss(s, 1.05 + .9 * bk, 1.35 + .9 * bk)); step, front = np.zeros(x.shape, "f4"), np.zeros(x.shape, "f4"); k = np.nonzero(turf > .02)[0]
     if len(k):
         step[k], front[k] = steps(x[k], z[k], gx[k], gz[k]); step, front = step * turf, front * turf
     # the turf between them is never even: humps of half a metre to three. Loose stones lie smoother, in low tongues down the slope
-    l1, l2, l3, l4 = vn(x, z, 3.1, 8) - .5, vn(x, z, 1.35, 9) - .5, vn(x, z, .62, 10) - .5, vn(x, z, 7., 14) - .5; hump = (.42 * l4 + .36 * l1 + .25 * l2 + .12 * l3) * (1 + .7 * bk); k = np.nonzero(loose > .02)[0]; hump[k] += loose[k] * (.16 * (tongue(x[k], z[k], gx[k], gz[k]) - .5) - .35 * hump[k])
+    l1, l2, l3, l4 = vn(x, z, 3.1, 8) - .5, vn(x, z, 1.35, 9) - .5, vn(x, z, .62, 10) - .5, vn(x, z, 7., 14) - .5; hump = (.42 * l4 + .36 * l1 + .25 * l2 + .12 * l3) * (1 + .7 * bk + .5 * ea); k = np.nonzero(loose > .02)[0]; hump[k] += loose[k] * (.16 * (tongue(x[k], z[k], gx[k], gz[k]) - .5) - .35 * hump[k])
     # scars: the lip has broken off and the earth shows, a hand deep
-    sc = ss(.42 * vn(x, z, 3.3, 11) + .26 * vn(x, z, 1.05, 12) + .12 * vn(x, z, .4, 19) + .30 * (.28 + .72 * front) + .09 * bk, .715, .775) * np.maximum(ss(vn(x, z, 19., 13), .38, .58), bk) * (1 - loose); out[q] = on * (step + hump * ss(s, .45, .8) - .16 * sc)
+    sc = ss(.42 * vn(x, z, 3.3, 11) + .26 * vn(x, z, 1.05, 12) + .12 * vn(x, z, .4, 19) + .30 * (.28 + .72 * front) + .09 * bk + .10 * ea, .715, .775) * np.maximum(ss(vn(x, z, 19., 13), .38, .58), np.maximum(bk, ea)) * (1 - loose); out[q] = on * (step + hump * ss(s, .45, .8) - .16 * sc)
     K[..., 0][q] = front * on; K[..., 1][q] = sc * on; K[..., 2][q] = on * (1.1 * l1 + .9 * l2 + .5 * l3) * .8; return (out, K) if parts else out
 
 
@@ -133,6 +142,9 @@ def refine(L, K, cam, eye, fov, fine, own=None, ku=6, kv=3):
     rim = np.zeros(len(uq), bool); rim[inv[e]] = True; fj, fi = jj / ku, ii / kv; j0, i0 = np.minimum(fj.astype(int), nj - 2), np.minimum(fi.astype(int), ni - 2); u, v = (fj - j0)[:, None], (fi - i0)[:, None]; at = lambda G: G[j0 * ni + i0] * (1 - u) * (1 - v) + G[(j0 + 1) * ni + i0] * u * (1 - v) + G[j0 * ni + i0 + 1] * (1 - u) * v + G[(j0 + 1) * ni + i0 + 1] * u * v  # noqa: E731
     C = at(co); X, Z = C[:, 0].astype("f8"), -C[:, 1].astype("f8"); dd = np.hypot(X - cam[0], Z - cam[1]); h = np.concatenate([sum(L.relief(X[k:k + 400000], Z[k:k + 400000], np.hypot(dd[k:k + 400000], up))) for k in range(0, len(X), 400000)]); C[:, 2] = np.where(rim, C[:, 2], h)
     k = np.arange((ku + 1) * (kv + 1)).reshape(ku + 1, kv + 1); q = inv[:, np.stack([k[:-1, :-1], k[:-1, 1:], k[1:, 1:], k[1:, :-1]], -1).reshape(-1, 4)].reshape(-1, 4); w = np.cross(C[q[0, 1]] - C[q[0, 0]], C[q[0, 3]] - C[q[0, 0]])[2]; q = q[:, ::-1] if w < 0 else q; B = at(bn); B /= np.linalg.norm(B, axis=1, keepdims=True)
+    gr = place("green", X, Z)                                                                     # the painted rock begins at a rise of 1.36: there the material is told of a gentler slope, all but a few ribs
+    if gr.any():
+        e = np.hypot(B[:, 0], B[:, 1]) / np.maximum(B[:, 2], .05); w = np.minimum(e, 1.10 + .55 * ss(.6 * vn(X, Z, 3.3, 101) + .4 * vn(X, Z, 1.1, 102), .60, .74)) * gr + e * (1 - gr); B[:, :2] *= (w / np.maximum(e, .05))[:, None]; B /= np.linalg.norm(B, axis=1, keepdims=True)
     # (its name begins with PL_ so that scenes.py does not take the steps for shelves and set sea birds on them, and kit.shed() leaves it whole)
     rest = Q[~pick]; new = PQ(K)("fan", co, rest, [mat], attrs=[("bn", bn)]); bpy.data.objects.remove(o); bpy.data.meshes.remove(me); new.name = new.data.name = "fan"; fine_ = PQ(K)("PL_ground_steep", C, q, [own or mat], attrs=[("bn", B)]); mark(L, fine_); L.steep = (X, Z, C[:, 2], np.hypot(B[:, 0], B[:, 1]) / np.maximum(B[:, 2], .05)); print("steep ground:", len(P), "quads of the fan ->", len(q), flush=True)
 
@@ -147,7 +159,7 @@ def mark(L, o):
     import lowland
     me = o.data; n = len(me.vertices); co = np.empty(n * 3, "f4"); me.vertices.foreach_get("co", co); co = co.reshape(-1, 3); x, z = co[:, 0].astype("f8"), -co[:, 1].astype("f8"); gx, gz = L.at(L.gx, x, z), L.at(L.gz, x, z); s = np.hypot(gx, gz); q = np.nonzero(s > .40)[0]; A = np.zeros((n, 3), "f4"); B = np.zeros((n, 3), "f4"); S = np.zeros((n, 3), "f4"); c = L.eye_ or (0, 0, 0)
     for k in range(0, len(q), 400000):
-        e = q[k:k + 400000]; b = L.base(x[e], z[e]); N = noises(fx, lowland, x[e], z[e], b, gx[e], gz[e]); A[e], B[e] = N[:, :3], N[:, 3:]; S[e] = shape(x[e], z[e], b, s[e], np.hypot(np.hypot(x[e] - c[0], z[e] - c[1]), c[2] - b) if L.eye_ else 0., True, (gx[e], gz[e]))[1]
+        e = q[k:k + 400000]; b = L.base(x[e], z[e]); N = noises(fx, lowland, x[e], z[e], b, gx[e], gz[e]); gr = place("green", x[e], z[e]); N[:, 1] -= .40 * gr; N[:, 2] -= .30 * gr; N[:, 3] -= .30 * gr; N[:, :5] = np.maximum(N[:, :5], 0) if gr.any() else N[:, :5]; A[e], B[e] = N[:, :3], N[:, 3:]; S[e] = shape(x[e], z[e], b, s[e], np.hypot(np.hypot(x[e] - c[0], z[e] - c[1]), c[2] - b) if L.eye_ else 0., True, (gx[e], gz[e]))[1]
     for k, v in (("nf", A), ("ng", B), ("st", S)):
         me.attributes.new(k, "FLOAT_VECTOR", "POINT").data.foreach_set("vector", v.ravel())
 
@@ -194,15 +206,15 @@ def dress(L, K, seed=21, most=70000):
         span, n = 2 * FAR + 20, 700; g = (np.arange(n) + .5) / n * span - span / 2; X, Z = np.meshgrid(cx + g, cz + g[::-1]); A = np.concatenate([ask(X[k:k + 100].ravel(), Z[k:k + 100].ravel())[0]["base"].v for k in range(0, n, 100)]).reshape(n, n, 3); im = bpy.data.images.new("steep_tint", n, n, float_buffer=True); im.colorspace_settings.name = "Non-Color"; px = np.ones((n, n, 4), "f4"); px[..., :3] = A; im.pixels.foreach_set(px.ravel()); tint = (im, cx - span / 2, -cz - span / 2, span)
     F = SW.field(); up = Vector((0, 0, 1)); sown = getattr(L, "sown", 0.)
 
-    def plant(x, z, kind, hi, lod, size, lift, e, droop):
-        H = L.height(x, z); hx, hy = L.height(x + e, z) - L.height(x - e, z), L.height(x, z - e) - L.height(x, z + e); col = SW.hue(x, z, rng); yaw = rng.uniform(0, 6.28, len(x))
+    def plant(x, z, kind, hi, lod, size, lift, e, droop, rng=rng, lum=None):
+        H = L.height(x, z); hx, hy = L.height(x + e, z) - L.height(x - e, z), L.height(x, z - e) - L.height(x, z + e); col = SW.hue(x, z, rng); col = col if lum is None else col * lum; yaw = rng.uniform(0, 6.28, len(x))
         for i in range(len(x)):
             k = names[kind[i]]; ab = SW.KINDS[k]; nm = f"{k}_{ab[rng.integers(len(ab))]}" + (f"_lod{lod[i]}" if lod[i] else ""); SW.COUNT[0] += 1; o = bpy.data.objects.new(f"PL_{nm}.{SW.COUNT[0]:06d}", SW.lib(nm, TV.NT, tint)); sc.objects.link(o); q = Vector((-hx[i] / (2 * e), -hy[i] / (2 * e), 1)).normalized(); q = q.lerp(up, droop).normalized()
             o.matrix_world = Matrix.Translation((x[i], -z[i], float(H[i]) + lift)) @ up.rotation_difference(q).to_matrix().to_4x4() @ Matrix.Rotation(yaw[i], 4, "Z") @ Matrix.Diagonal((size[i], size[i], size[i] * hi[i], 1)); o.color = (*(col[i] / np.array(F.get(k, (.05, .055, .015)))), 1); got[k] = got.get(k, 0) + 1
 
     def grows(x, z, clumps):
         """kind (-1: none), height, distance; where K.grass has sown already nothing is sown twice"""
-        G, s, b, gx, gz = ask(x, z); G["slope"] = fx.X(c, np.minimum(s, .9)); bk, fi = place("broken", x, z), place("fine", x, z); G["stony"] = fx.X(c, np.asarray(G["stony"].v, "f4") * (1 - .9 * bk)); k, hi = SW.choose(x, z, G, rng); d = np.sqrt((x - cx) ** 2 + (z - cz) ** 2 + (b - ey) ** 2); P = shape(x, z, b, s, 0., True, (gx, gz))[1]; k = np.where(P[:, 1] > .4, -1, k); k = np.where(s > 1.30 + 1.5 * (.6 * vn(x, z, 3.4, 31) + .4 * vn(x, z, 1.2, 34)) ** 1.5 + .95 * bk, -1, k); k = np.where((fi > 0) & (rng.random(len(x)) < .55 * fi), -1, k) if fi.any() else k; hi = hi * (1 - .35 * fi)
+        G, s, b, gx, gz = ask(x, z); G["slope"] = fx.X(c, np.minimum(s, .9)); bk, fi = place("broken", x, z), place("fine", x, z); G["stony"] = fx.X(c, np.asarray(G["stony"].v, "f4") * (1 - .9 * bk)); k, hi = SW.choose(x, z, G, rng); d = np.sqrt((x - cx) ** 2 + (z - cz) ** 2 + (b - ey) ** 2); P = shape(x, z, b, s, 0., True, (gx, gz), False)[1]; k = np.where(P[:, 1] > .4, -1, k); k = np.where(s > 1.30 + 1.5 * (.6 * vn(x, z, 3.4, 31) + .4 * vn(x, z, 1.2, 34)) ** 1.5 + .95 * bk, -1, k); k = np.where((fi > 0) & (rng.random(len(x)) < .55 * fi), -1, k) if fi.any() else k; hi = hi * (1 - .35 * fi)
         return np.where((s < .98) & (d < (min(sown, 56.) if clumps else sown)), -1, k), hi, d, P, s
     idx = names.index; L2 = lambda d: np.where(d < 7, 0, np.where(d < 16, 1, np.where(d < 34, 2, 3)))  # noqa: E731
     x, z = sow(5.5, 4., 56., .9)                                                                  # by the camera: the clumps of the pasture, which grass/cover.py ends at a slope of .98
@@ -221,10 +233,14 @@ def dress(L, K, seed=21, most=70000):
         o = (v("heath") > .35 + .5 * vn(x, z, 1.3, 51)) & (rng.random(len(x)) < .25 + .9 * vn(x, z, 2.1, 52)); x, z, fl, gx, gz = x[o], z[o], v("flower")[o], gx[o], gz[o]
         if any("bushy" in p and math.hypot(p["at"][0] - cx, p["at"][1] - cz) < 260 for p in PLACES):
             a_, b_ = sow(2.2, 24., 260., .10, 1.2); o = np.nonzero(rng.random(len(a_)) < place("bushy", a_, b_) * (.15 + .85 * ss(vn(a_, b_, 1.9, 74), .36, .62)))[0]; a_, b_ = a_[o], b_[o]; x, z, fl, gx, gz = (np.concatenate(q) for q in ((x, a_), (z, b_), (fl, .2 + .8 * vn(a_, b_, 3.3, 75)), (gx, L.at(L.gx, a_, b_)), (gz, L.at(L.gz, a_, b_)))); got["bushy"] = len(o)
-        H = L.height(x, z); r = rng.random(len(x))
+        H = L.height(x, z); r = rng.random(len(x)); br = place("brown", x, z); dice = np.random.default_rng(seed + 1); hue = ling_hue(ask, x, z, dice) if br.any() else None
         for i in range(len(x)):
             nm = ("heather_flower_" + "abc"[rng.integers(3)]) if fl[i] > .25 + .6 * r[i] else "heather_green_" + "ab"[rng.integers(2)]; me = K.SC.lib("PL_" + nm); o = bpy.data.objects.new("PL_" + nm, me); sc.objects.link(o); q = Vector((-gx[i], gz[i], 1)).normalized().lerp(up, .5).normalized(); s_ = float(np.exp(rng.normal(.38, .28))); k = TV.K.get((TV.kind_of("PL_" + nm) or "none") + "1")
             o.matrix_world = Matrix.Translation((x[i], -z[i], float(H[i]) - .05)) @ up.rotation_difference(q).to_matrix().to_4x4() @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Diagonal((s_, s_, s_ * rng.uniform(.7, 1.1), 1)); o.color = (*(1 / max(w_, 1e-3) for w_ in k), 1) if k else (0, 0, 0, 1)
+            if br[i] > .02:
+                if dice.random() < .68 * br[i]:
+                    bpy.data.objects.remove(o); got["brown"] = got.get("brown", 0) + 1; continue
+                q_ = float(np.exp(dice.normal(-.50, .38))); o.matrix_world = o.matrix_world @ Matrix.Diagonal((q_, q_, q_ * .9, 1)); o.color = (*hue["flower" in nm][i], 1)
         got["heather"] = len(x); im = getattr(L, "tint", None) or tint
         if im and len(x):
             TV.tinted(*im)
@@ -240,8 +256,45 @@ def dress(L, K, seed=21, most=70000):
             e, f_ = L.at(L.gx, a_, b_), L.at(L.gz, a_, b_); l_ = scree(a_, b_, L.base(a_, b_), e, f_); g_ = tongue(a_, b_, e, f_); z_ = np.clip(rng.lognormal(-1.75, .62, len(a_)) * (.75 + .6 * g_), .07, 1.1); o = (rng.random(len(a_)) < l_ * (.05 + .95 * ss(g_, .46, .74))) & (z_ > np.hypot(a_ - cx, b_ - cz) / 1000.); o = np.nonzero(o)[0][:26000]; x, z, gx, gz, size = (np.concatenate(q) for q in ((x, a_[o]), (z, b_[o]), (gx, e[o]), (gz, f_[o]), (size, z_[o]))); H = L.height(x, z); got["scree"] = len(o)
         if any("broken" in p and math.hypot(p["at"][0] - cx, p["at"][1] - cz) < 300 for p in PLACES):
             a_, b_ = sow(1.1, 12., 300., .9, 2.3); o = np.nonzero(rng.random(len(a_)) < place("broken", a_, b_) * (.1 + .9 * ss(vn(a_, b_, 3.1, 73), .45, .7)))[0]; x, z, gx, gz, size = (np.concatenate(q) for q in ((x, a_[o]), (z, b_[o]), (gx, L.at(L.gx, a_[o], b_[o])), (gz, L.at(L.gz, a_[o], b_[o])), (size, np.clip(rng.lognormal(-1.2, .6, len(o)), .1, 1.2)))); H = L.height(x, z); got["broken"] = len(o)
-        for i in range(len(x)):
-            n = STONES[rng.integers(3) if size[i] < .8 else rng.integers(6)]; s_ = size[i] / dim[n]; q = Vector((-gx[i], gz[i], 1)).normalized().lerp(up, .4).normalized(); M = Matrix.Translation((x[i], -z[i], float(H[i]) - .26 * size[i])) @ up.rotation_difference(q).to_matrix().to_4x4() @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(rng.normal(0, .35), 4, "X") @ Matrix.Diagonal((s_, s_ * rng.uniform(.7, 1.), s_ * rng.uniform(.6, 1.), 1))
-            for me, mw in light[n]:
-                o = bpy.data.objects.new("steepstone", me); o.matrix_world = M @ mw; sc.objects.link(o)
+
+        def lay(x, z, gx, gz, size, H, rng):
+            for i in range(len(x)):
+                n = STONES[rng.integers(3) if size[i] < .8 else rng.integers(6)]; s_ = size[i] / dim[n]; q = Vector((-gx[i], gz[i], 1)).normalized().lerp(up, .4).normalized(); M = Matrix.Translation((x[i], -z[i], float(H[i]) - .26 * size[i])) @ up.rotation_difference(q).to_matrix().to_4x4() @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Rotation(rng.normal(0, .35), 4, "X") @ Matrix.Diagonal((s_, s_ * rng.uniform(.7, 1.), s_ * rng.uniform(.6, 1.), 1))
+                for me, mw in light[n]:
+                    o = bpy.data.objects.new("steepstone", me); o.matrix_world = M @ mw; sc.objects.link(o)
+        lay(x, z, gx, gz, size, H, rng); got.update(own(L, K, cam, ask, bare, plant, lay, idx, seed))
     print("steep ground, planted:", got, flush=True)
+
+
+def ling_hue(ask, x, z, rng):
+    """{in flower or not: Object Color}, so that a bush of heather comes out brown or dusky pink whatever the ground under it is: TV.tinted() multiplies the plant with colour of the ground x Object Color, .55 to 1.6"""
+    b = np.maximum(np.asarray(ask(x, z)[0]["base"].v, "f4"), .004); u = np.exp(rng.normal(0, .15, (len(x), 1))); return {k: np.clip(np.array(m) * u, .58, 1.55) / b for k, m in ((True, (1.28, 1.30, 1.22)), (False, (1.45, 1.10, 1.35)), ("dead", (.95, 1.02, .95)))}
+
+
+def own(L, K, cam, ask, bare, plant, lay, idx, seed):
+    """what single places get beside all the rest (PLACES: small, stones, ling)"""
+    cx, cz, ey, head = cam; hd = math.radians(head); rng = np.random.default_rng(seed + 2); got = {}; up = Vector((0, 0, 1)); sc = bpy.context.scene.collection
+    for p in PLACES:
+        X, Z, R = p["at"]; far = math.hypot(X - cx, Z - cz)
+        if far > 300 or not any(k in p for k in ("small", "stones", "ling")) or (X - cx) * math.sin(hd) - (Z - cz) * math.cos(hd) < -R:
+            continue
+
+        def points(per):
+            n = int(per * 4.4 * R * R); r, a = 1.18 * R * np.sqrt(rng.random(n)), rng.uniform(0, 6.283, n); x, z = X + r * np.cos(a), Z + r * np.sin(a); o = bare(x, z) < .15; return x[o], z[o]
+        if "small" in p:                                                                             # 20 to 40 cm high: three to five points of the picture. Dark green and straw side by side, or the shade makes one brown of them
+            x, z = points(7.); o = rng.random(len(x)) < place("small", x, z) * (.10 + .90 * ss(.6 * vn(x, z, 1.9, 91) + .4 * vn(x, z, .8, 92), .40, .60)); x, z = x[o], z[o]; s = np.hypot(L.at(L.gx, x, z), L.at(L.gz, x, z)); o = s < 2.3; x, z = x[o], z[o]; n = len(x); r = rng.random(n); dry = vn(x, z, 3.7, 93) + .5 * (rng.random(n) - .5) > (.52 if "straw" not in p else -1.)
+            k = np.where(dry, np.where(r < .75, idx("old"), idx("rough")), np.where(r < .7, idx("tuft"), idx("meadow"))); size = np.select([k == idx("old"), k == idx("rough"), k == idx("tuft")], [.80, .55, 1.65], .75) * np.exp(rng.normal(0, .30, n)); plant(x, z, k, rng.uniform(.9, 1.5, n), np.full(n, 2), size, -.02, .25, .45, rng=rng, lum=np.exp(rng.normal(0, .28, (n, 1))) * np.where(dry[:, None], (.98, .92, 1.45), (.70, .70, .90)) * p.get("lum", 1.)); got["small"] = got.get("small", 0) + n
+        if "stones" in p:
+            x, z = points(.55); o = rng.random(len(x)) < place("stones", x, z) * (.06 + .94 * ss(vn(x, z, 4.3, 94), .50, .72)); x, z = x[o], z[o]; lay(x, z, L.at(L.gx, x, z), L.at(L.gz, x, z), np.clip(rng.lognormal(-1.15, .62, len(x)), .14, 1.3), L.height(x, z), rng); got["own stones"] = len(x)
+        if "ling" in p:
+            x, z = points(.42); w = place("ling", x, z); o = rng.random(len(x)) < w * ss(vn(x, z, 4.1, 95), .36, .58); x, z = x[o], z[o]; n0 = len(x); a, b = points(5.2); o = rng.random(len(a)) < place("ling", a, b) * (.08 + .92 * ss(.6 * vn(a, b, 2.3, 96) + .4 * vn(a, b, .9, 97), .38, .58)); x, z = np.concatenate([x, a[o]]), np.concatenate([z, b[o]]); hue = ling_hue(ask, x, z, rng); H = L.height(x, z); gx, gz = L.at(L.gx, x, z), L.at(L.gz, x, z); fl = vn(x, z, 5.3, 98) + .5 * (rng.random(len(x)) - .5) > .45
+            for i in range(len(x)):
+                if i < n0:
+                    k, nm, s = bool(fl[i]), ("heather_flower_drift_" if fl[i] else "heather_green_drift_") + "ab"[rng.integers(2)], rng.uniform(.5, 1.0)
+                else:
+                    k = bool(fl[i]) if rng.random() < .62 else "dead"; nm = "heather_winter_" + "ab"[rng.integers(2)] if k == "dead" else "heather_flower_" + "bc"[rng.integers(2)] if k else "heather_green_b"; s = float(np.clip(np.exp(rng.normal(-.25, .38)), .35, 1.5))
+                o = bpy.data.objects.new("PL_" + nm, K.SC.lib("PL_" + nm)); sc.objects.link(o); q = Vector((-gx[i], gz[i], 1)).normalized()
+                o.matrix_world = Matrix.Translation((x[i], -z[i], float(H[i]) - .05)) @ up.rotation_difference(q).to_matrix().to_4x4() @ Matrix.Rotation(rng.uniform(0, 6.28), 4, "Z") @ Matrix.Diagonal((s, s, s * rng.uniform(.6, .95), 1)); o.color = (*hue[k][i], 1)
+            got["ling"] = got.get("ling", 0) + len(x); im = getattr(L, "tint", None); im and K.TV.tinted(*im)
+            x, z = points(1.1); o = rng.random(len(x)) < place("ling", x, z) * ss(vn(x, z, 1.7, 99), .45, .65); x, z = x[o], z[o]; n = len(x); plant(x, z, np.where(rng.random(n) < .6, idx("old"), idx("rough")), rng.uniform(.9, 1.4, n), np.full(n, 2), .7 * np.exp(rng.normal(0, .3, n)), -.02, .25, .6, rng=rng)
+    return got
