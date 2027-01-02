@@ -1,0 +1,47 @@
+"""The steep ground and the streams of the full scenes without people, houses or boats, to judge the ground alone.
+bl.py grass/steep_test.py -- <4|3|1|6|2|5> <out.png> [--crop x0,x1,y0,y1 (0..1, from the left and from below)] [--res 1920x1080] [--samples 32] [--rocks] [--grass] [--nodress]"""
+import argparse
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(os.path.dirname(HERE), "scenes"))
+import math  # noqa: E402
+
+import bpy  # noqa: E402
+import kit as K  # noqa: E402
+
+ap = argparse.ArgumentParser(); ap.add_argument("pic"); ap.add_argument("out"); ap.add_argument("--crop"); ap.add_argument("--res", default="1920x1080"); ap.add_argument("--samples", type=int, default=32); ap.add_argument("--rocks", action="store_true"); ap.add_argument("--grass", action="store_true"); ap.add_argument("--nodress", action="store_true"); a = ap.parse_args(sys.argv[sys.argv.index("--") + 1:])
+HM = os.path.join(K.WORLD, "Heightmap_8129.r16"); PLACE = os.path.join(K.WORLD, "cliff_placements.json"); K.begin(tuple(map(int, a.res.split("x"))), a.samples); wet = 0.; tide = False; far = 900.
+if a.pic == "4":
+    cx, cz, head, h, lens, pit = -6150., -16172., 326., 92., 28, -5.; K.sky("sun", heading=238., sun=4.0, el=33., strength=1., exposure=.62, haze=11000., H=420., eye=h, glow=.15); L = K.Ground(HM, cx - 1300, cz - 1500, 2600); far = 1500.
+elif a.pic == "3":
+    cx, cz, head, lens, pit = 13152.4, 17712.6, 317., 28, -3.; K.sky("overcast", turn=-20, strength=1.0, exposure=.88, haze=9000., H=400., eye=8.6, look="AgX - Medium High Contrast"); L = K.Ground(HM, 13157 - 1000, 17500, 2200); h = L.z(cx, cz) + 1.62; wet = .5
+elif a.pic == "1":
+    cx, cz, head, h, lens, pit = 57., -2284., 341., 2.5, 29, 1.; K.sky("low", heading=224., sun=7., el=12., strength=.85, exposure=.80, haze=3200., H=110., eye=1.5, glow=.30, lamp=(1., .68, .40), angle=1.1, sat=.75); L = K.Ground(HM, cx - 1100, cz - 1500, 2200); wet, tide, far = .2, True, 1500.
+elif a.pic == "6":
+    cx, cz, head, lens, pit = 4241.5, 6946.8, 200., 28, -3.5; K.sky("dusk", heading=292., strength=.5, exposure=.45, haze=14000., H=500., eye=102.); L = K.Ground(HM, 4230 - 1100, 6962 - 1100, 2200); h = L.z(cx, cz) + 1.6; wet = .25
+elif a.pic == "2":
+    cx, cz, head, h, lens, pit = -45., -1335., 27., 126., 24, -8.; K.sky("sun", heading=172., sun=3.4, el=36., strength=1., exposure=.68, haze=15000., H=500., eye=h, glow=.12, look="AgX - Medium High Contrast"); L = K.Ground(HM, 20 - 1300, -1950 - 1300, 2600); far = 2300.
+else:
+    d = math.radians(162.); cx, cz, head, lens, pit = -1668.6 - 24 * math.sin(d) + 4 * math.cos(d), -5183.5 + 24 * math.cos(d) + 4 * math.sin(d), 162., 26, -4.; L = K.Ground(HM, cx - 1100, cz - 1100, 2200); L.mild = .55; h = L.z(cx, cz) + 1.9; K.sky("overcast", heading=head + 70, strength=1., exposure=.85, haze=8500., H=500., eye=h); far = 1600.
+cam = (cx, cz, h, head); mat = K.land_material(L, wet=wet, tide=tide); L.mesh(cam, h, K.fov(lens), mat); d = math.radians(head)
+if a.rocks:
+    K.TV.FAR["pieces"] = far + 900 * (far > 1000); K.TV.blocks(PLACE, (cx + math.sin(d) * far * .6, cz - math.cos(d) * far * .6), mat, L, eye=cam)
+if a.pic in "125":
+    K.TV.waters(L, cam, 1800.)
+if a.pic == "5" and a.rocks:
+    K.banks(L, cam); K.bedstones(L, cam)
+K.TV.sea(L.H4)
+if a.grass:
+    kw = {"4": dict(near=0., reach=90., bend=0., cut=0., wide=180., long=.8), "3": dict(near=28., reach=120., cut=13., long=.26), "1": dict(near=0., reach=150., cut=0., wide=85., long=.3), "6": dict(near=22., reach=80., long=.6, cut=9.), "5": dict(near=30., reach=150., cut=11., tall=.12)}.get(a.pic)
+    kw and K.grass(L, (cx + 40 * math.sin(d), cz - 40 * math.cos(d), h) if a.pic == "4" else (cx - 14., cz - 50., 4.) if a.pic == "1" else (cx, cz, h), head, **kw)
+K.camera(cx, cz, h, head, pit, lens)
+if hasattr(K, "dress") and not a.nodress:
+    K.dress()
+K.haze_all(); K.lean(); sc = bpy.context.scene; K.tests()
+if a.crop:
+    sc.render.use_border = sc.render.use_crop_to_border = True; sc.render.border_min_x, sc.render.border_max_x, sc.render.border_min_y, sc.render.border_max_y = map(float, a.crop.split(","))
+p_ = bpy.context.preferences.addons["cycles"].preferences; p_.compute_device_type = "METAL"; p_.get_devices()
+for q in p_.devices:
+    q.use = q.type == "METAL"
+sc.cycles.device = os.environ.get("DEV", "GPU"); K.S.render(os.path.abspath(a.out))

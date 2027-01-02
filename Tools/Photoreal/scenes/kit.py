@@ -645,14 +645,17 @@ def tufts(name, k, thin=False):
 COMBED = ("turf", "fescue", "sedge")
 
 
-def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, tall=.22, seed=7, long=0., cut=11., rank=1., **_):
+def grass(L, cam, head, near=28., reach=110., wide=62., wear=True, keep=None, tall=.22, seed=7, long=0., cut=11., rank=1., more=None, **_):
     """the exported plants on the ground, by the game's cover maps, sizes and tint: tufts of 25 cm to `cut` metres, of 50 cm to `near`, of 1 m beyond, each on its own bit of ground. They thin out and lie lower where people walk,
-    and stand long along the walls. long: share of uncut grass where the cover map says cropped turf"""
+    and stand long along the walls. more: what grows beyond the cover maps' share, as heath, dry or flower: (x, z) -> 0 to 1. long: share of uncut grass where the cover map says cropped turf"""
     c = fx.Arrays(); rng = np.random.default_rng(seed); x0, z0 = cam[0], cam[1]; hd = rad(head); up = max(cam[2] - L.z(x0, z0), 0); cw = math.cos(rad(wide))
 
     def ask(x, z, what="tint"):
         x, z = np.asarray(x, "f8"), np.asarray(z, "f8"); b = L.base(x, z); sl = np.hypot(L.at(L.gx, x, z), L.at(L.gz, x, z))
-        G = lowland.low(c, fx.X(c, x), fx.X(c, -z), fx.X(c, b), fx.X(c, sl), fx.X(c, np.zeros(x.shape, "f4")), surface=what); G["slope"] = fx.X(c, sl); return G
+        G = lowland.low(c, fx.X(c, x), fx.X(c, -z), fx.X(c, b), fx.X(c, sl), fx.X(c, np.zeros(x.shape, "f4")), surface=what); G["slope"] = fx.X(c, sl)
+        for k_, f_ in (more or {}).items():
+            G[k_] = G[k_] + fx.X(c, np.asarray(f_(x, z), "f4"))
+        return G
     old = bool(os.environ.get("OLDGRASS")); n, span = (900, 2 * reach + 12) if old else (900, 2 * max(reach, 300.) + 12); g = (np.arange(n) + .5) / n * span - span / 2; X, Z = np.meshgrid(x0 + g, z0 + g[::-1])
     A = np.concatenate([ask(X[k:k + 100].ravel(), Z[k:k + 100].ravel())["base"].v for k in range(0, n, 100)]).reshape(n, n, 3)
     im = bpy.data.images.new("ground_tint", n, n, float_buffer=True); im.colorspace_settings.name = "Non-Color"; px = np.ones((n, n, 4), "f4"); px[..., :3] = A; im.pixels.foreach_set(px.ravel()); got = dict(tuft=0, tile=0, clump=0, rank=0); lost = []
@@ -1057,6 +1060,12 @@ def banks(L, cam, reach=90., seed=4, k=1.):
     print("stones along the water:", got, "bank edges", len(E), flush=True)
 
 
+def edge_heath(cx, cz, r=9.):
+    """where nobody walks or grazes, round a place to stand: heather in flower, and last year's straw in the grass, in patches of a stride or two"""
+    k = lambda x, z: np.clip(1.6 - np.hypot(x - cx, z - cz) / r, 0, 1)  # noqa: E731
+    return dict(heath=lambda x, z: .60 * k(x, z) * (noise(x, z, 2.7, 73) > .46), flower=lambda x, z: .6 * k(x, z), dry=lambda x, z: .75 * k(x, z) * np.clip(noise(x, z, 1.9, 75) * 1.6 - .2, 0, 1))
+
+
 def bedstones(L, cam, reach=75., seed=8, k=1.):
     """the dry part of a stream's bed is stones, not a picture of stones: cobbles and gravel close together, a few boulders, as thick as the eye can tell them apart (the game: bed_placements.json near by, and a tile of cobbles for the rest)"""
     c = fx.Arrays(); rng = np.random.default_rng(seed); names = ["boulder_sea_a", "boulder_sea_b", "boulder_sea_c", "boulder_angular_a", "boulder_split_b"]; dim = [float(np.max(box(q)[1] - box(q)[0])) for q in names]; hd = rad(cam[3]); got = []
@@ -1085,8 +1094,8 @@ def fall_material(src):
 
     def nz(sx, sy, det, at):
         q = t.new("ShaderNodeMapping"); q.inputs["Scale"].default_value = (sx, sy, 1); q.inputs["Location"].default_value = (at, at * .7, 0); t.link(uv, q.inputs[0]); n = t.new("ShaderNodeTexNoise"); n.inputs["Detail"].default_value = det; n.inputs["Roughness"].default_value = .6; n.inputs["Scale"].default_value = 1.; t.link(q.outputs[0], n.inputs["Vector"]); return n.outputs[0]
-    th = t.math("SUBTRACT", x.outputs["Alpha"], t.math("ADD", .20, t.math("MULTIPLY", thin, .55))); line = t.math("MULTIPLY", t.ramp(th, -.05, .24), .80)
-    veil = t.math("ADD", t.math("MULTIPLY", nz(1.1, .10, 5, 3.), .6), t.math("MULTIPLY", nz(3.6, .30, 4, 9.), .4)); veil = t.math("MULTIPLY", t.ramp(t.math("SUBTRACT", veil, t.math("MULTIPLY", thin, .16)), .28, .58), .62)
+    th = t.math("SUBTRACT", x.outputs["Alpha"], t.math("ADD", .20, t.math("MULTIPLY", thin, .55))); line = t.math("MULTIPLY", t.ramp(th, -.03, .30), .74)
+    veil = t.math("ADD", t.math("MULTIPLY", nz(1.1, .10, 5, 3.), .6), t.math("MULTIPLY", nz(3.6, .30, 4, 9.), .4)); veil = t.math("MULTIPLY", t.ramp(t.math("SUBTRACT", veil, t.math("MULTIPLY", thin, .16)), .33, .66), .40)
     b.inputs["Base Color"].default_value = (.70, .74, .76, 1); b.inputs["Roughness"].default_value = .6; t.link(t.math("SUBTRACT", 1., t.math("MULTIPLY", t.math("SUBTRACT", 1., line), t.math("SUBTRACT", 1., veil))), b.inputs["Alpha"]); hazed(t, m, b); return m
 
 

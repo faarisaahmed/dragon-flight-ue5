@@ -77,7 +77,13 @@ the last artists' reports are in `Data/Photoreal/_review/pass3/<area>.json`.
   - Rock tiles are calculated on the graphics chip too (torch). On 1 January (13:43-13:53) another program drew at the same time: three builds of
     `skin.sh` stopped and 14 more tiles were doubtful; the coordinator made those 23 again at 14:18. After every `skin.sh`: if the log says "command
     buffer exited" or the exit code is not 0, see which tiles are missing or older than `crust.py` and build them, and those made in that stretch, again.
-- **This Mac's disk is nearly full (about 25 GB free).** Delete your own test renders and temporary files as soon as you have looked at
+- **Last repairs (1 January, from 21:00).** All eight scenes were drawn again that evening (6.8 of 10, before 6.2): review in
+  `_review/pass5/scenes_check_0101b.json`, pictures in `_review/scenes/round_0101b/` (never overwrite). This round is short and repairs only:
+  natural rock that looks built (same-size upright blocks, free-standing columns, squared courses, an opening like a doorway, teeth and slabs on a
+  skyline), painted ground on steep slopes, lamb, dog's legs and mask, the woman and the standing hunters. Everything else stays.
+  - **Natural rock must never look man-made**: the owner's own rule. Beds and joints lean, blocks differ at least fourfold in size, tops are broken,
+    feet lie in scree and turf, and nothing thin or lone stands on a crest.
+- **This Mac's disk is nearly full (13 to 22 GB free, other programs use it too: look with `df -h` before you fetch more than 1 GB).** Delete your own test renders and temporary files as soon as you have looked at
   them (that also removes them on the other Mac). Never delete anything you did not make.
 - **A scan missing from `_cache/polyhaven/tex` or `_cache/ambientcg`?** On 31 December the ones no script needed were cleared to save space (materials/build.py and cliffs/lib.py still name some). Get one again with `Tools/Photoreal/fetch.py`; the licence lines are still in `_cache/CREDITS.txt`. Old review PNGs are JPGs now.
 

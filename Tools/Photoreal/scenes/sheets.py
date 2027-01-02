@@ -26,4 +26,4 @@ import json  # noqa: E402
 
 PHOTO = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sheets.json"))); N = sorted(f[:-4] for f in os.listdir(R) if f.endswith(".png"))
 sheet([(n, os.path.join(R, n + ".png"), os.path.join(PR, "_refs", PHOTO[n]) if n in PHOTO else None) for n in N], "scenes_beside_photographs.jpg", ("scene", "photograph"))
-sheet([(n, os.path.join(B, n + ".png"), os.path.join(R, n + ".png")) for n in N], "before_after.jpg", ("before the cleanup", "after"))
+sheet([(n, os.path.join(B, n + ".png"), os.path.join(R, n + ".png")) for n in N], "before_after.jpg", (("before the cleanup" if B.endswith("before_cleanup") else "before: " + os.path.basename(B)), "after"))

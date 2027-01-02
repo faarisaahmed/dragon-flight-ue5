@@ -91,7 +91,7 @@ def shape(kind, V, F):
     p = os.path.join(C, 'sheep_raw_w.npy'); B = bones(ears(J0)); names = [b for b in B if b != 'root']
     if not os.path.exists(p) or len(np.load(p, mmap_mode='r')) != len(V):
         v, f = simplify(V, F, 24000); W = heat(v, f, B, names); d, i = cKDT(v).query(V, k=8, workers=8); w = np.maximum(1 - d / (d[:, -1:] + 1e-6), 1e-4) ** 2 / (d + 1e-3); W = (W[i] * (w / w.sum(1, keepdims=True))[..., None]).sum(1); h = from_world(V); r = headness(h, V); q = [names.index(x) for x in ('head', 'jaw', 'ear_l', 'ear_r')]; W[:, q[0]] = W[:, q].sum(1); W[:, q[1:]] = 0; T = np.zeros_like(W); T[:, q[0]] = 1; W = W * (1 - r[:, None]) + T * r[:, None]; np.save(p, W.astype('f4'))
-    W = np.load(p).astype(float); j = {k: np.array(v, float) for k, v in J0.items()}; s_, tl, leg, neck, hs, gt, gl, gn = dict(ewe=(1., .96, .90, .92, 1., 1.26, .92, 1.32), ram=(1.03, .95, .92, .88, 1.08, 1.22, .98, 1.45), lamb=(.545, .86, 1.10, .84, .70, 1.04, 1.12, 1.16))[kind]
+    W = np.load(p).astype(float); j = {k: np.array(v, float) for k, v in J0.items()}; s_, tl, leg, neck, hs, gt, gl, gn = dict(ewe=(1., .96, .90, .92, 1., 1.26, .92, 1.32), ram=(1.03, .95, .92, .88, 1.08, 1.22, .98, 1.45), lamb=(.545, .84, 1.24, .97, .68, .96, .98, .90))[kind]
     # trunk about the shoulder, legs from the ground, neck from its root, head from its joint
     ref = j['neck_01'][0]; lz = .40; o = {}
     for k, v in j.items():

@@ -28,7 +28,7 @@ class Sheep(Animal):
     atlas = WC; nrow = 16; slot = '_wool'; jl = (.75, 1.15)
 
     def __init__(s, kind):
-        s.kind = kind; s.s = KIND[kind]['s']; s.sd = KIND[kind]['seed']; z = SC.raw(); V, F = z['V'], z['F'].astype('i8'); s.K = z['K'].astype(float); s.tag = z['tag']; h = SC.from_world(V); V, s.rimd = SC.earturn(V, h, s.tag, dict(ewe=4, ram=0, lamb=8)[kind], dict(ewe=1.12, ram=1.05, lamb=1.18)[kind]); V, s.bones, s.hx, s.hs = SC.shape(kind, V, F); s.h = h; V = s.fleece(V, F)
+        s.kind = kind; s.s = KIND[kind]['s']; s.sd = KIND[kind]['seed']; z = SC.raw(); V, F = z['V'], z['F'].astype('i8'); s.K = z['K'].astype(float); s.tag = z['tag']; h = SC.from_world(V); V, s.rimd = SC.earturn(V, h, s.tag, dict(ewe=4, ram=0, lamb=8)[kind], dict(ewe=1.12, ram=1.05, lamb=1.18)[kind]); V, s.bones, s.hx, s.hs = SC.shape(kind, V, F); s.h = h; V = s.knobs(V) if kind == 'lamb' else V; V = s.fleece(V, F)
         e = Eye((-.0470, .0605, .0525), (.66, .74, .10), (0, 0, 1), .0145, .0112, .0078, .0064, slant=-.20); s.eyes = []
         for q in (e, e.mirror()):
             k = s.hs * (1.22 if kind == 'lamb' else 1.10); q.c0 = q.c.copy(); at = q.c + q.n * q.r; q.n, q.u, q.f = s.hx(q.n[None], 1)[0], s.hx(q.u[None], 1)[0], s.hx(q.f[None], 1)[0]; q.r, q.a, q.b, q.b2 = q.r * k, q.a * k, q.b * k * (1.12 if kind == 'lamb' else 1), q.b2 * k * (1.12 if kind == 'lamb' else 1); q.lid *= k; at = s.hx(at[None])[0]; d, i = cKDTree(V).query(at + q.n * .001, k=30); at = at + q.n * (np.median((V[i] - at) @ q.n) + .0012 * k); q.c = at - q.n * q.r; V = q.set(V, F, soft=.0075 * k, fold=.0010 * k); s.eyes.append(q)
@@ -36,11 +36,20 @@ class Sheep(Animal):
         if kind == 'ram': V, F = s.horns(V, F)
         s.V, s.F = V, F; s.N = U.vnormals(V, F); s.A = {}; s.skel(); s.fields(); nose = s.hx(np.array([[.070, 0, -.012]]))[0]; s.spots = [(q.c + q.n * q.r, .017 * s.s ** .7, 3.0) for q in s.eyes] + [(nose, .022 * s.s ** .7, 2.2)]
         s.sizes = dict(tris=60000, tex=4096)
-        s.patch = dict(tooth=(.42, .35, .23) if kind != 'ram' else (.05, .04, .03), horn=(.030, .023, .017), black=(.05, .04, .032)); s.card_kw = dict(fly=.05, nmix=.06, round_=.08); s.lock = dict(clump=.045 * s.s, gather=.55, wild=17., wave=.42, waves=1.9, bow=.30, twist=36., root=.75, tip=.85)
+        s.patch = dict(tooth=(.42, .35, .23) if kind != 'ram' else (.05, .04, .03), horn=(.030, .023, .017), black=(.05, .04, .032)); s.card_kw = dict(fly=.05, nmix=.06, round_=.08); s.lock = dict(clump=.045 * s.s, gather=.55, wild=17., wave=.42, waves=1.9, bow=.30, twist=36., root=.75, tip=.85) if kind != 'lamb' else dict(clump=.0125, gather=.85, wild=70., wave=1.1, waves=1.3, bow=.35, twist=60., root=.85, tip=.75); s.lockmin = .018 if kind != 'lamb' else .009
+        if kind == 'lamb': s.lockshare = .60; s.lockq = {'static': (5, 3), 0: (3, 3), 1: (2, 2), 2: (1, 2)}
+
+    def knobs(s, V):
+        """a lamb's legs: thin cannon bones between big knees, hocks and fetlocks"""
+        V = V.copy(); j = s.bones
+        for sd, sg in (('l', 1), ('r', -1)):
+            for ns, xs in ((('forearm', 'hand', 'toe_f'), .5), (('shin', 'foot', 'toe_h'), .5)):
+                a, b, c = (j[n + '_' + sd][0] for n in ns); fore = ns[0] == 'forearm'; z = V[:, 2]; k = (V[:, 1] * sg > 0) & ((V[:, 0] > .055) == fore) & (z < a[2] + .02) & (z > .004); ax = np.stack([np.interp(z, [c[2], b[2], a[2]], [c[i], b[i], a[i]]) for i in (0, 1)], 1); g = lambda z0, w: np.exp(-((z - z0) / w) ** 2); f = 1 + .17 * g(b[2], .020) * (1.25 if fore else 1) + .15 * g(c[2] + .002, .012) - .13 * S(c[2] + .010, c[2] + .026, z) * S(b[2] - .014, b[2] - .032, z) - .10 * S(b[2] + .018, b[2] + .036, z) * S(a[2] + .005, a[2] - .035, z); f = np.where(k, f, 1.); V[:, :2] = ax * 1. + (V[:, :2] - ax) * f[:, None] if False else np.where(k[:, None], ax + (V[:, :2] - ax) * f[:, None], V[:, :2])
+        return V
 
     def fleece(s, V, F):
         """the felted inner half of the fleece belongs to the body, the cards are only its outer locks; brow and ear rims rounded"""
-        k, sc, h = s.kind, s.s, s.h; hd = np.isin(s.tag, (1, 2, 3)); X = V / sc; N = U.vnormals(V, F); w = S(.25, .36, X[:, 2]) * (1 - hd * S(-.17, -.12, h[:, 0])) * (1 - .55 * S(-.4, -.9, N[:, 2])); d = w * dict(ewe=.030, ram=.016, lamb=.011)[k] * (1 - .35 * S(.6, .95, N[:, 2])); d = U.smooth(np.stack([d] * 3, 1), F, 1., 60, .6)[:, 0]; V = V + nrm(U.smooth(N, F, S(.0005, .003, d), 60, .6)) * d[:, None]; V = U.smooth(V, F, S(.002, .008, d), 80, .6); lm = S(.004, .014, d) * dict(ewe=1., ram=.8, lamb=.0)[k]; V = V + U.vnormals(V, F) * (lm * (.0085 * noise(X, .055, 90 + s.sd, 2) + .006 * noise(X, .13, 91 + s.sd, 2)))[:, None]
+        k, sc, h = s.kind, s.s, s.h; hd = np.isin(s.tag, (1, 2, 3)); X = V / sc; N = U.vnormals(V, F); w = S(.25, .36, X[:, 2]) * (1 - hd * S(-.17, -.12, h[:, 0])) * (1 - .55 * S(-.4, -.9, N[:, 2])); d = w * dict(ewe=.030, ram=.016, lamb=.0085)[k] * (1 - .35 * S(.6, .95, N[:, 2])); d = U.smooth(np.stack([d] * 3, 1), F, 1., 60, .6)[:, 0]; V = V + nrm(U.smooth(N, F, S(.0005, .003, d), 60, .6)) * d[:, None]; V = U.smooth(V, F, S(.002, .008, d), 80, .6); lm = S(.004, .014, d) * dict(ewe=1., ram=.8, lamb=.0)[k]; s.lump = S(.002, .007, d) if k == 'lamb' else 0 * d; c_ = np.clip(noise(V, .017, 92 + s.sd, 2), -.6, .7); s.cav = S(.15, -.40, c_) * s.lump; V = V + U.vnormals(V, F) * (lm * (.0085 * noise(X, .055, 90 + s.sd, 2) + .006 * noise(X, .13, 91 + s.sd, 2)) + s.lump * (.0048 * c_ + .0035 * noise(V, .05, 93 + s.sd, 2)))[:, None]
         hx, hy, hz = h.T; ay = np.abs(hy); e = np.isin(s.tag, (2, 3)) * S(.072, .078, ay); hd = hd * (1 - e); up = hd * S(.064, .092, hz) * S(-.150, -.110, hx); m = 1. if k != 'ram' else .35; dl = np.stack([-.026 * up * S(-.075, -.022, hx) * m, -.36 * hy * up * m, -.012 * up * S(-.10, -.03, hx) * m], 1); V = V + s.hx(dl, 1) * s.hs # the scan's skull carries a ram's broad horn shelf: a hornless head is narrow and round there
         lids = S(.032, .044, ay) * S(.084, .070, hz) * S(-.095, -.080, hx) * S(.005, -.010, hx); brow = hd * S(.050, .066, hz) * S(-.150, -.120, hx) * (1 - lids) * (hx < .02); V = U.smooth(V, F, brow, 300 if k != 'ram' else 120, .7); base = np.isin(s.tag, (1, 2, 3)) * np.exp(-((ay - .074) / .007) ** 2) * S(-.060, -.075, hx) * S(-.03, 0, hz); V = U.smooth(V, F, base, 150, .6); return U.smooth(V, F, e * .8, 30, .5)
 
@@ -90,7 +99,7 @@ class Sheep(Animal):
         # cards: how wide, how many layers, which tone
         A['W'] = np.interp(L, [.003, .007, .02, .05, .09], [.0044, .0052, .0125, .020, .024]); A['W'] = np.where((k == 'lamb') & (soft > .5), .0205, A['W']); A['cov'] = np.interp(L, [.003, .007, .02, .05, .09], [4.2, 4.6, 4.6, 5.0, 5.2]) * (1 - .70 * (inn & (ear > .3))) * (1 + .4 * ear * ~inn) * np.where(soft > .5, 1.25 if k == 'lamb' else 1.45, 1.); R = np.zeros((n, 16)); q = nz(.12, 21, 3)
         if k == 'ewe': dirty = np.clip(.30 + .9 * q + .9 * S(.34, .20, X[:, 2]) + .5 * S(-.3, -.9, N[:, 2]) - .4 * hd, 0, 1); t = dirty * 3; [R.__setitem__((slice(None), i), wool_(soft) * np.maximum(0, 1 - np.abs(t - i))) for i in range(4)]; R[:, 4] = 3 * tk * soft; sh = 1 - soft; tan = np.clip(.10 + .5 * n2 + .75 * leg * S(.24, .06, X[:, 2]) + .25 * n1, 0, 1); R[:, 7] = sh * (1 - tan); R[:, 8] = sh * tan
-        elif k == 'lamb': t = np.clip(.35 + .9 * q + .4 * n2, 0, 1); R[:, 5] = soft * (1 - t); R[:, 6] = soft * t; sh = 1 - soft; tan = np.clip(.02 + .25 * n2 + .45 * leg * S(.20, .05, X[:, 2]), 0, 1); R[:, 7] = sh * (1 - tan); R[:, 8] = sh * tan
+        elif k == 'lamb': mk = s.dirt(X, N, n1, n2, n3, q); s.mk = mk; t = np.clip(.35 + .9 * q + .4 * n2, 0, 1); R[:, 5] = soft * (1 - t) * (1 - mk); R[:, 6] = soft * t * (1 - mk); R[:, 1] = .6 * soft * mk; R[:, 2] = .7 * soft * mk; sh = 1 - soft; tan = np.clip(.10 + .35 * n2 + .55 * leg * S(.24, .05, X[:, 2]) + .8 * mk * leg, 0, 1); R[:, 7] = sh * (1 - tan); R[:, 8] = sh * tan; R[:, 15] = sh * np.clip(1.1 * mk * leg - .25, 0, 1)
         else: s.ramrows(R, q, n2, soft, hd, leg, face, inn, X)
         if k != 'ram': R[inn & (ear > .3)] = np.eye(16)[9]
         A['row'] = np.maximum(R, 0); wl_ = S(.012, .03, L); s.wool = soft
@@ -102,7 +111,15 @@ class Sheep(Animal):
             part = np.clip(y / (.030 * sc) + 2.2 * noise(X, .07, s.sd + 78, 2), -1, 1); G = np.stack([-.38 - .25 * topn - .25 * br, .95 * part * (.18 + topn), -1. + .75 * topn], 1); G = G * (1 - .6 * neck[:, None]) + .6 * neck[:, None] * np.array([-.35, 0, -.9]); G = np.where(hdt[:, None], nrm(G) * (1 - tk[:, None]) + H * tk[:, None], nrm(G)); A['LD'] = nrm(G + .40 * pn); A['LW'] = .0255 * np.interp(A['LL'], [.03, .12], [.6, 1.]); A['Lcov'] = 4.4 * (1 + .25 * topn) * np.ones(n); A['Llift'] = 30 + 8 * topn - 6 * und; A['Lgrav'] = 1.5 + .7 * topn; A['Llay'] = .014 - .008 * hdt; A['Lhmax'] = np.where(und > .3, .09, .022 + .045 * S(.36, .24, X[:, 2]) - .010 * hdt); Lr = R.copy()
             if k == 'ewe': mk = np.clip(.16 + .65 * q + .5 * n3 + .85 * S(.40, .22, X[:, 2] + .03 * n1) + .35 * br * S(.1, .6, n1 + .3), 0, 1); Lr[:] = 0; Lr[:, 0] = .50 * (1 - mk); Lr[:, 1] = .42 * (1 - .5 * mk); Lr[:, 2] = .10 + .75 * mk; Lr[:, 3] = .02 + .55 * mk ** 2
             A['Lrow'] = np.maximum(Lr, 1e-6 * np.eye(16)[0 if k == 'ewe' else 10])
+        else:
+            # short tight curls, 1 to 3 cm, drawn together in tufts of a finger's breadth; longest on neck, shoulder and rump, closest on the back; the brow carries a cap of them
+            und = S(-.35, -.85, N[:, 2]); long = S(.30, .75, wool) * (1 - S(.1, .3, ear)); LL = .0235 * (1 - .18 * topn) * (1 + .30 * n1 + .15 * n3) * (1 - .25 * hdt) * (1 + .15 * neck); A['LL'] = np.clip(LL, .012, .032) * (long > .35) * np.clip(long * 1.25, .5, 1); A['LD'] = nrm(nrm(D) + 1.1 * pn); A['LW'] = np.interp(A['LL'], [.012, .03], [.0075, .0120]); A['Lcov'] = np.full(n, 4.6); A['Llift'] = np.full(n, 58.); A['Lgrav'] = np.where(topn > .5, 1.1, 1.7); A['Llay'] = np.full(n, .0045); A['Lhmax'] = np.where(und > .3, .020, .011 + .004 * n1)
+            mk = s.dirt(X, N, n1, n2, n3, q); Lr = np.zeros((n, 16)); Lr[:, 5] = .30 * (1 - mk); Lr[:, 0] = .55 * (1 - .6 * mk); Lr[:, 1] = .22 + .30 * mk; Lr[:, 2] = .04 + .9 * mk; Lr[:, 3] = .35 * mk ** 2; A['Lrow'] = Lr
         s.paint(n1, n2, face, leg, soft, inn, ear, eo, nd)
+
+    def dirt(s, X, N, n1, n2, n3, q):
+        """where a lamb gets dirty: belly, knees and hocks, breech, one flank it lay on"""
+        j = s.bones; kz = j['hand_l'][0][2] / s.s; hz = j['foot_l'][0][2] / s.s; fore = X[:, 0] > .10; be = S(-.25, -.85, N[:, 2]) * (X[:, 2] > .28); leg = (X[:, 2] < .33) * np.where(fore, np.exp(-((X[:, 2] - kz) / .045) ** 2) * S(-.3, .5, N[:, 0]), np.exp(-((X[:, 2] - hz) / .05) ** 2) * S(.3, -.5, N[:, 0])); br = S(-.24, -.33, X[:, 0]) * S(.52, .40, X[:, 2]); fl = S(.50, .40, X[:, 2]) * S(.0, .5, n3 + .4 * q) * .6; return np.clip(.05 + .8 * np.maximum(q, 0) * .5 + (.75 * be + .85 * leg + .5 * br + fl) * (.75 + .6 * n2), 0, 1)
 
     def hN(s):
         if not hasattr(s, '_hn'): s._hn = U.vnormals(s.h, s.F)
@@ -131,6 +148,7 @@ class Sheep(Animal):
         c = s.claw; zc = X[:, 2]; rg = .5 + .5 * np.sin(zc * 2100 + 2.5 * n2); horn = lin(.095, .072, .050) if k != 'ram' else lin(.085, .068, .050); horn = horn[None] * (1 - .30 * rg + .5 * n4)[:, None]; col = col * (1 - c[:, None]) + horn * c[:, None]; mud = (k != 'ram') * c * S(.0, .5, n4 + .4 * S(.02, .0, zc)); col = mix(lin(.13, .095, .06), mud * .7); rough = rough * (1 - c) + (.66 + .12 * n4) * c; hs = hs * (1 - c)
         con = (np.isin(s.tag, (1, 2, 3)) & (hx < -.070) & (hx > -.125)) * S(.060, .064, ax) * S(.096, .078, ax) * S(.030, .038, hz) * S(.085, .070, hz) * (s.hN()[:, 0] > .15); col = mix(lin(.30, .16, .125) if k != 'ram' else lin(.03, .02, .018), con * .6)
         if k == 'ram': g = (s.tag == 5).astype(float); t, rg, _ = s.hinfo.T; n5 = noise(h, .004, 9, 3); c5 = np.stack([np.interp(t, [0, .15, .8, 1], [a_, b_, c_, d_]) for a_, b_, c_, d_ in ((.17, .30, .33, .10), (.135, .24, .255, .075), (.095, .165, .165, .05))], 1) * (.55 + .55 * rg * (1 - S(.75, .95, t)) + .55 * S(.75, .95, t) + .30 * n5)[:, None] * (1 - .45 * S(.10, .0, t) - .35 * S(.1, .6, n5 + .5 * n4))[:, None]; col = col * (1 - g[:, None]) + c5 * g[:, None]; rough = rough * (1 - g) + (.60 - .12 * rg) * g; hs = hs * (1 - g)
+        if k == 'lamb': col = col * (1 - .34 * s.cav)[:, None]; w = np.clip(s.mk * (.55 + .5 * n4), 0, .8) * (1 - s.claw) * (1 - hdt); col = mix(lin(.26, .19, .115), w * .6)
         A.update(col=np.clip(col, .006, .8), rough=np.clip(rough, .2, .95), hs=hs)
 
     def lowpass(s, a, r=.006):
