@@ -60,13 +60,16 @@ def clear(X, Z, far=20.):
     return out
 
 
-def room(X, Z, land, slope):
-    """`clear` as the rock reads it: on a steep face that rises over a house (more than 2 m above its floor, over 45 degrees) the distance counts 2.6 m more, so that the face behind a hut is rock and not a bare smooth patch; on the ground round the house the 5 m stay"""
+def room(X, Z, land, slope, now=None):
+    """`clear` as the rock reads it: on a steep face that rises over a house (more than 2 m above its floor, over 45 degrees) the distance counts 2.6 m more, so that the face behind a hut is rock and not a bare smooth patch; on the ground round the house the 5 m stay. now: the land as it is today, lower than `land` where the skin has taken its place"""
+    now = land if now is None else now
     out = clear(X, Z); g = abs(float(X[1, 0] - X[0, 0])); own = ndi.minimum_filter(np.hypot(*np.gradient(land, g)), int(round(3. / g)) | 1); steep = np.minimum(np.clip((slope - .95) / .2, 0, 1), np.clip((own - .85) / .15, 0, 1))          # steep by the land's own form as well, not only by its smoothed one
+    far = out.copy(); out = np.full(X.shape, 20., "f4")                           # each house by its own floor: a face that rises over one may stand level with the next one's door
     for h in houses():
-        r = np.hypot(h[2], h[3]) + 9.
+        r = np.hypot(h[2], h[3]) + 20.
         if X.min() - r < h[0] < X.max() + r and Z.min() - r < h[1] < Z.max() + r:
-            d = np.hypot(X - h[0], Z - h[1]); floor = float(land.ravel()[np.argmin(d)]) if d.min() < 2 else float(np.median(land[d < d.min() + 3])); m = d < r; out = np.where(m, np.minimum(out + 2.6 * steep * np.clip((land - floor - 2.2) / 1., 0, 1), 20.), out)
+            d = np.hypot(X - h[0], Z - h[1]); floor = float(now.ravel()[np.argmin(d)]) if d.min() < 2 else float(np.median(now[d < d.min() + 3])); out = np.minimum(out, gap(h, X, Z) + 2.6 * steep * np.clip((np.minimum(land, now) - floor - 2.2) / 1., 0, 1))
+    out = np.maximum(out, far)
     return out.astype("f4")
 
 
@@ -97,7 +100,7 @@ def main(lim):
     for h in houses():
         q = T.query_ball_point(h[:2], np.hypot(h[2], h[3]) + lim); d = float(gap(h, *K[q].T).min()) if q else 1e9
         if 2.4 < d < lim:                                                         # nearer only on a steep face over the house: see room()
-            p = K[q]; e = gap(h, *p.T) < lim; u, v = (p[e, 0] + C.S / 2) / (C.S / (C.N - 1)), (p[e, 1] + C.S / 2) / (C.S / (C.N - 1)); j, i = np.round(v).astype(int), np.round(u).astype(int); hj, hi = (int(round((c + C.S / 2) / (C.S / (C.N - 1)))) for c in (h[1], h[0])); g = C.S / (C.N - 1); s = np.hypot(H[j, i + 1] - H[j, i - 1], H[j + 1, i] - H[j - 1, i]) / (2 * g); ok = (s > .8) & (H[j, i] > H[hj, hi] + 1.); over += bool(ok.all()); d = lim if ok.all() else d
+            p = K[q]; e = gap(h, *p.T) < lim; u, v = (p[e, 0] + C.S / 2) / (C.S / (C.N - 1)), (p[e, 1] + C.S / 2) / (C.S / (C.N - 1)); j, i = np.round(v).astype(int), np.round(u).astype(int); L_ = lambda a, b: ndi.map_coordinates(H[j.min() - 9:j.max() + 9, i.min() - 9:i.max() + 9], [(np.asarray(b) + C.S / 2) / g - j.min() + 9, (np.asarray(a) + C.S / 2) / g - i.min() + 9], order=1); g = C.S / (C.N - 1); x_, z_ = p[e].T; s = np.hypot(L_(x_ + 2, z_) - L_(x_ - 2, z_), L_(x_, z_ + 2) - L_(x_, z_ - 2)) / 4; hj, hi = (int(round((c + C.S / 2) / g)) for c in (h[1], h[0])); ok = (s > .75) & (L_(x_, z_) > H[hj, hi] + 1.); over += bool(ok.all()); d = lim if ok.all() else d
         if d < lim:
             bad.append((round(d, 1), h[5]["kind"], h[5].get("mesh"), h[0], h[1]))
     print("houses with rock nearer than", lim, "m:", len(bad), "of", len(houses()), "; with a steep rock face 2.4 to 5 m behind them:", over); [print("  ", *b) for b in sorted(bad, key=str)[:30]]

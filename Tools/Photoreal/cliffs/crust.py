@@ -198,7 +198,7 @@ def shape(w, x, y):
     """height of the skin over the plan (x, y Blender axes), the land it stands on, its flows and their contacts"""
     from splat import noise
     X, Z = x.astype("f4"), (-y).astype("f4"); f = lambda wl, k, o=2: noise(X, Z, wl, 5100 + k, o)  # noqa: E731
-    base = w.cut(w.H, X, Z, 3); lin = w.cut(w.H, X, Z); R = w.cut(w.R, X, Z); fr = w.cut(w.free, X, Z); off = w.flows.offset(X, Z, w.cut(np.minimum(w.sea, 1200), X, Z)); gx, gy = np.gradient(G(base, 6), x[1, 0] - x[0, 0]); sl = np.hypot(gx, gy); import near; gap = np.minimum(near.room(X, Z, lin, sl), near.paths(X, Z) + 3.5 + 20. * sm(.70, .95, sl))          # no rock within 2 m of a path either, but where one is drawn across a steep face the face stays rock
+    base = w.cut(w.H, X, Z, 3); lin = w.cut(w.H, X, Z); R = w.cut(w.R, X, Z); fr = w.cut(w.free, X, Z); off = w.flows.offset(X, Z, w.cut(np.minimum(w.sea, 1200), X, Z)); gx, gy = np.gradient(G(base, 6), x[1, 0] - x[0, 0]); sl = np.hypot(gx, gy); import near; gap = np.minimum(near.room(X, Z, lin, sl, low_of(w, X, Z)), near.paths(X, Z) + 3.5 + 20. * sm(.70, .95, sl))          # no rock within 2 m of a path either, but where one is drawn across a steep face the face stays rock
     off = off - 15. * f(260, 21, 1) - 3. * f(85, 22, 1)                            # the pile is broken into parts that dip 4 to 12 degrees, each its own way
     R = np.maximum(R, sm(1., 1.3, sl) * sm(2.6, 4., gap) * (near.clear(X, Z) < 13) * (lin > 6))            # a steep face close over a house is rock too
     fl = pile(float((base + off).min()) - 26, float((base + off).max()) + 30); E = np.stack([q[1] - off + 2.2 * noise(X, Z + 71. * (q[0] // 8), 46, 5200 + q[0] % 97, 2) + .9 * noise(X, Z, 9, 5300 + q[0] % 97, 2) for q in fl])
@@ -228,9 +228,10 @@ def shape(w, x, y):
     # no block stands up off a crest like a tooth or a turret: over the rounded form (what a disc of 4 m fits under) there is room for a step of rock, more on a steep face, hardly any where the hill turns level. In the home bay only: on the camp's low slopes, where the blocks are half as large again, it left shards
     crest = np.full_like(T, 9e3)
     if of(float(X.mean()), float(Z.mean()))[4] > 1:
+        kit_ = sm(11., 6., ndi.distance_transform_edt(w.cut((w.top > w.H - .5).astype("f4"), X, Z) < .5) * st)          # the crest rule not beside a piece of the kit: there broken rock has to cover its square end
         for d in (3.5, 6.):                                                          # nor the form itself: a point higher than all eight places round it comes down to a step over the highest of them
             k = int(round(d / st)); q = [(a * k, b * k) for a in (-1, 0, 1) for b in (-1, 0, 1) if a or b]; e_ = np.pad(T, k, mode="edge"); T = np.minimum(T, np.max([e_[k + a:k + a + T.shape[0], k + b:k + b + T.shape[1]] for a, b in q], 0) + .6)
-        op = ndi.grey_opening(T, footprint=DISC(int(round(4. / st)))); so = ndi.minimum_filter(np.hypot(*np.gradient(G(op, 2), st)), int(round(3. / st)) | 1); crest = op + .75 + .35 * f(5, 9, 2) + .95 * np.clip(so, 0, 2.5) + 9. * sm(.95, 1.35, so)
+        op = ndi.grey_opening(T, footprint=DISC(int(round(4. / st)))); so = ndi.minimum_filter(np.hypot(*np.gradient(G(op, 2), st)), int(round(3. / st)) | 1); crest = op + .75 + .35 * f(5, 9, 2) + .95 * np.clip(so, 0, 2.5) + np.maximum(9. * sm(.95, 1.35, so), 1.8 * kit_)
     return T, base, lin, r, fl, E, want, np.where(t < 4e3, np.minimum(t - .9, crest), crest), gap
 
 

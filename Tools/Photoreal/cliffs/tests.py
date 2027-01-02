@@ -28,7 +28,7 @@ def read(p):
         return np.frombuffer(b, ty[a["componentType"]], a["count"] * w[a["type"]], o + v["byteOffset"]).reshape(a["count"], -1)
     for q in g["meshes"][0]["primitives"]:
         A = q["attributes"]
-        yield g["materials"][q["material"]]["name"], acc(A["POSITION"]), acc(A["TEXCOORD_0"]), acc(A["COLOR_0"]) if "COLOR_0" in A else None, acc(q["indices"]).reshape(-1, 3)
+        yield g["materials"][q["material"]]["name"], acc(A["POSITION"]), acc(A["TEXCOORD_0"]), acc(A["COLOR_0"]) if "COLOR_0" in A else None, acc(q["indices"]).reshape(-1, 3).astype("i8")
 
 
 def main():
